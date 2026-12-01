@@ -338,3 +338,89 @@ TEST(StationGrasp, MatchesPythonRuleForRound001)
     0.03, 0.0, &why));
   EXPECT_NE(why.find("닿지"), std::string::npos);
 }
+
+// 바닥 파지: 두 후보 모두 물체 중심이 cell 에 오고, joint1 → 중심 방향이 물체 축과 평행 (180° 주기)
+TEST(Floor, GraspPosesAlignArmWithAxis)
+{
+  const Vec2 center{1.2, -0.4};
+  const Vec2 cell{-0.06, 0.23};
+  const double j1x = -0.08;
+  for (const double axis : {0.0, 0.5, -1.2, 1.5}) {
+    const auto poses = floor_grasp_poses(center, axis, cell, j1x);
+    ASSERT_EQ(poses.size(), 2u);
+    for (const auto & p : poses) {
+      const Vec2 local = to_local(p, center);
+      EXPECT_NEAR(local.x, cell.x, 1e-9);
+      EXPECT_NEAR(local.y, cell.y, 1e-9);
+      const Vec2 j1 = to_world(p, {j1x, 0.0});
+      const double radial = std::atan2(center.y - j1.y, center.x - j1.x);
+      EXPECT_NEAR(std::sin(radial - axis), 0.0, 1e-9);  // 평행 (같은 방향 또는 반대)
+    }
+    EXPECT_NEAR(std::abs(wrap_angle(poses[0].yaw - poses[1].yaw)), M_PI, 1e-9);
+  }
+}
+
+TEST(Floor, ObservePosesFaceTargetNearestFirst)
+{
+  const Vec2 t{2.0, 1.0};
+  const Pose2d robot{0.0, 1.0, 0.0};
+  const auto ps = observe_poses_around(t, 0.9, 8, robot);
+  ASSERT_EQ(ps.size(), 8u);
+  for (const auto & p : ps) {
+    EXPECT_NEAR(distance(position(p), t), 0.9, 1e-9);
+    const Vec2 ahead = to_local(p, t);
+    EXPECT_NEAR(ahead.x, 0.9, 1e-9);  // 정면에 target
+    EXPECT_NEAR(ahead.y, 0.0, 1e-9);
+  }
+  EXPECT_NEAR(ps[0].x, 1.1, 1e-9);  // 로봇 쪽 자리가 먼저
+  EXPECT_NEAR(ps[0].y, 1.0, 1e-9);
+  // 다음 자리는 둘레 이웃 (좌우를 오가며 가운데 물체 위를 지나지 않게)
+  for (size_t k = 1; k < ps.size(); ++k) {
+    EXPECT_NEAR(distance(position(ps[k - 1]), position(ps[k])), 2 * 0.9 * std::sin(M_PI / 8), 1e-9);
+  }
+}
+
+TEST(Floor, AxisConsistency)
+{
+  EXPECT_DOUBLE_EQ(axis_consistency({}), 0.0);
+  EXPECT_NEAR(axis_consistency({0.3, 0.3 + M_PI, 0.3 - M_PI}), 1.0, 1e-9);  // 180° 차이는 같은 축
+  EXPECT_NEAR(axis_consistency({0.0, M_PI / 2}), 0.0, 1e-9);                // 수직 두 축은 상쇄
+  EXPECT_GT(axis_consistency({0.0, 0.1, -0.1}), 0.95);
+}
+
+TEST(Floor, AxisMeanWrapsAt180)
+{
+  EXPECT_FALSE(axis_mean({}).has_value());
+  // 89° 와 -89° 는 거의 같은 축 (평균 90° → [-90°, 90°) 이라 -90°)
+  const auto a = axis_mean({89.0 * M_PI / 180, -89.0 * M_PI / 180});
+  ASSERT_TRUE(a.has_value());
+  EXPECT_NEAR(std::abs(*a), M_PI / 2, 1e-6);
+  EXPECT_GE(*a, -M_PI / 2);
+  EXPECT_LT(*a, M_PI / 2);
+  const auto b = axis_mean({0.1, 0.3});
+  EXPECT_NEAR(*b, 0.2, 1e-9);
+}
+
+// 가까운 목표: 방향 오차가 yaw_tolerance 보다 커도 heading_tolerance 안이면 제자리 회전하지 않고 직진 (진동 방지)
+TEST(Motion, NearGoalDrivesWithinHeadingTolerance)
+{
+  GoToParams p;
+  p.near_goal_drive = 0.10;
+  const Pose2d cur{0.0, 0.0, 0.0};
+  const double err = 0.07;  // yaw_tolerance 0.03 < 0.07 < heading_tolerance 0.15
+  const Pose2d near{0.07 * std::cos(err), 0.07 * std::sin(err), 0.0};
+  const auto s = goto_step(GoToPhase::ROTATE_TO_PATH, cur, near, p);
+  EXPECT_EQ(s.phase, GoToPhase::DRIVE);
+  EXPECT_GT(s.cmd.v, 0.0);
+  // 먼 목표는 그대로 yaw_tolerance 까지 제자리 회전
+  const Pose2d far{1.0 * std::cos(err), 1.0 * std::sin(err), 0.0};
+  const auto f = goto_step(GoToPhase::ROTATE_TO_PATH, cur, far, p);
+  EXPECT_EQ(f.phase, GoToPhase::ROTATE_TO_PATH);
+  EXPECT_DOUBLE_EQ(f.cmd.v, 0.0);
+  // 가까워도 heading_tolerance 를 넘으면 회전
+  const Pose2d side{0.07 * std::cos(0.5), 0.07 * std::sin(0.5), 0.0};
+  EXPECT_EQ(goto_step(GoToPhase::ROTATE_TO_PATH, cur, side, p).phase, GoToPhase::ROTATE_TO_PATH);
+  // near_goal_drive 0 이면 예전과 같음
+  p.near_goal_drive = 0.0;
+  EXPECT_EQ(goto_step(GoToPhase::ROTATE_TO_PATH, cur, near, p).phase, GoToPhase::ROTATE_TO_PATH);
+}

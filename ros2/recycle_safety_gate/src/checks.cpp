@@ -58,6 +58,19 @@ Twist2D decay_to_zero(const Twist2D & previous, double dt, const BaseLimits & li
     step_toward(previous.angular, 0.0, limits.max_angular_accel * dt)};
 }
 
+HeartbeatEdge heartbeat_edge(bool was_ok, bool now_ok)
+{
+  if (was_ok == now_ok) {
+    return HeartbeatEdge::none;
+  }
+  return now_ok ? HeartbeatEdge::restored : HeartbeatEdge::lost;
+}
+
+bool stream_allowed(bool enabled, bool use_sim_time, bool allow_hardware)
+{
+  return enabled && (use_sim_time || allow_hardware);
+}
+
 TrajectoryChecker::TrajectoryChecker(
   const recycle_kinematics::RobotModel & model, std::vector<std::string> allowed_joints,
   TrajectoryLimits limits, const recycle_kinematics::KeepOut * keepout,

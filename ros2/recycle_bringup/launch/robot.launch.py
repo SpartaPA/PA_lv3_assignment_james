@@ -38,6 +38,9 @@ def start(context):
 
     mode = arg('mode')
     sim = mode == 'isaac'
+    if mode == 'hardware' and arg('safety_stream') == 'true':
+        # 스트림 모드는 첫 점 시간 하한을 낮춘다 → 실물에서는 시작 자체를 거부 (Gate 도 use_sim_time 없이는 거부)
+        raise RuntimeError('safety_stream:=true 는 mode:=isaac/mock 에서만 쓸 수 있음 (실물 hardware 에서 거부)')
     clock = {'use_sim_time': sim}
     description = Path(share('turtlebot3_manipulation_description'))
     model = xacro.process_file(str(description / 'urdf/turtlebot3_manipulation.urdf.xacro'), mappings={
@@ -70,6 +73,8 @@ def start(context):
              parameters=[arg('safety_params'), clock, {
                  'require_heartbeat': arg('require_heartbeat') == 'true',
                  'stream.enabled': arg('safety_stream') == 'true',
+                 # Gate 는 use_sim_time 이 아니면 스트림을 거부한다. mock 은 실제로 움직이지 않으므로 허용
+                 'stream.allow_hardware': mode == 'mock',
                  # 바퀴 상한은 config/drive_speed.yaml (Nav2·mission 과 같은 파일)
                  'base.max_linear': speed['max_linear'], 'base.max_angular': speed['max_angular'],
                  'base.max_linear_accel': speed['max_linear_accel'],
@@ -118,7 +123,7 @@ def generate_launch_description():
         DeclareLaunchArgument('drive_speed', default_value=drive_speed.default_path(),
                               description='주행 속도 파일 (Gate·Nav2·mission 공통)'),
         DeclareLaunchArgument('safety_stream', default_value='false', choices=['true', 'false'],
-                              description='true 면 Safety Gate 연속 스트림 모드 (VLA 처럼 작은 한 걸음씩, 실험용)'),
+                              description='true 면 Safety Gate 연속 스트림 모드 (VLA 처럼 작은 한 걸음씩, 실험용). mode:=hardware 에서는 거부'),
         DeclareLaunchArgument('hide_controller_actions', default_value='true', choices=['true', 'false'],
                               description='컨트롤러 액션도 내부 이름으로 숨겨 Gate 우회를 막는다'),
         DeclareLaunchArgument('safety_params', default_value=str(

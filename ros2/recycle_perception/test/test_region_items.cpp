@@ -27,6 +27,21 @@ void cylinder_front(RegionAccumulator & acc, double cx, double cy, double r, dou
     }
   }
 }
+// 바닥에 누운 원기둥의 윗쪽 반면 점 (축 방향 yaw, 중심 cx, cy, 바닥 z0)
+void cylinder_lying(RegionAccumulator & acc, double cx, double cy, double yaw, double r, double len, double z0)
+{
+  const Eigen::Vector2d u(std::cos(yaw), std::sin(yaw)), n(-std::sin(yaw), std::cos(yaw));
+  for (double t = -len / 2; t <= len / 2 + 1e-9; t += 0.005) {
+    for (double a = 0.0; a <= M_PI + 1e-9; a += 0.1) {
+      const Eigen::Vector2d xy = Eigen::Vector2d(cx, cy) + u * t + n * (r * std::cos(a));
+      acc.add({xy.x(), xy.y(), z0 + r + r * std::sin(a)});
+    }
+  }
+}
+Region floor_region()
+{
+  return *parse_region("Drop1:floor:1.5,1.5,0,0.4,0.4,0.0");
+}
 }  // namespace
 
 TEST(Region, ParseRejectsBadSpecs)
@@ -77,4 +92,93 @@ TEST(Region, RotatedRegion)
   RegionAccumulator acc({r}, RegionParams{});
   cylinder_front(acc, 3.70, 5.48, 0.0265, 0.07, 0.134);
   EXPECT_EQ(acc.items(classes(), {3.7, 4.9, 0.09}).size(), 1u);
+}
+
+TEST(Floor, ParseFloorSpec)
+{
+  const auto r = parse_region("Drop1:floor:1.5,1.5,30,0.4,0.3,0.0");
+  ASSERT_TRUE(r);
+  EXPECT_EQ(r->kind, "floor");
+  EXPECT_NEAR(r->yaw, M_PI / 6, 1e-9);
+  EXPECT_NEAR(r->half_y, 0.3, 1e-9);
+}
+
+TEST(Floor, ExcludesStandBodyKeepsFloorObject)
+{
+  // 받침대를 덮는 바닥 영역: 받침대 옆면(바닥 높이 0~0.07) 과 둘레 여유 안 점은 바닥 물체가 아니다
+  const Region f = *parse_region("Drop1:floor:0.7,5.65,0,0.5,0.5,0.0");
+  RegionAccumulator acc({stand(), f}, RegionParams{});
+  for (double y = 5.55; y <= 5.75; y += 0.004) {
+    for (double z = 0.02; z <= 0.07; z += 0.004) {
+      acc.add({0.7 - 0.1025, y, z});         // 받침대 앞면
+      acc.add({0.7 - 0.1025 - 0.02, y, z});  // 여유(0.03) 안
+    }
+  }
+  cylinder_lying(acc, 0.4, 5.3, 0.0, 0.033, 0.12, 0.0);  // 받침대에서 떨어진 바닥 물체
+  const auto items = acc.items(classes(), {0.0, 5.65, 0.3});
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0].kind, "floor");
+  EXPECT_EQ(items[0].region, "Drop1");
+  EXPECT_NEAR(items[0].center.x(), 0.4, 0.01);
+  EXPECT_NEAR(items[0].center.y(), 5.3, 0.01);
+}
+
+TEST(Floor, StandItemUnchangedWithFloorRegion)
+{
+  // 바닥 영역이 있어도 받침대 위 물품은 받침대 물품으로 (기존 동작)
+  const Region f = *parse_region("Drop1:floor:0.7,5.65,0,0.5,0.5,0.0");
+  RegionAccumulator acc({f, stand()}, RegionParams{});
+  cylinder_front(acc, 0.72, 5.66, 0.0265, 0.07, 0.134);
+  const auto items = acc.items(classes(), {0.0, 5.66, 0.09});
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_EQ(items[0].kind, "stand");
+  EXPECT_EQ(items[0].class_name, "can");
+}
+
+TEST(Floor, TwoSeparatedObjectsGiveTwoItems)
+{
+  RegionAccumulator acc({floor_region()}, RegionParams{});
+  cylinder_lying(acc, 1.3, 1.4, 0.0, 0.033, 0.12, 0.0);
+  cylinder_lying(acc, 1.7, 1.6, M_PI / 2, 0.033, 0.12, 0.0);
+  acc.add({1.5, 1.5, 0.005});  // 바닥면 (min_height 아래)
+  const auto items = acc.items(classes(), {0.8, 1.5, 0.3});
+  ASSERT_EQ(items.size(), 2u);
+  const auto & a = items[0].center.x() < items[1].center.x() ? items[0] : items[1];
+  const auto & b = items[0].center.x() < items[1].center.x() ? items[1] : items[0];
+  EXPECT_NEAR(a.center.x(), 1.3, 0.01);
+  EXPECT_NEAR(a.center.y(), 1.4, 0.01);
+  EXPECT_NEAR(b.center.x(), 1.7, 0.01);
+  EXPECT_NEAR(b.center.y(), 1.6, 0.01);
+  EXPECT_NEAR(a.center.z(), a.height / 2.0, 1e-9);
+  EXPECT_NEAR(a.height, 0.066, 0.006);
+}
+
+TEST(Floor, BlockedPredicateExcludesPoints)
+{
+  RegionAccumulator acc({floor_region()}, RegionParams{}, [](double x, double) {return x > 1.5;});
+  cylinder_lying(acc, 1.3, 1.4, 0.0, 0.033, 0.12, 0.0);
+  cylinder_lying(acc, 1.7, 1.6, M_PI / 2, 0.033, 0.12, 0.0);  // 막힌 곳 (지도 장애물)
+  const auto items = acc.items(classes(), {0.8, 1.5, 0.3});
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_NEAR(items[0].center.x(), 1.3, 0.01);
+}
+
+TEST(Floor, AxisOfLyingCylinderAt30Deg)
+{
+  RegionAccumulator acc({floor_region()}, RegionParams{});
+  cylinder_lying(acc, 1.5, 1.5, M_PI / 6, 0.033, 0.20, 0.0);
+  const auto items = acc.items(classes(), {0.8, 1.5, 0.3});
+  ASSERT_EQ(items.size(), 1u);
+  EXPECT_NEAR(items[0].axis_yaw, M_PI / 6, 3.0 * M_PI / 180.0);
+  EXPECT_NEAR(items[0].length, 0.20, 0.02);
+  EXPECT_GE(items[0].axis_yaw, -M_PI / 2);
+  EXPECT_LT(items[0].axis_yaw, M_PI / 2);
+}
+
+TEST(Floor, AxisWrapsToHalfPi)
+{
+  EXPECT_NEAR(wrap_axis(M_PI / 2), -M_PI / 2, 1e-9);
+  EXPECT_NEAR(wrap_axis(M_PI * 5 / 6), -M_PI / 6, 1e-9);
+  EXPECT_NEAR(wrap_axis(-M_PI * 5 / 6), M_PI / 6, 1e-9);
+  EXPECT_NEAR(wrap_axis(0.3), 0.3, 1e-9);
 }

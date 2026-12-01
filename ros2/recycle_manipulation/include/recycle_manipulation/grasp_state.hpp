@@ -1,0 +1,73 @@
+// 그리퍼가 물체를 쥐고 있는지 판정한다. ROS 에 의존하지 않는다 (입력은 모두 인자로).
+//
+// arm_task_server 는 이 함수로
+//  - PICK 닫은 뒤·들어 올린 뒤, PLACE 놓기 전 빈손 검사
+//  - 운반 중 /manipulation/holding 주기 판정 (HoldingTracker)
+// 을 한다.
+#pragma once
+
+#include <optional>
+
+#include "recycle_kinematics/robot_model.hpp"
+
+namespace recycle_manipulation
+{
+
+// 닫으라고 했는데 아직 거의 열린 위치인가 (열기·닫기 거리의 10 % 안)
+bool gripper_still_open(double grip, double open_position, double close_position);
+
+// 손가락 부위별 안쪽 면 (관절 프레임 간격 대비, gripper_left_palm.stl 측정) [m]:
+//   손끝 패드 +8 mm, 중간(파지 깊이 ≈3 cm) −6 mm, 뿌리 블록(≈4.4 cm) −24 mm
+double finger_face_offset(double depth);
+
+struct EmptyHandParams
+{
+  double gripper_lower = -0.01;    // gripper_left_joint 하한 (끝까지 닫힘)
+  double empty_threshold = 0.004;  // 폭을 모를 때: 하한 + 이 값 이하면 빈손
+  double width_tolerance = 0.008;  // 폭을 알 때: 안쪽 간격 < 폭 − 이 값 이면 빈손
+};
+
+struct EmptyHandResult
+{
+  bool empty = false;
+  bool by_width = false;  // true = 손가락 안쪽 간격과 물체 폭으로 판정 (inner_gap 유효)
+  double inner_gap = 0.0;  // 손가락 안쪽 간격 [m]
+};
+
+// 그리퍼가 비었나. 물체 폭을 알면 손가락 안쪽 간격이 폭보다 많이 작을 때, 모르면 끝까지 닫혔을 때
+//   grip: gripper_left_joint 값 (모르면 호출 쪽에서 gripper_lower 를 넣는다 = 빈손 쪽)
+//   joint_gap: finger_gap(model, grip) 결과. 모델이 없으면 nullopt → 폭을 몰라도 같은 끝까지-닫힘 판정
+EmptyHandResult check_empty_hand(
+  double grip, double width, double depth, std::optional<double> joint_gap, const EmptyHandParams & p);
+
+// 모델로 finger_gap 을 계산해 위 함수를 부른다 (model 이 nullptr 이면 폭 판정 생략)
+EmptyHandResult check_empty_hand(
+  double grip, double width, double depth, const recycle_kinematics::RobotModel * model,
+  const EmptyHandParams & p);
+
+// 운반 중 "쥐고 있음" 상태. 연속 debounce 번 빈손이면 false 로 바꾼다
+class HoldingTracker
+{
+public:
+  explicit HoldingTracker(int debounce = 3);
+
+  // PICK 성공: 쥔 물체의 폭·깊이를 기억하고 true
+  void grasped(double width, double depth);
+  // 놓음·그리퍼 열기·PICK 실패 등: false
+  void released();
+  // 주기 판정 한 번. holding 중 빈손이 debounce 번 연속이면 false 로 바꾸고 true 를 돌려준다
+  bool update(bool empty_now);
+
+  bool holding() const { return holding_; }
+  double width() const { return width_; }
+  double depth() const { return depth_; }
+  int empty_count() const { return empty_count_; }
+
+private:
+  int debounce_;
+  bool holding_ = false;
+  double width_ = 0.0, depth_ = 0.0;
+  int empty_count_ = 0;
+};
+
+}  // namespace recycle_manipulation

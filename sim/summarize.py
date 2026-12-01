@@ -31,6 +31,33 @@ def state_at(transitions, wall):
     return cur
 
 
+def row_durations(rows):
+    """truth.jsonl 각 줄이 대표하는 시간 [s, 시뮬레이션]: 다음 줄까지의 t 차이 (마지막 줄은 간격의 중앙값).
+    기록 주기(truth_log.py --hz, sim.env TRUTH_HZ)가 1 Hz 가 아니어도 줄 수가 아니라 시간으로 센다."""
+    ts = [r.get('t') for r in rows]
+    dts = [max(0.0, b - a) for a, b in zip(ts, ts[1:]) if a is not None and b is not None]
+    typical = sorted(dts)[len(dts) // 2] if dts else 1.0
+    out = []
+    for i, t in enumerate(ts):
+        nxt = ts[i + 1] if i + 1 < len(ts) else None
+        out.append(max(0.0, nxt - t) if t is not None and nxt is not None else typical)
+    return out
+
+
+def amcl_error_stats(rows, limit=0.10):
+    """AMCL 위치 오차 [m]: (평균, 최대, limit 를 넘은 시간 [s]) 또는 None (평균·최대는 기록 줄 기준, 시간은 t 기준)."""
+    errs, over = [], 0.0
+    for r, dt in zip(rows, row_durations(rows)):
+        if 'base' in r and 'amcl' in r:
+            e = ((r['base'][0] - r['amcl'][0]) ** 2 + (r['base'][1] - r['amcl'][1]) ** 2) ** 0.5
+            errs.append(e)
+            if e > limit:
+                over += dt
+    if not errs:
+        return None
+    return sum(errs) / len(errs), max(errs), over
+
+
 def truth_report(run, sc):
     """truth.jsonl (sim/truth_log.py): AMCL 오차, 물품이 쓰러진·떨어진 시각과 그때 미션 상태."""
     rows = []
@@ -41,11 +68,11 @@ def truth_report(run, sc):
     if not rows:
         return []
     out = []
-    errs = [((r['base'][0] - r['amcl'][0]) ** 2 + (r['base'][1] - r['amcl'][1]) ** 2) ** 0.5
-            for r in rows if 'base' in r and 'amcl' in r]
-    if errs:
-        out.append(f'AMCL 위치 오차 (실제 대비): 평균 {sum(errs) / len(errs):.3f} m, 최대 {max(errs):.3f} m '
-                   f'(0.10 m 넘은 시간 {sum(e > 0.10 for e in errs)} s)')
+    stats = amcl_error_stats(rows)
+    if stats:
+        mean, peak, over = stats
+        out.append(f'AMCL 위치 오차 (실제 대비): 평균 {mean:.3f} m, 최대 {peak:.3f} m '
+                   f'(0.10 m 넘은 시간 {over:.1f} s)')
     transitions = []
     try:
         for l in open(os.path.join(run, 'mission.log')):
@@ -60,7 +87,7 @@ def truth_report(run, sc):
             p = r.get('objects', {}).get(obj['name'])
             if p and p[2] < 0.045:
                 out.append(f'  {obj["name"]} 바닥에 닿음: 위치 ({p[0]:.2f}, {p[1]:.2f}), 미션 상태 '
-                           f'{state_at(transitions, r.get("wall", 0.0))} (sim {r["t"]:.0f} s)')
+                           f'{state_at(transitions, r.get("wall", 0.0))} (sim {r["t"]:.1f} s)')
                 break
     return out
 

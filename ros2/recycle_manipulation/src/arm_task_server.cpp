@@ -14,7 +14,9 @@
 #include "rclcpp_action/rclcpp_action.hpp"
 #include "recycle_interfaces/action/arm_task.hpp"
 #include "recycle_manipulation/arm_planner.hpp"
+#include "recycle_manipulation/grasp_state.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include "tf2_ros/buffer.hpp"
@@ -53,6 +55,8 @@ public:
     gripper_time_ = declare_parameter("gripper.time", 1.5);
     empty_threshold_ = declare_parameter("gripper.empty_threshold", 0.004);
     width_tolerance_ = declare_parameter("gripper.width_tolerance", 0.008);  // 손가락 패드 두께 미실측 (todo #6)
+    holding_ = HoldingTracker(static_cast<int>(declare_parameter("holding_debounce", 3)));
+    joint_state_timeout_ = declare_parameter("holding_joint_state_timeout", 0.5);
     for (const auto & name : declare_parameter("place_poses", std::vector<std::string>{"drop"})) {
       place_[name] = declare_parameter("place." + name, std::vector<double>{0.0, 0.26, 0.20, 45.0});
     }
@@ -65,6 +69,11 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         for (size_t i = 0; i < msg->name.size() && i < msg->position.size(); ++i) {
           joints_[msg->name[i]] = msg->position[i];
+          if (msg->name[i] == "gripper_left_joint") {
+            gripper_stamp_ = now();  // 받은 시각 (holding 판정의 오래됨 검사용)
+            ++gripper_seq_;
+            gripper_seen_ = true;
+          }
         }
       }, opts);
     desc_sub_ = create_subscription<std_msgs::msg::String>(
@@ -96,6 +105,12 @@ public:
         std::thread([this, handle]() {execute(handle);}).detach();
       },
       rcl_action_server_get_default_options(), group_);
+
+    // 운반 중 물체를 쥐고 있는지. 늦게 구독해도 마지막 값을 받게 transient_local
+    holding_pub_ = create_publisher<std_msgs::msg::Bool>(
+      "/manipulation/holding", rclcpp::QoS(1).reliable().transient_local());
+    publish_holding();  // 시작 때 false
+    holding_timer_ = create_wall_timer(100ms, [this]() {holding_tick();});
   }
 
 private:
@@ -208,6 +223,9 @@ private:
 
   std::string gripper(double position, const std::shared_ptr<ServerHandle> & handle)
   {
+    if (recycle_manipulation::gripper_still_open(position, open_position_, close_position_)) {
+      set_holding(false, 0.0, 0.0, "그리퍼 열기");  // PICK 시작·PLACE 놓기 모두 여기로 연다
+    }
     FollowJT::Goal goal;
     goal.trajectory.joint_names = {"gripper_left_joint"};
     trajectory_msgs::msg::JointTrajectoryPoint p;
@@ -234,6 +252,14 @@ private:
           std::lock_guard<std::mutex> lock(mutex_);
           result->gripper_position = joints_.count("gripper_left_joint") ? joints_.at("gripper_left_joint") : NAN;
         }
+        if (handle->get_goal()->task == ArmTask::Goal::PICK) {
+          // 집기 성공(닫은 뒤·들어 올린 뒤 검사 통과) → 쥠, 실패 → 안 쥠. 결과보다 먼저 알린다
+          if (ok) {
+            set_holding(true, handle->get_goal()->object_width_m, handle->get_goal()->grasp_depth_m, "집음");
+          } else {
+            set_holding(false, 0.0, 0.0, "집기 실패");
+          }
+        }
         if (handle->is_canceling()) {
           handle->canceled(result);
         } else if (ok) {
@@ -259,6 +285,9 @@ private:
 
     std::string err;
     if (goal->task == ArmTask::Goal::HOME || goal->task == ArmTask::Goal::CARRY) {
+      if (goal->task == ArmTask::Goal::HOME && gripper_still_open()) {
+        set_holding(false, 0.0, 0.0, "HOME, 그리퍼 열림");
+      }
       err = move(planner_->plan_carry(*q, goal->task == ArmTask::Goal::HOME ?
         std::optional<double>(0.0) : std::nullopt), handle);
       return done(err.empty(), err.empty() ? "운반 자세" : err);
@@ -326,6 +355,7 @@ private:
     }
     // PLACE: 운반 중 떨어뜨렸으면 놓을 것이 없다 (물체 폭을 줄 때만 검사)
     if (goal->object_width_m > 0.0 && empty_hand(goal->object_width_m, goal->grasp_depth_m, "놓기 전")) {
+      set_holding(false, 0.0, 0.0, "놓기 전 빈손");
       return done(false, "운반 중 떨어뜨림 (놓기 전 빈손)");
     }
     if (!(err = move(plan.approach, handle)).empty()) {return done(false, err);}
@@ -342,33 +372,97 @@ private:
     if (!joints_.count("gripper_left_joint")) {
       return false;  // 관절 값이 없으면 empty_hand 가 빈손으로 판정한다
     }
-    return joints_.at("gripper_left_joint") >= open_position_ - 0.1 * (open_position_ - close_position_);
+    return recycle_manipulation::gripper_still_open(joints_.at("gripper_left_joint"), open_position_,
+             close_position_);
   }
+
+  EmptyHandParams empty_params() const {return {gripper_lower_, empty_threshold_, width_tolerance_};}
 
   // 그리퍼가 비었나. 물체 폭을 알면 손가락 안쪽 간격이 폭보다 많이 작을 때, 모르면 끝까지 닫혔을 때
   bool empty_hand(double width, double depth, const char * when)
   {
-    double grip;
+    EmptyHandResult r;
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      grip = joints_.count("gripper_left_joint") ? joints_.at("gripper_left_joint") : gripper_lower_;
+      const double grip = joints_.count("gripper_left_joint") ? joints_.at("gripper_left_joint") : gripper_lower_;
+      r = check_empty_hand(grip, width, depth, model_.get(), empty_params());
     }
-    if (width <= 0.0 || !model_) {
-      return grip <= gripper_lower_ + empty_threshold_;
+    if (r.by_width) {
+      RCLCPP_INFO(get_logger(), "%s 손가락 안쪽 간격 %.1f mm (물체 %.1f mm, 깊이 %.0f mm)", when, r.inner_gap * 1000,
+        width * 1000, depth * 1000);
     }
-    // 손가락 부위별 안쪽 면 (관절 프레임 간격 대비, gripper_left_palm.stl 측정):
-    //   손끝 패드 +8 mm, 중간(파지 깊이 ≈3 cm) −6 mm, 뿌리 블록(≈4.4 cm) −24 mm
-    const double face = depth >= 0.04 ? -0.024 : depth >= 0.02 ? -0.006 : 0.008;
-    const double gap = recycle_kinematics::finger_gap(*model_, grip) + face;
-    RCLCPP_INFO(get_logger(), "%s 손가락 안쪽 간격 %.1f mm (물체 %.1f mm, 깊이 %.0f mm)", when, gap * 1000,
-      width * 1000, depth * 1000);
-    return gap < width - width_tolerance_;
+    return r.empty;
+  }
+
+  // holding 상태를 바꾸고 바로 알린다 (true 면 쥔 물체의 폭·깊이를 기억)
+  void set_holding(bool on, double width, double depth, const char * why)
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const bool was = holding_.holding();
+    if (on) {
+      holding_.grasped(width, depth);
+    } else {
+      holding_.released();
+    }
+    if (was != on) {
+      RCLCPP_INFO(get_logger(), "holding %s (%s)", on ? "true" : "false", why);
+    }
+    publish_holding_locked();
+  }
+
+  void publish_holding()
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    publish_holding_locked();
+  }
+
+  // mutex_ 를 잡은 채로 부른다 (값 읽기와 발행 순서가 뒤바뀌지 않게)
+  void publish_holding_locked()
+  {
+    std_msgs::msg::Bool msg;
+    msg.data = holding_.holding();
+    holding_pub_->publish(msg);
+  }
+
+  // 10 Hz: 쥐고 있는 동안 최신 그리퍼 값으로 빈손을 판정한다. 연속 holding_debounce 번이면 false
+  void holding_tick()
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (holding_.holding()) {
+      const auto it = joints_.find("gripper_left_joint");
+      const double age = gripper_seen_ ? (now() - gripper_stamp_).seconds() : INFINITY;
+      if (it == joints_.end() || age > joint_state_timeout_) {
+        // 그리퍼 값이 오래됐으면 그것만으로 false 로 바꾸지 않는다 (마지막 값 유지)
+        RCLCPP_WARN_THROTTLE(get_logger(), steady_clock_, 2000,
+          "joint_states 그리퍼 값이 오래됨 (%.2f s) → holding 판정 보류", age);
+      } else {
+        const double grip = it->second;
+        if (gripper_seq_ == holding_used_seq_) {
+          return publish_holding_locked();
+        }
+        holding_used_seq_ = gripper_seq_;
+        // 운반 중에는 "끝까지 닫힘" 기준만 (폭 기준은 쥔 물체가 조금 눌려도 빈손으로 나와, 쥔 채 떨어뜨림으로 오판할 수 있다.
+        // 떨어지면 손가락이 끝까지 닫힌다 — Isaac 캔 낙하 직후 그리퍼 -0.009)
+        const bool empty = check_empty_hand(grip, 0.0, 0.0, nullptr, empty_params()).empty;
+        if (holding_.update(empty)) {
+          RCLCPP_WARN(get_logger(), "운반 중 빈손 감지 (그리퍼 %.4f)", grip);
+        }
+      }
+    }
+    publish_holding_locked();
   }
 
   PlannerConfig config_;
   std::string base_frame_;
   double open_position_, close_position_, gripper_time_, empty_threshold_, gripper_lower_ = -0.01;
   double width_tolerance_ = 0.008;
+  double joint_state_timeout_ = 0.5;
+  HoldingTracker holding_;  // mutex_ 로 보호
+  rclcpp::Time gripper_stamp_;  // 마지막으로 gripper_left_joint 를 받은 시각 (노드 시계)
+  bool gripper_seen_ = false;
+  uint64_t gripper_seq_ = 0;       // 받은 그리퍼 샘플 수
+  uint64_t holding_used_seq_ = 0;  // holding 판정에 마지막으로 쓴 샘플 (같은 샘플을 debounce 에 여러 번 세지 않음)
+  rclcpp::Clock steady_clock_{RCL_STEADY_TIME};  // 로그 throttle 용 (시뮬레이션 시계가 멈춰도 동작)
   std::map<std::string, std::vector<double>> place_;
   std::mutex mutex_;
   std::atomic<bool> busy_{false};
@@ -384,6 +478,8 @@ private:
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
   rclcpp_action::Client<FollowJT>::SharedPtr arm_client_, gripper_client_;
   rclcpp_action::Server<ArmTask>::SharedPtr server_;
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr holding_pub_;
+  rclcpp::TimerBase::SharedPtr holding_timer_;
 };
 
 }  // namespace recycle_manipulation

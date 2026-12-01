@@ -99,6 +99,9 @@ if [ "$SIM_MODE" = docker ]; then
   fi
   if [ "$ROS_MODE" = image ]; then ensure_container "$ROSC" "$ROS_IMAGE"
   else docker start "$ROSC" >/dev/null 2>&1 || die "ROS 컨테이너 없음: $ROSC"; fi
+  for c in "$ROSC" "$ISAAC"; do  # 백그라운드 프로세스를 자기 그룹으로 띄우는 데 필요 (docker_bg)
+    docker exec "$c" sh -c 'command -v setsid' >/dev/null 2>&1 || die "컨테이너 $c 에 setsid 없음 (util-linux)"
+  done
   # 컨테이너의 Isaac 은 Lyrical 이 없어 내장 Jazzy 브리지로 통신한다
   ENV_ISAAC="export ROS_DOMAIN_ID=$SIM_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_DISTRO=jazzy RMW_IMPLEMENTATION=rmw_fastrtps_cpp LD_LIBRARY_PATH=\${LD_LIBRARY_PATH:-}:/isaac-sim/exts/isaacsim.ros2.core/jazzy/lib"
   ISAAC_PY=/isaac-sim/python.sh
@@ -111,18 +114,37 @@ else
 fi
 
 # 명령 실행: ROS 쪽 / Isaac 쪽. *_bg 는 백그라운드 (로그는 작업 폴더의 <이름>.log)
-BG_PGIDS="${SIM_WORK:-/tmp}/ros.pgids"      # native: 띄운 ROS 프로세스 그룹 (정리·다음 실행 때 잔여물 정리)
-ISAAC_PGIDS="${SIM_WORK:-/tmp}/isaac.pgids"
+# 띄운 프로세스 그룹(PGID)을 파일에 적어 두고 정리할 때 그 그룹만 끝낸다 (같은 PC·컨테이너의 남의 ROS 프로세스는 건드리지 않음).
+#   native: 호스트의 $SIM_WORK/*.pgids
+#   docker: 컨테이너 안 파일 (ROS = $ROS_WORK/ros.pgids, Isaac = $ISAAC_WORK/isaac.pgids). 작업 폴더는 stop_all 뒤에 지우고
+#           다시 만들므로, 이전 실행이 남긴 파일은 시작할 때의 stop_all 이 먼저 읽어 정리한다.
+if [ "$SIM_MODE" = native ]; then
+  BG_PGIDS="${SIM_WORK:-/tmp}/ros.pgids"
+  ISAAC_PGIDS="${SIM_WORK:-/tmp}/isaac.pgids"
+else
+  BG_PGIDS="$ROS_WORK/ros.pgids"
+  ISAAC_PGIDS="$ISAAC_WORK/isaac.pgids"
+fi
 isaac_sh() {
   if [ "$SIM_MODE" = native ]; then bash -c "$ENV_ISAAC; $1"
   else docker exec "$ISAAC" bash -c "$1"; fi
+}
+# docker: 컨테이너 안에서 명령을 setsid 로 새 프로세스 그룹에 띄우고 PGID 를 컨테이너 안 파일에 적는다. PGID 를 출력.
+# 그룹에는 LV3SIM_PG=<pgid 파일> 환경 변수를 붙여 둔다 → 정리할 때 PGID 가 남의 프로세스로 재사용됐는지 확인 (stop_groups_in).
+# docker exec -d 대신 기다리는 exec 안에서 & 로 띄워, 돌아왔을 때 PGID 가 이미 파일에 있다 (곧바로 정리돼도 놓치지 않음).
+docker_bg() {  # 컨테이너 pgid파일 명령 [docker exec 옵션...]
+  local c="$1" f="$2" cmd="$3"; shift 3
+  docker exec "$@" "$c" bash -c 'LV3SIM_PG="$2" setsid bash -c "$1" < /dev/null > /dev/null 2>&1 &
+    echo $! >> "$2"; echo $!' _ "$cmd" "$f"
 }
 ros_bg() {  # 이름 명령
   if [ "$SIM_MODE" = native ]; then
     setsid bash -c "$ENV_ROS; $2 > $ROS_WORK/$1.log 2>&1" < /dev/null > /dev/null 2>&1 &
     echo "$!" >> "$BG_PGIDS"; eval "BGPID_$1=$!"
   else
-    docker exec -d "$ROSC" bash -c "$ENV_ROS; $2 > $ROS_WORK/$1.log 2>&1"
+    local g
+    g="$(docker_bg "$ROSC" "$BG_PGIDS" "$ENV_ROS; $2 > $ROS_WORK/$1.log 2>&1")" || die "ROS 컨테이너에서 $1 시작 실패"
+    eval "BGPID_$1=$g"
   fi
 }
 ros_has() {  # 정규식 파일 — ROS 작업 폴더의 로그에 있나
@@ -147,14 +169,6 @@ isaac_untar() {
 }
 
 # ---------------------------------------------------------------- 정리
-stop_in() {  # docker: 컨테이너 패턴 → 해당 프로세스를 INT → KILL
-  local c="$1" pat="$2" pids
-  pids="$(docker exec "$c" pgrep -f "$pat" 2>/dev/null || true)"
-  [ -n "$pids" ] && docker exec "$c" kill -INT $pids 2>/dev/null || true
-  sleep 3
-  pids="$(docker exec "$c" pgrep -f "$pat" 2>/dev/null || true)"
-  [ -n "$pids" ] && docker exec "$c" kill -9 $pids 2>/dev/null || true
-}
 stop_groups() {  # native: 파일에 적힌, 이 스크립트가 띄운 프로세스 그룹만 INT → KILL (남의 프로세스는 건드리지 않음)
   local f="$1" g
   [ -f "$f" ] || return 0
@@ -163,13 +177,31 @@ stop_groups() {  # native: 파일에 적힌, 이 스크립트가 띄운 프로�
   for g in $(cat "$f"); do kill -KILL -- "-$g" 2>/dev/null || true; done
   rm -f "$f"
 }
-ROS_PAT='lv3_ws/install|ros2 launch|ros2 bag|ros2_control_node|robot_state_publisher|controller_manager/spawner|truth_log.py'
+# docker: stop_groups 와 같되 컨테이너 안 파일의 그룹. (예전처럼 pgrep -f 패턴으로 끄면 같은 컨테이너의 다른 사람·다른
+# 세션 ros2 프로세스까지 죽었다 → 이 스크립트가 띄운 그룹만.) 컨테이너가 재시작돼 PID 가 재사용됐을 수 있으므로,
+# 그룹 리더가 살아 있으면 LV3SIM_PG 표식이 있는 그룹만 끈다. 리더가 없으면 그 PGID 는 재사용될 수 없어 (남은 것은 원래 그룹) 끈다.
+stop_groups_in() {  # 컨테이너 pgid파일
+  docker exec "$1" bash -c '
+    f="$1"; [ -f "$f" ] || exit 0
+    gs=""
+    for g in $(cat "$f"); do
+      case "$g" in ""|*[!0-9]*) continue ;; esac
+      if [ ! -e "/proc/$g" ] || grep -qaF -- "LV3SIM_PG=$f" "/proc/$g/environ" 2>/dev/null; then gs="$gs $g"; fi
+    done
+    for g in $gs; do kill -INT -- "-$g" 2>/dev/null; done
+    if [ -n "$gs" ]; then
+      sleep 3
+      for g in $gs; do kill -KILL -- "-$g" 2>/dev/null; done
+    fi
+    rm -f "$f"
+    exit 0' _ "$2" 2>/dev/null || true
+}
 stop_ros() {
-  if [ "$SIM_MODE" = native ]; then stop_groups "$BG_PGIDS"; else stop_in "$ROSC" "$ROS_PAT"; fi
+  if [ "$SIM_MODE" = native ]; then stop_groups "$BG_PGIDS"; else stop_groups_in "$ROSC" "$BG_PGIDS"; fi
 }
 stop_all() {
   if [ "$SIM_MODE" = native ]; then stop_groups "$BG_PGIDS"; stop_groups "$ISAAC_PGIDS"
-  else stop_in "$ROSC" "$ROS_PAT"; stop_in "$ISAAC" 'recycle_scene.py'; fi
+  else stop_groups_in "$ROSC" "$BG_PGIDS"; stop_groups_in "$ISAAC" "$ISAAC_PGIDS"; fi
 }
 collect_logs() {  # 작업 폴더 → sim/runs/<시각>/
   if [ "$SIM_MODE" = native ]; then
@@ -206,7 +238,7 @@ if [ "$BUILD" = 1 ]; then
       > "$RUN/build.log" 2>&1 || die "빌드 실패 ($RUN/build.log)"
   else
     log "ROS 워크스페이스 빌드 (컨테이너 $ROSC)"
-    XACRO_DOCKER="$ROSC" WAFFLE_REPO="$WAFFLE_REPO" "$ROOT/docker/container_build.sh" \
+    XACRO_DOCKER="$ROSC" WAFFLE_REPO="$WAFFLE_REPO" CONTAINER_WS="$ROS_WS" "$ROOT/docker/container_build.sh" \
       --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py \
       > "$RUN/build.log" 2>&1 || die "빌드 실패 ($RUN/build.log)"
   fi
@@ -268,7 +300,8 @@ else
     docker cp "$xa" "$ISAAC:$ISAAC_WORK/.xauth" >/dev/null && rm -f "$xa"
     XAUTH_ENV=(-e XAUTHORITY=$ISAAC_WORK/.xauth)
   fi
-  docker exec -d -e DISPLAY="${DISPLAY:-}" "${XAUTH_ENV[@]}" "$ISAAC" bash -c "$ENV_ISAAC; $SCENE_CMD"
+  docker_bg "$ISAAC" "$ISAAC_PGIDS" "$ENV_ISAAC; $SCENE_CMD" -e DISPLAY="${DISPLAY:-}" "${XAUTH_ENV[@]}" > /dev/null \
+    || die "Isaac 컨테이너에서 장면 시작 실패"
 fi
 for _ in $(seq 1 300); do
   isaac_has '준비 완료' out/scene.log && break
@@ -296,7 +329,7 @@ arm_home() {
     sleep 5
   done
   if [ "$SIM_MODE" = native ]; then kill -INT -- "-$BGPID_heartbeat" 2>/dev/null || true
-  else stop_in "$ROSC" 'topic pub -r 10 /safety/heartbeat'; fi
+  else docker exec "$ROSC" bash -c 'kill -INT -- "-$1"' _ "$BGPID_heartbeat" 2>/dev/null || true; fi
   return $ok
 }
 # 카메라 pitch 보정: Isaac 에서 차체 기울기는 팔 자세에 따라 달라진다 (팔을 앞으로 뻗은 시작 자세 ≈ 8.5° 숙임,
@@ -366,8 +399,8 @@ ros_bg perception "ros2 launch recycle_perception perception.launch.py use_sim_t
   $([ "$PROJECT3" = 1 ] && echo 'detector:=region localizer:=false' || echo 'detector:=sim_color') \
   vlm:=$([ "$VLM" = 1 ] && echo true || echo false) vlm_enforce:=$([ "$ENFORCE" = 1 ] && echo true || echo false) \
   vlm_model:=$VLM_MODEL ollama_url:=$OLLAMA_URL"
-# 실제 위치 기록 (차체·AMCL·물품, 1 Hz) → truth.jsonl. summarize.py 가 AMCL 오차·물품이 움직인 시각을 뽑는다
-ros_bg truth "python3 $ROS_WORK/truth_log.py $ROS_WORK/truth.jsonl"
+# 실제 위치 기록 (차체·AMCL·물품, TRUTH_HZ — 기본 1 Hz) → truth.jsonl. summarize.py 가 AMCL 오차·물품이 움직인 시각을 뽑는다
+ros_bg truth "python3 $ROS_WORK/truth_log.py $ROS_WORK/truth.jsonl --hz ${TRUTH_HZ:-1}"
 [ "$RECORD" = 1 ] && ros_bg record "ros2 launch recycle_bringup record.launch.py output:=$ROS_WORK/bag images:=false"
 ros_bg mission "ros2 run recycle_mission mission_manager --ros-args \
   --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \

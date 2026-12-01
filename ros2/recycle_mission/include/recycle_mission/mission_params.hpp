@@ -50,6 +50,7 @@ struct MissionParams
   double stop_distance_m = 0.25;
   double front_half_angle_deg = 30.0;
   double final_front_half_angle_deg = 15.0;
+  double reverse_half_angle_deg = 15.0;  // 후진(받침대에서 물러나기) 때 뒤쪽 섹터 반각
   double obstacle_wait_s = 5.0;
 
   // 탐색
@@ -69,6 +70,30 @@ struct MissionParams
   double final_pre_m = 0.40;
   // 물품을 든 동안 속도 비율 (odom 이동 max_linear·max_angular, Nav2 /speed_limit). 감속·회전 때 물품이 빠지지 않게
   double carry_speed_scale = 0.5;
+  // 든 동안 각가속 [rad/s²]: 미션 odom 회전 명령 변화율 + Nav2 MPPI (nav_controller_node 의 nav_az_param). 0 = 끔
+  double carry_angular_accel_rps2 = 0.0;
+  double nav_angular_accel_rps2 = 0.0;  // 빈손일 때 되돌릴 Nav2 az_max (0 = 건드리지 않음)
+  std::string nav_controller_node = "/controller_server";
+  std::string nav_az_param = "FollowPath.az_max";
+  // 운반 중 떨어뜨림: arm_task_server 의 holding 이 false 가 되면 멈추고, stations 모드에서는 손끝이 있던 곳 주변
+  // 바닥을 region_item_detector 의 임시 floor 영역으로 찾아 위에서 다시 집는다
+  bool drop_recover = true;
+  std::string holding_topic = "/manipulation/holding";
+  std::string ee_frame = "end_effector_link";
+  std::string floor_region_topic = "/recycle/floor_regions";
+  double drop_search_half_m = 0.7;       // 손끝 위치 중심 탐색 영역 반폭 [m] (map)
+  double drop_observe_dist_m = 1.25;      // 탐색 영역 중심을 이 거리에서 바라봄 (D435 는 0.40 m 부터)
+  int drop_observe_poses = 8;            // 둘레 후보 자리 수 (가까운 순, Nav2 로 갈 수 있는 곳)
+  int drop_observe_tries = 3;            // 한 번 찾기에서 관측해 볼 자리 수
+  int drop_max_attempts = 2;             // 찾기·집기 시도. 넘으면 정지하고 다시 지시를 기다림
+  double drop_dwell_s = 2.0;             // 각 자리에서 관측 시간
+  double drop_upright_min_height_m = 0.085;  // 이보다 높으면 서 있는 것으로 보고 윗부분을 위에서 집음
+  double drop_upright_top_m = 0.025;     // 서 있을 때 파지 높이 = 보이는 높이 − 이 값
+  double drop_size_tol_m = 0.025;        // 바닥 후보 높이 vs 클래스 누운 폭·선 높이 허용 차
+  double drop_axis_min_consistency = 0.8;  // 누운 물체 축 방향 일관성 하한 (axis_consistency)
+  double drop_length_tol_m = 0.03;       // 누운 물체 보이는 길이 vs floor_length_m 허용 차
+  double drop_timeout_s = 300.0;         // 떨어뜨린 뒤 다시 집기까지 전체 시간 상한 (넘으면 정지)
+  double drop_nav_timeout_s = 90.0;      // 관측 자리 하나로 가는 Nav2 시간 상한
   std::string speed_limit_topic = "/speed_limit";  // 빈 문자열 = Nav2 에 보내지 않음
   double pick_backout_m = 0.40;  // stations: PICK 뒤 회전 없이 후진하는 거리 (받침대에서 떨어지기). 0 = 안 함
   double final_tolerance_m = 0.03;

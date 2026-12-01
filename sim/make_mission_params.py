@@ -49,7 +49,9 @@ def speed_lines():
     s = drive_speed.load(os.path.join(root, 'config', 'drive_speed.yaml'))
     return ['    max_linear_mps: %.3f   # drive_speed.precise_linear' % s['precise_linear'],
             '    max_angular_rps: %.3f  # drive_speed.precise_angular' % s['precise_angular'],
-            '    carry_speed_scale: %.3f  # drive_speed.carry_scale' % s['carry_scale']]
+            '    carry_speed_scale: %.3f  # drive_speed.carry_scale' % s['carry_scale'],
+            '    carry_angular_accel_rps2: %.3f  # drive_speed.carry_angular_accel' % s['carry_angular_accel'],
+            '    nav_angular_accel_rps2: %.3f  # drive_speed.nav_angular_accel (운반 뒤 Nav2 az_max 복원)' % s['nav_angular_accel']]
 
 
 def project3(sc, use_vlm, path):
@@ -88,6 +90,13 @@ def project3(sc, use_vlm, path):
                   '      grasp_width_m: %.4f' % width, '      grasp_depth_m: %.4f' % depth,
                   '      grasp_reach_y_m: %.3f' % p3_assets.REACH_Y[cls],
                   '      grasp_inward_m: 0.0', '      object_length_m: 0.0', '      place_pose: bin']
+        (fx, fy), fz, fw, fin = p3_assets.FLOOR_GRASP[cls]
+        lines += ['      floor_grasp_cell: [%.3f, %.3f]   # 떨어뜨린 물품을 바닥에서 위로 (누운 물품)' % (fx, fy),
+                  '      floor_grasp_height_m: %.4f' % fz, '      floor_approach_pitch_deg: 90.0',
+                  '      floor_grasp_width_m: %.4f' % fw, '      floor_grasp_inward_m: %.3f' % fin,
+                  '      floor_upright_height_m: %.3f' % p3_assets.FLOOR_UPRIGHT_H[cls],
+                  '      floor_length_m: %.3f   # 누웠을 때 길이 (끝면만 보여 축이 틀린 경우·다른 종류 거르기)'
+                  % p3_assets.FLOOR_UPRIGHT_H[cls]]
     print('\n'.join(lines))
 
 

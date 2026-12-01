@@ -39,6 +39,14 @@ BaseDecision limit_base(const Twist2D & request, const Twist2D & previous, doubl
 // 목표 0 으로 가속 제한을 지키며 줄인다 (timeout, E-stop 이 아닌 정지)
 Twist2D decay_to_zero(const Twist2D & previous, double dt, const BaseLimits & limits);
 
+// ---------------------------------------------------------------- 운용 판정
+// heartbeat 상태 변화. lost 일 때만 실행 중인 팔·그리퍼 궤적을 취소한다 (끊긴 동안 매 주기 다시 취소하지 않게)
+enum class HeartbeatEdge { none, lost, restored };
+HeartbeatEdge heartbeat_edge(bool was_ok, bool now_ok);
+
+// 연속 스트림 모드를 켜도 되는가: sim(use_sim_time) 이거나 실물 허용(stream.allow_hardware) 을 명시했을 때만
+bool stream_allowed(bool enabled, bool use_sim_time, bool allow_hardware);
+
 // ---------------------------------------------------------------- 궤적
 struct TrajectoryPoint
 {

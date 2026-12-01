@@ -250,10 +250,10 @@ footer { margin-top: 48px; font-size: 0.82rem; color: var(--muted); border-top: 
     <span class="fact">Nav2 (AMCL · MPPI)</span>
     <span class="fact">VLM qwen3-vl:4b (Ollama)</span>
     <span class="fact">ROS 패키지 8개</span>
-    <span class="fact">단위 테스트 103 · 실패 0</span>
+    <span class="fact">단위 테스트 131 · 실패 0</span>
     <span class="fact">기준선 waffle-mpx-lyrical 9fbf0c1</span>
   </div>
-  <p class="status-line"><b>현재 상태 (Isaac)</b> 말로 지시 → 주행 → 인지 → VLM 확인 → 집기 → 운반 → 수거함 넣기까지 <b>종이팩으로 성공</b> (실제 위치로 확인). 캔은 운반 중 회전할 때, 페트병은 집을 때 빠짐 (원인 4장) · <b>실물 로봇 미시험</b> · VLA 는 Gate 경유로 실행되지만 <b>아직 물건을 집지 못함</b> (2.2-1)</p>
+  <p class="status-line"><b>현재 상태 (Isaac)</b> 말로 지시 → 주행 → 인지 → VLM 확인 → 집기 → 운반 → 수거함 넣기까지 <b>종이팩으로 성공</b> (실제 위치로 확인). 캔은 운반 중 회전할 때, 페트병은 집을 때 빠짐 (원인 4장) · <b>운반 중 떨어뜨림은 즉시 감지해 멈추고 바닥에서 다시 찾음</b> (바닥에서 다시 집기는 아직 성공 사례 없음, 2.3) · <b>실물 로봇 미시험</b> · VLA 는 Gate 경유로 실행되지만 <b>아직 물건을 집지 못함</b> (2.2-1)</p>
 </header>
 
 <!-- ============================== 1 노드 구성 ============================== -->
@@ -347,7 +347,7 @@ footer { margin-top: 48px; font-size: 0.82rem; color: var(--muted); border-top: 
     <article class="card" style="--c:var(--percep)">
       <div class="hd"><h4>region_item_detector</h4><span class="where">구현 · C++ · Pi</span></div>
       <p class="role"><strong>왜:</strong> 받침대 위 물체가 어디 있고 무엇인지(높이로) 찾는 인지 노드입니다. 학습 모델 없이 깊이만 써서 실물·시뮬레이션 모두 같게 동작하고, 수거함 안 확인에도 씁니다.</p>
-      <div class="d"><dl class="io"><dt>입출력</dt><dd>정렬 깊이 + TF → /recycle/objects · /recycle/bin_objects</dd><dt>수치</dt><dd>위치 오차 2~4 cm, 종이팩 0.06~0.115 · 캔 0.115~0.17 · 페트 0.17~0.30 m</dd></dl></div>
+      <div class="d"><dl class="io"><dt>입출력</dt><dd>정렬 깊이 + TF → /recycle/objects · /recycle/bin_objects</dd><dt>수치</dt><dd>위치 오차 2~4 cm, 종이팩 0.06~0.115 · 캔 0.115~0.17 · 페트 0.17~0.30 m</dd><dt>바닥 영역</dt><dd>미션이 <code>/recycle/floor_regions</code> 로 준 임시 영역에서 바닥에 떨어진 물체를 찾음. 받침대·수거함·지도 장애물 근처 점은 빼고 덩어리로 나눔. 모든 물체에 주축 방향·길이 (<code>axis_yaw_rad</code> · <code>length_m</code>)</dd></dl></div>
     </article>
     <article class="card" style="--c:var(--percep)">
       <div class="hd"><h4>AMCL + 지도 (map_server)</h4><span class="where">Nav2 표준</span></div>
@@ -356,23 +356,23 @@ footer { margin-top: 48px; font-size: 0.82rem; color: var(--muted); border-top: 
     </article>
     <article class="card" style="--c:var(--mission)">
       <div class="hd"><h4>mission_manager</h4><span class="where">구현 · C++</span></div>
-      <p class="role"><strong>왜:</strong> 전체 순서를 정하는 두뇌입니다. 지시를 대기열에 넣고, 가까운 받침대부터 가서, 집으면 바로 그 수거함에 넣고 다음으로 갑니다. 한 번 본 받침대 내용은 기억해 다음 지시부터는 그곳으로 바로 갑니다. VLM 이 요청한 물건이 아니라고 하면 집지 않고 멈춰 다시 지시를 기다립니다. 마지막 정밀 이동은 <code>/odom</code>·<code>/scan</code> 을 직접 보고 냅니다.</p>
-      <div class="d"><dl class="io"><dt>서비스</dt><dd>/mission/collect (종류·구역) · /mission/start · /mission/stop</dd><dt>호출</dt><dd>/arm_task · navigate_to_pose · compute_path_to_pose · /recycle/vlm_check · /request_nomotion_update (AMCL 정지 재보정)</dd></dl></div>
+      <p class="role"><strong>왜:</strong> 전체 순서를 정하는 두뇌입니다. 지시를 대기열에 넣고, 가까운 받침대부터 가서, 집으면 바로 그 수거함에 넣고 다음으로 갑니다. 한 번 본 받침대 내용은 기억해 다음 지시부터는 그곳으로 바로 갑니다. VLM 이 요청한 물건이 아니라고 하면 집지 않고 멈춰 다시 지시를 기다립니다. 운반 중 떨어뜨리면(<code>/manipulation/holding</code>) 바로 멈추고 떨어진 곳 주변 바닥을 찾아 위에서 다시 집습니다. 마지막 정밀 이동은 <code>/odom</code>·<code>/scan</code> 을 직접 보고 냅니다.</p>
+      <div class="d"><dl class="io"><dt>서비스</dt><dd>/mission/collect (종류·구역) · /mission/start · /mission/stop</dd><dt>호출</dt><dd>/arm_task · navigate_to_pose · compute_path_to_pose · /recycle/vlm_check · /request_nomotion_update (AMCL 정지 재보정)</dd><dt>구독·발행</dt><dd>/manipulation/holding (운반 중 빈손) · /recycle/floor_regions (떨어진 곳 바닥 영역) · controller_server <code>FollowPath.az_max</code> (든 동안 각가속)</dd></dl></div>
     </article>
     <article class="card" style="--c:var(--nav)">
       <div class="hd"><h4>Nav2</h4><span class="where">upstream 설정 + 덮어쓰기</span></div>
       <p class="role"><strong>왜:</strong> 벽을 돌아 받침대·수거함 앞까지 가는 경로 계획과 주행. 마지막 몇 십 cm 는 미션이 직선으로 정밀하게 맞춥니다.</p>
-      <div class="d"><ul><li>Navfn planner · MPPI controller · velocity_smoother · collision_monitor</li><li>MPPI 0.26 m/s · 1.0 rad/s, 물품을 든 동안 절반 (<code>/speed_limit</code>) — 값은 <code>recycle_bringup/config/drive_speed.yaml</code> (Gate 와 같은 파일)</li></ul></div>
+      <div class="d"><ul><li>Navfn planner · MPPI controller · velocity_smoother · collision_monitor</li><li>MPPI 0.26 m/s · 1.0 rad/s, 물품을 든 동안 절반 (<code>/speed_limit</code>), 각가속 1.0 → 0.5 rad/s² (<code>carry_angular_accel</code>, 미션이 실행 중 바꿈) — 값은 <code>recycle_bringup/config/drive_speed.yaml</code> (Gate 와 같은 파일)</li></ul></div>
     </article>
     <article class="card" style="--c:var(--arm)">
       <div class="hd"><h4>arm_task_server</h4><span class="where">구현 · C++ · Pi</span></div>
       <p class="role"><strong>왜:</strong> 미션은 "여기를 집어라" 만 말하고, 실제 관절 궤적(위 → 내려가기 → 집기 → 들기 → 운반 자세)과 빈손 판정은 여기서 합니다. MoveIt 대신 해석적 IK 를 씁니다 (아래 참고).</p>
-      <div class="d"><dl class="io"><dt>액션</dt><dd>/arm_task (pick · place · home · carry)</dd><dt>내보냄</dt><dd>/safety/arm·gripper/follow_joint_trajectory → Safety Gate</dd></dl></div>
+      <div class="d"><dl class="io"><dt>액션</dt><dd>/arm_task (pick · place · home · carry)</dd><dt>내보냄</dt><dd>/safety/arm·gripper/follow_joint_trajectory → Safety Gate</dd><dt>holding</dt><dd><code>/manipulation/holding</code> (Bool, 10 Hz): 집으면 true, 운반 중 그리퍼가 끝까지 닫히면(빈손) 0.3 s 안에 false</dd></dl></div>
     </article>
     <article class="card" style="--c:var(--safety)">
       <div class="hd"><h4>safety_gate</h4><span class="where">구현 · C++ · Pi 예정 (mock·Isaac 확인)</span></div>
-      <p class="role"><strong>왜:</strong> upstream 하드웨어 계층에는 범위·NaN 검사와 E-stop 이 없습니다. Nav2·미션·팔 궤적·VLA 가 무엇을 내든 모터 앞에서 한 번 더 막는 곳입니다. 바퀴 명령이 0.3 s 끊기면 Gate 가 감속 정지합니다 (Gate 를 Pi 에서 돌리면 노트북·Wi-Fi 가 끊겨도 적용). 실행 중인 팔 궤적은 E-stop(<code>/safety/estop</code>)으로만 멈춥니다. Gate 가 죽으면 바퀴는 컨트롤러 timeout 으로 멈추지만 팔 궤적은 끝까지 갑니다 (KNOWN_ISSUES 2).</p>
-      <div class="d"><ul><li>관절 한계 −0.05 rad · 구간 속도 · 팔↔차체·바닥 충돌(상자 근사) · NaN · 관절 상태 신선도</li><li>바퀴 0.26 m/s · 1.0 rad/s · 가속 0.5 m/s² (<code>drive_speed.yaml</code>, 실물 첫 시험은 낮춰서) · 바퀴 입력 끊김 0.3 s · heartbeat (미션 실행 때 켬, 기본 꺼짐) · E-stop latch</li><li><strong>연속 스트림 모드</strong> (VLA 용, 기본 꺼짐, <code>safety_stream:=true</code>): 토픽으로 온 점 하나짜리 궤적이 채널 관절을 모두 담고 현재 관절값에서 팔 0.1 rad · 그리퍼 0.006 m 이하만 움직이면 첫 점 0.2 s 부터 받고, 앞 걸음이 스트림 걸음이면 새 걸음으로 교체 (0.1 s 보다 잦으면 거부). 위치만 받음 (velocities·accelerations·effort 가 있으면 거부). 액션 경로(arm_task_server) 동작은 끊지 않음. 걸음이 0.5 s 끊기면 현재 위치에서 정지. 나머지 검사는 같음. launch 전체에 켜지므로 실물에서는 끔 (2.2)</li></ul></div>
+      <p class="role"><strong>왜:</strong> upstream 하드웨어 계층에는 범위·NaN 검사와 E-stop 이 없습니다. Nav2·미션·팔 궤적·VLA 가 무엇을 내든 모터 앞에서 한 번 더 막는 곳입니다. 바퀴 명령이 0.3 s 끊기면 Gate 가 감속 정지합니다 (Gate 를 Pi 에서 돌리면 노트북·Wi-Fi 가 끊겨도 적용). 실행 중인 팔 궤적은 E-stop(<code>/safety/estop</code>) 또는 heartbeat 끊김(켰을 때)으로 멈춥니다. Gate 가 죽으면 바퀴는 컨트롤러 timeout 으로 멈추지만 팔 궤적은 끝까지 갑니다 (KNOWN_ISSUES 2).</p>
+      <div class="d"><ul><li>관절 한계 −0.05 rad · 구간 속도 · 팔↔차체·바닥 충돌(상자 근사) · NaN · 관절 상태 신선도</li><li>바퀴 0.26 m/s · 1.0 rad/s · 가속 0.5 m/s² (<code>drive_speed.yaml</code>, 실물 첫 시험은 낮춰서) · 바퀴 입력 끊김 0.3 s · heartbeat (미션 실행 때 켬, 기본 꺼짐) · E-stop latch</li><li><strong>연속 스트림 모드</strong> (VLA 용, 기본 꺼짐, <code>safety_stream:=true</code>): 토픽으로 온 점 하나짜리 궤적이 채널 관절을 모두 담고 현재 관절값에서 팔 0.1 rad · 그리퍼 0.006 m 이하만 움직이면 첫 점 0.2 s 부터 받고, 앞 걸음이 스트림 걸음이면 새 걸음으로 교체 (0.1 s 보다 잦으면 거부). 위치만 받음 (velocities·accelerations·effort 가 있으면 거부). 액션 경로(arm_task_server) 동작은 끊지 않음. 걸음이 0.5 s 끊기면 현재 위치에서 정지. 나머지 검사는 같음. 시뮬레이션(<code>use_sim_time</code>)·mock 에서만 켜지고, <code>mode:=hardware safety_stream:=true</code> 는 launch 가 거부 (2.2)</li></ul></div>
     </article>
     <article class="card" style="--c:var(--ctrl)">
       <div class="hd"><h4>ros2_control 컨트롤러</h4><span class="where">upstream 그대로</span></div>
@@ -468,6 +468,7 @@ footer { margin-top: 48px; font-size: 0.82rem; color: var(--muted); border-top: 
       <span class="st">PLACE</span><span class="ar">→</span><span class="st">VERIFY</span><span class="ar">→ 다음 받침대 / DONE → 대기열 다음 작업</span>
     </div>
     <div class="flow"><span class="ar">실패하면</span><span class="st alt">RECOVER</span><span class="ar">→ 팔 접기 (들고 있으면 운반 자세 유지), 수거함 옆이면 물러나기 → SEARCH (같은 물품 재시도 한도 후 제외)</span></div>
+    <div class="flow"><span class="ar">떨어뜨리면</span><span class="st alt">RECOVER</span><span class="ar">→</span><span class="st alt">SEARCH (바닥)</span><span class="ar">→ REOBSERVE → FINAL_MOVE (축 정렬) → PICK (위에서) → TO_BIN … / 못 찾거나 300 s 넘으면 위치 알리고 정지</span></div>
     <div class="tbl"><table>
       <thead><tr><th>상태</th><th>하는 일</th><th>근거 · 수치</th></tr></thead>
       <tbody>
@@ -478,6 +479,7 @@ footer { margin-top: 48px; font-size: 0.82rem; color: var(--muted); border-top: 
         <tr><td><code>TO_BIN</code></td><td>받침대에서 회전 없이 0.40 m 후진 → 넓은 footprint → Nav2 로 수거함 옆 접근 자세 → 재보정 → odom 직선</td><td>후진은 든 물체가 받침대를 치지 않게 (Isaac 에서 확인)</td></tr>
         <tr><td><code>PLACE</code><br><span class="muted">종이팩으로 확인</span></td><td>놓기 전에 아직 쥐고 있는지 확인 → 수거함 위에서 그리퍼 열기</td><td>빈손이면 "운반 중 떨어뜨림" 실패</td></tr>
         <tr><td><code>VERIFY</code><br><span class="muted">종이팩으로 확인</span></td><td>수거함 앞 확인 자세 → 재보정 → 수거함 안 영역에 물체가 과반 프레임에 보이면 성공</td><td>벽 점 오탐을 막으려 영역은 벽에서 2.5 cm 안쪽</td></tr>
+        <tr><td><code>떨어뜨림</code><br><span class="muted">감지·재발견 Isaac 확인</span></td><td>운반·놓기 중 <code>/manipulation/holding</code> false (PICK 빈손 포함) → 즉시 정지, 손끝 위치(map) 기록 → 팔 접기·빈손 footprint·속도 → 그 주변 1.4 m 바닥을 둘레 자리에서 관측 → 크기·길이·축 일관성 검사 → 축이 팔 방향이 되는 자세로 위에서 집기 → 수거함. PICK 빈손이고 바닥에 없으면 받침대 탐색으로 돌아감</td><td>Isaac: 운반 중 낙하 2/2 즉시 감지, 0.48 m 굴러간 캔을 약 2 cm 오차로 다시 찾음. <b>바닥에서 다시 집기는 아직 성공 사례 없음</b> (캔이 벽까지 굴러감). 시간 상한 300 s</td></tr>
       </tbody>
     </table></div>
   </div>
@@ -488,6 +490,7 @@ footer { margin-top: 48px; font-size: 0.82rem; color: var(--muted); border-top: 
       <thead><tr><th>무엇을</th><th>노드</th><th>입력 → 출력</th><th>방법 · 수치</th></tr></thead>
       <tbody>
         <tr><td>받침대 위 물체 (위치·종류)</td><td><code>region_item_detector</code></td><td>정렬 깊이 + TF(map) → <code>/recycle/objects</code> (odom)</td><td>받침대 윗면보다 높은 점만 모아 높이로 분류. 학습 없음. Isaac 위치 오차 2~4 cm, round_001 세 물품 종류 정답</td></tr>
+        <tr><td>떨어진 물체 (바닥)</td><td><code>region_item_detector</code></td><td><code>/recycle/floor_regions</code> (미션) + 깊이 + <code>/map</code> → <code>/recycle/objects</code></td><td>임시 floor 영역, 받침대·수거함·지도 장애물 근처 제외, 2 cm 격자 덩어리 나누기, 주축(PCA) 방향·길이</td></tr>
         <tr><td>수거함 안 물체 (확인)</td><td><code>region_item_detector</code></td><td>→ <code>/recycle/bin_objects</code></td><td>수거함 바닥 위, 벽에서 2.5 cm 안쪽 영역. 과반 프레임에 보여야 "들어감"</td></tr>
         <tr><td>일반 바닥 물체</td><td><code>object_localizer</code> + 2D 탐지기</td><td><code>/recycle/detections_2d</code> + 깊이 → <code>/recycle/objects</code></td><td>상자 가운데 깊이 중앙값. 실물 2D 탐지기 미정</td></tr>
         <tr><td>종류 확인 (의미)</td><td><code>vlm_verifier</code></td><td>컬러 영상 + 물체 위치 → can · pet · carton · other</td><td>물체 주변 0.25 m 잘라 qwen3-vl:4b 에. JSON 스키마로 답 제한, 약 2.5 s</td></tr>
@@ -510,6 +513,8 @@ footer { margin-top: 48px; font-size: 0.82rem; color: var(--muted); border-top: 
           <tr><td><code>/mission/status</code></td><td>msg MissionStatus</td><td>상태 · 대상 · 사이클 · 성공/실패 수</td></tr>
           <tr><td><code>/arm_task</code></td><td>action ArmTask</td><td>pick · place · home · carry, 물체 폭·파지 깊이</td></tr>
           <tr><td><code>/recycle/vlm_check</code></td><td>srv CheckObject</td><td>종류 이름 + 위치 → accepted · answer · 원출력 · 지연</td></tr>
+          <tr><td><code>/manipulation/holding</code></td><td>msg Bool</td><td>팔 서버 → 미션. 집으면 true, 운반 중 빈손이면 false (transient_local)</td></tr>
+          <tr><td><code>/recycle/floor_regions</code></td><td>msg String</td><td>미션 → 인지. "이름:floor:cx,cy,yaw,반폭x,반폭y,높이" (빈 문자열 = 해제)</td></tr>
         </tbody>
       </table></div>
     </div>
@@ -520,7 +525,7 @@ footer { margin-top: 48px; font-size: 0.82rem; color: var(--muted); border-top: 
         <tbody>
           <tr><td><code>/safety/estop</code></td><td>msg Bool</td><td>true 면 latch: 바퀴 0, 팔 goal 취소·거부</td></tr>
           <tr><td><code>/safety/reset</code></td><td>srv Trigger</td><td>latch 해제 (사람만, 자연어 명령으로는 불가)</td></tr>
-          <tr><td><code>/safety/heartbeat</code></td><td>msg Empty</td><td>미션이 보냄. <code>require_heartbeat:=true</code> 일 때 끊기면 바퀴 감속 정지·새 팔 명령 거부, 실행 중인 팔 궤적은 계속 (기본 꺼짐)</td></tr>
+          <tr><td><code>/safety/heartbeat</code></td><td>msg Empty</td><td>미션이 보냄. <code>require_heartbeat:=true</code> 일 때 끊기면 바퀴 감속 정지·새 팔 명령 거부·<b>실행 중인 팔·그리퍼 궤적 취소</b> (끊길 때 한 번, 기본 꺼짐)</td></tr>
           <tr><td><code>/safety/cmd_vel_out</code></td><td>TwistStamped</td><td>검사를 통과한 바퀴 명령 → diff_drive</td></tr>
           <tr><td><code>/safety/events</code></td><td>msg SafetyEvent</td><td>accept · clip · reject · stop 기록</td></tr>
         </tbody>
@@ -634,6 +639,8 @@ sim/console.sh</pre><button type="button" data-copy>복사</button></div>
         <tr><td>창 없이</td><td><code>sim/console.sh --headless</code></td></tr>
         <tr><td>장애물 회차</td><td><code>--scenario p3_round001_bypass</code> · <code>p3_round001_blocking</code></td></tr>
         <tr><td>팔만 시험</td><td><code>sim/run.sh --pick-test --scenario p3_pick_item1</code></td></tr>
+        <tr><td>운반 중 떨어뜨림 → 바닥 다시 집기 (console.sh 를 띄운 뒤 다른 터미널. 지시는 명령 창에서 말로)</td><td><code>sim/drop_test.sh</code> (<code>--no-drop</code>: 일부러 떨어뜨리지 않고 지켜보기)</td></tr>
+        <tr><td>운반 구간 자세히 기록 (truth 10 Hz)</td><td><code>TRUTH_HZ=10 sim/console.sh</code></td></tr>
       </tbody>
     </table></div>
     <p class="note">결과는 <code>sim/runs/&lt;시각&gt;/</code> (로그, 미션 기록, 물품 실제 위치 <code>truth.jsonl</code>, 요약). 자세한 옵션·문제 해결: <code>sim/README.md</code>. <b>docker 없는 실행은 작성자 PC(docker)와 같은 단계를 옮긴 것이고, ROS 쪽 명령은 docker 없이 확인했지만 Isaac 까지 처음부터 돌려 본 것은 아직 없습니다.</b> 막히면 <code>sim/runs/</code> 의 로그와 함께 알려 주세요.</p>
@@ -653,7 +660,7 @@ VLM_MODEL=&lt;모델이름&gt; sim/console.sh</pre><button type="button" data-co
 colcon build --cmake-args -DBUILD_TESTING=ON
 colcon test &amp;&amp; colcon test-result --all
 python3 -m pytest PA_lv3_assignment_james/tools/analysis</pre><button type="button" data-copy>복사</button></div>
-      <p class="note">현재 ROS 103개 실패 0 (건너뜀 3), 분석 8개 통과.</p>
+      <p class="note">현재 ROS 131개 실패 0 (건너뜀 3), 분석 8개 통과.</p>
     </div>
   </div>
 
@@ -677,24 +684,25 @@ ros2 launch recycle_bringup robot.launch.py \
 
 <!-- ============================== 5 TODO ==============================  -->
 <section id="todo">
-  <div class="sec-head"><div><span class="num">4장</span><h2>TODO — 앞으로 최적화할 부분</h2></div><span class="muted">근거·수치: <code>todo.md</code> 13~15절</span></div>
-  <p class="note"><b>기준</b>: Isaac 에서 "종이팩 수거해줘" 한 마디로 주행 → 인지 → VLM 확인 → 집기 → 운반 → 수거함 넣기 → 확인까지 성공했습니다 (2026-12-01, 실제 위치로 확인). 아래는 이 흐름을 <strong>캔·페트병까지, 매번</strong> 성공시키고 실물로 옮기기 위한 일입니다. 원인은 실행 기록(1 Hz 실제 위치·그리퍼·차체 기울기)으로 찾은 것이고, 코드는 아직 고치지 않았습니다.</p>
+  <div class="sec-head"><div><span class="num">4장</span><h2>TODO — 앞으로 최적화할 부분</h2></div><span class="muted">근거·수치: <code>todo.md</code> 10~17절 (끝난 항목은 그 문서 "완료 항목")</span></div>
+  <p class="note"><b>기준</b>: Isaac 에서 "종이팩 수거해줘" 한 마디로 주행 → 인지 → VLM 확인 → 집기 → 운반 → 수거함 넣기 → 확인까지 성공했습니다 (2026-12-01, 실제 위치로 확인). 아래는 이 흐름을 <strong>캔·페트병까지, 매번</strong> 성공시키고 실물로 옮기기 위한 일입니다. 원인은 실행 기록(실제 위치·그리퍼·차체 기울기)으로 찾은 것입니다. 2026-12-01 lcy001 에서 운반 중 떨어뜨림 감지·바닥 다시 찾기와 안전 수정을 넣었습니다 (5장).</p>
 
   <div class="todo-group">
     <h3><span class="chip c-bad">1순위</span>세 물품 모두 수거 성공</h3>
-    <div class="todo p-high"><div class="t">캔: 수거함으로 출발하며 제자리 회전할 때 빠짐 (0/3)</div><div class="why">쥐기·들기·후진까지는 안정 (그리퍼 값 일정). 두 번 모두 출발 회전 중(차체 방향 −0.7 rad 변화) 차체 기울기가 0.003 → 0.05 rad 로 튀면서 바깥으로 날아감. 쥐는 힘 약 4 N 은 무게(0.1 N)에 충분 → 동적 충격이 원인으로 추정. 할 일: 운반 구간 10 Hz 기록 → 든 동안 회전 속도·각가속 더 낮추기, 운반 자세를 몸 안쪽·낮게, 닫는 목표를 물체 폭 근처로.</div></div>
+    <div class="todo p-high"><div class="t">캔: 수거함으로 출발하며 제자리 회전할 때 빠짐 (0/5)</div><div class="why">쥐기·들기·후진까지는 안정. 출발 회전 중 차체 기울기가 튀면서 바깥으로 날아감. 운반 각가속을 1.0 → 0.5 rad/s² 로 낮춰도 같은 구간에서 빠짐 (2회) → 회전 관성(약 0.003 N)은 쥐는 힘(약 4 N)에 비해 작아 <b>회전 가속이 원인이 아님</b>, 접촉·물리 솔버 쪽으로 추정. 할 일: <code>TRUTH_HZ=10</code> 으로 운반 구간 기록, 닫는 목표를 물체 폭 근처로, contact offset·손가락 충돌 형상 확인, 운반 자세를 몸 안쪽·낮게.</div></div>
     <div class="todo p-high"><div class="t">열린 손가락이 물체를 먼저 건드림 (종이팩 실패 · 페트병)</div><div class="why">그리퍼가 열린 채 다가가는 동안 물체가 들리고 밀림 (종이팩 0.070 → 0.094 m, 페트병 0.070 → 0.080 m) → 닫을 때 놓침. 인식 위치 오차 2~4 cm + odom 오차 + 손가락 두께. 할 일: 마지막 수 cm 앞에서 멈춰 재관측, 접근 높이·여유 늘리기. 근본 해결은 손목 카메라로 마지막 정렬 (추후 장착 결정).</div></div>
     <div class="todo p-high"><div class="t">페트병: 뚜껑을 잡아 매달린 병이 흔들려 빠짐 (0/2)</div><div class="why">뚜껑 지름 30 mm 를 거의 끝까지 닫아 쥠 → 205 mm 병이 진자처럼 흔들리며 들어 올리는 중 빠짐. 할 일: 몸통 가운데 파지 (손끝 간격 86 mm vs 몸통 65 mm, 양쪽 여유 약 10 mm) — 팔 단독 시험부터.</div></div>
-    <div class="todo p-high"><div class="t">운반 중 빈손 감지</div><div class="why">빈손 검사가 닫은 뒤·들어 올린 뒤·놓기 전 세 번뿐이라, 운반 중 떨어뜨려도 수거함까지 간 뒤에야 앎 (캔). 운반 중 그리퍼 값을 계속 보고 빈손이면 바로 복구 + 좁은 footprint 로.</div></div>
+    <div class="todo p-high"><div class="t">바닥에서 다시 집기 성공 확인</div><div class="why">감지·재발견은 되지만 다시 집기는 아직 성공 사례 없음: 시뮬레이션의 누운 캔이 멈추지 않고 1 m 넘게 굴러 벽(0.12 m)까지 감 → 축 정렬 자세가 벽 쪽뿐. 할 일: 구르지 않는 종이팩으로 시험 (console.sh 에서 "종이팩 수거해줘" + <code>sim/drop_test.sh</code>), 캔 굴림 마찰 확인, 벽 쪽 자세뿐이면 바로 정지, 찾은 물체를 costmap 임시 장애물로 (LiDAR 아래라 밟을 수 있음), 갈 수 없는 관측 자리를 경로 계획으로 먼저 거르기 (탐색 약 200 s).</div></div>
+    <div class="todo p-high"><div class="t">종이팩 운반 중 Nav2 시간 초과 (1회)</div><div class="why">장애물(blocking) 옆에서 "Path validation failed (pose 0)" 반복 → 180 s → 든 채 정지 (안전 처리는 정상). 운반 각가속 0.5 의 영향인지 미확정 — 같은 조건 반복 측정.</div></div>
   </div>
 
   <div class="todo-group">
     <h3><span class="chip c-warn">2순위</span>속도 · 효율</h3>
     <div class="todo p-mid"><div class="t">명령 해석 지연 (4~40 s)</div><div class="why">qwen3-vl:4b 가 생각(thinking)하며 답함. 생각하지 않는 qwen3-vl:4b-instruct 로 1 s 안팎이 목표 (약 3 GB 내려받기 필요 — 허락 후).</div></div>
     <div class="todo p-mid"><div class="t">첫 지시의 구역 탐색</div><div class="why">물품은 회차마다 구역에 무작위라 첫 지시는 가까운 받침대부터 찾아다님 (본 뒤에는 기억해 바로 감). 시작 때 멀리서 받침대들을 한 번 훑어 기억을 미리 채우는 방안.</div></div>
-    <div class="todo p-mid"><div class="t">주행 속도 재조정</div><div class="why">속도를 약 2배로 올림 (<code>drive_speed.yaml</code>: 0.26 m/s · 1.0 rad/s). 캔 낙하와 관련 있을 수 있어 운반 중 값은 따로 조정. 실물은 낮춰서 시작.</div></div>
-    <div class="todo p-mid"><div class="t">LiDAR 자기 필터</div><div class="why">늘어진 페트병이 LiDAR 높이를 지나 Nav2 가 자기 물체를 장애물로 보고 76 s 출발 못 한 적이 있음. 팔·물체 영역 점을 지운 /scan_filtered 를 Nav2 에 (미션 전방 검사는 원래 /scan).</div></div>
-    <div class="todo p-mid"><div class="t">받침대 바로 옆 최종 접근 멈춤</div><div class="why">마지막 5~8 cm 에서 간헐적으로 막혀 멈춤 (받침대와 차체 틈 약 2 cm). 멈춤 감지는 있고 원인은 미확정.</div></div>
+    <div class="todo p-mid"><div class="t">주행 속도 재조정</div><div class="why">속도를 약 2배로 올림 (<code>drive_speed.yaml</code>: 0.26 m/s · 1.0 rad/s, 든 동안 절반·각가속 0.5). 운반 중 spin 복구 동작은 각가속을 낮추지 않음. 실물은 낮춰서 시작.</div></div>
+    <div class="todo p-high"><div class="t">LiDAR 자기 필터 (페트병 운반의 다음 막힘)</div><div class="why">뚜껑을 쥔 페트병(z 0.13)이 로봇 옆 7 cm 에서 LiDAR 에 잡혀 collision_monitor 감속·"Failed to make progress" 반복 → 수거함 가는 Nav2 시간 초과 → 든 채 정지 (2026-12-01, 집기는 2/2 성공). 팔·물체 영역 점을 지운 /scan_filtered 를 Nav2 에 (미션 전방 검사는 원래 /scan).</div></div>
+    <div class="todo p-mid"><div class="t">Space3 좁은 입구에서 Nav2 가 느림</div><div class="why">입구 폭 약 0.7 m 에서 집을 자리 앞까지 166~180 s ("Failed to make progress" 반복 후 도착). 받침대 면·pre-pose 위치, 좁은 곳 MPPI 설정 확인. (마지막 5~8 cm 진동 멈춤은 원인을 찾아 고침 — 5장)</div></div>
     <div class="todo p-mid"><div class="t">종이팩 모서리 파지</div><div class="why">종이팩이 24° 돌아가 있으면 모서리로 잡혀 손가락 간격 72~74 mm 에서 멈춤. 윗면 점으로 방향 추정 → 접근 방향 맞추기 (설계 변경이라 논의 후).</div></div>
   </div>
 
@@ -705,7 +713,7 @@ ros2 launch recycle_bringup robot.launch.py \
 
   <div class="todo-group">
     <h3><span class="chip c-mute">품질</span>시험 · 도구</h3>
-    <div class="todo p-mid"><div class="t">노드 수준 테스트</div><div class="why">단위 테스트는 순수 함수만 봄. Gate 스트림 모드·취소, 미션 대기열·정지·받침대 기억, 빈손 판정은 노드 수준 테스트(launch_test + 가짜 컨트롤러)가 없음.</div></div>
+    <div class="todo p-mid"><div class="t">노드 수준 테스트</div><div class="why">단위 테스트는 순수 함수만 봄 (빈손 판정·바닥 파지 자세·heartbeat·스트림 허용은 순수 함수로 테스트 추가). Gate 스트림 모드·취소, 미션 대기열·정지·떨어뜨림 흐름은 노드 수준 테스트(launch_test + 가짜 컨트롤러)가 없음.</div></div>
     <div class="todo p-mid"><div class="t">docker 없는 실행 첫 확인</div><div class="why"><code>sim/console.sh</code>·<code>run.sh</code>·<code>vla.sh</code> 를 docker 없이(native) 돌도록 바꿈 (2026-12-01). ROS 쪽은 확인, Isaac 까지는 팀원 PC 에서 첫 실행 확인 필요. 실행 기록은 운반 구간 10 Hz 로.</div></div>
   </div>
 
@@ -714,7 +722,7 @@ ros2 launch recycle_bringup robot.launch.py \
     <div class="todo p-real"><div class="t">upstream 안전 문제</div><div class="why">통신 오류 한 번에 팔 토크가 꺼져 팔이 떨어짐, 하드웨어 계층에 범위·NaN 검사 없음 (KNOWN_ISSUES #1, #2). upstream 수정 필요, 담당 결정.</div></div>
     <div class="todo p-real"><div class="t">실물 측정값</div><div class="why">그리퍼 손가락 안쪽 오프셋, 물품 실제 치수, D435 최소 측정거리·FOV, 실물 지도, 수거함 높이.</div></div>
     <div class="todo p-real"><div class="t">카메라가 팔이 집는 곳을 못 봄</div><div class="why">D435 시야 x ≥ 0.40 m, 팔 파지 영역은 차체 옆 — 겹침 0. 지금은 "보고 → 접근 → 안 보고 집기". 오도메트리 오차가 그대로 파지 오차. 손목 카메라 또는 마운트 재설계 검토.</div></div>
-    <div class="todo p-real"><div class="t">물리 E-stop · 바퀴 명령 중재 (코드 검증 2026-12-01)</div><div class="why">E-stop 이 ROS 토픽뿐이라 Gate·통신이 죽으면 팔 궤적은 끝까지 감. <code>/cmd_vel</code> 에 collision_monitor·미션·VLA 가 같이 냄 (출처 중재 없음). 미션 후진·VLA 바퀴는 collision_monitor 를 안 거침, 후진 검사는 뒤 ±15° 만 봄. heartbeat 끊김 때 실행 중 팔 궤적을 취소하지 않음. 바퀴↔팔 인터록 없음 (팔을 뻗은 채 주행 가능). Gate 스트림 모드는 launch 전체에 켜지므로 실물에서는 끔.</div></div>
+    <div class="todo p-real"><div class="t">물리 E-stop · 바퀴 명령 중재 (코드 검증 2026-12-01)</div><div class="why">E-stop 이 ROS 토픽뿐이라 Gate·통신이 죽으면 팔 궤적은 끝까지 감. <code>/cmd_vel</code> 에 collision_monitor·미션·VLA 가 같이 냄 (출처 중재 없음). 미션 후진·VLA 바퀴는 collision_monitor 를 안 거침, 후진 검사는 뒤 ±15° (<code>reverse_half_angle_deg</code>, 실물에서 조정). 바퀴↔팔 인터록 없음 (팔을 뻗은 채 주행 가능). <code>require_heartbeat</code> 기본 꺼짐 (실물은 켬).</div></div>
     <div class="todo p-real"><div class="t">Pi ↔ 노트북 구성</div><div class="why">Pi(Ubuntu 26.04) 빌드 미확인, 시계 동기화(chrony), ROS_DOMAIN_ID 11.</div></div>
   </div>
 
@@ -722,7 +730,7 @@ ros2 launch recycle_bringup robot.launch.py \
     <h3><span class="chip c-mute">결정 필요</span>정책</h3>
     <div class="todo p-dec"><div class="t">물체를 든 채 실패했을 때</div><div class="why">지금은 든 채 운반 자세로 멈추고 다시 지시를 기다림 (다른 받침대로 가지 않음). 수거함 이동을 한 번 더 시도할지, 놓고 접을지.</div></div>
     <div class="todo p-dec"><div class="t">VLM 판단을 실물에서 강제할지</div><div class="why">대상 지정 수거에서는 이미 강제. 전부 수거 모드에서는 기록만.</div></div>
-    <div class="todo p-dec"><div class="t">누운 물체</div><div class="why">OpenManipulator-X 는 손목 회전 축이 없어 누운 캔·병은 방향에 따라 못 잡을 수 있음. 지금 경기장은 세운 물체만.</div></div>
+    <div class="todo p-dec"><div class="t">누운 물체 · 바닥 다시 집기를 기본으로 켤지</div><div class="why">OpenManipulator-X 는 손목 회전 축이 없어 누운 물체는 축 방향에 맞춰 로봇이 서야 함 (떨어뜨린 물체에만 구현). 다시 집기가 아직 성공하지 않았고 다른 바닥 물품을 같은 종류로 볼 위험이 있어, 리뷰(Devil's Advocate)는 "멈추고 위치 알림" 을 기본으로 하자고 제안. 지금은 켜 둠 (<code>drop_recover</code>).</div></div>
   </div>
 </section>
 
@@ -739,22 +747,27 @@ ros2 launch recycle_bringup robot.launch.py \
       <li>VLA (upstream) 를 Isaac 에서 Gate 경유로 실행 — 페트병 집기는 실패 (2.2-1)</li>
       <li><strong>수거함 넣기 성공</strong> (Isaac round_001, 종이팩, 사용자 실행 포함 2회): 그리퍼 강성 400 · 마찰 1.2 · 든 동안 속도 절반 · Nav2 진행 판정 30 s</li>
       <li>주행 속도를 <code>drive_speed.yaml</code> 한 파일로 (Gate·Nav2·미션 공통, 하드웨어 상한 검사), 약 2배로</li>
+      <li>(lcy001) heartbeat 끊기면 실행 중 팔·그리퍼 궤적 취소, 스트림 모드 실물 차단 (Gate + launch), 운반 중 각가속 0.5 rad/s²</li>
     </ul></div>
     <div class="done" style="border-top:4px solid var(--arm)"><h4>팔</h4><ul>
       <li>해석적 IK, URDF FK 로 검증 (tools/analysis/)</li>
       <li>받침대 옆 수평 파지, 파지 깊이, 들기 실패 시 당기며 들기</li>
-      <li>빈손 판정 3회 (닫은 뒤 · 들어 올린 뒤 · 놓기 전)</li>
+      <li>빈손 판정 3회 (닫은 뒤 · 들어 올린 뒤 · 놓기 전) + 운반 중 계속 (<code>/manipulation/holding</code>, Isaac 낙하 2/2 감지)</li>
+      <li>바닥에 누운 물체를 위에서 집는 파라미터 (<code>floor_grasp_*</code>)</li>
     </ul></div>
     <div class="done" style="border-top:4px solid var(--percep)"><h4>인식 · VLM</h4><ul>
       <li>깊이 기반 영역 탐지 (받침대·수거함), 높이로 종류 분류</li>
       <li>VLM 판단 노드, 기본 모델 qwen3-vl:4b. 프롬프트를 "받침대 위·태그 무시" 로 고쳐 어긋난 자르기에서도 종이팩 5/5 (이전 3/5)</li>
       <li>YOLO 제거 (필요 시 재도입, 인터페이스 유지)</li>
+      <li>바닥 임시 영역 탐지·덩어리 나누기·주축 방향 (떨어진 물체 재발견, Isaac 위치 오차 약 2 cm)</li>
     </ul></div>
     <div class="done" style="border-top:4px solid var(--mission)"><h4>미션</h4><ul>
       <li>stations 모드: 받침대 → 관측 → VLM → 파지 면 선택 → 집기 → 수거함 → 확인</li>
       <li>대상 지정 수거 (종류·구역), 작업 대기열, 가까운 받침대부터, 본 받침대 기억 (다음 지시는 바로 감)</li>
       <li>VLM 이 요청 물건이 아니라고 하면 집지 않고 정지 · "다시 지시해 주세요"</li>
       <li>빈손/운반 footprint 전환, AMCL 정지 재보정, 받침대 후진, 멈춤 감지, 수거함 옆 복구</li>
+      <li>마지막 직선 접근이 목표 몇 cm 앞에서 방향 맞추기로 진동하던 문제 (간헐 "이동 시간 초과 구간 2") — <code>near_goal_drive_m</code> 로 고침, Space3 페트병 60 s 정지 → 14 s 통과</li>
+      <li>(lcy001) 떨어뜨림: 즉시 정지 → 바닥 재탐색 → 축 정렬 → 다시 집기 (재집기 성공은 아직), odom 끊김 무한 반복·대기 작업 시작 실패·대기열 순서 수정</li>
     </ul></div>
     <div class="done" style="border-top:4px solid var(--nav)"><h4>내비게이션</h4><ul>
       <li>발제 에셋 좌표로 지도·탐지 영역·미션 파라미터 자동 생성</li>
@@ -765,7 +778,8 @@ ros2 launch recycle_bringup robot.launch.py \
       <li>자연어 지시 해석 시험 (say.py), 알아듣지 못한 명령은 실행하지 않고 다시 물음, 장면 질문 약 5 s</li>
       <li>실제 위치로 결과 판정 (truth_log · summarize), VLA 실행 도구 (vla.sh)</li>
       <li>Isaac 장면이 발제 에셋·회차·장애물 변형을 그대로 불러옴</li>
-      <li>truth_log · summarize: 떨어진 시점과 미션 단계, AMCL 오차 자동 분석</li>
+      <li>truth_log · summarize: 떨어진 시점과 미션 단계, AMCL 오차 자동 분석 (<code>TRUTH_HZ</code> 로 10 Hz)</li>
+      <li>(lcy001) <code>sim/drop_test.sh</code>: 운반 중 일부러 떨어뜨려 복구 흐름 확인, docker 모드 정리가 자기 프로세스만, 새로 clone 하면 빌드 실패하던 문제(빈 config/) 수정</li>
     </ul></div>
   </div>
 </section>
@@ -778,7 +792,7 @@ ros2 launch recycle_bringup robot.launch.py \
   <div class="tbl"><table class="wide-tbl">
     <thead><tr><th>영역</th><th>한 일</th><th>확인</th><th>근거</th></tr></thead>
     <tbody>
-      <tr><td>저장소</td><td>패키지 8개, 기준선 고정(waffle.repos 9fbf0c1), 문서(README · KNOWN_ISSUES · todo · 구조)</td><td><span class="chip c-info">테스트</span></td><td>colcon 빌드, 단위 테스트 103개 실패 0</td></tr>
+      <tr><td>저장소</td><td>패키지 8개, 기준선 고정(waffle.repos 9fbf0c1), 문서(README · KNOWN_ISSUES · todo · 구조)</td><td><span class="chip c-info">테스트</span></td><td>colcon 빌드, 단위 테스트 131개 실패 0</td></tr>
       <tr><td>기구학</td><td>URDF 전개, FK·해석적 IK, 도달 범위·카메라 시야 분석</td><td><span class="chip c-info">테스트</span></td><td>analysis 테스트 8개, IK ↔ FK 일치</td></tr>
       <tr><td>안전</td><td>Safety Gate, E-stop, heartbeat, 컨트롤러 우회 차단</td><td><span class="chip c-ok">Isaac 확인</span></td><td>sim/run.sh 로 띄운 모든 실행이 Gate 경유. mock 통합 시험에서 정상 명령이 잘못 거부된 경우 0건</td></tr>
       <tr><td>주행</td><td>Nav2 + 발제 지도, 받침대·수거함 접근, 정밀 odom 이동</td><td><span class="chip c-ok">Isaac 확인</span></td><td>"Space1로 가" 성공, 받침대 3곳 연속 주행</td></tr>
@@ -791,6 +805,9 @@ ros2 launch recycle_bringup robot.launch.py \
       <tr><td>운반 → 수거함</td><td>수거함까지 옮겨 넣기 · 안에 들어갔는지 확인</td><td><span class="chip c-warn">부분</span></td><td>종이팩 성공 (실제 위치로 확인). 캔은 출발 회전 중 빠짐 (0/3), 페트병은 집을 때 빠짐 (0/2)</td></tr>
       <tr><td>지시 검증</td><td>알아듣지 못한 지시는 실행하지 않고 다시 물음, 확인 실패면 정지</td><td><span class="chip c-warn">부분</span></td><td>명령 해석 검증은 Ollama 로 시험 ("빨간 공 주워"·"구역 5로 가" → 다시 물음). 확인 실패 정지는 단위 테스트만 (Isaac 에서는 VLM 이 맞게 답해 실제로 안 쓰임)</td></tr>
       <tr><td>받침대 기억</td><td>본 내용 기억 → 다음 지시는 그 받침대로 바로</td><td><span class="chip c-ok">Isaac 확인</span></td><td>"캔 수거해줘" 에서 Space1·3 건너뛰고 Space2 직행</td></tr>
+      <tr><td>떨어뜨림 감지</td><td>운반 중 빈손 즉시 감지 → 정지 → 떨어진 곳 바닥 재탐색</td><td><span class="chip c-ok">Isaac 확인</span></td><td>캔 운반 중 자연 낙하 2/2 감지 (그리퍼 −0.009), 0.48 m 굴러간 캔을 약 2 cm 오차로 다시 찾음, 높이 0.24 m 장애물 면은 버림</td></tr>
+      <tr><td>바닥 다시 집기</td><td>축 정렬 자세로 위에서 다시 집기 → 수거함</td><td><span class="chip c-bad">미해결</span></td><td>캔이 벽(0.12 m)까지 굴러가 벽 쪽 자세만 남아 실패. 종이팩으로 재시험 필요 (console.sh + <code>sim/drop_test.sh</code>)</td></tr>
+      <tr><td>운반 각가속</td><td>든 동안 회전 각가속 0.5 rad/s² (미션 + Nav2)</td><td><span class="chip c-warn">부분</span></td><td>적용은 확인 (<code>az_max</code> 0.5 ↔ 1.0 전환). 캔 낙하는 줄지 않음, 종이팩 운반 Nav2 시간 초과 1회와의 관계 미확정</td></tr>
       <tr><td>판정 정직성</td><td>떨어뜨린 것을 성공으로 보고하던 문제 수정</td><td><span class="chip c-ok">Isaac 확인</span></td><td>실제 위치(ground truth)와 대조</td></tr>
       <tr><td>시험 도구</td><td>한 줄 실행·결과 판정 스크립트 (docker 없이)</td><td><span class="chip c-warn">부분</span></td><td>작성자 PC(docker)에서 확인. docker 없는 모드는 ROS 쪽만 확인, Isaac 까지는 팀원 PC 첫 실행 필요</td></tr>
       <tr><td>배포</td><td>Pi 설정 문서, 네이티브 설치 순서 (README)</td><td><span class="chip c-mute">미확인</span></td><td>Pi · 팀원 PC 에서 빌드·실행해 보지 않음</td></tr>

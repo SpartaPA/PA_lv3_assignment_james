@@ -56,6 +56,8 @@ MissionParams declare_and_load(rclcpp::Node & n)
   g.position_tolerance = d("position_tolerance_m", g.position_tolerance);
   g.yaw_tolerance = d("yaw_tolerance_rad", g.yaw_tolerance);
   g.heading_tolerance = d("heading_tolerance_rad", g.heading_tolerance);
+  g.near_goal_drive = d("near_goal_drive_m", g.near_goal_drive);
+  g.steer_off_distance = d("steer_off_distance_m", g.steer_off_distance);
   p.odom_timeout_s = d("odom_timeout_s", p.odom_timeout_s);
   p.segment_timeout_s = d("segment_timeout_s", p.segment_timeout_s);
   p.require_scan = d("require_scan", p.require_scan);
@@ -64,6 +66,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.stop_distance_m = d("stop_distance_m", p.stop_distance_m);
   p.front_half_angle_deg = d("front_half_angle_deg", p.front_half_angle_deg);
   p.final_front_half_angle_deg = d("final_front_half_angle_deg", p.final_front_half_angle_deg);
+  p.reverse_half_angle_deg = d("reverse_half_angle_deg", p.reverse_half_angle_deg);
   p.obstacle_wait_s = d("obstacle_wait_s", p.obstacle_wait_s);
 
   p.search_step_deg = d("search_step_deg", p.search_step_deg);
@@ -85,6 +88,27 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.final_pre_m = d("final_pre_m", p.final_pre_m);
   p.pick_backout_m = d("pick_backout_m", p.pick_backout_m);
   p.carry_speed_scale = d("carry_speed_scale", p.carry_speed_scale);
+  p.carry_angular_accel_rps2 = d("carry_angular_accel_rps2", p.carry_angular_accel_rps2);
+  p.nav_angular_accel_rps2 = d("nav_angular_accel_rps2", p.nav_angular_accel_rps2);
+  p.nav_controller_node = d("nav_controller_node", p.nav_controller_node);
+  p.nav_az_param = d("nav_az_param", p.nav_az_param);
+  p.drop_recover = d("drop_recover", p.drop_recover);
+  p.holding_topic = d("holding_topic", p.holding_topic);
+  p.ee_frame = d("ee_frame", p.ee_frame);
+  p.floor_region_topic = d("floor_region_topic", p.floor_region_topic);
+  p.drop_search_half_m = d("drop_search_half_m", p.drop_search_half_m);
+  p.drop_observe_dist_m = d("drop_observe_dist_m", p.drop_observe_dist_m);
+  p.drop_observe_poses = static_cast<int>(d("drop_observe_poses", static_cast<int64_t>(p.drop_observe_poses)));
+  p.drop_observe_tries = static_cast<int>(d("drop_observe_tries", static_cast<int64_t>(p.drop_observe_tries)));
+  p.drop_max_attempts = static_cast<int>(d("drop_max_attempts", static_cast<int64_t>(p.drop_max_attempts)));
+  p.drop_dwell_s = d("drop_dwell_s", p.drop_dwell_s);
+  p.drop_upright_min_height_m = d("drop_upright_min_height_m", p.drop_upright_min_height_m);
+  p.drop_upright_top_m = d("drop_upright_top_m", p.drop_upright_top_m);
+  p.drop_size_tol_m = d("drop_size_tol_m", p.drop_size_tol_m);
+  p.drop_axis_min_consistency = d("drop_axis_min_consistency", p.drop_axis_min_consistency);
+  p.drop_length_tol_m = d("drop_length_tol_m", p.drop_length_tol_m);
+  p.drop_timeout_s = d("drop_timeout_s", p.drop_timeout_s);
+  p.drop_nav_timeout_s = d("drop_nav_timeout_s", p.drop_nav_timeout_s);
   p.speed_limit_topic = d("speed_limit_topic", p.speed_limit_topic);
   p.final_tolerance_m = d("final_tolerance_m", p.final_tolerance_m);
 
@@ -172,6 +196,18 @@ MissionParams declare_and_load(rclcpp::Node & n)
     require(c.bin_pose.empty() || c.bin_pose.size() == 3, name + ".bin_pose 는 비우거나 [x, y, yaw]");
     require(c.bin_approach_pose.empty() || c.bin_approach_pose.size() == 3, name + ".bin_approach_pose 는 비우거나 [x, y, yaw]");
     require(!c.place_pose.empty(), name + ".place_pose 가 비어 있음");
+    const auto fcell = d(name + ".floor_grasp_cell", cell);
+    require(fcell.size() == 2, name + ".floor_grasp_cell 은 [x, y]");
+    c.floor_grasp_cell = {fcell[0], fcell[1]};
+    c.floor_grasp_height_m = d(name + ".floor_grasp_height_m", c.grasp_height_m);
+    c.floor_approach_pitch_deg = d(name + ".floor_approach_pitch_deg", c.approach_pitch_deg);
+    c.floor_grasp_width_m = d(name + ".floor_grasp_width_m", c.grasp_width_m);
+    c.floor_grasp_inward_m = d(name + ".floor_grasp_inward_m", c.grasp_inward_m);
+    c.floor_upright_height_m = d(name + ".floor_upright_height_m", c.floor_upright_height_m);
+    c.floor_length_m = d(name + ".floor_length_m", c.object_length_m);
+    require(c.floor_grasp_height_m > 0.0 && c.floor_grasp_height_m < 0.3, name + ".floor_grasp_height_m 은 (0, 0.3) m");
+    require(c.floor_approach_pitch_deg >= 0.0 && c.floor_approach_pitch_deg <= 90.0, name + ".floor_approach_pitch_deg 은 [0, 90]");
+    require(c.floor_grasp_width_m > 0.0 && c.floor_grasp_width_m < 0.2, name + ".floor_grasp_width_m 은 (0, 0.2) m");
     p.classes.push_back(c);
   }
   p.select.classes = names;
@@ -190,8 +226,10 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(g.min_angular >= 0.0 && g.min_angular <= g.max_angular, "min_angular_rps 는 [0, max_angular_rps]");
   require(g.position_tolerance > 0.0 && g.yaw_tolerance > 0.0, "허용오차는 양수");
   require(g.heading_tolerance > g.yaw_tolerance, "heading_tolerance_rad > yaw_tolerance_rad");
+  require(g.near_goal_drive >= 0.0 && g.steer_off_distance >= 0.0, "near_goal_drive_m, steer_off_distance_m >= 0");
   require(p.stop_distance_m > 0.0, "stop_distance_m > 0");
-  require(p.front_half_angle_deg > 0.0 && p.final_front_half_angle_deg > 0.0, "전방 섹터 각도 > 0");
+  require(p.front_half_angle_deg > 0.0 && p.final_front_half_angle_deg > 0.0 && p.reverse_half_angle_deg > 0.0,
+    "전방·후방 섹터 각도 > 0");
   require(p.search_step_deg > 0.0 && p.search_step_deg <= 90.0, "search_step_deg 는 (0, 90]");
   require(p.search_max_deg >= 0.0 && p.search_max_deg <= 360.0, "search_max_deg 는 [0, 360]");
   require(p.merge_radius_m > 0.0, "merge_radius_m > 0");
@@ -203,6 +241,10 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(p.final_pre_m >= 0.0, "final_pre_m >= 0");
   require(p.pick_backout_m >= 0.0, "pick_backout_m >= 0");
   require(p.carry_speed_scale > 0.0 && p.carry_speed_scale <= 1.0, "carry_speed_scale 는 (0, 1]");
+  require(p.carry_angular_accel_rps2 >= 0.0 && p.nav_angular_accel_rps2 >= 0.0, "carry/nav_angular_accel_rps2 >= 0");
+  require(p.drop_search_half_m > 0.05 && p.drop_observe_dist_m >= 0.5, "drop_search_half_m > 0.05, drop_observe_dist_m >= 0.5");
+  require(p.drop_observe_poses >= 1 && p.drop_observe_tries >= 1 && p.drop_max_attempts >= 1,
+    "drop_observe_poses·drop_observe_tries·drop_max_attempts >= 1");
   for (const auto * f : {&p.footprint_empty, &p.footprint_carry}) {
     require(f->size() >= 6 && f->size() % 2 == 0, "footprint_empty/carry 는 [x0, y0, x1, y1, ...] 점 3 개 이상");
   }

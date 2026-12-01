@@ -9,3 +9,5 @@ int32 u_min
 int32 v_min
 int32 u_max
 int32 v_max
+float32 axis_yaw_rad         # 보이는 점의 수평 주축 방향 (header.frame_id 기준, [-pi/2, pi/2)). 모르면 0
+float32 length_m             # 주축 방향 길이 (보이는 점 기준). 모르면 0

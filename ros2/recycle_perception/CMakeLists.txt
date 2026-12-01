@@ -8,6 +8,8 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(vision_msgs REQUIRED)
 find_package(message_filters REQUIRED)
@@ -32,7 +34,7 @@ target_link_libraries(region_items PUBLIC Eigen3::Eigen)
 
 add_executable(region_item_detector src/region_item_detector_node.cpp)
 target_link_libraries(region_item_detector region_items depth_projection rclcpp::rclcpp tf2::tf2 tf2_ros::tf2_ros
-  tf2_eigen::tf2_eigen ${sensor_msgs_TARGETS} ${recycle_interfaces_TARGETS})
+  tf2_eigen::tf2_eigen ${sensor_msgs_TARGETS} ${std_msgs_TARGETS} ${nav_msgs_TARGETS} ${recycle_interfaces_TARGETS})
 
 add_executable(object_localizer src/object_localizer_node.cpp)
 target_link_libraries(object_localizer depth_projection
