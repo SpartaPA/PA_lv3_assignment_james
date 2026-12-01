@@ -48,6 +48,8 @@ struct Observation
   std::string cls;
   double x = 0.0, y = 0.0, z = 0.0;
   double score = 0.0;
+  double axis_yaw = 0.0;  // 물체 수평 주축 방향 (탐지기가 주면, 0 = 모름) — 바닥 파지 정렬
+  double length = 0.0;    // 주축 방향 보이는 길이 (0 = 모름)
 };
 
 struct Cluster
@@ -158,6 +160,10 @@ struct GoToParams
   double position_tolerance = 0.02;
   double yaw_tolerance = 0.03;
   double heading_tolerance = 0.15;  // 직진 중 방향 오차가 이보다 크면 다시 제자리 회전
+  // 목표가 이 거리 안이면 진행 방향을 yaw_tolerance 까지 맞추지 않고 heading_tolerance 안에서 바로 직진하며 보정.
+  // 가까운 목표는 조금만 움직여도 방위가 크게 바뀌어, 제자리 회전이 yaw_tolerance 에 못 들어오고 진동했다 (Isaac 페트병 60 s)
+  double near_goal_drive = 0.10;
+  double steer_off_distance = 0.05;  // 목표가 이 거리 안이면 직진 중 방향 보정을 끔 (방위가 불안정)
   bool final_yaw = true;             // false 면 위치 도착에서 끝
 };
 
@@ -198,6 +204,20 @@ struct StationGrasp
 std::optional<StationGrasp> station_grasp_pose(
   const Vec2 & item, const Vec2 & stand, double heading, double stand_half, double wheel_clear,
   double y_min, double y_reach, double depth, double grasp_x, std::string * why = nullptr);
+
+// ---------- 바닥에 떨어진 물체 다시 집기 ----------
+// 누운 물체(중심 center, 축 방향 axis_yaw)를 위에서 집는 차체 자세 후보 2개.
+// 손목 회전이 없어 손가락은 팔 방향(joint1 축 → 파지점)에 수직으로 닫힌다 → 물체 축이 팔 방향이어야 한다.
+// cell = 물체 중심이 올 base_footprint 위치, joint1_x = joint1 축의 base x.
+// θ + atan2(cell.y, cell.x − joint1_x) ≡ axis (mod π), p = center − R(θ)·cell. 두 번째 후보는 반대 방향(θ+π).
+std::vector<Pose2d> floor_grasp_poses(const Vec2 & center, double axis_yaw, const Vec2 & cell, double joint1_x);
+// target 을 dist 거리에서 바라보는 자세 n 개 (둘레에 고르게). robot 쪽 자리부터 둘레를 따라 한 방향으로
+// (가까운 순으로 좌우를 오가면 자리 사이 이동이 가운데 물체 위를 지난다).
+std::vector<Pose2d> observe_poses_around(const Vec2 & target, double dist, int n, const Pose2d & robot);
+// 축 방향(180° 주기)의 평균. 결과는 [-π/2, π/2). 비면 nullopt
+std::optional<double> axis_mean(const std::vector<double> & yaws);
+// 축 방향이 얼마나 모여 있나 [0, 1] (두 배 각 단위벡터 평균의 길이). 1 = 모두 같은 축, 비면 0
+double axis_consistency(const std::vector<double> & yaws);
 
 enum class State
 {

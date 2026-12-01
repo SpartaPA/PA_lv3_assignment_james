@@ -46,6 +46,14 @@ colcon build --symlink-install
 ollama pull qwen3-vl:4b                     # 기본 VLM (다른 모델로 바꾸는 법은 아래)
 ```
 
+빌드가 막히면:
+- **Cartographer 가 없다** (`ros-lyrical-cartographer-ros` 를 못 찾음): SLAM 은 쓰지 않으므로 필요한 것만 빌드
+  `colcon build --symlink-install --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py`
+  (rosdep 은 `-r --skip-keys "cartographer cartographer_ros cartographer_ros_msgs"`)
+- **`control_msgs` · `nav2_msgs` · `vision_msgs` 를 못 찾음** (ROS 를 apt 가 아니라 소스로 설치한 PC): 같은 버전 소스를 받아 함께 빌드
+  `mkdir -p src/deps && vcs import src/deps < PA_lv3_assignment_james/tools/ros_deps_source.repos` (빌드·단위 테스트용. 시뮬레이션 실행에는 Nav2·ros2_control 설치가 필요)
+- **`Killed signal terminated program cc1plus`** (라즈베리파이 등 메모리 부족): `MAKEFLAGS=-j1 colcon build --executor sequential ...`
+
 **로봇 URDF**: 저장소 `models/robot/turtlebot3_manipulation_9fbf0c1.urdf` 에 있습니다 (upstream 고정 커밋 9fbf0c1 에서 펼친 것).
 시뮬레이션은 같은 커밋의 xacro 에서 매번 같은 URDF 를 다시 만들고, 메시는 `vcs import` 로 받은 upstream 에서 읽으므로 모든 PC 가 같은 로봇이 됩니다.
 
@@ -89,6 +97,6 @@ ros2 launch recycle_bringup robot.launch.py require_heartbeat:=true
 ## 테스트
 
 ```bash
-colcon build --cmake-args -DBUILD_TESTING=ON && colcon test && colcon test-result --all   # ROS 103개
+colcon build --cmake-args -DBUILD_TESTING=ON && colcon test && colcon test-result --all   # ROS 130개
 python3 -m pytest PA_lv3_assignment_james/tools/analysis                                                  # 분석 8개 (ROS 불필요)
 ```

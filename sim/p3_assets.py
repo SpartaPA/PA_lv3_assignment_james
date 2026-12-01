@@ -90,6 +90,15 @@ GRASP = {  # 클래스: (파지 높이 [바닥 기준 m], 접근 각도 [deg], �
 }
 WHEEL_Y = 0.153          # 바퀴 바깥 (base_footprint y)
 STAND_CLEAR = 0.03       # 받침대 가까운 면과 바퀴 사이 여유
+# 운반 중 떨어뜨려 바닥에 누운 물품을 위에서 다시 집기 (mission floor_grasp_*). 클래스: (cell [x, y] base, 파지 높이, 폭, 안쪽)
+# cell·안쪽은 search 모드 바닥 파지 값 (config/mission.yaml, --pick-test 로 확인). 높이 = 누운 물품 중심 (최소 0.028, IK 바닥 여유)
+FLOOR_GRASP = {
+    'can': ((-0.06, 0.23), max(0.028, ITEMS['can_slim']['radius']), 2 * ITEMS['can_slim']['radius'], 0.0),
+    'pet': ((-0.06, 0.27), max(0.028, ITEMS['pet_bottle']['radius']), 2 * ITEMS['pet_bottle']['radius'], 0.04),
+    'carton': ((-0.06, 0.225), max(0.028, ITEMS['paper_pack']['half']), 2 * ITEMS['paper_pack']['half'], 0.0),
+}
+FLOOR_UPRIGHT_H = {'can': ITEMS['can_slim']['height'], 'pet': ITEMS['pet_bottle']['height'],
+                   'carton': ITEMS['paper_pack']['height']}
 GRASP_Y = (0.26, 0.345)  # end_effector_link 가 갈 y 범위 기본값 (팔 도달, 관절 여유 0.06 rad 포함)
 GRASP_X = -0.03          # x=-0.03 에서 캔·팩 높이(0.145) 는 y 0.365 까지 닿음 (analysis)
 REACH_Y = {'can': 0.36, 'carton': 0.36, 'pet': 0.345}  # 클래스(파지 높이)별 EE y 한계

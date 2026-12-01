@@ -49,6 +49,39 @@ TEST(Base, DecayReachesZero)
   EXPECT_DOUBLE_EQ(t.angular, 0.0);
 }
 
+// ---------------------------------------------------------------- 운용 판정
+TEST(Heartbeat, EdgeOnlyOnTransition)
+{
+  EXPECT_EQ(heartbeat_edge(true, false), HeartbeatEdge::lost);
+  EXPECT_EQ(heartbeat_edge(false, true), HeartbeatEdge::restored);
+  EXPECT_EQ(heartbeat_edge(true, true), HeartbeatEdge::none);
+  EXPECT_EQ(heartbeat_edge(false, false), HeartbeatEdge::none);  // 끊긴 동안 매 주기 다시 취소하지 않음
+}
+
+TEST(Heartbeat, LostFiresOncePerOutage)
+{
+  // 정상 → 끊김 3주기 → 복구 → 다시 끊김: lost 는 끊길 때마다 한 번씩
+  const bool seq[] = {true, true, false, false, false, true, true, false, false};
+  bool was = true;
+  int lost = 0, restored = 0;
+  for (bool ok : seq) {
+    const auto e = heartbeat_edge(was, ok);
+    lost += e == HeartbeatEdge::lost;
+    restored += e == HeartbeatEdge::restored;
+    was = ok;
+  }
+  EXPECT_EQ(lost, 2);
+  EXPECT_EQ(restored, 1);
+}
+
+TEST(StreamPolicy, AllowedOnlyInSimOrExplicitHardware)
+{
+  EXPECT_FALSE(stream_allowed(false, true, true));   // 꺼져 있으면 언제나 꺼짐
+  EXPECT_TRUE(stream_allowed(true, true, false));    // Isaac (use_sim_time)
+  EXPECT_FALSE(stream_allowed(true, false, false));  // 실물에서 켜려 하면 거부
+  EXPECT_TRUE(stream_allowed(true, false, true));    // 실물 허용을 명시했을 때만
+}
+
 // ---------------------------------------------------------------- 궤적
 class Arm : public ::testing::Test
 {

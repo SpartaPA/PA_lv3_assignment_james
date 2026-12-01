@@ -132,7 +132,11 @@ public:
     gripper_.limits.min_first_point_time = declare_parameter("gripper.min_first_point_time", 0.3);
     gripper_.limits.max_duration = declare_parameter("gripper.max_duration", 10.0);
     gripper_.limits.check_collision = false;
-    stream_enabled_ = declare_parameter("stream.enabled", false);
+    // 연속 스트림 모드는 첫 점 시간 하한을 낮추므로 sim(use_sim_time) 에서만 켠다. 실물은 stream.allow_hardware 로 명시해야 함
+    const bool stream_requested = declare_parameter("stream.enabled", false);
+    const bool stream_allow_hw = declare_parameter("stream.allow_hardware", false);
+    const bool use_sim_time = get_parameter("use_sim_time").as_bool();
+    stream_enabled_ = stream_allowed(stream_requested, use_sim_time, stream_allow_hw);
     stream_min_first_ = declare_parameter("stream.min_first_point_time", 0.2);
     stream_timeout_ = declare_parameter("stream.timeout", 0.5);
     stream_min_period_ = declare_parameter("stream.min_period", 0.1);
@@ -205,6 +209,10 @@ public:
     last_base_tick_ = now();
     RCLCPP_INFO(get_logger(), "Safety Gate 시작: 바퀴 ≤ %.2f m/s, %.2f rad/s / heartbeat %s",
       base_limits_.max_linear, base_limits_.max_angular, require_heartbeat_ ? "필수" : "선택");
+    if (stream_requested && !stream_enabled_) {
+      RCLCPP_ERROR(get_logger(), "연속 스트림 모드 거부: use_sim_time=false (실물). 실물에서 켜려면 "
+        "stream.allow_hardware:=true 를 명시해야 함 → 스트림 꺼진 채로 시작");
+    }
     if (stream_enabled_) {
       RCLCPP_WARN(get_logger(), "연속 스트림 모드 켜짐: 점 1개 · 이동량 팔 ≤ %.3f rad, 그리퍼 ≤ %.3f m 이면 "
         "첫 점 ≥ %.2f s 허용, 걸음 간격 ≥ %.2f s, 끊김 %.2f s 면 정지", arm_.stream_max_step,
@@ -270,6 +278,19 @@ private:
     publish_base({0.0, 0.0});
   }
 
+  // 호출 전 mutex_ 잠금. heartbeat 가 끊기는 순간 한 번: 실행 중인 팔·그리퍼 궤적을 취소 (현재 위치에서 정지)
+  void heartbeat_lost()
+  {
+    event("heartbeat", "stop", "heartbeat 끊김 → 팔·그리퍼 궤적 취소", "", "");
+    last_reason_ = "heartbeat 끊김";
+    for (Channel * ch : {&arm_, &gripper_}) {
+      if (ch->busy && !ch->active) {
+        ch->cancel_requested = true;  // 하위 goal 응답 전이면 goal_response 에서 취소
+      }
+      abort_channel(*ch, "heartbeat 끊김");
+    }
+  }
+
   // ------------------------------------------------------------ 바퀴
   void publish_base(const Twist2D & cmd)
   {
@@ -288,11 +309,24 @@ private:
     const rclcpp::Time t = now();
     const double dt = std::min((t - last_base_tick_).seconds(), 0.2);
     last_base_tick_ = t;
+    const bool hb_ok = heartbeat_ok();
+    switch (heartbeat_edge(heartbeat_was_ok_, hb_ok)) {
+      case HeartbeatEdge::lost:  // 새 goal 거부(validate)만으로는 이미 실행 중인 궤적이 멈추지 않는다
+        heartbeat_lost();
+        break;
+      case HeartbeatEdge::restored:  // E-stop 과 달리 latch 하지 않는다. 복구되면 새 goal 을 다시 받는다
+        event("heartbeat", "accept", "heartbeat 복구", "", "");
+        RCLCPP_INFO(get_logger(), "heartbeat 복구: 팔·그리퍼 명령을 다시 받습니다");
+        break;
+      case HeartbeatEdge::none:
+        break;
+    }
+    heartbeat_was_ok_ = hb_ok;
     std::string state;
     if (estop_latched_) {
       publish_base({0.0, 0.0});
       state = "estop";
-    } else if (!heartbeat_ok()) {
+    } else if (!hb_ok) {
       publish_base(decay_to_zero(base_last_, dt, base_limits_));
       state = "heartbeat";
     } else if (!base_request_ || (t - base_request_time_).seconds() > base_timeout_) {
@@ -566,6 +600,7 @@ private:
   BaseLimits base_limits_;
   double base_timeout_, heartbeat_timeout_, joint_state_timeout_, keepout_margin_;
   bool require_heartbeat_;
+  bool heartbeat_was_ok_ = true;  // 직전 base_tick 의 heartbeat 상태 (끊김 전이 감지용)
   bool stream_enabled_ = false;
   double stream_min_first_ = 0.2, stream_timeout_ = 0.5, stream_min_period_ = 0.1;
   std::vector<std::string> keepout_links_;

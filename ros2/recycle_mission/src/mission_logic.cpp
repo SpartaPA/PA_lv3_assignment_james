@@ -293,7 +293,8 @@ GoToStep goto_step(GoToPhase phase, const Pose2d & cur, const Pose2d & goal, con
           return arrived(cur, goal, p);
         }
         const double err = wrap_angle(std::atan2(dy, dx) - cur.yaw);
-        if (std::abs(err) >= p.yaw_tolerance) {
+        const double tol = dist < p.near_goal_drive ? p.heading_tolerance : p.yaw_tolerance;
+        if (std::abs(err) >= tol) {
           return {rotate_cmd(err, p), GoToPhase::ROTATE_TO_PATH};
         }
         [[fallthrough]];
@@ -316,7 +317,7 @@ GoToStep goto_step(GoToPhase phase, const Pose2d & cur, const Pose2d & goal, con
         }
         const double v = std::clamp(p.k_linear * along, std::min(p.min_linear, p.max_linear), p.max_linear);
         // 가까우면 방위가 불안정하므로 방향 보정을 끈다
-        const double w = dist > 0.05 ? clamp_abs(p.k_angular * err, p.max_angular) : 0.0;
+        const double w = dist > p.steer_off_distance ? clamp_abs(p.k_angular * err, p.max_angular) : 0.0;
         return {{v, w}, GoToPhase::DRIVE};
       }
   }
@@ -393,6 +394,60 @@ std::optional<StationGrasp> station_grasp_pose(
   g.y = y;
   g.robot = Pose2d{item.x - (c * grasp_x - s * y), item.y - (s * grasp_x + c * y), heading};
   return g;
+}
+
+std::vector<Pose2d> floor_grasp_poses(const Vec2 & center, double axis_yaw, const Vec2 & cell, double joint1_x)
+{
+  const double phi = std::atan2(cell.y, cell.x - joint1_x);  // base 에서 본 팔 방향
+  std::vector<Pose2d> out;
+  for (const double th0 : {axis_yaw - phi, axis_yaw + M_PI - phi}) {
+    const double th = wrap_angle(th0);
+    const double c = std::cos(th), s = std::sin(th);
+    out.push_back({center.x - (c * cell.x - s * cell.y), center.y - (s * cell.x + c * cell.y), th});
+  }
+  return out;
+}
+
+std::vector<Pose2d> observe_poses_around(const Vec2 & target, double dist, int n, const Pose2d & robot)
+{
+  std::vector<Pose2d> out;
+  const double start = std::atan2(robot.y - target.y, robot.x - target.x);  // 로봇 쪽부터
+  for (int k = 0; k < n; ++k) {
+    const double a = start + 2.0 * M_PI * k / std::max(1, n);
+    const Vec2 p{target.x + dist * std::cos(a), target.y + dist * std::sin(a)};
+    out.push_back({p.x, p.y, wrap_angle(a + M_PI)});
+  }
+  return out;
+}
+
+std::optional<double> axis_mean(const std::vector<double> & yaws)
+{
+  if (yaws.empty()) {
+    return std::nullopt;
+  }
+  double c = 0.0, s = 0.0;
+  for (const double y : yaws) {
+    c += std::cos(2.0 * y);
+    s += std::sin(2.0 * y);
+  }
+  double a = 0.5 * std::atan2(s, c);
+  if (a >= M_PI / 2) {
+    a -= M_PI;
+  }
+  return a;
+}
+
+double axis_consistency(const std::vector<double> & yaws)
+{
+  if (yaws.empty()) {
+    return 0.0;
+  }
+  double c = 0.0, s = 0.0;
+  for (const double y : yaws) {
+    c += std::cos(2.0 * y);
+    s += std::sin(2.0 * y);
+  }
+  return std::hypot(c, s) / static_cast<double>(yaws.size());
 }
 
 State next_state(State s, bool ok, bool target_found, bool cycle_limit_reached)

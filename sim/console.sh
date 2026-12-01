@@ -14,12 +14,12 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/common.sh"   # 설정·실행 방식·ros_sh·ros_cat
 
-# 내부용: 미션이 IDLE·DONE 이 되면 이유를 띄운다 (VLM 확인 실패로 멈춰 다시 지시를 기다릴 때 등)
+# 내부용: 미션이 IDLE·DONE 이 되면 이유를 띄운다 (VLM 확인 실패로 멈춰 다시 지시를 기다릴 때 등). 떨어뜨림·바닥 탐색도
 if [ "${1:-}" = --watch-status ]; then
   ros_sh "export PYTHONUNBUFFERED=1; ros2 topic echo /mission/status" 2>/dev/null \
     | awk '/^state:/ {st=$2} /^message:/ {sub(/^message: /, ""); msg=$0
            key=st "|" msg
-           if (key != last) { if (last != "" && (st == "IDLE" || st == "DONE")) { gsub(/^\x27|\x27$/, "", msg)
+           if (key != last) { if (last != "" && (st == "IDLE" || st == "DONE" || msg ~ /떨어뜨|바닥/)) { gsub(/^\x27|\x27$/, "", msg)
                printf "\n[미션] %s: %s\n명령> ", st, msg; fflush() }
              last = key } }'
   exit 0

@@ -31,6 +31,7 @@ Isaac Sim 파이썬은 Lyrical rclpy 로 바로 통신합니다 (upstream README
 | `VLM_MODEL` | `qwen3-vl:4b` | Ollama 모델 이름 (영상을 받는 모델). 실행할 때 `VLM_MODEL=... sim/console.sh` 로도 바꿈 |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama 주소 |
 | `VLA_PYTHON` | `~/IsaacLab/.venv/bin/python` | VLA 시험(`sim/vla.sh`)용, torch·transformers 가 있는 파이썬 |
+| `TRUTH_HZ` | `1` | 실제 위치 기록(`truth.jsonl`) 주기 [Hz, 시뮬레이션 시간]. 운반 중 물품이 빠지는 순간을 보려면 `10` (파일 10배) |
 
 ## 실행
 
@@ -42,6 +43,9 @@ sim/run.sh --scenario p3_round001         # 사람 없이 전부 수거 → 결�
 sim/run.sh --scenario p3_round001 --gui   # 같은 것을 창으로
 sim/run.sh --scenario p3_round001 --no-mission   # 띄워만 두고 직접 시험 (Ctrl-C 로 정리)
 SAFETY_STREAM=1 sim/console.sh   # VLA 시험용 (Gate 연속 스트림 모드), 다른 터미널에서 sim/vla.sh
+TRUTH_HZ=10 sim/console.sh       # 물품 실제 위치를 10 Hz 로 기록 (운반 중 낙하 분석)
+sim/drop_test.sh                 # (console.sh 를 띄운 뒤 다른 터미널) 지시는 보내지 않음 — 명령 창에서 말로 지시하면
+                                 #   운반 중 일부러 떨어뜨리고 감지·바닥 재탐색·다시 집기 과정과 실제 위치 출력. --no-drop: 지켜보기만
 ```
 
 명령 창 예: `종이팩 수거해줘` · `구역 2 캔 치워줘` · `구역 1로 가` · `앞에 뭐가 보여?` · `멈춰` · `위험해` · `:상태` · `:로그` · `:끝`.
@@ -85,7 +89,7 @@ VLM 판단 3회:
 | `mission.log`, `robot.log`, `perception.log` | 노드 로그 (VLM 원출력은 mission.log) |
 | `scene.log` | Isaac 로그 |
 | `final_objects.txt` | 끝났을 때 물체 실제 위치 |
-| `truth.jsonl` | 1 초마다 차체 실제 위치·AMCL 추정·물품 실제 위치·차체 기울기·그리퍼 관절 (`sim/truth_log.py`). 요약의 "AMCL 위치 오차", "바닥에 닿음 (미션 상태)" 이 여기서 나온다 |
+| `truth.jsonl` | `TRUTH_HZ` 주기(기본 1 초)마다 차체 실제 위치·AMCL 추정·물품 실제 위치·차체 기울기·그리퍼 관절 (`sim/truth_log.py`). 요약의 "AMCL 위치 오차", "바닥에 닿음 (미션 상태)" 이 여기서 나온다 |
 
 ## 발제 경기장 (models/arena/ — project3_isaac_assets 원본)
 

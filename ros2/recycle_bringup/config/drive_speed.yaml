@@ -13,3 +13,5 @@ drive_speed:
   precise_linear: 0.20      # m/s   미션 odom 정밀 이동 (받침대·수거함 앞, 이전 0.10)
   precise_angular: 1.0      # rad/s (이전 0.5)
   carry_scale: 0.5          # 물품을 든 동안 위 속도들에 곱하는 비율 (미션 odom + Nav2 /speed_limit)
+  carry_angular_accel: 0.5  # rad/s² 물품을 든 동안 각가속 (미션 odom 회전 + Nav2 MPPI az_max 를 이 값으로 바꿈)
+                            #   캔이 수거함으로 출발하는 제자리 회전 중 빠졌다 (todo.md 15-2). nav_angular_accel 이하

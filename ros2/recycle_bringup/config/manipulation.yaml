@@ -11,6 +11,9 @@ arm_task_server:
     gripper:
       time: 1.5             # 0.029 m / 1.5 s ≈ 0.019 m/s (Gate 상한 0.03)
       empty_threshold: 0.004
+    # /manipulation/holding (std_msgs/Bool, transient_local): PICK 성공 → true, 그리퍼 열기·PICK 실패 → false
+    holding_debounce: 3               # 운반 중 빈손 판정이 연속 이 횟수(10 Hz, ≈0.3 s)면 false
+    holding_joint_state_timeout: 0.5  # s, 그리퍼 joint_states 가 이보다 오래되면 판정 보류 (마지막 값 유지)
     # 놓기 자세: [x, y, z, pitch_deg] (base_footprint). 차체 왼쪽 옆 수거함 위를 가정.
     # 수거함 높이·위치가 정해지면 바꾼다 (todo.md)
     place_poses: [drop, bin]

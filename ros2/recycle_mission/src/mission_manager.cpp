@@ -108,6 +108,26 @@ public:
     desc_sub_ = create_subscription<std_msgs::msg::String>(
       "/robot_description", rclcpp::QoS(1).transient_local().reliable(),
       [this](std_msgs::msg::String::ConstSharedPtr m) {on_robot_description(m->data);});
+    if (stations() && p_.drop_recover) {
+      for (const auto & c : p_.classes) {
+        if (c.floor_grasp_height_m > 0.12) {  // floor_* 를 안 줘서 받침대 파지 높이가 그대로 들어옴
+          floor_refind_ = false;
+          RCLCPP_WARN(get_logger(), "%s.floor_grasp_* 가 없음 (높이 %.3f) — 떨어뜨림은 감지해 멈추기만 하고 바닥에서 다시 집지 않음",
+            c.name.c_str(), c.floor_grasp_height_m);
+        }
+      }
+    }
+    if (p_.drop_recover && !p_.holding_topic.empty()) {
+      holding_sub_ = create_subscription<std_msgs::msg::Bool>(
+        p_.holding_topic, rclcpp::QoS(1).reliable().transient_local(), [this](std_msgs::msg::Bool::ConstSharedPtr m) {
+          holding_ = m->data;
+          if (m->data) {
+            holding_seen_true_ = true;
+          }
+        });
+      floor_pub_ = create_publisher<std_msgs::msg::String>(p_.floor_region_topic,
+          rclcpp::QoS(1).reliable().transient_local());
+    }
     estop_sub_ = create_subscription<std_msgs::msg::Bool>(
       "/safety/estop", 10, [this](std_msgs::msg::Bool::ConstSharedPtr m) {
         if (m->data && state_ != State::IDLE && state_ != State::CONFIG_ERROR) {
@@ -145,6 +165,9 @@ public:
     }
     if (!p_.speed_limit_topic.empty()) {
       speed_limit_pub_ = create_publisher<nav2_msgs::msg::SpeedLimit>(p_.speed_limit_topic, rclcpp::QoS(1).reliable());
+    }
+    if (p_.carry_angular_accel_rps2 > 0.0 && p_.nav_angular_accel_rps2 > 0.0 && !p_.nav_controller_node.empty()) {
+      nav_param_client_ = std::make_shared<rclcpp::AsyncParametersClient>(this, p_.nav_controller_node);
     }
     // costmap 구독은 volatile 이라 늦게 뜬 Nav2 도 받도록 주기적으로 다시 보낸다
     footprint_timer_ = create_wall_timer(std::chrono::seconds(2), [this] {publish_footprint();});
@@ -198,8 +221,11 @@ private:
         return;
       }
     }
+    // stations: 지금 보는 받침대 위 물체만. 떨어뜨린 물체를 찾는 중이면 임시 바닥 영역(kDropRegion)만
+    const std::string & label = drop_ ? kDropRegion : station_;
+    const double tf_yaw = tf ? tf2::getYaw(tf->transform.rotation) : 0.0;
     for (const auto & o : m.objects) {
-      if (stations() && o.source_label != station_) {  // stations: 지금 보는 받침대 위 물체만
+      if (stations() && o.source_label != label) {
         continue;
       }
       geometry_msgs::msg::Point pt = o.position;
@@ -209,7 +235,9 @@ private:
       if (!std::isfinite(pt.x) || !std::isfinite(pt.y)) {
         continue;
       }
-      frame.push_back({o.class_name, pt.x, pt.y, pt.z, o.score});
+      // 바닥에 누운 물체는 높이로 종류를 알 수 없다 → 떨어뜨린 종류로 본다
+      const std::string cls = drop_ && stations() ? drop_->cls : o.class_name;
+      frame.push_back({cls, pt.x, pt.y, pt.z, o.score, wrap_angle(o.axis_yaw_rad + tf_yaw), o.length_m});
     }
     const bool settled = (now() - observe_since_).seconds() >= p_.observe_settle_s;
     if (!observing_ || !settled) {
@@ -241,7 +269,12 @@ private:
 
   void on_robot_description(const std::string & xml)
   {
-    if (!p_.check_grasp_ik) {
+    if (!p_.check_grasp_ik) {  // IK 검사는 안 해도 joint1 축 위치(파지점·바닥 파지 자세 계산)는 갱신
+      try {
+        j1x_ = recycle_kinematics::RobotModel::from_urdf_string(xml).fk(p_.base_frame, "link2").translation().x();
+      } catch (const std::exception & e) {
+        RCLCPP_WARN(get_logger(), "robot_description 에서 joint1 위치를 못 구함 (기본 %.3f): %s", j1x_, e.what());
+      }
       return;
     }
     if (state_ != State::IDLE && state_ != State::DONE && state_ != State::CONFIG_ERROR) {
@@ -307,7 +340,9 @@ private:
         return false;
       }
     }
-    if (state_ != State::IDLE && state_ != State::DONE && state_ != State::CONFIG_ERROR) {
+    // DONE 직후 대기 작업이 아직 시작되기 전(다음 tick)이면 새 요청도 대기열 뒤로 (순서 유지)
+    const bool queued_ahead = state_ == State::DONE && (pending_next_ || !queue_.empty());
+    if ((state_ != State::IDLE && state_ != State::DONE && state_ != State::CONFIG_ERROR) || queued_ahead) {
       queue_.push_back(t);
       msg = "대기 " + std::to_string(queue_.size()) + "번째 (" + describe(t) + ") — 지금 작업(" + describe(task_) +
         ") 이 끝나면 시작";
@@ -355,6 +390,8 @@ private:
     task_ = task;
     only_ = task.classes;
     set_picked(false);
+    clear_drop();
+    drop_attempts_ = 0;
     // 작업마다 받침대 기록을 새로 (앞 작업에서 "대상 아님" 으로 넘어간 곳도 다시 간다). 지정 구역 밖은 3
     for (size_t i = 0; i < p_.stations.size(); ++i) {
       const bool in = task.stations.empty() ||
@@ -438,6 +475,7 @@ private:
     pending_ok_.clear();
     pending_fail_.clear();
     pending_search_done_ = false;
+    pending_abort_.clear();
     nav_result_.reset();
   }
 
@@ -454,6 +492,13 @@ private:
     }
     pending_next_ = false;
     clear_pending();
+    clear_drop();
+    abort_after_recover_.clear();
+    if (picked_) {  // 든 채 멈춰도 Nav2 각가속은 빈손 값으로 (수동 주행용). picked_ 는 그대로 (다음 시작 때 초기화)
+      picked_ = false;
+      apply_nav_accel();
+      picked_ = true;
+    }
     if (state_ == State::IDLE || state_ == State::CONFIG_ERROR) {
       return;
     }
@@ -477,6 +522,7 @@ private:
     m.twist.linear.x = v;
     m.twist.angular.z = w;
     cmd_pub_->publish(m);
+    last_w_ = w;
     if (v != 0.0 || w != 0.0) {
       stop_left_ = 0;
     }
@@ -508,6 +554,14 @@ private:
     pending_fail_.clear();
     message_ = why;
     RCLCPP_INFO(get_logger(), "%s → %s (%s)", to_string(prev), to_string(next), why.c_str());
+    if ((next == State::IDLE || next == State::DONE) && drop_) {  // 다시 집지 못한 채 끝남 → 알리고 임시 영역 해제
+      char buf[160];
+      std::snprintf(buf, sizeof(buf), " / 떨어뜨린 %s 가 바닥 (%.2f, %.2f) map 근처에 남음", drop_->cls.c_str(), drop_->at.x,
+        drop_->at.y);
+      message_ += buf;
+      RCLCPP_WARN(get_logger(), "%s", buf + 3);
+      clear_drop();
+    }
     if (next == State::IDLE && !queue_.empty()) {  // 실패로 멈추면 대기 작업이 나중에 저절로 시작하지 않게
       RCLCPP_WARN(get_logger(), "실패로 정지 — 대기 작업 %zu 개 취소", queue_.size());
       queue_.clear();
@@ -531,6 +585,8 @@ private:
         request_stop();
         write_mission_end("목표 없음 또는 사이클 한도");
         pending_next_ = !queue_.empty();  // 다음 tick 에서 대기 작업 시작
+        queue_retries_ = 0;
+        queue_retry_at_ = steady_.now();
         break;
       default: break;
     }
@@ -631,17 +687,24 @@ private:
   // ---------------- 주기 ----------------
   void tick()
   {
-    if (pending_next_ && state_ == State::DONE) {
-      pending_next_ = false;
-      while (!queue_.empty()) {
-        const Task t = queue_.front();
-        queue_.pop_front();
-        std::string msg;
-        if (start_mission(t, msg)) {
-          break;
-        }
-        RCLCPP_WARN(get_logger(), "대기 작업 (%s) 시작 실패: %s", describe(t).c_str(), msg.c_str());
-      }
+    if (pending_next_ && state_ == State::DONE && steady_.now() >= queue_retry_at_) {
+      tick_queue();
+    }
+    if (drop_ && pending_abort_.empty() && state_ != State::RECOVER && (now() - drop_since_).seconds() > p_.drop_timeout_s) {
+      // 벽에 붙어 굴러간 물체 등 집을 수 없는 경우 Nav2 재시도로 시간을 끌지 않는다
+      char buf[200];
+      std::snprintf(buf, sizeof(buf), "떨어뜨린 %s 를 %.0f s 안에 다시 집지 못함 (바닥 (%.2f, %.2f) map 근처) — 정지. "
+        "물품을 치우거나 받침대에 올리고 다시 지시해 주세요", drop_->cls.c_str(), p_.drop_timeout_s, drop_->at.x, drop_->at.y);
+      RCLCPP_WARN(get_logger(), "%s", buf);
+      pending_abort_ = buf;
+    }
+    if (!pending_abort_.empty()) {  // enter_* 안(transition 도중)에서 정한 정지
+      const std::string why = pending_abort_;
+      pending_abort_.clear();
+      abort_mission(why);
+      message_ = why;
+      publish_status();
+      return;
     }
     if (!pending_fail_.empty()) {
       const std::string why = pending_fail_;
@@ -668,6 +731,38 @@ private:
       send_cmd(0.0, 0.0);
       --stop_left_;
     }
+  }
+
+  // 대기 작업 시작. 시작 거부 사유(/odom·/scan·/arm_task 없음 등)는 대부분 잠깐이라 1 s 마다 다시 시도하고,
+  // queue_retry_max 번 넘게 안 되면 대기 작업을 모두 버리고 사유를 상태 메시지로 알린다 (조용히 버리지 않음).
+  void tick_queue()
+  {
+    if (queue_.empty()) {
+      pending_next_ = false;
+      return;
+    }
+    const Task t = queue_.front();
+    queue_.pop_front();
+    std::string msg;
+    if (start_mission(t, msg)) {
+      pending_next_ = false;
+      queue_retries_ = 0;
+      return;
+    }
+    queue_.push_front(t);
+    if (++queue_retries_ <= kQueueRetryMax) {
+      RCLCPP_WARN(get_logger(), "대기 작업 (%s) 시작 실패: %s — 1 s 뒤 다시 (%d/%d)", describe(t).c_str(), msg.c_str(),
+        queue_retries_, kQueueRetryMax);
+      queue_retry_at_ = steady_.now() + rclcpp::Duration::from_seconds(1.0);
+      return;
+    }
+    message_ = "대기 작업 (" + describe(t) + ") 시작 실패: " + msg + " — 대기 작업 " + std::to_string(queue_.size()) +
+      " 개 취소. 다시 지시해 주세요";
+    RCLCPP_ERROR(get_logger(), "%s", message_.c_str());
+    queue_.clear();
+    pending_next_ = false;
+    queue_retries_ = 0;
+    publish_status();
   }
 
   double in_state() const { return (now() - state_since_).seconds(); }
@@ -798,7 +893,7 @@ private:
       begin_segment();
       return MoveResult::RUNNING;
     }
-    send_cmd(st.cmd.v, st.cmd.w);
+    send_cmd(st.cmd.v, limit_turn_accel(st.cmd.w));
     return MoveResult::RUNNING;
   }
 
@@ -821,6 +916,11 @@ private:
     record_ = CycleRecord{};
     record_.start = stage_.start;
     record_.stages.clear();
+    if (stations() && drop_) {
+      request_stop();
+      start_drop_search();
+      return;
+    }
     if (stations()) {
       request_stop();
       start_station();
@@ -840,6 +940,10 @@ private:
   {
     if (!odom_fresh()) {
       finish(false, odom_lost());
+      return;
+    }
+    if (stations() && drop_) {
+      tick_drop_search();
       return;
     }
     if (stations()) {
@@ -934,6 +1038,52 @@ private:
       }
       target_.p = ms->mean;
       target_.z = ms->z;
+      if (drop_) {  // 종류는 떨어뜨린 것으로 이미 안다 → VLM 없이. 축 방향은 프레임 평균
+        std::vector<double> axes;
+        for (const auto & o : reobs_) {
+          axes.push_back(o.axis_yaw);
+        }
+        drop_axis_ = axis_mean(axes).value_or(0.0);
+        drop_height_ = 2.0 * ms->z;  // 탐지 z = 바닥 + 높이/2
+        const ClassParams & cp = *p_.find(target_.cls);
+        if (!floor_size_ok(cp, drop_height_)) {
+          finish(false, "바닥 물체 높이가 " + cp.name + " 와 다름 (" + std::to_string(drop_height_) + " m)");
+          return;
+        }
+        // 누운 물체는 축이 프레임마다 일정해야 한다 (끝면만 보이면 주축이 90° 틀릴 수 있음 → 다른 자리에서 다시)
+        const bool upright = drop_height_ > p_.drop_upright_min_height_m;
+        const double consistency = axis_consistency(axes);
+        if (!upright && consistency < p_.drop_axis_min_consistency) {
+          finish(false, "바닥 물체 축 방향이 불확실 (일관성 " + std::to_string(consistency) + ")");
+          return;
+        }
+        // 누운 물체는 보이는 길이가 그 종류 길이와 맞아야 한다 (끝면만 보이면 축이 90° 틀림, 다른 종류면 길이가 다름)
+        double len = 0.0;
+        for (const auto & o : reobs_) {
+          len += o.length / static_cast<double>(reobs_.size());
+        }
+        if (!upright && cp.floor_length_m > 0.0 && std::abs(len - cp.floor_length_m) > p_.drop_length_tol_m) {
+          char lb[128];
+          std::snprintf(lb, sizeof(lb), "바닥 물체 보이는 길이 %.3f m 가 %s (%.3f m) 와 다름 — 끝면만 보였거나 다른 물품",
+            len, cp.name.c_str(), cp.floor_length_m);
+          finish(false, lb);
+          return;
+        }
+        // 보이는 면의 점 평균이라 중심이 카메라 쪽으로 치우친다 → 시선 방향으로 보정
+        // (누운 원통: 보이는 반원 평균 ≈ 0.8 r, 선 원통: 2r/π ≈ 0.64 r)
+        const double r = 0.5 * cp.floor_grasp_width_m;
+        const double back = (upright ? 0.64 : 0.8) * r;
+        const double bx = target_.p.x - pose_->x, by = target_.p.y - pose_->y, bn = std::hypot(bx, by);
+        if (bn > 1e-6) {
+          target_.p.x += back * bx / bn;
+          target_.p.y += back * by / bn;
+        }
+        char note[96];
+        std::snprintf(note, sizeof(note), ", 축 %.0f°, 높이 %.3f m (%s)", drop_axis_ * 180 / M_PI, drop_height_,
+          drop_height_ > p_.drop_upright_min_height_m ? "서 있음" : "누움");
+        finish(true, std::string(buf) + note);
+        return;
+      }
       if (!p_.use_vlm) {
         finish(true, buf);
         return;
@@ -1017,6 +1167,17 @@ private:
     const ClassParams & cp = *p_.find(target_.cls);
     Pose2d g = grasp_pose(*pose_, target_.p, cp.grasp_cell);
     final_cell_ = cp.grasp_cell;
+    if (stations() && drop_) {  // 바닥에 떨어진 물체: 축이 팔 방향이 되는 자세 후보 2개, 가까운 것부터
+      final_cell_ = cp.floor_grasp_cell;
+      drop_cand_ = floor_grasp_poses(target_.p, drop_axis_, cp.floor_grasp_cell, j1x_);
+      const Vec2 here = position(*pose_);
+      std::stable_sort(drop_cand_.begin(), drop_cand_.end(), [&](const Pose2d & a, const Pose2d & b) {
+          return distance(position(pre_pose(a, p_.final_pre_m)), here) < distance(position(pre_pose(b, p_.final_pre_m)), here);
+        });
+      drop_cand_k_ = 0;
+      send_floor_candidate();
+      return;
+    }
     if (stations()) {  // 받침대가 로봇 왼쪽, 물체가 팔이 닿는 y 에 (받침대 가까운 면이 바퀴 밖)
       const StationParams * st = current_station();
       const auto map_odom = to_odom(Pose2d{0, 0, 0});
@@ -1057,11 +1218,7 @@ private:
         best->y);
       // 다른 면일 수 있으니 Nav2 로 그 면의 pre-pose 까지, 마지막은 odom 직선 (tick_final_move)
       final_goal_ = g;
-      const Pose2d pre_odom = pre_pose(g, p_.final_pre_m);
-      // odom → map (map_odom 의 역변환)
-      const double c = std::cos(map_odom->yaw), s2 = std::sin(map_odom->yaw);
-      const double dx = pre_odom.x - map_odom->x, dy = pre_odom.y - map_odom->y;
-      send_nav(map_pose(Pose2d{c * dx + s2 * dy, -s2 * dx + c * dy, wrap_angle(pre_odom.yaw - map_odom->yaw)}));
+      send_nav(map_pose(odom_to_map(*map_odom, pre_pose(g, p_.final_pre_m))));
       sub_ = 30;
       return;
     }
@@ -1079,6 +1236,11 @@ private:
         nav_result_.reset();
         nav_active_ = false;
         if (!ok) {
+          if (drop_ && ++drop_cand_k_ < drop_cand_.size()) {
+            RCLCPP_WARN(get_logger(), "바닥 파지 자리 Nav2 실패 (%s) — 반대 방향 자리로", msg.c_str());
+            send_floor_candidate();
+            return;
+          }
           finish(false, "파지 면 앞 Nav2 실패: " + msg);
           return;
         }
@@ -1088,6 +1250,11 @@ private:
         sub_ = 31;
       } else if (nav_elapsed() > p_.nav2_timeout_s) {
         cancel_nav();
+        if (drop_ && ++drop_cand_k_ < drop_cand_.size()) {
+          RCLCPP_WARN(get_logger(), "바닥 파지 자리 Nav2 시간 초과 — 반대 방향 자리로");
+          send_floor_candidate();
+          return;
+        }
         finish(false, "파지 면 앞 Nav2 시간 초과");
       }
       return;
@@ -1171,6 +1338,13 @@ private:
     if (arm_result_) {
       const auto [ok, msg] = *arm_result_;
       arm_result_.reset();
+      // PICK 이 빈손으로 끝남 (들어 올린 뒤 빠짐, 닫다가 밀어 넘어뜨림) → 받침대 옆 바닥에 떨어졌을 수 있다
+      // (Isaac: 캔이 받침대 뒤 0.3~0.8 m 바닥에 누움). 바닥에 없으면 받침대 탐색으로 돌아간다
+      if (!ok && state_ == State::PICK && msg.find("빈손") != std::string::npos) {
+        record_drop(false);
+      } else if (!ok && state_ == State::PLACE && msg.find("떨어뜨림") != std::string::npos) {
+        record_drop(true);  // 수거함 앞에서 놓기 직전 빈손 (holding 감시보다 먼저 판정됨)
+      }
       finish(ok, msg);
       return;
     }
@@ -1182,6 +1356,11 @@ private:
 
   void enter_pick()
   {
+    holding_seen_true_ = false;  // 이번 PICK 이 성공해야 운반 중 빈손 감시를 시작
+    if (drop_) {
+      enter_floor_pick();
+      return;
+    }
     const ClassParams & cp = *p_.find(target_.cls);
     ArmTask::Goal g;
     g.task = ArmTask::Goal::PICK;
@@ -1198,6 +1377,30 @@ private:
       g.object_width_m = cp.grasp_width_m;
       g.grasp_depth_m = cp.grasp_depth_m;
     }
+    send_arm(g);
+  }
+
+  // 바닥에 떨어진 물체를 위에서. 누워 있으면 축 방향 파지점(긴 물체는 안쪽으로), 서 있으면 윗부분 가운데
+  void enter_floor_pick()
+  {
+    ClassParams cp = *p_.find(target_.cls);
+    cp.grasp_inward_m = cp.floor_grasp_inward_m;
+    const bool upright = drop_height_ > p_.drop_upright_min_height_m;
+    const Vec2 j1{pose_->x + std::cos(pose_->yaw) * j1x_, pose_->y + std::sin(pose_->yaw) * j1x_};
+    const Vec2 gp = upright ? target_.p : grasp_point(cp, j1, target_.p);
+    ArmTask::Goal g;
+    g.task = ArmTask::Goal::PICK;
+    g.target.header.frame_id = p_.odom_frame;
+    g.target.point.x = gp.x;
+    g.target.point.y = gp.y;
+    g.target.point.z = upright ? std::max(cp.floor_grasp_height_m, drop_height_ - p_.drop_upright_top_m) :
+      cp.floor_grasp_height_m;
+    g.approach_pitch_rad = cp.floor_approach_pitch_deg * kDeg;
+    // 서 있으면 윗부분(페트는 병목·뚜껑) 폭이 몸통과 달라 폭 판정이 틀린다 → "끝까지 닫힘" 기준만 (폭 0)
+    g.object_width_m = upright ? 0.0 : cp.floor_grasp_width_m;
+    g.grasp_depth_m = 0.0;
+    RCLCPP_INFO(get_logger(), "바닥 파지 (%s): (%.3f, %.3f, %.3f) odom, 접근 %.0f°, 폭 %.3f m", upright ? "서 있음" : "누움",
+      gp.x, gp.y, g.target.point.z, cp.floor_approach_pitch_deg, cp.floor_grasp_width_m);
     send_arm(g);
   }
 
@@ -1248,6 +1451,18 @@ private:
         finish(false, msg);
         return;
       }
+      if (!abort_after_recover_.empty()) {  // 팔을 접은 뒤 멈춘다 (RECOVER 실패 → IDLE, 대기 작업 취소)
+        const std::string why = abort_after_recover_;
+        abort_after_recover_.clear();
+        finish(false, why);
+        return;
+      }
+      // odom 이 끊긴 채로 SEARCH 로 돌아가면 SEARCH 가 다시 odom 끊김으로 실패해 RECOVER ↔ SEARCH 를 끝없이 돈다
+      // → 복구 실패로 멈춘다 (IDLE)
+      if (!odom_fresh()) {
+        finish(false, "팔 정리 후에도 " + odom_lost());
+        return;
+      }
       // 수거함 옆에서 실패하면(놓기 전 빈손 등) 왼쪽 footprint 가 수거함과 겹쳐 Nav2 가 출발하지 못했다
       // (code 6) → 정상 흐름의 VERIFY 처럼 수거함 앞 확인 자세까지 odom 으로 떨어진 뒤 SEARCH
       if (stations() && at_bin_ && target_valid_ && odom_fresh()) {
@@ -1267,7 +1482,7 @@ private:
         return;
       }
       // stations 모드는 받침대·벽이 가까워 뒤로 물러나지 않는다 (다음 SEARCH 가 Nav2 로 관측 자세에 간다)
-      if (!target_valid_ || stations() || !odom_fresh() ||
+      if (!target_valid_ || stations() ||
         distance(position(*pose_), target_.p) >= p_.standoff_m - p_.go.position_tolerance)
       {
         finish(true, msg);
@@ -1291,6 +1506,10 @@ private:
   {
     nav_active_ = false;
     nav_result_.reset();
+    if (drop_) {  // 바닥에서 다시 집음 → 탐색 영역 해제 (수거함 흐름은 그대로)
+      RCLCPP_INFO(get_logger(), "떨어뜨린 %s 를 바닥에서 다시 집음", drop_->cls.c_str());
+      clear_drop();
+    }
     set_picked(true);
     at_bin_ = false;
     sub_ = 0;
@@ -1305,7 +1524,7 @@ private:
       if (p_.pick_backout_m > 0.0 && odom_fresh()) {
         const Pose2d back{pose_->x - p_.pick_backout_m * std::cos(pose_->yaw),
           pose_->y - p_.pick_backout_m * std::sin(pose_->yaw), pose_->yaw};
-        start_motion({Segment{back, false, p_.final_front_half_angle_deg * kDeg, true}});
+        start_motion({Segment{back, false, p_.reverse_half_angle_deg * kDeg, true}});
         sub_ = 19;
         return;
       }
@@ -1395,6 +1614,9 @@ private:
 
   void tick_to_bin()
   {
+    if (check_drop()) {
+      return;
+    }
     if (stations() && sub_ == 19) {  // 받침대에서 후진
       std::string why;
       switch (tick_motion(why)) {
@@ -1465,12 +1687,91 @@ private:
     for (const auto & pub : footprint_pubs_) {
       pub->publish(poly);
     }
+    publish_speed_limit();
+    apply_nav_accel();
+  }
+
+  void publish_speed_limit()
+  {
     if (speed_limit_pub_) {  // 든 동안 Nav2(MPPI) 속도도 같은 비율로. 0 = 제한 없음
       nav2_msgs::msg::SpeedLimit lim;
       lim.percentage = true;
       lim.speed_limit = picked_ && p_.carry_speed_scale < 1.0 ? 100.0 * p_.carry_speed_scale : 0.0;
       speed_limit_pub_->publish(lim);
     }
+  }
+
+  // 바닥 물체 높이가 떨어뜨린 종류의 누운 높이(폭) 또는 선 높이와 맞는지
+  bool floor_size_ok(const ClassParams & c, double h) const
+  {
+    const bool lying = std::abs(h - c.floor_grasp_width_m) <= p_.drop_size_tol_m;
+    const bool upright = c.floor_upright_height_m > 0.0 && std::abs(h - c.floor_upright_height_m) <= p_.drop_size_tol_m;
+    return lying || upright;
+  }
+
+  // 든 동안 Nav2 MPPI 각가속(az_max)을 낮추고 빈손이면 되돌린다. 실패·Nav2 늦게 뜸은 footprint 타이머(2 s)가 다시 시도
+  void apply_nav_accel()
+  {
+    if (!nav_param_client_) {
+      return;
+    }
+    if (nav_az_pending_) {  // 응답이 안 오면(controller_server 재시작 등) 5 s 뒤 다시
+      if ((steady_.now() - nav_az_since_).seconds() < 5.0) {
+        return;
+      }
+      nav_az_pending_ = false;
+    }
+    if (!nav_param_client_->service_is_ready()) {
+      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 10000, "%s 파라미터 서비스 없음 — 운반 중 각가속 미적용",
+        p_.nav_controller_node.c_str());
+      return;
+    }
+    if (!nav_az_base_) {  // 빈손 값은 launch 가 준 현재 값 (운영자가 az_max 인자로 바꿨을 수 있음)
+      nav_az_pending_ = true;
+      nav_az_since_ = steady_.now();
+      nav_param_client_->get_parameters({p_.nav_az_param},
+        [this](std::shared_future<std::vector<rclcpp::Parameter>> f) {
+          nav_az_pending_ = false;
+          const auto v = f.get();
+          nav_az_base_ = !v.empty() && v[0].get_type() == rclcpp::ParameterType::PARAMETER_DOUBLE ?
+            v[0].as_double() : p_.nav_angular_accel_rps2;
+          RCLCPP_INFO(get_logger(), "Nav2 %s 빈손 값 %.2f rad/s²", p_.nav_az_param.c_str(), *nav_az_base_);
+          apply_nav_accel();
+        });
+      return;
+    }
+    const double want = picked_ ? p_.carry_angular_accel_rps2 : *nav_az_base_;
+    // 빈손 값은 바뀔 때 한 번만, 운반 값은 2 s 마다 다시 (controller_server 가 재시작돼 yaml 값으로 돌아갔을 수 있음)
+    if (!picked_ && nav_az_set_ && *nav_az_set_ == want) {
+      return;
+    }
+    nav_az_pending_ = true;
+    nav_az_since_ = steady_.now();
+    nav_param_client_->set_parameters({rclcpp::Parameter(p_.nav_az_param, want)},
+      [this, want](std::shared_future<std::vector<rcl_interfaces::msg::SetParametersResult>> f) {
+        nav_az_pending_ = false;
+        const auto r = f.get();
+        if (!r.empty() && r[0].successful) {
+          if (!nav_az_set_ || *nav_az_set_ != want) {
+            RCLCPP_INFO(get_logger(), "Nav2 %s = %.2f rad/s² (%s)", p_.nav_az_param.c_str(), want, picked_ ? "운반 중" : "빈손");
+          }
+          nav_az_set_ = want;
+          publish_speed_limit();  // MPPI 가 파라미터 갱신 때 속도 제한을 되돌릴 수 있어 다시 보냄
+        } else {
+          RCLCPP_WARN(get_logger(), "Nav2 %s 설정 실패: %s", p_.nav_az_param.c_str(),
+            r.empty() ? "응답 없음" : r[0].reason.c_str());
+        }
+      });
+  }
+
+  // 든 동안 odom 회전 명령의 변화율 제한 (제자리 회전 시작·멈춤 때 물품에 걸리는 충격을 줄인다). 정지 명령은 제한 없음
+  double limit_turn_accel(double w) const
+  {
+    if (!picked_ || p_.carry_angular_accel_rps2 <= 0.0) {
+      return w;
+    }
+    const double dw = p_.carry_angular_accel_rps2 / p_.control_rate_hz;
+    return std::clamp(w, last_w_ - dw, last_w_ + dw);
   }
 
   // odom 직선·회전 이동 한계. 물품을 든 동안은 carry_speed_scale 만큼 느리게
@@ -1519,6 +1820,227 @@ private:
       reloc_client_->async_send_request(std::make_shared<std_srvs::srv::Empty::Request>());
     }
     return false;
+  }
+
+  // ---------------- 운반 중 떨어뜨림 ----------------
+  // 이번 PICK 뒤 holding 이 true 였다가 false 가 되면 떨어뜨린 것. 손끝 위치(map)를 기록하고 RECOVER 로
+  // (사유에 "떨어뜨림" → 빈손 footprint·속도). stations 모드는 다음 SEARCH 가 그 주변 바닥을 찾는다.
+  bool check_drop()
+  {
+    if (!p_.drop_recover || !picked_ || !holding_seen_true_ || !holding_ || *holding_) {
+      return false;
+    }
+    holding_seen_true_ = false;
+    char buf[160];
+    if (const auto at = record_drop(true)) {
+      std::snprintf(buf, sizeof(buf), "운반 중 떨어뜨림 (그리퍼 빈손 감지, 손끝 map (%.2f, %.2f))", at->x, at->y);
+    } else {
+      std::snprintf(buf, sizeof(buf), "운반 중 떨어뜨림 (그리퍼 빈손 감지)");
+    }
+    cancel_nav();
+    finish(false, buf);
+    return true;
+  }
+
+  // 지금 손끝 위치(map)를 떨어뜨린 곳으로 기록 (stations 모드: 다음 SEARCH 가 그 주변 바닥부터 찾는다).
+  // certain = 운반·놓기 중 낙하 (확실). false = PICK 빈손 (받침대 위에 그대로일 수도 있음 → 정지 사유로 쓰지 않음)
+  std::optional<Vec2> record_drop(bool certain)
+  {
+    if (!p_.drop_recover || !floor_pub_) {
+      return std::nullopt;
+    }
+    std::optional<Vec2> at;
+    try {
+      const auto tf = tf_buffer_->lookupTransform(p_.map_frame, p_.ee_frame, tf2::TimePointZero);
+      at = Vec2{tf.transform.translation.x, tf.transform.translation.y};
+    } catch (const tf2::TransformException & e) {
+      RCLCPP_WARN(get_logger(), "떨어뜨린 위치 TF 실패 (%s→%s): %s", p_.map_frame.c_str(), p_.ee_frame.c_str(), e.what());
+    }
+    if (stations() && target_valid_) {
+      if (!at) {  // 바닥 어딘가에 물품이 있는데 위치를 모른다 → 팔 정리 뒤 멈추고 사람을 부른다
+        if (certain) {
+          abort_after_recover_ = target_.cls + " 를 떨어뜨렸는데 위치를 모름 (TF) — 정지. 바닥의 물품을 치우고 다시 지시해 주세요";
+        }
+      } else if (floor_refind_) {
+        if (!drop_) {
+          drop_attempts_ = 0;  // 새로 떨어뜨림
+          drop_since_ = now();
+        }
+        drop_ = DropInfo{target_.cls, *at, certain};
+        RCLCPP_WARN(get_logger(), "%s 떨어뜨림 — 손끝 map (%.2f, %.2f) 주변 바닥을 찾는다", target_.cls.c_str(), at->x, at->y);
+      } else {
+        char buf[200];
+        std::snprintf(buf, sizeof(buf), "%s 를 떨어뜨림 (손끝 map (%.2f, %.2f) 근처 바닥) — 바닥 다시 집기 꺼짐, 정지. "
+          "물품을 치우고 다시 지시해 주세요", target_.cls.c_str(), at->x, at->y);
+        if (certain) {
+          abort_after_recover_ = buf;
+        }
+      }
+    }
+    return at;
+  }
+
+  void clear_drop()
+  {
+    drop_.reset();
+    drop_cand_.clear();
+    if (floor_pub_) {
+      std_msgs::msg::String m;  // 빈 문자열 = 임시 바닥 영역 해제
+      floor_pub_->publish(m);
+    }
+  }
+
+  // 떨어진 곳 주변을 임시 바닥 영역으로 등록하고, 그곳을 바라볼 수 있는 자리(가까운 순)로 Nav2
+  void start_drop_search()
+  {
+    merger_.clear();
+    if (++drop_attempts_ > p_.drop_max_attempts) {
+      char buf[200];
+      std::snprintf(buf, sizeof(buf), "떨어뜨린 %s 를 바닥 (%.2f, %.2f) map 에서 %d 번 시도해도 다시 집지 못함 — 정지. "
+        "물품을 받침대에 다시 올리고 다시 지시해 주세요", drop_->cls.c_str(), drop_->at.x, drop_->at.y, p_.drop_max_attempts);
+      RCLCPP_WARN(get_logger(), "%s", buf);
+      pending_abort_ = buf;
+      return;
+    }
+    std_msgs::msg::String region;
+    char spec[160];
+    std::snprintf(spec, sizeof(spec), "%s:floor:%.4f,%.4f,0,%.3f,%.3f,0", kDropRegion.c_str(), drop_->at.x, drop_->at.y,
+      p_.drop_search_half_m, p_.drop_search_half_m);
+    region.data = spec;
+    floor_pub_->publish(region);
+    const auto map_odom = to_odom(Pose2d{0, 0, 0});
+    const Pose2d robot_map = map_odom && pose_ ? odom_to_map(*map_odom, *pose_) : Pose2d{drop_->at.x, drop_->at.y, 0};
+    drop_obs_ = observe_poses_around(drop_->at, p_.drop_observe_dist_m, p_.drop_observe_poses, robot_map);
+    // 두 번째 시도부터는 둘레 90° 돌아간 자리부터 (앞 시도에서 끝면만 보여 축이 불확실했을 수 있음)
+    const std::size_t shift = static_cast<std::size_t>(drop_attempts_ - 1) * drop_obs_.size() / 4;
+    std::rotate(drop_obs_.begin(), drop_obs_.begin() + static_cast<long>(shift % drop_obs_.size()), drop_obs_.end());
+    drop_obs_k_ = 0;
+    drop_tries_ = 0;
+    RCLCPP_INFO(get_logger(), "떨어뜨린 %s 찾기 (시도 %d/%d): 영역 %s", drop_->cls.c_str(), drop_attempts_,
+      p_.drop_max_attempts, spec);
+    go_drop_observe();
+  }
+
+  void go_drop_observe()
+  {
+    if ((drop_obs_k_ >= drop_obs_.size() || drop_tries_ >= p_.drop_observe_tries) && drop_->certain) {
+      // 운반 중 떨어진 것이 확실한데 주변에 없다 → 굴러갔다 (Isaac: 누운 캔이 1.1 m 굴러감). 바닥에 두고 다니지 않게 정지
+      char buf[220];
+      std::snprintf(buf, sizeof(buf), "떨어뜨린 %s 를 바닥 (%.2f, %.2f) map 주변 %.1f m 안에서 못 찾음 — 굴러갔을 수 있음. "
+        "정지. 물품을 치우거나 받침대에 올리고 다시 지시해 주세요", drop_->cls.c_str(), drop_->at.x, drop_->at.y,
+        p_.drop_search_half_m);
+      RCLCPP_WARN(get_logger(), "%s", buf);
+      pending_abort_ = buf;
+      return;
+    }
+    if (drop_obs_k_ >= drop_obs_.size() || drop_tries_ >= p_.drop_observe_tries) {
+      // PICK 빈손이었고 바닥에 없다 → 받침대 위에 그대로일 수 있으니 평소 받침대 탐색으로 (이 SEARCH 안에서 이어서)
+      RCLCPP_WARN(get_logger(), "떨어뜨린 %s 를 바닥에서 못 찾음 (관측 %d 곳, 후보 자리 %zu 곳) — 받침대 탐색으로",
+        drop_->cls.c_str(), drop_tries_, drop_obs_k_);
+      clear_drop();
+      drop_attempts_ = 0;
+      merger_.clear();
+      start_station();
+      return;
+    }
+    nav_result_.reset();
+    send_nav(map_pose(drop_obs_[drop_obs_k_]));
+    message_ = "떨어뜨린 물품 찾으러 이동";
+    sub_ = 40;
+  }
+
+  void tick_drop_search()
+  {
+    if (sub_ == 40) {  // Nav2 로 관측 자리
+      if (nav_result_) {
+        const auto [ok, msg] = *nav_result_;
+        nav_result_.reset();
+        nav_active_ = false;
+        if (!ok) {
+          RCLCPP_WARN(get_logger(), "떨어뜨림 관측 자리 %zu 로 갈 수 없음 (%s) — 다음 자리", drop_obs_k_ + 1, msg.c_str());
+          ++drop_obs_k_;
+          go_drop_observe();
+          return;
+        }
+        sub_ = 41;
+        start_relocalize();
+      } else if (nav_elapsed() > std::min(p_.nav2_timeout_s, p_.drop_nav_timeout_s)) {
+        RCLCPP_WARN(get_logger(), "떨어뜨림 관측 자리 %zu Nav2 시간 초과 — 다음 자리", drop_obs_k_ + 1);
+        cancel_nav();
+        request_stop();
+        ++drop_obs_k_;
+        go_drop_observe();
+      }
+      return;
+    }
+    if (sub_ == 41) {
+      if (tick_relocalize()) {
+        sub_ = 42;
+        merger_.clear();
+        start_observing();
+      }
+      return;
+    }
+    if ((now() - observe_since_).seconds() < p_.drop_dwell_s) {
+      return;
+    }
+    observing_ = false;
+    ++drop_tries_;
+    const auto at = to_odom(Pose2d{drop_->at.x, drop_->at.y, 0.0});
+    const Vec2 ref = at ? position(*at) : position(*pose_);
+    const auto & cs = merger_.clusters();
+    std::optional<std::size_t> best;
+    const ClassParams & cp = *p_.find(drop_->cls);
+    for (std::size_t i = 0; i < cs.size(); ++i) {
+      if (cs[i].n < p_.select.min_observations) {
+        continue;
+      }
+      // 떨어뜨린 물품 크기와 맞는 것만 (지도에 없는 장애물 옆면·벽 등은 버림)
+      const double h = 2.0 * cs[i].mean_z();
+      if (!floor_size_ok(cp, h)) {
+        RCLCPP_INFO(get_logger(), "바닥 후보 (%.3f, %.3f) 높이 %.3f m — %s 크기와 달라 버림", cs[i].mean().x, cs[i].mean().y, h,
+          cp.name.c_str());
+        continue;
+      }
+      if (!best || distance(cs[i].mean(), ref) < distance(cs[*best].mean(), ref)) {
+        best = i;
+      }
+    }
+    if (!best) {
+      RCLCPP_INFO(get_logger(), "떨어뜨림 관측 자리 %zu: 바닥 물체 없음 (묶음 %zu)", drop_obs_k_ + 1, cs.size());
+      ++drop_obs_k_;
+      go_drop_observe();
+      return;
+    }
+    const Cluster & c = cs[*best];
+    begin_cycle(c);
+    char buf[160];
+    std::snprintf(buf, sizeof(buf), "바닥에서 찾음: %s (%.3f, %.3f) odom n=%zu, 떨어진 곳에서 %.2f m", c.cls.c_str(),
+      c.mean().x, c.mean().y, c.n, distance(c.mean(), ref));
+    RCLCPP_INFO(get_logger(), "%s", buf);
+    finish(true, buf);
+  }
+
+  void send_floor_candidate()
+  {
+    const auto map_odom = to_odom(Pose2d{0, 0, 0});
+    if (!map_odom) {
+      pending_fail_ = "map→odom TF 없음 (Nav2/AMCL)";
+      return;
+    }
+    final_goal_ = drop_cand_[drop_cand_k_];
+    RCLCPP_INFO(get_logger(), "바닥 파지 자리 %zu/%zu: odom (%.3f, %.3f, %.0f°)", drop_cand_k_ + 1, drop_cand_.size(),
+      final_goal_.x, final_goal_.y, final_goal_.yaw * 180 / M_PI);
+    send_nav(map_pose(odom_to_map(*map_odom, pre_pose(final_goal_, p_.final_pre_m))));
+    sub_ = 30;
+  }
+
+  // odom 자세 → map 자세. map_odom = map 원점의 odom 자세 (to_odom({0,0,0}))
+  static Pose2d odom_to_map(const Pose2d & map_odom, const Pose2d & p)
+  {
+    const double c = std::cos(map_odom.yaw), s = std::sin(map_odom.yaw);
+    const double dx = p.x - map_odom.x, dy = p.y - map_odom.y;
+    return {c * dx + s * dy, -s * dx + c * dy, wrap_angle(p.yaw - map_odom.yaw)};
   }
 
   // ---------------- stations 모드 ----------------
@@ -1829,6 +2351,7 @@ private:
               }
             }
           }
+          drop_attempts_ = 0;
           finish(true, r);
         } else {
           finish(false, "수거함 안에 물체가 안 보임 (" + r + ")");
@@ -1897,6 +2420,13 @@ private:
   JsonlWriter log_;
 
   int stop_left_ = 0;
+  double last_w_ = 0.0;  // 마지막으로 보낸 회전 명령 (운반 중 각가속 제한)
+  std::shared_ptr<rclcpp::AsyncParametersClient> nav_param_client_;
+  std::optional<double> nav_az_set_;
+  bool nav_az_pending_ = false;
+  rclcpp::Time nav_az_since_{0, 0, RCL_STEADY_TIME};
+  std::optional<double> nav_az_base_;  // 빈손일 때 되돌릴 값 (시작 때 controller_server 에서 읽음)
+  bool floor_refind_ = true;           // 떨어뜨린 물품을 바닥에서 다시 집기 (floor_* 설정이 있을 때)
 
   unsigned arm_seq_ = 0;
   rclcpp::Time arm_sent_{0, 0, RCL_ROS_TIME};  // 동작 시간은 ROS 시계 (시뮬레이션 시간 기준)
@@ -1949,10 +2479,37 @@ private:
   Task task_;
   std::deque<Task> queue_;
   bool pending_next_ = false;
+  static constexpr int kQueueRetryMax = 10;  // 대기 작업 시작 재시도 (1 s 간격)
+  int queue_retries_ = 0;
+  rclcpp::Time queue_retry_at_{0, 0, RCL_STEADY_TIME};
   size_t station_i_ = 0;
   std::string station_;
   bool pending_search_done_ = false;
   bool picked_ = false;             // 물체를 들고 있음 (RECOVER 때 HOME 대신 CARRY)
+  // 운반 중 떨어뜨림
+  struct DropInfo
+  {
+    std::string cls;
+    Vec2 at;               // 빈손을 감지한 순간 손끝 위치 (map)
+    bool certain = true;   // 운반·놓기 중 낙하 (false = PICK 빈손, 받침대 위에 그대로일 수도 있음)
+  };
+  inline static const std::string kDropRegion = "Drop";  // region_item_detector 임시 바닥 영역 이름
+  std::optional<DropInfo> drop_;
+  int drop_attempts_ = 0;           // 떨어뜨린 물품 찾기·집기 시도 (VERIFY 성공·새 작업에서 0)
+  std::vector<Pose2d> drop_obs_;    // 관측 자리 후보 (map)
+  std::size_t drop_obs_k_ = 0;
+  int drop_tries_ = 0;
+  std::vector<Pose2d> drop_cand_;   // 바닥 파지 자세 후보 (odom)
+  std::size_t drop_cand_k_ = 0;
+  double drop_axis_ = 0.0;          // 물체 축 (odom)
+  double drop_height_ = 0.0;
+  rclcpp::Time drop_since_{0, 0, RCL_ROS_TIME};  // 떨어뜨린 시각 (복구 전체 시간 상한)
+  std::optional<bool> holding_;
+  bool holding_seen_true_ = false;  // 이번 PICK 뒤 holding=true 를 받음
+  std::string pending_abort_;
+  std::string abort_after_recover_;  // RECOVER 에서 팔을 접은 뒤 멈출 사유
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr holding_sub_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr floor_pub_;
   Vec2 final_cell_;
   Pose2d final_goal_;
   int bin_hits_ = 0, bin_frames_ = 0;

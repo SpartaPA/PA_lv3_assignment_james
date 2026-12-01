@@ -15,6 +15,7 @@ safety_gate:
     joint_state_timeout: 0.5
     stream:                    # 연속 스트림 모드 (VLA 실행기처럼 토픽으로 점 하나짜리 작은 걸음을 5 Hz 로 보내는 입력)
       enabled: false           # 기본 꺼짐. 켜도 관절 한계·구간 속도·충돌 상자·NaN 검사는 그대로
+      allow_hardware: false    # 실물(use_sim_time=false) 에서는 enabled 여도 거부. 실물 시험 때만 사람이 명시적으로 true
       min_first_point_time: 0.2  # s. 작은 걸음일 때만 이 하한 (아니면 채널 값)
       timeout: 0.5             # s. 걸음이 끊기면 실행 중인 걸음을 취소 → 현재 위치에서 정지
       min_period: 0.1          # s. 실행 중인 걸음을 이보다 자주 교체하지 않음 (방향을 계속 뒤집는 입력 차단)

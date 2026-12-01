@@ -3,6 +3,10 @@
 /install/
 /log/
 /src/
+# ros2/ 안에서 colcon build 한 경우
+/ros2/build/
+/ros2/install/
+/ros2/log/
 
 # 파이썬·테스트 캐시
 __pycache__/

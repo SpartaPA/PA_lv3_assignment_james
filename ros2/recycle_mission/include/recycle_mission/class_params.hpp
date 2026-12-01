@@ -29,6 +29,14 @@ struct ClassParams
   // 왼쪽 footprint 가 걸려 Nav2 목표가 충돌 상태가 되므로 수거함에서 옆으로 떨어진 곳을 준다. 마지막은 odom 직선
   std::vector<double> bin_approach_pose;
   std::string place_pose = "drop";
+  // 운반 중 떨어뜨린 물체를 바닥에서 다시 집을 때 (위에서, 누운 물체). 안 주면 위 grasp_* 값 (search 모드는 원래 바닥 파지)
+  Vec2 floor_grasp_cell;
+  double floor_grasp_height_m = 0.0;
+  double floor_approach_pitch_deg = 90.0;
+  double floor_grasp_width_m = 0.0;
+  double floor_grasp_inward_m = 0.0;
+  double floor_upright_height_m = 0.0;  // 서 있을 때 높이 (0 = 서 있는 바닥 물체는 후보에서 뺌)
+  double floor_length_m = 0.0;          // 누웠을 때 축 방향 길이 (0 = 길이 검사 안 함)
 };
 
 }  // namespace recycle_mission
