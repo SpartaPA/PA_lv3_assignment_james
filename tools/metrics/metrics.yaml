@@ -1,0 +1,13 @@
+# tools/metrics 판정 값. 명세(docs/mission_spec_v1.md)가 정하면 여기에 같은 값을 적는다. null = 아직 TBD.
+
+# 배치 오차 허용 [mm] (명세 11절 "배치 오차 허용 오차 [TBD]"). null 이면 초과 여부를 판정하지 않고 보고서에 TBD 로 표시
+placement_tolerance_mm: null
+
+# 보류(hold) 회차의 후속 동작 차단 확인 (replay_check.py, bag 원 토픽)
+hold_check:
+  after_s: 5.0                  # s. 창 = [보류 판정(run_end.end), min(다음 회차 시작, 보류 + after_s)] (보류 전 동작은 허용)
+  cmd_vel_eps: 0.001            # m/s · rad/s. /cmd_vel 성분 절댓값이 이보다 크면 "0 이 아닌 바퀴 명령"
+  joint_motion_rad: 0.02        # rad. 보류 회차 시간 안에 팔 관절이 (최대 − 최소) 이보다 움직이면 "팔 움직임"
+  gripper_motion_m: 0.002       # m. 그리퍼 관절
+  arm_joints: [joint1, joint2, joint3, joint4]
+  gripper_joints: [gripper_left_joint]

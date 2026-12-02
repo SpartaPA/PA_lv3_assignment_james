@@ -45,6 +45,18 @@ inline std::string json_number(double v)
   return ss.str();
 }
 
+// 재계산용 원값 (raw_text·joint_state): double 을 되돌릴 수 있게 17 자리
+inline std::string json_number_exact(double v)
+{
+  if (!std::isfinite(v)) {
+    return "null";
+  }
+  std::ostringstream ss;
+  ss.precision(17);
+  ss << v;
+  return ss.str();
+}
+
 class JsonObject
 {
 public:
@@ -55,6 +67,7 @@ public:
   }
   JsonObject & str(const std::string & key, const std::string & v) { return raw(key, "\"" + json_escape(v) + "\""); }
   JsonObject & num(const std::string & key, double v) { return raw(key, json_number(v)); }
+  JsonObject & exact(const std::string & key, double v) { return raw(key, json_number_exact(v)); }
   JsonObject & integer(const std::string & key, long long v) { return raw(key, std::to_string(v)); }
   JsonObject & boolean(const std::string & key, bool v) { return raw(key, v ? "true" : "false"); }
   JsonObject & null(const std::string & key) { return raw(key, "null"); }

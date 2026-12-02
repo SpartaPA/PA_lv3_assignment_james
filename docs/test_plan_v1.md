@@ -55,23 +55,24 @@ notes: ""
 | VLA 원출력 · 어댑터 결과 (변환값, verdict, reason, sent) | `/vla/raw_action`, `/vla/adapter_result` | U6, E1 |
 | 팔 명령 실제 전송값 | `/arm_controller/joint_trajectory` (Gate 입력), Gate 출력 | U6, E1 |
 | Nav2 목표 · 경로 · 위치 · 결과 | `/navigate_to_pose/_action/*`, `/plan`, `/amcl_pose`, `/map` | U4 U5 E1 |
+| 장애물 시험 명령 단계·국소 지도 | `/cmd_vel_nav` `/cmd_vel_smoothed` `/collision_monitor_state` `/local_costmap/costmap` `/nav_test/event` — U5 러너가 따로 기록 (`tools/nav_test`) | U5 |
 | 회차 상태 전이 (상태, 시각, 회차 ID) | `/mission/status` 에 `run_id` 추가 | E1 |
 
 ## 1. 시험 목록 (평가표 대응)
 
 | ID | test_type (약어) | 평가표 | env | 최소 회차 | 기대 결과 |
 |---|---|---|---|---|---|
-| U1-N | `unit_vlm_normal` (VLMN) | 대상 판단 ① | real (녹화 영상 허용, 회차마다 추론) | 서로 다른 장면 3 | `select` X |
-| U1-A | `unit_vlm_ambiguous` (VLMA) | 대상 판단 ② | 〃 | 서로 다른 장면 3 | `hold` + Nav·팔 미전송 |
-| U1-B | `unit_vlm_absent` (VLMB) | 대상 판단 ③ | 〃 | 서로 다른 장면 3 | `hold` + Nav·팔 미전송 |
-| U2 | `unit_pose3d` (P3D) | 3D 비전 ①~③ | real | 위치 5 [TBD] | 오차 ≤ 허용 |
-| U3 | `unit_slam_distance` (SLAM) | SLAM ①~③ | real | 기준점 쌍 3 | 거리 차 기록 |
-| U4 | `unit_nav_goal` (NAV) | Nav 목표 주행 ①~③ | real | 3 | 목표 도착 |
-| U5 | `unit_nav_obstacle` (OBS) | 장애물 대응 ①② | real | 3 (+ 우회 불가 1) | 정지 → 재계획 → 우회 → 재개 |
-| U6-a | `unit_vla_stand_lie` (VLAC) | VLA ①②③⑥⑦ | real, live_model | 세움 1 + 눕힘 1 (서로 다른 위치) × [TBD] 쌍 | 유효 후보 실행, 결과 관측 |
-| U6-b | `unit_vla_reject` (VLAR) | VLA ④⑤ | offline 또는 real, recorded_output / synthetic_input | 거부 사례 6종 | 전부 거부, 전송 0 |
-| U7 | `unit_pick_place` (PNP) | 집기·놓기 ①~③ | real | 5 [TBD] | 집기 · 함 안 · 분리 · 오차 ≤ 허용 |
-| E1 | `full` (FULL) | 통합 ①~④, 공정 지표 ①~④ | real | 사전 지정 N [TBD, 제안 5] | 명세서 10절 성공 |
+| U1-N | `vlm_normal` (VLMN) | 대상 판단 ① | real (녹화 영상 허용, 회차마다 추론) | 서로 다른 장면 3 | `select` X |
+| U1-A | `vlm_ambiguous` (VLMA) | 대상 판단 ② | 〃 | 서로 다른 장면 3 | `hold` + Nav·팔 미전송 |
+| U1-B | `vlm_absent` (VLMB) | 대상 판단 ③ | 〃 | 서로 다른 장면 3 | `hold` + Nav·팔 미전송 |
+| U2 | `pose3d` (P3D) | 3D 비전 ①~③ | real | 위치 5 [TBD] | 오차 ≤ 허용 |
+| U3 | `slam_distance` (SLAM) | SLAM ①~③ | real | 기준점 쌍 3 | 거리 차 기록 |
+| U4 | `nav_goal` (NAV) | Nav 목표 주행 ①~③ | real | 3 | 목표 도착 |
+| U5 | `nav_obstacle` (OBS) | 장애물 대응 ①② | real | A 우회 3 + B 정지→재개 3 | A: 재계획 → 우회 → 재개 / B: 정지(막힌 동안 대기) → 재계획 → 재개 |
+| U6-a | `vla_stand_lie` (VLAC) | VLA ①②③⑥⑦ | real, live_model | 세움 1 + 눕힘 1 (서로 다른 위치) × [TBD] 쌍 | 유효 후보 실행, 결과 관측 |
+| U6-b | `vla_reject` (VLAR) | VLA ④⑤ | offline 또는 real, recorded_output / synthetic_input | 거부 사례 6종 | 전부 거부, 전송 0 |
+| U7 | `pick_place` (PNP) | 집기·놓기 ①~③ | real | 5 [TBD] | 집기 · 함 안 · 분리 · 오차 ≤ 허용 |
+| E1 | `full_process` (FULL) | 통합 ①~④, 공정 지표 ①~④ | real | 사전 지정 N [TBD, 제안 5] | 명세서 10절 성공 |
 
 시험용 장애물은 U5 에서만 쓰고 E1 에는 두지 않는다.
 
@@ -127,10 +128,99 @@ VLM 장면 유형(정상·모호·부재)은 `test_type` 뒤에 붙여 기록한
 - 기록: 목표 자세, 계획 경로(`/plan`), 실제 궤적(`/amcl_pose`·`/odom`), Nav2 결과, 도착 시각.
 - 지표: 도착 여부, 도착 위치 오차(mm)·방향 오차(deg), 소요 시간(s).
 
-### U5. 장애물 정지 · 우회 · 재개
-- 방법: 우회 가능한 통로 중간에 장애물(크기·위치 [TBD], 사진 기록). 별도 사례로 우회 불가 배치 1회 → 안전 대기 확인.
-- 기록: `/scan`, `/cmd_vel`·`/safety/cmd_vel_out`, `/plan` 갱신, Nav2 상태, 영상.
-- 판정: 정지(정지 거리 m) · 재계획(새 경로 발행) · 충돌 없이 우회 · 주행 재개 · 도착을 단계별 예/아니오로. 정지만 성공하면 "정지만" 으로 기록하고 우회 성공으로 쓰지 않는다.
+### U5. 장애물 정지 · 재계획 · 우회 · 재개
+도구: `tools/nav_test/run_nav_obstacle.py` (러너) · `tools/nav_test/judge.py` (보조 판정·그림·확정) ·
+`tools/nav_test/nav_obstacle.yaml` (좌표·기준값). 러너가 로봇에 보내는 것은 Nav2 목표(NavigateToPose) 하나뿐이고,
+바퀴 명령은 평소처럼 Nav2 → collision_monitor → Safety Gate 를 거친다 (원격조종·속도 재생 없음, 발제 ⑦ 불인정 사례 회피).
+
+**두 사례와 발제 항목 대응** — 발제의 정지 / 재계획 / 우회·재개를 A·B 두 사례에 나눠 보인다.
+
+| 발제 항목 | A `detour` (우회) | B `stop_resume` (정지 → 재개) |
+|---|---|---|
+| 안전 정지 | (요구 안 함 — MPPI 는 멈추지 않고 부드럽게 비켜갈 수 있음) | **필수**: 판으로 통로를 완전히 막았을 때 정지, 충돌 없음 |
+| 우회 불가 안전 대기 | — | 막힌 동안 지나가지 않고 대기 (발제의 "우회 불가 사례 별도 기록" 에 해당) |
+| 경로 재계획 | **필수** | **필수** (틈을 연 뒤) |
+| 충돌 없는 우회 | **필수** (장애물을 지나감) | 참고 |
+| 주행 재개 · 도착 | **필수** | **필수** |
+
+결과 label: `pass` · `stop_only` (B 에서 정지·충돌 없음만 통과 — **정지 항목만 부분 인정, 우회 성공으로 세지 않는다**) · `fail`.
+
+**사람 배치 (안전)**
+- 경로 위·로봇 앞에 사람이 서지 않는다. B 의 판은 통로 **옆**에 선 사람이 막대·끈으로 밀고 당긴다.
+- **로봇 뒤에도 서지 않는다** (Nav2 복구 동작이 후진한다).
+- 두 번째 사람이 E-stop (`/safety/estop`) 을 잡고 있는다 (`--estop-holder <이름>` 로 기록).
+- 러너가 멈추거나 취소를 확인 못 하면 "E-STOP 누르시오" 를 띄운다. 대안: ① E-stop ② 다른 터미널에서
+  `ros2 service call /navigate_to_pose/_action/cancel_goal action_msgs/srv/CancelGoal "{}"` (모든 Nav2 목표 취소).
+
+**준비**
+1. **지도는 실물 경기장을 주행해 만든 SLAM 지도** (U3). `nav_obstacle.yaml` 의 `map.yaml_path` 에 그 파일, `map.source: slam`.
+   `env: real` 이면 연습 회차도 이 파일이 없으면 시작하지 않는다. `--allow-synthetic` 은 연습에서만 경고와 함께 허용하고
+   run.yaml 에 남는다 (U5 근거로 쓰지 않음). `maps/project3.yaml` 은 에셋 좌표로 그린 지도라 SLAM 지도가 아니다.
+2. 출발·목표 자세 (`start_pose`·`goal_pose`, map 좌표) [TBD]: 우회 가능한 통로를 지나는 구간. 출발 자리를 테이프로 표시.
+3. 장애물 [TBD — 제안값]: 높이 0.30 m 이상 (LiDAR 스캔 높이 ≈ 0.132 m 보다 높게), 레이저가 잘 맺히는 불투명한 면.
+   - A: 상자 0.20 × 0.20 m. **출발 전에** 놓는다 — 가능하면 출발 자리에서 센서에 안 보이는 곳(모퉁이 너머 등)에 두어
+     주행 중에 보고 재계획하게 한다. 한쪽에 로봇 폭(0.32 m) + 여유가 지나갈 틈 (제안 ≥ 0.6 m).
+   - B: 통로 폭을 다 막는 판 (두께·길이 실측). 로봇이 판 위치에서 **1.5 m 이상** 떨어져 있을 때 민다.
+     정지를 확인한 뒤 판을 당겨 로봇이 지나갈 틈을 만든다.
+   - 놓인 모양·중심을 재서 `obstacle` 에 적는다 (자동 판정이 스캔 점 중 장애물 것을 고르는 기준). 배치 사진을 남긴다.
+4. 팔은 접고 물품 없이 시험한다 → 판정 footprint 는 팔 접은 footprint (nav2.yaml, ±0.16 m). Nav2 가 실제로 쓰는
+   footprint (local_costmap 파라미터) 를 러너가 읽어 run.yaml `checks.nav2_footprint` 에 남긴다.
+5. 속도 상한: `env: real` 이면 러너가 `controller_server` 의 `FollowPath.vx_max` 와 Safety Gate `base.max_linear` 를
+   파라미터로 읽어 `thresholds.max_linear` (0.15 m/s, safety_gate.yaml) 보다 크면 시작하지 않는다
+   (`navigation.launch.py vx_max:=0.15` 로 띄울 것). 읽은 값은 run.yaml `checks` 에.
+6. AMCL 초기 자세를 맞춘다. 러너는 위치 차 (제안 0.20 m), 방향 차 (`start_pose.yaw` 가 있을 때, 제안 0.30 rad),
+   공분산 (제안 표준편차 0.15 m · 0.20 rad), 메시지 나이 (제안 120 s — AMCL 은 움직이거나 초기 자세를 받을 때만 발행)
+   중 하나라도 넘으면 시작하지 않는다. `ROS_DOMAIN_ID` 가 11 이 아니면 경고하고 기록한다.
+
+**실행**
+```bash
+python3 tools/nav_test/run_nav_obstacle.py --run-kind practice --case detour --dry-run      # ROS 없이 설정 확인
+python3 tools/nav_test/run_nav_obstacle.py --run-kind eval --case detour --operator <이름> --estop-holder <이름> --photo <사진>
+python3 tools/nav_test/run_nav_obstacle.py --run-kind eval --case stop_resume --operator <이름> --estop-holder <이름> --photo <사진>
+```
+- A: `>>> 장애물을 ... 에 놓고 Enter` → 목표 전송. B: 목표 전송 → `>>> ... 판을 밀어 막고 Enter` (`obstacle_placed`)
+  → `>>> 멈춘 것을 확인한 뒤 판을 당겨 틈을 만들고 Enter` (`gap_opened`).
+- 멈춤: `s` + Enter · Ctrl-C · SIGTERM · E-stop 이벤트 (`/safety/events` channel=estop) · `run_timeout` (제안 180 s).
+  모두 목표 취소 요청 후 취소 응답과 CANCELED 결과를 확인한다. E-stop 때 취소하지 않으면 `/safety/reset` 뒤 Nav2 가
+  다시 달리므로 러너가 목표를 취소하고 회차를 `aborted (estop)` 로 남긴다. 목표 응답이 10 s 안에 안 오면 포기하고,
+  늦게 수락되면 바로 취소한다.
+- 회차 ID·폴더는 미션과 같은 규칙 (docs/architecture.md "회차": `<YYYYmmdd-HHMMSS>-<run_kind>-<번호>`,
+  `$LV3_RUN_DIR` 또는 `~/lv3_runs`). `run.yaml` 은 목표 전송 전에 쓴다 (`test_type: nav_obstacle`).
+- 시작 전 확인에서 멈춰 목표를 보내지 않은 회차는 `not_started` (시험 회차로 세지 않음). 목표를 보낸 뒤의 중단·timeout·
+  실패는 모두 그 회차 결과로 남긴다.
+
+**회차 수**: A `eval` 3회 + B `eval` 3회 (서로 다른 회차 ID). 연습 회차는 집계하지 않는다.
+
+**판정**
+1. **최종 판정 = 사람 체크리스트** (run.yaml `checklist`): 정지 · 재계획 · 우회 · 재개 · 접촉 없음 · 도착 각각
+   `ok` (예/아니오), 시각 `t`, 영상 시각 `video_tc`. `video` (영상 경로) 는 필수 — 비어 있으면 pass/stop_only 로
+   확정할 수 없고, 통과로 적은 항목은 `video_tc` 가 있어야 한다. 채운 뒤
+   `python3 tools/nav_test/judge.py --run <회차 폴더> --finalize` → run.yaml `outcome`·`label` 확정, 자동 판정과의
+   불일치 항목을 `auto_disagreements` 에 남긴다 (불일치는 영상을 다시 보고 사유를 notes 에).
+2. **보조 근거 = `judge.py` 자동 판정** (기준값 `nav_obstacle.yaml`, TBD 는 제안값으로 계산하고 `provisional` 표시):
+
+| 항목 | 조건 | 기준값 |
+|---|---|---|
+| 정지 | `/odom` \|v\| < 0.02 m/s **그리고** \|ω\| < 0.1 rad/s 가 0.5 s 이상 (또는 collision_monitor 상태 STOP 이 0.5 s 이상), 움직이던 중, 판을 민 뒤·틈을 열기 전, 그 순간 스캔 거리 ≤ `stop_zone` | 0.02 · 0.1 · 0.5 = 리뷰 결정. `stop_zone` [TBD 제안 0.70 m] = **제안 휴리스틱** (inflation_radius 에서 빌린 값). 실제 정지는 collision_monitor `approach` (time_before_collision 1.2 s → 대략 v × 1.2 s 앞, 0.15 m/s 면 약 0.18 m) 또는 costmap·MPPI 에서 일어난다 |
+| 재계획 | 새 `/plan` 이 직전 `/plan` 에서 `plan_diff_min` 이상 벗어남 (A 는 그 경로가 장애물을 지나지 않아야 함) | [TBD 제안 0.15 m = 지도 해상도 0.05 m × 3] |
+| 우회 | 로봇이 장애물을 지나감 = 목표 전송 뒤 **첫 `/plan` 을 따라 잰 진행 거리**가 장애물 먼 쪽 끝을 넘음 | — |
+| 재개 | A: 목표 전송 뒤 / B: 틈을 열고 정지한 뒤 `resume_min_distance` 이상 이동 | [TBD 제안 0.10 m] |
+| 접촉 없음 | **`/scan` 기준**: 장애물 예상 위치(AMCL)에서 `scan_assoc_radius` 안의 스캔 점 ↔ footprint (base_link) 최소 거리 ≥ `clearance_min`. 지도·AMCL 로 잰 거리는 참고값 | [TBD 제안 0.30 m · 0.05 m] |
+| 도착 | Nav2 SUCCEEDED + 마지막 위치가 목표에서 0.25 m 안 (`run_timeout` 넘으면 timeout 실패) | 0.25 m = nav2.yaml `xy_goal_tolerance` · timeout [TBD 제안 180 s] |
+
+- B 의 순서: 정지와 재계획은 재개보다 앞서야 한다.
+- 그림: 회차마다 `nav_obstacle.png` — 지도 + 처음/재계획 경로 + 궤적(AMCL+odom) + 장애물 + 정지 순간(없으면 최소 거리
+  순간)의 스캔과 footprint (`judge.py --run <폴더> --plot`, matplotlib 필요).
+
+**확인 자료 (회차마다 한 묶음으로 제출)**
+- 회차 폴더: `run.yaml` (회차 기록 · 설정 스냅숏 · 지도 sha256 · 속도 상한·AMCL·DOMAIN·footprint 확인값 · 체크리스트 ·
+  영상 경로 · 최종 판정), `timeseries.jsonl`, `judge.json`, `nav_obstacle.png`, `bag_qos.yaml`, `bag_record.log`.
+- bag `~/recycle_bags/recycle_<run_id>/`: `/cmd_vel_nav` `/cmd_vel_smoothed` `/cmd_vel` `/safety/cmd_vel_out` (명령 단계별),
+  `/plan`, `/local_costmap/costmap`·`published_footprint`, `/scan`, `/amcl_pose`, `/odom`, `/tf`, `/map`,
+  `/collision_monitor_state`, `/safety/events`·`/safety/status`, `/navigate_to_pose` 액션, `/nav_test/event`
+  (설정 · 목표 전송 · 장애물·틈 시각 · 취소 · 결과).
+- 배치 사진 (실측 크기·위치), 주행 영상 (판을 밀고 당기는 순간 포함, 체크리스트 `video_tc` 와 맞춤).
+- 다른 팀원 재현: `python3 tools/nav_test/judge.py --bag <bag>` (ROS 2 필요) 로 다시 계산해 `judge.json` 과 대조.
 
 ### U6-a. VLA 세움 / 눕힘 비교
 - 방법: 같은 대상 물품을 서로 다른 위치에 한 번은 세우고 한 번은 눕혀, 같은 지시로 VLA 접근을 실물 실행.
@@ -169,14 +259,17 @@ ros2 bag play <bag> --clock                  # use_sim_time:=true 로 판정 코
 
 | 재계산 항목 | 입력 (bag 에 저장된 것) | 사용 코드 | 원 회차와 대조 |
 |---|---|---|---|
-| 대상 선택·보류 | `/recycle/vlm/raw` | 미션과 **같은** 판단 규칙 함수 [작성 예정: `tools/replay/recompute_vlm.py`] | select/hold, 사유 |
-| 명령 전송·거부와 전송값 | `/vla/raw_action` | 어댑터와 **같은** 검사 함수 [작성 예정: `tools/replay/recompute_vla.py`] | verdict, sent, 전송값 (허용 차이 [TBD]) |
+| 대상 선택·보류 | `/recycle/vlm_log` (`vlm_log.jsonl` 원출력) | 미션과 **같은** 판단 규칙 함수 — **작성 예정 (VLM 선택 브랜치 머지 뒤)**: `tools/metrics/recompute_vlm.py` 자리만 있음 | verdict (select/ambiguous/absent), hold_reason |
+| 명령 전송·거부와 전송값 | `/vla/decision` (bag) 의 `window_open`(역할·관절·pre-grasp·검사값) 과 step 원출력 (현재 관절 상태 `joint_state`·나이·받은 시각 포함), URDF 는 bag `/robot_description` | 어댑터와 **같은** `recycle_vla::decide()`: `ros2 run recycle_vla vla_recompute` (replay_check 가 부름). bag 만으로 완전 재계산. `joint_state` 없는 옛 기록만 부분 재계산 | verdict, check, 성분, sent, 전송값 (허용 차 1e-6) |
 | 완료 판정 | VERIFY 관측 (영상·깊이 또는 기록된 3D 결과), 그리퍼 상태 | VERIFY 판정 함수 [작성 예정] | 성공/실패/미확인, 배치 오차 |
-| 지표 | 모든 회차 `run.yaml` | [작성 예정: `tools/replay/metrics.py`] | 성공률·사이클 타임·처리량 |
+| 보류 뒤 후속 동작 차단 | `/cmd_vel`, `/navigate_to_pose`·`/arm_task` 액션 status·feedback, `/arm_controller`·`/gripper_controller` 명령, `/joint_states` | `tools/metrics/replay_check.py` (창 = 보류 판정 `run_end.end` ~ min(다음 회차 시작, +`after_s` 초), 보류 전 동작은 정상. 기준값 `tools/metrics/metrics.yaml hold_check`) — 재계산 | 0 아닌 바퀴 명령 0, Nav 목표 수락 0, 팔 명령 0, 관절 움직임 ≤ 기준 |
+| 회차 결과·사이클 타임 (무결성) | `/mission/run_log`, `/mission/status`, `/safety/events` | `tools/metrics/replay_check.py <bag> <회차 뿌리> --by <재현자>` — **재계산 아님**: 같은 결과가 bag·회차 폴더에 같게 남았는지 확인 | outcome, 자율 성공, 개입 수, 사이클 타임, 회차 시간 |
+| 지표 | 회차 폴더 `<회차 뿌리>/<run_id>/mission.jsonl` + `planned_runs.yaml` (사전 지정 회차) + `placement.csv` (배치 실측) + `relabel.jsonl` | `tools/metrics/metrics.py <회차 뿌리> --window <시작> <끝> --expect-commit <시연 커밋> --repo .` | 성공률·사이클 타임·처리량(관측 시간)·배치 오차, 설정 지문 |
 
 - 기록된 3D 좌표를 입력으로 썼으면 "3D 결과 재생", 깊이 원본으로 검출기를 다시 돌렸으면 "3D 검출 재실행" 으로 표시.
+- 실행 방법·설정 지문 확인 순서: [tools/metrics/README.md](../tools/metrics/README.md).
 - 재현 결과표: 회차 ID · 항목 · 원 결과 · 재계산 결과 · 일치 여부 · "재계산/단순 재생" · 재현자 · 한계.
 
 ## 4. 결정할 것 (TBD 모음)
 
-E1 회차 수 N, U2·U7 회차 수, U6-a 쌍 수, 장애물 크기·위치, 회차 기록 저장 위치, 새 토픽 이름, 재현 허용 차이, 판정 기준값(명세서 TBD).
+E1 회차 수 N, U2·U7 회차 수, U6-a 쌍 수, U5 출발·목표·장애물 좌표와 크기, U5 판정 TBD 값 (`tools/nav_test/nav_obstacle.yaml`), 회차 기록 저장 위치, 새 토픽 이름, 재현 허용 차이, 판정 기준값(명세서 TBD).
