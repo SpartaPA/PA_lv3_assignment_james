@@ -28,7 +28,6 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(dirname "$HERE")"
 source "$HERE/common.sh"   # sim.env · sim.local.env, SIM_MODE, ROS_WORK · ISAAC_WORK, ENV_ROS, ros_sh
-WAFFLE_REV="$(awk '/version:/ {print $2; exit}' "$ROOT/waffle.repos")"
 
 SCENARIO=basic GUI=0 VLM=1 ENFORCE=0 MISSION=1 BUILD=1 RECORD=0 TIMEOUT=1800 KEEP=0
 PICKTEST=0 TRIALS=3 OFFSETS=0
@@ -65,7 +64,6 @@ if [ "$SIM_MODE" = docker ]; then  # 호스트에서 컨테이너들을 docker e
 else  # native: 설치 확인
   [ -f "$ROS_WS/install/setup.bash" ] || { echo "ROS 워크스페이스 없음: $ROS_WS/install/setup.bash (sim.env 의 LV3_WS, colcon build 먼저)" >&2; exit 2; }
   [ -x "$ISAAC_PYTHON" ] || { echo "Isaac Sim 파이썬 없음: $ISAAC_PYTHON (sim.env 의 ISAAC_PYTHON)" >&2; exit 2; }
-  [ -d "$WAFFLE_REPO/sim" ] || { echo "upstream 없음: $WAFFLE_REPO (vcs import src < PA_lv3_assignment_james/waffle.repos)" >&2; exit 2; }
 fi
 # 한 번에 하나만: 두 실행이 같은 컨테이너를 정리·재시작하며 서로의 스택을 끊었다 (Nav2 "Goal was rejected")
 exec 9>"${TMPDIR:-/tmp}/lv3-sim-$(id -un).lock"
@@ -233,35 +231,36 @@ if [ "$BUILD" = 1 ]; then
   if [ "$SIM_MODE" = native ]; then
     log "ROS 워크스페이스 빌드 ($ROS_WS)"
     (cd "$ROS_WS" && source /opt/ros/lyrical/setup.bash && colcon build --symlink-install \
-      --base-paths "$ROS_WS/src" "$ROOT/ros2" \
+      --base-paths "$ROOT/ros2" \
       --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py) \
       > "$RUN/build.log" 2>&1 || die "빌드 실패 ($RUN/build.log)"
   else
     log "ROS 워크스페이스 빌드 (컨테이너 $ROSC)"
-    XACRO_DOCKER="$ROSC" WAFFLE_REPO="$WAFFLE_REPO" CONTAINER_WS="$ROS_WS" "$ROOT/docker/container_build.sh" \
+    XACRO_DOCKER="$ROSC" CONTAINER_WS="$ROS_WS" "$ROOT/docker/container_build.sh" \
       --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py \
       > "$RUN/build.log" 2>&1 || die "빌드 실패 ($RUN/build.log)"
   fi
 fi
-log "Isaac 용 URDF 생성 (upstream tools/export_urdf.py)"
+log "Isaac 용 URDF 생성 (tools/export_urdf.py)"
 ros_sh "rm -rf $ROS_WORK && mkdir -p $ROS_WORK && \
-  python3 $ROS_WS/src/waffle-mpx-lyrical/tools/export_urdf.py $ROS_WORK/robot_isaac.urdf" || die "URDF 생성 실패"
+  python3 $ROOT/tools/export_urdf.py $ROS_WORK/robot_isaac.urdf" || die "URDF 생성 실패"
 isaac_sh "rm -rf $ISAAC_WORK && mkdir -p $ISAAC_WORK/out"
 if [ "$SIM_MODE" = native ]; then
-  # 같은 파일 시스템: upstream 은 워크스페이스의 것을 그대로, 우리 장면 파일은 저장소에서 바로 쓴다
-  WAFFLE_SIM="$WAFFLE_REPO/sim"; SCENE_DIR="$ROOT"; ISAAC_ASSETS="$P3_ASSETS"
+  # 같은 파일 시스템: 브리지·장면 파일을 저장소에서 바로 쓴다
+  BRIDGE_DIR="$ROOT/sim/isaac_bridge"; SCENE_DIR="$ROOT"; ISAAC_ASSETS="$P3_ASSETS"
   cp "$ROS_WORK/robot_isaac.urdf" "$ISAAC_WORK/robot.urdf"
 else
   log "Isaac 컨테이너에 장면 파일 복사"
-  docker exec "$ROSC" sed -i "s#$ROS_WS/src/waffle-mpx-lyrical/#$ISAAC_WORK/waffle/#g" "$ROS_WORK/robot_isaac.urdf"
-  git -C "$WAFFLE_REPO" archive "$WAFFLE_REV" turtlebot3_manipulation_description sim | isaac_untar waffle
-  tar -C "$ROOT" -c sim/recycle_scene.py sim/p3_assets.py sim/objects.json sim/scenarios | isaac_untar .
+  # (작성자 docker 모드, 미검증) 메시 경로를 Isaac 컨테이너 쪽 복사본으로
+  docker exec "$ROSC" sed -i "s#[^\"]*/turtlebot3_manipulation_description/#$ISAAC_WORK/robot/turtlebot3_manipulation_description/#g" "$ROS_WORK/robot_isaac.urdf"
+  tar -C "$ROOT/ros2" -c turtlebot3_manipulation_description | isaac_untar robot
+  tar -C "$ROOT" -c sim/isaac_bridge sim/recycle_scene.py sim/p3_assets.py sim/objects.json sim/scenarios | isaac_untar .
   if grep -q '"world": *"project3"' "$SCENARIO_FILE"; then  # 발제 에셋 (USD·텍스처) 복사
     [ -d "$P3_ASSETS/usd" ] || die "발제 에셋 없음: $P3_ASSETS (sim/sim.env 의 P3_ASSETS)"
     tar -C "$P3_ASSETS" -c tools usd textures | isaac_untar assets
   fi
   ros_cat robot_isaac.urdf | docker exec -i "$ISAAC" bash -c "cat > $ISAAC_WORK/robot.urdf"
-  WAFFLE_SIM="$ISAAC_WORK/waffle/sim"; SCENE_DIR="$ISAAC_WORK"; ISAAC_ASSETS="$ISAAC_WORK/assets"
+  BRIDGE_DIR="$ISAAC_WORK/sim/isaac_bridge"; SCENE_DIR="$ISAAC_WORK"; ISAAC_ASSETS="$ISAAC_WORK/assets"
 fi
 if grep -q '"world": *"project3"' "$SCENARIO_FILE"; then
   [ -d "$P3_ASSETS/usd" ] || die "발제 에셋 없음: $P3_ASSETS (sim/sim.env 의 P3_ASSETS)"
@@ -285,7 +284,7 @@ fi
 # ---------------------------------------------------------------- 실행
 log "Isaac Sim 시작 ($([ "$GUI" = 1 ] && echo 창 || echo headless))"
 [ "$GUI" = 1 ] && [ -z "${DISPLAY:-}" ] && die "--gui: DISPLAY 가 비어 있음 (데스크톱 세션의 터미널에서 실행)"
-SCENE_CMD="cd $SCENE_DIR && $ISAAC_PY sim/recycle_scene.py $ISAAC_WORK/robot.urdf --waffle-sim $WAFFLE_SIM \
+SCENE_CMD="cd $SCENE_DIR && $ISAAC_PY sim/recycle_scene.py $ISAAC_WORK/robot.urdf --isaac-bridge $BRIDGE_DIR \
   --scenario sim/scenarios/$SCENARIO.json --assets $ISAAC_ASSETS --output $ISAAC_WORK/out $([ "$GUI" = 1 ] || echo --headless) \
   > $ISAAC_WORK/out/scene.log 2>&1"
 if [ "$SIM_MODE" = native ]; then
