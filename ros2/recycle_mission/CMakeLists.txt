@@ -19,13 +19,14 @@ find_package(tf2_ros REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(recycle_interfaces REQUIRED)
 find_package(recycle_kinematics REQUIRED)
+find_package(recycle_manipulation REQUIRED)  # ArmPlanner: VLA 접근 pre-grasp 목표를 arm_task_server 와 같은 계산으로
 
 # 순수 로직 (ROS 의존 없음)
 add_library(mission_logic src/mission_logic.cpp src/cycle_log.cpp src/run_record.cpp src/grasp_check.cpp
-  src/target_select.cpp)
+  src/target_select.cpp src/vla_approach_logic.cpp)
 target_include_directories(mission_logic PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
-target_link_libraries(mission_logic PUBLIC recycle_kinematics::recycle_kinematics)
+target_link_libraries(mission_logic PUBLIC recycle_kinematics::recycle_kinematics recycle_manipulation::arm_planner)
 
 # 파라미터 선언·검사 (노드와 테스트가 같이 씀)
 add_library(mission_params src/mission_params.cpp)
@@ -36,8 +37,13 @@ add_library(target_select_step src/target_select_step.cpp)
 target_link_libraries(target_select_step PUBLIC mission_logic rclcpp::rclcpp tf2_ros::tf2_ros
   tf2_geometry_msgs::tf2_geometry_msgs ${geometry_msgs_TARGETS} ${recycle_interfaces_TARGETS})
 
+# VLA 접근 클라이언트 (노드와 test_vla_approach_node 가 같이 씀)
+add_library(mission_vla STATIC src/vla_approach.cpp)
+target_link_libraries(mission_vla PUBLIC mission_logic rclcpp::rclcpp tf2_ros::tf2_ros
+  tf2_geometry_msgs::tf2_geometry_msgs ${geometry_msgs_TARGETS} ${sensor_msgs_TARGETS} ${recycle_interfaces_TARGETS})
+
 add_executable(mission_manager src/mission_manager.cpp)
-target_link_libraries(mission_manager mission_params target_select_step
+target_link_libraries(mission_manager mission_params target_select_step mission_vla
   rclcpp_action::rclcpp_action tf2::tf2 tf2_ros::tf2_ros tf2_geometry_msgs::tf2_geometry_msgs
   ${geometry_msgs_TARGETS} ${nav_msgs_TARGETS} ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS}
   ${std_msgs_TARGETS} ${std_srvs_TARGETS} ${recycle_interfaces_TARGETS})
@@ -60,12 +66,23 @@ if(BUILD_TESTING)
   target_link_libraries(test_target_select_step target_select_step)
   # mission_manager 노드 (같은 프로세스, 가짜 서비스·액션): VLM 보류 뒤 Nav·팔·바퀴 명령이 없는지, eval 필터 거부
   ament_add_gtest(test_mission_hold test/test_mission_hold.cpp TIMEOUT 120)
-  target_link_libraries(test_mission_hold mission_params target_select_step
+  target_link_libraries(test_mission_hold mission_params target_select_step mission_vla
     rclcpp_action::rclcpp_action tf2::tf2 tf2_ros::tf2_ros tf2_geometry_msgs::tf2_geometry_msgs
     ${geometry_msgs_TARGETS} ${nav_msgs_TARGETS} ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS}
     ${std_msgs_TARGETS} ${std_srvs_TARGETS} ${recycle_interfaces_TARGETS})
   target_compile_definitions(test_mission_hold PRIVATE
     MISSION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/mission.yaml")
+  # VLA 접근: pre-grasp 목표 = arm_task_server pregrasp, outcome → 사이클 처리 (평가/연습), 평가 회차 시작 거부
+  ament_add_gtest(test_vla_approach test/test_vla_approach.cpp)
+  target_link_libraries(test_vla_approach mission_logic)
+  target_compile_definitions(test_vla_approach PRIVATE
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_9fbf0c1.urdf"
+    MANIPULATION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../recycle_bringup/config/manipulation.yaml")
+  # VLA 접근 클라이언트 + 가짜 /vla/enable·/vla/result·/safety/status·arm_task_server 파라미터 (한 프로세스)
+  ament_add_gtest(test_vla_approach_node test/test_vla_approach_node.cpp TIMEOUT 120)
+  target_link_libraries(test_vla_approach_node mission_vla)
+  target_compile_definitions(test_vla_approach_node PRIVATE
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_9fbf0c1.urdf")
 
   # config/mission.yaml 의 grasp_cell 이 고정 커밋 URDF 에서 IK·KeepOut 검사를 통과하는지
   ament_add_gtest(test_mission_config test/test_mission_config.cpp)

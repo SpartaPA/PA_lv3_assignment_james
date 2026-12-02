@@ -4,6 +4,10 @@ upstream `learning/ros_policy.py` (SmolVLM2-500M + 행동 헤드)가 내는 행�
 통과한 후보만 Gate 입력으로 보냅니다. 판정 기준은 `docs/mission_spec_v1.md` §8입니다.
 VLA가 맡는 동작은 **접근**(관측 자세 → pre-grasp)뿐입니다.
 
+**정책은 단일 작업입니다.** upstream 체크포인트는 `pick_and_place` 한 가지 지시로 학습됐습니다. 사람의 지시문("캔 수거해줘")은
+VLA에 들어가지 않습니다. 어떤 물품을 집을지는 VLM 대상 선택과, 그 물품 위치로 미션이 계산해 넘기는 pre-grasp 목표가 정합니다.
+미션 기록(`vla_approach` 줄)에는 지시 원문(`run_instruction`)과 보낸 지시(`policy_instruction`)를 둘 다 남깁니다.
+
 - 입력: `/learning/predicted_action` (`sensor_msgs/JointState`, 7개 값 = `actions.py` NAMES, header = 영상 stamp)
 - 창: `/vla/enable` (`recycle_interfaces/srv/VlaEnable`)로 엽니다. 창이 닫혀 있는 동안 들어온 후보는 기록만 하고 보내지 않습니다.
 - 출력: `/safety/arm/follow_joint_trajectory`, `/safety/gripper/follow_joint_trajectory` (Gate 액션 입력).
@@ -57,5 +61,6 @@ chronyc tracking | grep -E 'System time|Leap status'   # System time 오프셋�
 
 ## 시뮬레이션
 
-`sim/vla.sh --target X,Y,Z`를 실행하면 실행기(원출력만 냄)와 어댑터를 함께 띄우고 창을 엽니다.
+미션과 연결하려면 `VLA_APPROACH=1 sim/console.sh` 뒤 `sim/vla.sh --serve` (창은 mission_manager 가 PICK 직전에 엽니다, `docs/mission_spec_v1.md` §8-1).
+단독 시험은 `sim/vla.sh --target X,Y,Z`를 실행하면 실행기(원출력만 냄)와 어댑터를 함께 띄우고 창을 엽니다.
 예전 직접 모드는 `--direct`이며, Gate 스트림 모드가 켜져 있어야 하고 sim에서만 씁니다.

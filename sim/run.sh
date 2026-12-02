@@ -19,6 +19,8 @@
 #   --pick-test       팔 단독 파지 시험: 인식·이동 없이 실제 물체 위치로 PICK (sim/pick_test.py)
 #                     예) sim/run.sh --pick-test --scenario pick_pet --trials 5 --offsets 0,0.005,-0.005
 #   환경 변수 SAFETY_STREAM=1   Safety Gate 연속 스트림 모드 켜기 (VLA 실행기 시험용, 기본 꺼짐)
+#   환경 변수 VLA_APPROACH=1    연습 회차도 PICK 앞 VLA 접근 (mission use_vla_approach, 기본 꺼짐. 평가 회차는 항상). VLA 실행기·어댑터는
+#                               따로 띄운다: sim/vla.sh --serve (sim/README.md "미션에서 VLA 접근")
 #
 # 실행 방식은 sim/sim.env 의 ROS_MODE·ISAAC_MODE (native = docker 없이 직접 설치, 팀 기본). sim/common.sh 참고.
 #
@@ -406,7 +408,8 @@ ros_bg truth "python3 $ROS_WORK/truth_log.py $ROS_WORK/truth.jsonl --hz ${TRUTH_
 [ "$RECORD" = 1 ] && ros_bg record "ros2 launch recycle_bringup record.launch.py output:=$ROS_WORK/bag images:=false depth:=false"
 ros_bg mission "ros2 run recycle_mission mission_manager --ros-args \
   --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
-  --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true -p log_dir:=$ROS_WORK"
+  --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true -p log_dir:=$ROS_WORK \
+  -p use_vla_approach:=$([ "${VLA_APPROACH:-0}" = 1 ] && echo true || echo false)"
 
 for _ in $(seq 1 90); do
   ros_has '검사 통과|검사를 건너뜀' mission.log && break
