@@ -212,12 +212,30 @@ public:
     if (stream_requested && !stream_enabled_) {
       RCLCPP_ERROR(get_logger(), "연속 스트림 모드 거부: use_sim_time=false (실물). 실물에서 켜려면 "
         "stream.allow_hardware:=true 를 명시해야 함 → 스트림 꺼진 채로 시작");
+      // 파라미터도 실제 동작(꺼짐)으로 되돌린다. 안 그러면 `ros2 param get` 이 true 로 보여 vla.sh 가 켜진 줄 안다
+      set_parameter(rclcpp::Parameter("stream.enabled", false));
     }
     if (stream_enabled_) {
       RCLCPP_WARN(get_logger(), "연속 스트림 모드 켜짐: 점 1개 · 이동량 팔 ≤ %.3f rad, 그리퍼 ≤ %.3f m 이면 "
         "첫 점 ≥ %.2f s 허용, 걸음 간격 ≥ %.2f s, 끊김 %.2f s 면 정지", arm_.stream_max_step,
         gripper_.stream_max_step, stream_min_first_, stream_min_period_, stream_timeout_);
     }
+    // (생성자 맨 끝: 위의 stream.enabled 되돌리기는 이 콜백보다 먼저여야 한다.
+    //  declare_parameter 도 이 콜백을 거치므로, 이 뒤에서 파라미터를 새로 선언하면 거부된다 → 선언은 모두 위에서)
+    // 파라미터는 시작 때만 읽는다. 실행 중 `ros2 param set` 은 값만 바뀌고 동작은 그대로라
+    // (예: base.max_linear 를 올려도 제한은 그대로) 보이는 값과 실제가 어긋난다 → 거부하고 재시작을 안내
+    param_guard_ = add_on_set_parameters_callback(
+      [this](const std::vector<rclcpp::Parameter> & ps) {
+        rcl_interfaces::msg::SetParametersResult r;
+        r.successful = false;
+        r.reason = "Safety Gate 파라미터는 시작 때만 적용됩니다 (launch 인자로 바꾸고 재시작)";
+        std::string names;
+        for (const auto & p : ps) {
+          names += (names.empty() ? "" : ", ") + p.get_name();
+        }
+        RCLCPP_WARN(get_logger(), "실행 중 파라미터 변경 거부: %s", names.c_str());
+        return r;
+      });
   }
 
 private:
@@ -629,6 +647,7 @@ private:
   rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr heartbeat_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr reset_;
   rclcpp::TimerBase::SharedPtr base_timer_, status_timer_, stream_timer_;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_guard_;
 };
 
 }  // namespace recycle_safety_gate

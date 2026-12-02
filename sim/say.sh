@@ -10,7 +10,7 @@
 # 동작·장소 목록과 안전 규칙: sim/say.py 맨 위
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-source "$HERE/common.sh"   # VLM_MODEL·OLLAMA_URL·실행 방식 (sim/sim.env)
+source "$HERE/common.sh"   # SAY_MODEL(명령 해석)·OLLAMA_URL·실행 방식 (sim/sim.env)
 export SIM_MODE ENV_ROS ROS_CONTAINER="${ROSC:-}" P3_ASSETS="${P3_ASSETS:-}"
 [ -n "$P3_ASSETS" ] || unset P3_ASSETS
 exec python3 "$HERE/say.py" "$@"

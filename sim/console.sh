@@ -38,7 +38,7 @@ done
 if [ "$SIM_MODE" = docker ]; then
   command -v docker >/dev/null || { echo "호스트 터미널에서 실행하세요 (컨테이너 안이 아니라)" >&2; exit 2; }
 fi
-echo "VLM: $VLM_MODEL ($OLLAMA_URL) · 실행 방식: $SIM_MODE"
+echo "VLM: $VLM_MODEL · 명령 해석: $SAY_MODEL ($OLLAMA_URL) · 실행 방식: $SIM_MODE"
 if pgrep -f "sim/run.sh" >/dev/null; then
   echo "시뮬레이션이 이미 실행 중입니다 (pgrep -af sim/run.sh). 그 터미널에서 Ctrl-C 로 끝낸 뒤 다시 실행하세요." >&2
   exit 2
@@ -50,6 +50,20 @@ echo "시뮬레이션 시작 ($SCENARIO${GUI:+, Isaac 창}) — 1~2 분 걸립�
 # run.sh 는 자기 프로세스 그룹에서 (Ctrl-C 를 명령 창이 받도록)
 setsid "$HERE/run.sh" --scenario "$SCENARIO" $GUI --no-mission "${EXTRA[@]}" > "$LOG" 2>&1 < /dev/null &
 RUN_PID=$!
+
+# 감시자 (별도 세션): console.sh 가 정리 trap 없이 끝나도 (창 강제 종료·SIGKILL·trap 이 기다리는 중 종료 등)
+# 시뮬레이션이 GPU 를 잡고 남지 않게 run.sh 를 끝낸다. 2026-12-01 창을 닫았는데 run.sh 가 남은 일 (todo 17절).
+# console.sh 가 정상 종료하면 stop_sim 이 먼저 run.sh 를 끝내므로 감시자는 할 일 없이 나간다.
+setsid bash -c '
+  console=$1 run=$2
+  while kill -0 "$console" 2>/dev/null && kill -0 "$run" 2>/dev/null; do sleep 2; done
+  kill -0 "$run" 2>/dev/null || exit 0                 # 시뮬레이션이 먼저 끝남
+  sleep 5                                              # console.sh 의 stop_sim 이 돌고 있을 수 있음
+  kill -0 "$run" 2>/dev/null || exit 0
+  kill -TERM "$run" 2>/dev/null
+  for _ in $(seq 1 60); do kill -0 "$run" 2>/dev/null || exit 0; sleep 1; done
+  kill -KILL -- "-$run" 2>/dev/null || kill -KILL "$run" 2>/dev/null' \
+  console-watchdog "$$" "$RUN_PID" < /dev/null > /dev/null 2>&1 &
 
 stop_sim() {
   [ -n "${WATCH_PID:-}" ] && kill -- "-$WATCH_PID" 2>/dev/null

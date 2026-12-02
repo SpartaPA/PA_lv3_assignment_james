@@ -6,7 +6,7 @@
 ## 구성 (docker 없이, 한 PC)
 
 ```
-Ollama (VLM, sim.env 의 VLM_MODEL)          ← 물체 확인 · 명령 해석 · 장면 질문
+Ollama (VLM, sim.env 의 VLM_MODEL · SAY_MODEL) ← 물체 확인 · 장면 질문 (VLM_MODEL), 명령 해석 (SAY_MODEL)
 Isaac Sim 6.x (ISAAC_PYTHON)                 sim/recycle_scene.py: 발제 경기장 + 물품 + 로봇, 센서·명령 브리지(upstream sim)
   /sim/ground_truth/*                        평가용 실제 위치 (제어에는 안 씀)
 ROS 2 Lyrical (LV3_WS 워크스페이스)
@@ -29,6 +29,7 @@ Isaac Sim 파이썬은 Lyrical rclpy 로 바로 통신합니다 (upstream README
 | `LV3_WS` | `~/lv3_ws` | 워크스페이스 (`install/setup.bash` 가 있는 곳) |
 | `ISAAC_PYTHON` | `~/isaacsim6_venv/bin/python` | Isaac Sim 파이썬 (pip venv 의 python 또는 `<설치 경로>/python.sh`) |
 | `VLM_MODEL` | `qwen3-vl:4b` | Ollama 모델 이름 (영상을 받는 모델). 실행할 때 `VLM_MODEL=... sim/console.sh` 로도 바꿈 |
+| `SAY_MODEL` | `qwen3-vl:4b-instruct` | 자연어 명령 해석 모델 (`sim/say.py`). 비우면 `VLM_MODEL`. `SAY_MODEL=... sim/console.sh` 로도 바꿈 |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama 주소 |
 | `VLA_PYTHON` | `~/IsaacLab/.venv/bin/python` | VLA 시험(`sim/vla.sh`)용, torch·transformers 가 있는 파이썬 |
 | `TRUTH_HZ` | `1` | 실제 위치 기록(`truth.jsonl`) 주기 [Hz, 시뮬레이션 시간]. 운반 중 물품이 빠지는 순간을 보려면 `10` (파일 10배) |

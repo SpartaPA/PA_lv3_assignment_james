@@ -278,6 +278,8 @@ cp "$SCENARIO_FILE" "$RUN/scenario.json"
 if [ "$VLM" = 1 ]; then
   curl -sf -m 3 "$OLLAMA_URL/api/tags" | grep -q "\"$VLM_MODEL\"" \
     || die "Ollama($OLLAMA_URL)에 $VLM_MODEL 없음 — 'ollama pull $VLM_MODEL' 또는 --no-vlm"
+  curl -sf -m 3 "$OLLAMA_URL/api/tags" | grep -q "\"$SAY_MODEL\"" \
+    || log "주의: Ollama 에 명령 해석 모델 $SAY_MODEL 없음 — 'ollama pull $SAY_MODEL' (또는 sim.env SAY_MODEL 비우기)"
 fi
 
 # ---------------------------------------------------------------- 실행

@@ -40,7 +40,17 @@
   첫 호출 약 11 s (모델 로딩), 이후 약 0.5 s (qwen3.5:4b 기준). 모델 상주 VRAM 약 3 GB (qwen3.5:4b 측정, RTX 5060 8 GB).
 - 측정 (2026-11-30, RTX 5060 8 GB, Isaac GUI 실행 중): qwen3-vl:4b 상주 VRAM 3.6 GB (`ollama ps`), Isaac 창과 함께 GPU 전체 약 6.6 GB (`nvidia-smi` 6761 MiB), 종류 판단 약 2.5 s.
   자연어 지시 해석(sim/say.py, JSON 스키마) 16개 문장 모두 정답, 3~17 s. `ollama show` 기준 thinking 기본 켜짐이라
-  `think: false` 를 줘도 추론 토큰이 나옴 → `qwen3-vl:4b-instruct` 시험 예정 (내려받기 허락 필요).
+  `think: false` 를 줘도 추론 토큰이 나옴 → `qwen3-vl:4b-instruct` 로 비교 (아래).
+- **qwen3-vl:4b-instruct 비교 (2026-12-02, RTX 5060, Isaac 없이 GPU 단독, `sim/say_bench.py`):**
+  | 모델 | 명령 해석 정답 (18문장) | 해석 중앙 / 최대 | 첫 적재 | VRAM |
+  |---|---|---|---|---|
+  | qwen3-vl:4b (지금 기본) | 17/18 ("저거 치워" 37.6 s 뒤 빈 답 → JSON 오류) | 5.35 / 37.6 s | 7.1 s | 3.6 GB |
+  | qwen3-vl:4b-instruct | 18/18 (문장당 2회 모두) | 0.96 / 1.33 s | 2.9 s | 3.6 GB |
+  - 물체 판단(vlm_core PROMPT)은 남은 이미지가 빈 방 1장뿐: 4b 는 3/3 carton (오답), instruct 는 3/3 other (정답), 7~17 s → 0.4 s.
+    **캔·페트·종이팩 자르기 영상으로는 아직 비교 못 함** → Isaac 에서 `save_crops_dir` 로 자르기를 모아 비교한 뒤 vlm_verifier 기본 모델 결정
+  - **적용 (2026-12-02):** 명령 해석만 `SAY_MODEL=qwen3-vl:4b-instruct` (sim.env, 비우면 VLM_MODEL). 물체 확인·장면 질문은 qwen3-vl:4b 그대로.
+    두 모델이 번갈아 올라감 (각 3.6 GB) → Isaac 과 함께면 Ollama 가 하나를 내렸다 다시 올림 (약 3~7 s). 물체 판단 비교 뒤 하나로 합칠지 결정
+  - `sim/say.py interpret()` 가 JSON 이 아닌 답에 예외로 죽던 것 → 되묻기(clear=false)로 고침
 - 시뮬레이션의 단순 도형은 VLM 이 `other` 로 답한다 → 시뮬레이션 기본은 기록만 (`--vlm-enforce` 로 적용).
 - 결정할 것: 실물에서 VLM 판단을 적용(거부 시 제외)할지, 모델 크기, 노트북 VRAM 배분.
 
@@ -60,6 +70,10 @@
 - Nav2 를 쓰려면 실물 지도 필요 (현재 Isaac 지도만 있음). Cartographer 는 이 컨테이너에 없음.
 
 ## 6. 측정이 필요한 값
+- **도구 (2026-12-02):** 기입표 `tools/measure/measurements.yaml` → `python3 tools/measure/check_measurements.py` 가 코드·설정·URDF 값과
+  비교해 일치/차이/위험과 고칠 곳을 출력 (파일은 안 고침). 로봇을 켜고 읽는 값은 `tools/measure/measure_ros.py`
+  (depth·point·scan·odom·gripper, 구독만 — 로봇을 움직이지 않음). 차체·카메라·LiDAR·팔·그리퍼·오도메트리·물체 치수·무게.
+  - 도구가 찾은 기존 불일치: `d435.yaml` min_z_m 0.28 vs `perception.yaml` min_depth_m 0.2 → 최소 측정거리 실측으로 정함
 - 그리퍼 손가락 안쪽 면 오프셋 (`tools/analysis/objects.yaml` finger_inner_offset_m)
 - 물체 치수 (`tools/analysis/objects.yaml`, measured: false)
 - D435 최소 측정거리 (640×480 에서), FOV
@@ -85,7 +99,7 @@
   - 결론: 지금 체크포인트로는 어댑터를 붙여도 늘 계산 기반 파지로 되돌아감 → 손목 카메라(추후 장착 결정, 1절) 뒤 시연 녹화·추가 학습
 - **없는 것 = VLA 어댑터:** 미션 ↔ VLA 연결 (마지막 파지 구간만 켜고 끄기), VLA 모델을 붙인 Gate 경유 시험
   (SmolVLM2-500M 백본 다운로드 필요 — 사용자 허락 후), 우리 물품 시연 녹화·추가 학습.
-- vla.sh: Gate 가 스트림을 거부해도 `stream.enabled` 파라미터는 true 로 보임 (17절 리뷰)
+- ~~vla.sh: Gate 가 스트림을 거부해도 `stream.enabled` 파라미터는 true 로 보임~~ → 고침 (2026-12-02, 완료 항목 12)
 - 참고: `feature/open-instruction-vla` 브랜치 (KNOWN_ISSUES 5) 는 여기에 LLM 지시 루프·강의 자료를 더한 것으로 별개.
 
 ## 8. upstream(waffle-mpx-lyrical) 수정이 필요한 안전 문제
@@ -124,15 +138,16 @@ ground truth 로 잰 원인 중 아직 남은 것 (조치한 것은 완료 항�
 - **Space3 입구 (폭 약 0.7 m) Nav2:** 집을 자리 앞까지 166~180 s ("Failed to make progress" 3회 후 도착). 받침대 면 선택·pre-pose 위치, 좁은 곳 MPPI 설정 확인 필요
   팔·물체 영역 점을 지운 /scan_filtered 를 Nav2(costmap·AMCL·collision_monitor) 에. 미션의 전방 검사·collision_monitor 는 /scan 그대로 (Safety Gate 에는 장애물 검사 없음).
 - **운반 중 손에서 빠짐**: 13·15-2절의 다음 후보 (닫는 목표를 물체 폭 근처로, contact offset·손가락 충돌 형상 확인, 운반 구간 10 Hz 기록).
-- **종이팩 방향 정렬** (모서리 파지, 10절), **qwen3-vl:4b-instruct** (thinking 없는 버전, 명령 해석 3~17 s → 1 s 목표, 내려받기 허락 필요).
+- **종이팩 방향 정렬** (모서리 파지, 10절), **qwen3-vl:4b-instruct** (thinking 없는 버전, 명령 해석 3~17 s → 1 s 목표. 2026-12-02 받아 비교 — 3절).
 - **VLA 어댑터 (공식 요구사항)**: upstream `learning/` VLA(SmolVLM2-500M) 를 미션에 연결 — 7절 참고.
 
 ## 12. 코드 검증 팀 지적 (2026-12-01) — 남은 것
 - **실물 전 필수 (미해결):** 물리 E-stop, `/cmd_vel` 출처 중재(mux), 미션 후진·VLA 바퀴가 collision_monitor 를 안 거침
   (후진 검사 각도는 `reverse_half_angle_deg` 로 분리, 기본 ±15° 그대로 — 실물에서 조정), 바퀴↔팔 인터록,
   JTC path/goal tolerance 없음, 같은 DOMAIN 에서 /safety/internal/* 직접 발행 가능, `require_heartbeat` 기본 false (실물은 true 로)
-- **다음 (미해결):** Gate 노드 수준 테스트(launch_test + mock FollowJT), 미션 tick 로직 테스트(대기열·abort·떨어뜨림 흐름),
-  vlm_allows 가 다른 종류 답을 통과시킴(전부 수거 모드), 스트림 사인파 추종 지연 원인
+- **다음 (미해결):** 미션 tick 로직 테스트(대기열·abort·떨어뜨림 흐름 — 받침대 전제라 18절 발제 뒤),
+  vlm_allows 가 다른 종류 답을 통과시킴(전부 수거 모드, 결정 보류), 스트림 사인파 추종 지연 원인
+  (Gate 노드 수준 테스트는 2026-12-02 추가 — 완료 항목 12)
 
 ## 13. 운반 중 낙하 대응
 - 결과 (round_001, 4 사이클): 종이팩 수거함 넣기 성공. 페트병: 들어 올린 직후 빠짐. 캔: 한 번은 최종 접근 막힘, 한 번은 운반 중 낙하
@@ -219,7 +234,24 @@ footprint·/speed_limit·Nav2 파라미터(az_max), /odom, /scan, /recycle/objec
 - floor_grasp_* 의 시작 시 IK·바퀴 간섭 검사 (stations 는 check_grasp_ik=false)
 - 사이클 집계: 떨어뜨린 물품 하나가 사이클 2개 (실패 1 + 다시 집기)
 - 이전 run.sh 로 띄운 docker 프로세스는 pgid 파일이 없어 새 정리 코드가 못 끔 (한 번 수동 정리)
-- console.sh 창을 닫았는데 run.sh 가 남은 경우 1회 (2026-12-01 20:20, 정리 trap 이 안 돈 것으로 보임) — 재현·원인 확인
+- ~~console.sh 창을 닫았는데 run.sh 가 남은 경우~~ → 감시자로 고침 (2026-12-02, 완료 항목 17)
+
+## 18. 경기장(미로)·URDF 확정 대기 — 발제 나온 뒤 (2026-12-02)
+- 사실: 발제가 아직 나오지 않아 URDF 와 미로 환경이 확정되지 않았다. 지금 미로 파일은 집을 물체 아래에 항상 받침대(상자)가 있지만,
+  발제에서는 받침대가 없어질 수 있다.
+- 발제가 나오면 확인할 것:
+  - 받침대 유무 (없으면 물체가 바닥에 놓임)
+  - 물체가 서 있는지 / 누워 있는지 (파지 방식 — 9절)
+  - 수거함 위치·높이 (5절), 경기장 크기·통로 폭 (Space3 입구 0.7 m 같은 좁은 곳 — 11절)
+  - URDF 변경 여부 (카메라·LiDAR 위치, 팔 장착 위치 → 파지 영역·시야, 1절)
+- 그때까지 미루는 작업 (환경에 묶여 있어 지금 하면 다시 짜야 할 수 있음):
+  - 받침대 전제 코드: 받침대 면 선택·파지 자세, 받침대 관측 기억, 미션 tick 테스트, 사이클 집계 (17절), 16절 마스터 노드 재구성
+  - URDF·지도 의존: floor_grasp_* IK·바퀴 간섭 검사, 벽 쪽 자세만 남을 때 정지, 관측 자리 시야 검사 (17절)
+  - 파지·운반 물리 튜닝 (10·13·15절)
+- 받침대가 없어지면: 지금 보조 경로인 바닥 탐지·바닥 집기(17절 `region_item_detector` floor 영역, `floor_grasp_*`)가 주 경로가 된다
+  → 설계 변경이라 계획부터 보고 후 진행.
+- 환경과 무관해 지금 진행 가능한 것: 전부 수거 모드 vlm_allows (12절, 결정 보류), 물체 확인 모델 비교 (3절, Isaac 필요).
+  (Gate 스트림 파라미터 표시 · console.sh 잔류 · Gate 노드 테스트는 2026-12-02 완료)
 
 ---
 
@@ -291,6 +323,11 @@ footprint·/speed_limit·Nav2 파라미터(az_max), /odom, /scan, /recycle/objec
 - 정지 키워드는 VLM 없이 바로 정지·E-stop (say.py, 14), console.sh 정리 (KILL·프로세스 그룹·HUP/TERM, 14)
 - (17) heartbeat 끊길 때 실행 중 팔 궤적 취소, 스트림 모드 실물 차단, empty_hand 순수 함수 테스트, odom 끊김 SEARCH↔RECOVER 무한 반복,
   DONE 에서 대기 작업 시작 실패 시 남은 작업 버림, 대기열 순서 역전, run.sh 가 같은 컨테이너의 다른 ros2 작업까지 끝냄
+- (2026-12-02) **Gate 노드 수준 테스트** `recycle_safety_gate/test/test_gate_node.py` (실제 safety_gate + 가짜 FollowJT 서버, ROS_DOMAIN_ID 격리):
+  바퀴 제한·끊김 정지, 팔 통과·관절 한계 거부·실행 중 중복 거부, E-stop latch·실행 중 궤적 취소·reset, joint_states 오래됨 거부,
+  heartbeat 끊김 → 실행 중 궤적 취소(1.5 s 안)·새 goal 거부·복구 뒤 다시 수락, 스트림 거부 표시, 실행 중 파라미터 변경 거부. 7개, 3회 반복 통과
+- (2026-12-02) **Gate 파라미터 표시**: 실물에서 스트림 모드를 거부하면 `stream.enabled` 를 false 로 되돌림 (vla.sh 가 켜진 줄 알던 문제),
+  실행 중 `ros2 param set` 은 전부 거부 (값만 바뀌고 동작은 그대로라 오해 — 예: base.max_linear). 바꾸려면 launch 인자로 재시작
 
 ### 13. 운반 중 낙하 대응 (2026-12-01) — 반영
 - sim/objects.json gripper_stiffness 150 → 400, grip_friction 1.2 (손가락·발제 물품, combine max, recycle_scene.py)
@@ -313,6 +350,8 @@ footprint·/speed_limit·Nav2 파라미터(az_max), /odom, /scan, /recycle/objec
 - 운반 중 빈손 검사가 없던 결함 → 17 에서 `/manipulation/holding` 으로 운반 중 감시, 즉시 정지·RECOVER
 
 ### 17. lcy001 (2026-12-01) — 구현
+- (2026-12-02) console.sh 창을 닫아도 run.sh 가 남던 문제: 별도 세션 감시자가 console.sh 가 사라지면 run.sh 를 TERM → 60 s 뒤 그룹 KILL.
+  가짜 run.sh 재현: 원래 console.sh 는 SIGKILL 뒤 85 s 넘게 남음 / 고친 뒤 SIGKILL 7 s · HUP 2 s · TERM 무시하는 run.sh 67 s 에 정리
 - 빌드: `recycle_manipulation` 이 git 에 없는 빈 `config/` 를 설치하려 해 새로 clone 하면 빌드 실패 → 고침
 - 미션: odom 끊김 → 팔 정리 뒤 정지 / 대기 작업 시작 실패는 1 s 간격 10 회 재시도 후 사유 알리고 취소 / DONE 직후 새 지시도 대기열 뒤로 /
   후진 섹터 `reverse_half_angle_deg` 분리
