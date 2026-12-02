@@ -56,7 +56,9 @@ install(
 ## Testing ##
 #############
 
-if(BUILD_TESTING)
+# 이 저장소: 상위 패키지 시험은 ros2_control_test_assets 가 설치된 경우에만 (기본 빌드에 추가 설치가 필요 없게)
+find_package(ros2_control_test_assets QUIET)
+if(BUILD_TESTING AND ros2_control_test_assets_FOUND)
   find_package(ament_cmake_gtest REQUIRED)
   find_package(ament_lint_auto REQUIRED)
   find_package(ament_cmake_pytest REQUIRED)
