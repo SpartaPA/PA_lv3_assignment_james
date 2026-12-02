@@ -15,7 +15,7 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 |---|---|
 | `ros2/` | ROS 2 패키지 8개 (아래 표) |
 | `sim/` | Isaac Sim 시뮬레이션: 한 줄 실행(`console.sh`, `run.sh`), 장면, 시나리오, 결과 판정 |
-| `docs/` | 팀 공유 문서(overview2.html), Pi 설정, 실물 시험 절차, 구조 |
+| `docs/` | 팀 공유 문서(overview2.html), 실물 시험 절차, 구조 |
 | `tools/` | 보조: 실물 터미널 환경(`robot_env.bash`), URDF 펼치기, mock 시험, 오프라인 분석과 그 입력(카메라·물품 치수, `tools/analysis/`) |
 | `models/arena/` | 발제 경기장 에셋 (맵·받침대·수거함·물품·회차, project3_isaac_assets 원본 그대로) |
 | `models/robot/` | 로봇 URDF (upstream 9fbf0c1 에서 펼친 한 벌, 테스트·분석용) |
@@ -47,12 +47,13 @@ ollama pull qwen3-vl:4b                     # 기본 VLM (다른 모델로 바�
 ```
 
 빌드가 막히면:
-- **Cartographer 가 없다** (`ros-lyrical-cartographer-ros` 를 못 찾음): SLAM 은 쓰지 않으므로 필요한 것만 빌드
+- **Cartographer 가 없다** (`ros-lyrical-cartographer-ros` 를 못 찾음, Lyrical apt 에 없음): 필요한 것만 빌드 (발제는 실물 SLAM 지도를 요구 — 방식은 todo 18절)
   `colcon build --symlink-install --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py`
   (rosdep 은 `-r --skip-keys "cartographer cartographer_ros cartographer_ros_msgs"`)
 - **`control_msgs` · `nav2_msgs` · `vision_msgs` 를 못 찾음** (ROS 를 apt 가 아니라 소스로 설치한 PC): 같은 버전 소스를 받아 함께 빌드
   `mkdir -p src/deps && vcs import src/deps < PA_lv3_assignment_james/tools/ros_deps_source.repos` (빌드·단위 테스트용. 시뮬레이션 실행에는 Nav2·ros2_control 설치가 필요)
 - **`Killed signal terminated program cc1plus`** (라즈베리파이 등 메모리 부족): `MAKEFLAGS=-j1 colcon build --executor sequential ...`
+- **라즈베리파이**: 확인된 순서와 증상별 해결은 아래 [실물 로봇 (Pi)](#실물-로봇-pi) 의 "빌드"
 
 **로봇 URDF**: 저장소 `models/robot/turtlebot3_manipulation_9fbf0c1.urdf` 에 있습니다 (upstream 고정 커밋 9fbf0c1 에서 펼친 것).
 시뮬레이션은 같은 커밋의 xacro 에서 매번 같은 URDF 를 다시 만들고, 메시는 `vcs import` 로 받은 upstream 에서 읽으므로 모든 PC 가 같은 로봇이 됩니다.
@@ -86,12 +87,72 @@ Ollama 가 다른 PC 에 있으면 `OLLAMA_URL` 을 바꿉니다.
 
 ## 실물 로봇 (Pi)
 
-[docs/pi_setup.md](docs/pi_setup.md), [docs/real_robot_test.md](docs/real_robot_test.md). 실물 첫 시험 전에
+Ubuntu 26.04 arm64 + ROS 2 Lyrical. **빌드는 2026-12-01 Pi 에서 확인** (15 패키지, 약 11 분). 실행은 아직 Pi 에서 검증하지 않았습니다
+(노트북 Lyrical 컨테이너에서 mock 실행만). 패키지 가용성(특히 `realsense2_camera` arm64)은 Pi 에서 확인이 필요합니다.
+실물 첫 시험 전에 [KNOWN_ISSUES.md](KNOWN_ISSUES.md) 와 [docs/real_robot_test.md](docs/real_robot_test.md) 를 읽어 주세요.
+
+### 1. ROS 2 Lyrical
+
+[ROS 2 Lyrical Ubuntu 설치](https://docs.ros.org/en/lyrical/Installation/Ubuntu-Install-Debs.html) 절차로 저장소를 등록한 뒤:
+
+```bash
+sudo apt install ros-lyrical-ros-base ros-dev-tools \
+  ros-lyrical-ros2-control ros-lyrical-ros2-controllers ros-lyrical-xacro \
+  ros-lyrical-robot-state-publisher ros-lyrical-urdf ros-lyrical-tf2-ros ros-lyrical-tf2-geometry-msgs \
+  ros-lyrical-vision-msgs ros-lyrical-cv-bridge ros-lyrical-image-transport-plugins \
+  ros-lyrical-realsense2-camera ros-lyrical-rosbag2 ros-lyrical-nav2-msgs
+sudo usermod -aG dialout $USER        # OpenCR(/dev/ttyACM0), LDS-03(/dev/ttyUSB0). 다시 로그인
+ls -l /dev/ttyACM0 /dev/ttyUSB0       # 포트가 다르면 launch 인자로 지정
+```
+
+### 2. 빌드
+
+받은 저장소 폴더를 그대로 워크스페이스로 씁니다 (upstream 은 `src/`, 빌드 결과 `build/` `install/` `log/` 는 `.gitignore` 가 제외). **폴더를 옮기지 마세요.**
+
+```bash
+mkdir -p ~/git && cd ~/git
+git clone https://github.com/SpartaPA/PA_lv3_assignment_james.git
+cd PA_lv3_assignment_james
+mkdir -p src && vcs import src < waffle.repos                     # waffle-mpx-lyrical @ 9fbf0c1 (src 폴더가 먼저 있어야 함)
+rosdep install --from-paths src ros2 --ignore-src -y -r \
+  --skip-keys "cartographer cartographer_ros cartographer_ros_msgs"
+touch src/waffle-mpx-lyrical/turtlebot3_manipulation_cartographer/COLCON_IGNORE
+source /opt/ros/lyrical/setup.bash
+MAKEFLAGS=-j1 colcon build --symlink-install --executor sequential
+echo "export WAFFLE_WS=$HOME/git/PA_lv3_assignment_james; source \$WAFFLE_WS/tools/robot_env.bash" >> ~/.bashrc
+```
+
+빨리 끝내려면 마지막 빌드에 `--packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py`.
+
+| 증상 | 원인 · 해결 |
+|---|---|
+| `vcs import: error: ... Path 'src' does not exist` | `mkdir -p src` 를 먼저 |
+| rosdep: `Unable to locate package ros-lyrical-cartographer-ros` | Lyrical apt 에 Cartographer 가 없음 → `--skip-keys` 로 건너뜀 (SLAM 방식은 todo 18절에서 결정) |
+| `Could not find CARTOGRAPHER_ROS_INCLUDE` | 위 `COLCON_IGNORE` 로 그 upstream 패키지를 빌드에서 뺌 (우리 git 에는 안 잡힘) |
+| `c++: fatal error: Killed signal terminated program cc1plus` | 메모리 부족. `MAKEFLAGS=-j1 ... --executor sequential`, 그래도 나면 스왑을 늘림 |
+| `ament_cmake_symlink_install_directory() can't find .../recycle_manipulation/config` | 예전 develop 의 버그 (PR #3 에서 고침). `git pull` |
+| `CMake Deprecation Warning`, `parameter passing ... changed in GCC 10.1`, `tests_require` | 경고일 뿐. 마지막 `Summary: N packages finished` 에 Failed 가 없으면 성공 |
+
+### 3. 네트워크
+
+- Pi 와 노트북을 같은 서브넷, 같은 `ROS_DOMAIN_ID` 로 (`tools/robot_env.bash`: 기본 11, `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`).
+- AP 격리·멀티캐스트 차단이 있는 Wi-Fi 에서는 서로 안 보일 수 있습니다 (`ros2 topic list` 로 확인). 카메라 영상은 유선 권장.
+
+### 4. 실행
+
+실물 시험 순서는 [docs/real_robot_test.md](docs/real_robot_test.md), 실측은 `tools/measure/`. 실물 첫 시험 전에
 `ros2/recycle_bringup/config/drive_speed.yaml` 의 속도를 낮추세요 (지금 값은 시뮬레이션 기준 0.26 m/s).
 
 ```bash
+# Pi
 ros2 launch recycle_bringup robot.launch.py require_heartbeat:=true
-# 비상: ros2 topic pub --once /safety/estop std_msgs/msg/Bool "{data: true}"
+# 노트북 (인식 · VLM)
+ros2 launch recycle_perception perception.launch.py detector:=region vlm:=true
+# 노트북 또는 Pi (미션)
+ros2 launch recycle_mission mission.launch.py
+# 비상 정지 / 해제
+ros2 topic pub --once /safety/estop std_msgs/msg/Bool "{data: true}"
+ros2 service call /safety/reset std_srvs/srv/Trigger
 ```
 
 하드웨어 없이 배선 확인: `ros2 launch recycle_bringup robot.launch.py mode:=mock` + `python3 tools/mock_smoke_test.py`
@@ -99,6 +160,6 @@ ros2 launch recycle_bringup robot.launch.py require_heartbeat:=true
 ## 테스트
 
 ```bash
-colcon build --cmake-args -DBUILD_TESTING=ON && colcon test && colcon test-result --all   # ROS 130개
+colcon build --cmake-args -DBUILD_TESTING=ON && colcon test && colcon test-result --all   # ROS 137개
 python3 -m pytest PA_lv3_assignment_james/tools/analysis                                                  # 분석 8개 (ROS 불필요)
 ```

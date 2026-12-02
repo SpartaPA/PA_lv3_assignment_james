@@ -30,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "analysis"))
 from grip_check import finger_gap, gripper_range  # noqa: E402
-from urdf_kin import Robot  # noqa: E402
+from urdf_kin import Robot, rpy_matrix  # noqa: E402
 
 DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "turtlebot3_manipulation_9fbf0c1.urdf")
 MISSION_YAML = os.path.join(ROOT, "ros2", "recycle_mission", "config", "mission.yaml")
@@ -40,7 +40,9 @@ ROBOT_LAUNCH = os.path.join(ROOT, "ros2", "recycle_bringup", "launch", "robot.la
 OBJECTS_YAML = os.path.join(ROOT, "tools", "analysis", "objects.yaml")
 D435_YAML = os.path.join(ROOT, "tools", "analysis", "d435.yaml")
 
-OK, DIFF, DANGER, MISSING = "일치", "차이", "위험", "미측정"
+OK, DIFF, DANGER, MISSING, NEW = "일치", "차이", "위험", "미측정", "반영필요"
+ARM = ("joint1", "joint2", "joint3", "joint4")
+WRIST_LINK = "link5"  # 손목 카메라 기준 링크 (joint4 다음, 그리퍼가 붙는 링크)
 
 
 @dataclass
@@ -236,6 +238,9 @@ def check_robot(m: dict, c: CodeValues, rows: list[Row]) -> None:
 
 
 def check_camera(m: dict, c: CodeValues, rows: list[Row]) -> None:
+    """데크(차체 앞) D435. 발제(2026-12-02)는 손목 D435 → measurements.yaml 에 camera: 가 없으면 건너뜀."""
+    if "camera" not in m:
+        return
     cam = m.get("camera") or {}
     launch = f"{rel(ROBOT_LAUNCH)} camera_mount_xyz (지금 {' '.join(f'{v:g}' for v in c.camera_mount_xyz)})"
     # 코드 값: 컬러 광학 프레임 위치. x 만 사람이 재는 앞면 유리 기준으로 바꿔 비교 (camera_front_m)
@@ -253,11 +258,8 @@ def check_camera(m: dict, c: CodeValues, rows: list[Row]) -> None:
             f"{rel(ROBOT_LAUNCH)} camera_mount_rpy 의 pitch [rad] (아래 + )", rows, unit="deg")
 
     dmin = _m(cam.get("depth_min_mm"))
-    compare("D435", "최소 측정거리 (d435.yaml)", dmin, c.d435_min_z_m, 0.03, f"{rel(D435_YAML)} depth.min_z_m", rows)
+    check_depth_sensor(dmin, c, rows, "D435")
     if dmin is not None:
-        verdict = OK if c.min_depth_m >= dmin - 0.01 else DIFF
-        rows.append(Row("D435", "localizer min_depth_m", mm(dmin), mm(c.min_depth_m), verdict,
-                        "실측 이상" if verdict == OK else f"{rel(PERCEPTION_YAML)} min_depth_m 을 {dmin:.2f} 로 (그 아래는 잡음)"))
         cam_x = _m(cam.get("lens_x_mm")) or (c.camera_xyz[0] + c.camera_front_m)
         near = c.standoff_m - cam_x
         verdict = OK if near >= dmin + 0.05 else DANGER
@@ -295,6 +297,111 @@ def recompute_read(sample: dict, robot: Robot) -> tuple[float, float]:
     t = robot.fk("base_footprint", frame)
     p = t[:3, :3] @ (np.array(cam, dtype=float) / 1000) + t[:3, 3]
     return float(p[0] * 1000), float(p[1] * 1000)
+
+
+def _optical_from_camera_link() -> np.ndarray:
+    """ROS 카메라 관례: camera_link(x 앞, y 왼쪽, z 위) → 광학 프레임(x 오른쪽, y 아래, z 앞)."""
+    t = np.eye(4)
+    t[:3, :3] = rpy_matrix(-math.pi / 2, 0.0, -math.pi / 2)
+    return t
+
+
+def _arm_q(values) -> dict:
+    return dict(zip(ARM, (float(v) for v in values)))
+
+
+def wrist_mount(cam: dict, robot: Robot) -> np.ndarray | None:
+    """실측(기준 자세 관절값 + 그 자세에서 잰 렌즈 위치·숙인 각) → link5 에서 본 camera_link 4x4.
+
+    렌즈 위치는 바퀴축 중심(base_footprint) 기준, 방향은 팔 평면(joint1 방향) 안에서 pitch 만 있다고 본다
+    (카메라를 그리퍼에 똑바로 붙였다는 가정. 옆으로 돌아가 붙었으면 depth_samples 오차로 드러난다).
+    """
+    q = cam.get("ref_joints")
+    xyz = [cam.get(k) for k in ("lens_x_mm", "lens_y_mm", "lens_z_mm")]
+    pitch = cam.get("pitch_down_deg")
+    if not q or len(q) != 4 or any(v is None for v in xyz) or pitch is None:
+        return None
+    qd = _arm_q(q)
+    base_cam = np.eye(4)
+    base_cam[:3, :3] = rpy_matrix(0.0, math.radians(float(pitch)), qd["joint1"])
+    base_cam[:3, 3] = np.array(xyz, dtype=float) / 1000
+    base_wrist = robot.fk("base_footprint", WRIST_LINK, qd)
+    return np.linalg.inv(base_wrist) @ base_cam
+
+
+def wrist_point(sample: dict, mount: np.ndarray, robot: Robot) -> np.ndarray:
+    """손목 카메라 원값(광학 프레임, mm) + 그때 관절값 → base_footprint 위치 [m]."""
+    base_wrist = robot.fk("base_footprint", WRIST_LINK, _arm_q(sample["joints"]))
+    p = np.append(np.array(sample["cam_mm"], dtype=float) / 1000, 1.0)
+    return (base_wrist @ mount @ _optical_from_camera_link() @ p)[:3]
+
+
+def _xyz_rpy(t: np.ndarray) -> tuple[list[float], list[float]]:
+    r = t[:3, :3]
+    pitch = math.asin(max(-1.0, min(1.0, -r[2, 0])))
+    roll = math.atan2(r[2, 1], r[2, 2])
+    yaw = math.atan2(r[1, 0], r[0, 0])
+    return [float(v) for v in t[:3, 3]], [roll, pitch, yaw]
+
+
+def _urdf_has_wrist_camera(robot: Robot) -> bool:
+    try:
+        return any(j.name == ARM[-1] for j in robot.chain("base_footprint", "camera_link"))
+    except Exception:  # noqa: BLE001 — camera_link 가 없는 URDF
+        return False
+
+
+def check_depth_sensor(dmin, c: CodeValues, rows: list[Row], group: str) -> None:
+    """D435 자체 성질 (어디에 달든 같음): 최소 측정거리."""
+    compare(group, "최소 측정거리 (d435.yaml)", dmin, c.d435_min_z_m, 0.03, f"{rel(D435_YAML)} depth.min_z_m", rows)
+    if dmin is not None:
+        verdict = OK if c.min_depth_m >= dmin - 0.01 else DIFF
+        rows.append(Row(group, "localizer min_depth_m", mm(dmin), mm(c.min_depth_m), verdict,
+                        "실측 이상" if verdict == OK else f"{rel(PERCEPTION_YAML)} min_depth_m 을 {dmin:.2f} 로 (그 아래는 잡음)"))
+
+
+def check_wrist_camera(m: dict, c: CodeValues, rows: list[Row]) -> None:
+    """손목 D435 (발제 평가표 4: 손목 D435 관측을 촬영 시각 TF 로 로봇 좌표로)."""
+    if "wrist_camera" not in m:
+        return
+    g = "손목 D435"
+    cam = m.get("wrist_camera") or {}
+    check_depth_sensor(_m(cam.get("depth_min_mm")), c, rows, g)
+
+    mount = wrist_mount(cam, c.robot)
+    if mount is None:
+        rows.append(Row(g, "장착 위치 (link5 기준)", "-", "", MISSING,
+                        "ref_joints(measure_ros.py joints) + lens_x/y/z_mm + pitch_down_deg"))
+    else:
+        xyz, rpy = _xyz_rpy(mount)
+        text = f"xyz {' '.join(f'{v:.4f}' for v in xyz)} rpy {' '.join(f'{v:.3f}' for v in rpy)}"
+        if _urdf_has_wrist_camera(c.robot):
+            code = c.robot.fk(WRIST_LINK, "camera_link")
+            dist = float(np.linalg.norm(code[:3, 3] - mount[:3, 3]))
+            verdict = OK if dist <= 0.01 else DIFF
+            rows.append(Row(g, "장착 위치 (link5 기준)", f"{dist * 1000:.1f} mm 차이", "URDF camera_link", verdict,
+                            "" if verdict == OK else f"URDF 의 link5→camera_link 를 {text} 로"))
+        else:
+            rows.append(Row(g, "장착 위치 (link5 기준)", text, "URDF 에 손목 카메라 없음", NEW,
+                            "URDF/xacro 에 link5 → camera_link 고정 joint 로 추가할 값 (m, rad)"))
+
+    samples = cam.get("depth_samples") or []
+    if not samples:
+        rows.append(Row(g, "위치 오차 (줄자 vs point)", "-", "", MISSING,
+                        "measure_ros.py point, 바닥 물체 3곳 이상"))
+    elif mount is None:
+        rows.append(Row(g, f"위치 오차 ({len(samples)}점)", "-", "", MISSING, "장착 위치를 먼저 채워야 계산됨"))
+    else:
+        errs = []
+        for s in samples:
+            p = wrist_point(s, mount, c.robot)
+            errs.append(math.hypot(p[0] * 1000 - s["tape_x_mm"], p[1] * 1000 - s["tape_y_mm"]) / 1000)
+        worst = max(errs)
+        verdict = OK if worst <= 0.02 else (DIFF if worst <= 0.04 else DANGER)
+        rows.append(Row(g, f"위치 오차 ({len(samples)}점)", f"평균 {mm(statistics.mean(errs))}, 최대 {mm(worst)}",
+                        "≤ 20 mm 목표", verdict,
+                        "장착 위치 실측과 카메라 원값이 서로 맞음" if verdict == OK else
+                        "렌즈 위치·숙인 각을 다시 재거나, 카메라가 옆으로 돌아가 붙었는지 확인"))
 
 
 def check_lidar(m: dict, c: CodeValues, rows: list[Row]) -> None:
@@ -454,7 +561,7 @@ def check_objects(m: dict, c: CodeValues, rows: list[Row]) -> None:
                             f"objects.yaml mass_kg {ob.get('mass_kg')}" if verdict == OK else "가반하중 초과"))
 
 
-CHECKS = (check_robot, check_camera, check_lidar, check_arm, check_gripper, check_odometry, check_objects)
+CHECKS = (check_robot, check_camera, check_wrist_camera, check_lidar, check_arm, check_gripper, check_odometry, check_objects)
 
 
 def run_checks(meas: dict, code: CodeValues) -> list[Row]:
@@ -481,7 +588,7 @@ def print_rows(rows: list[Row], show_missing: bool) -> None:
         if r.group != group:
             group = r.group
             print(f"\n[{group}]")
-        mark = {OK: "  ", DIFF: "△ ", DANGER: "✗ ", MISSING: "· "}[r.verdict]
+        mark = {OK: "  ", DIFF: "△ ", DANGER: "✗ ", MISSING: "· ", NEW: "+ "}[r.verdict]
         print(f" {mark}{_pad(r.item, 30)} {_pad(r.measured, 24)} {_pad(r.code, 22)} {_pad(r.verdict, 6)} {r.note}")
 
 
@@ -498,10 +605,10 @@ def main(argv=None) -> int:
     code = load_code(args.urdf)
     rows = run_checks(meas, code)
     print(f"실측: {rel(args.measurements)} ({meas.get('measured_on') or '날짜 미기입'})   URDF: {rel(args.urdf)}")
-    print(" 표시: (공백) 일치 · △ 차이 · ✗ 위험 · · 미측정      항목 / 실측 / 코드 / 판정 / 고칠 곳")
+    print(" 표시: (공백) 일치 · △ 차이 · ✗ 위험 · · 미측정 · + 반영필요(코드에 아직 없는 값)   항목 / 실측 / 코드 / 판정 / 고칠 곳")
     print_rows(rows, not args.hide_missing)
-    count = {v: sum(r.verdict == v for r in rows) for v in (OK, DIFF, DANGER, MISSING)}
-    print(f"\n합계: 일치 {count[OK]} · 차이 {count[DIFF]} · 위험 {count[DANGER]} · 미측정 {count[MISSING]}")
+    count = {v: sum(r.verdict == v for r in rows) for v in (OK, DIFF, DANGER, MISSING, NEW)}
+    print(f"\n합계: 일치 {count[OK]} · 차이 {count[DIFF]} · 위험 {count[DANGER]} · 미측정 {count[MISSING]} · 반영필요 {count[NEW]}")
     print("이 도구는 아무 파일도 고치지 않습니다. 차이·위험 항목은 '고칠 곳' 을 보고 직접 바꾼 뒤 다시 실행하세요.")
     return 1 if args.strict and (count[DIFF] or count[DANGER]) else 0
 

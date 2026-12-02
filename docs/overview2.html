@@ -678,7 +678,7 @@ sim/vla.sh --seconds 60             # 도착한 뒤, 다른 터미널</pre><butt
       <div class="cmd"><pre>source ~/lv3_ws/PA_lv3_assignment_james/tools/robot_env.bash
 ros2 launch recycle_bringup robot.launch.py \
     require_heartbeat:=true</pre><button type="button" data-copy>복사</button></div>
-      <p class="note"><span class="chip c-bad">주의</span> upstream 하드웨어 계층은 통신 오류 한 번에 팔 토크를 꺼 팔이 떨어질 수 있습니다 (KNOWN_ISSUES 1, 4장 "실물 전"). 주행 속도는 <code>ros2/recycle_bringup/config/drive_speed.yaml</code> 한 곳 — 지금 값(0.26 m/s)은 시뮬레이션 기준이라 실물 첫 시험은 0.10~0.15 로 낮춥니다. 실물 미션은 실물 지도·측정값이 아직 없어 돌릴 수 없습니다. 절차: <code>docs/pi_setup.md</code>, <code>docs/real_robot_test.md</code>.</p>
+      <p class="note"><span class="chip c-bad">주의</span> upstream 하드웨어 계층은 통신 오류 한 번에 팔 토크를 꺼 팔이 떨어질 수 있습니다 (KNOWN_ISSUES 1, 4장 "실물 전"). 주행 속도는 <code>ros2/recycle_bringup/config/drive_speed.yaml</code> 한 곳 — 지금 값(0.26 m/s)은 시뮬레이션 기준이라 실물 첫 시험은 0.10~0.15 로 낮춥니다. 실물 미션은 실물 지도·측정값이 아직 없어 돌릴 수 없습니다. 절차: <code>README.md</code> "실물 로봇 (Pi)", <code>docs/real_robot_test.md</code>.</p>
     </div>
   </div>
 </section>

@@ -151,6 +151,39 @@ class TestCheck(unittest.TestCase):
         self.assertEqual(cm.recompute_read({"read_x_mm": 7, "read_y_mm": 8}, robot), (7.0, 8.0))
         self.assertEqual(cm.recompute_read(dict(sample, frame="no_such_frame"), robot), (500.0, 0.0))
 
+    def test_wrist_camera_mount_and_samples(self):
+        """손목 카메라: 기준 자세 실측 → link5 장착 위치, 다른 자세의 원값이 줄자 위치로 돌아와야 함."""
+        robot = self.code.robot
+        ref = [0.0, -1.0, 0.7, 0.3]
+        # 가상의 실제 장착: link5 에서 x 0.05, z 0.04, 아래로 0.5 rad
+        true_mount = np.eye(4)
+        true_mount[:3, :3] = cm.rpy_matrix(0.0, 0.5, 0.0)
+        true_mount[:3, 3] = [0.05, 0.0, 0.04]
+        base_cam = robot.fk("base_footprint", cm.WRIST_LINK, cm._arm_q(ref)) @ true_mount
+        pitch = math.degrees(math.asin(-base_cam[2, 0]))
+        cam = {"ref_joints": ref, "lens_x_mm": base_cam[0, 3] * 1000, "lens_y_mm": base_cam[1, 3] * 1000,
+               "lens_z_mm": base_cam[2, 3] * 1000, "pitch_down_deg": pitch, "depth_min_mm": 280.0}
+        mount = cm.wrist_mount(cam, robot)
+        self.assertTrue(np.allclose(mount, true_mount, atol=1e-6))
+        # 바닥을 보는 자세에서 바닥 물체 (x 0.40, y 0.02, z 0.03)
+        look = [0.1, 0.0, 0.0, 0.9]
+        base_opt = robot.fk("base_footprint", cm.WRIST_LINK, cm._arm_q(look)) @ true_mount @ cm._optical_from_camera_link()
+        truth = np.array([0.40, 0.02, 0.03])
+        cam_pt = (np.linalg.inv(base_opt) @ np.append(truth, 1))[:3]
+        self.assertGreater(cam_pt[2], 0)  # 카메라 앞
+        sample = {"tape_x_mm": 400, "tape_y_mm": 20, "cam_mm": list(cam_pt * 1000), "joints": look}
+        self.assertTrue(np.allclose(cm.wrist_point(sample, mount, robot), truth, atol=1e-6))
+        m = {"wrist_camera": dict(cam, depth_samples=[sample])}
+        rows = self.rows(m)
+        self.assertEqual(self.find(rows, "손목 D435", "장착 위치").verdict, cm.NEW)
+        self.assertEqual(self.find(rows, "손목 D435", "위치 오차").verdict, cm.OK)
+        # 렌즈 높이를 30 mm 틀리게 적으면 오차로 드러나야 함
+        m["wrist_camera"]["lens_z_mm"] += 30
+        self.assertNotEqual(self.find(self.rows(m), "손목 D435", "위치 오차").verdict, cm.OK)
+        # 비어 있으면 미측정
+        empty = self.rows({"wrist_camera": {"depth_samples": []}})
+        self.assertEqual(self.find(empty, "손목 D435", "장착 위치").verdict, cm.MISSING)
+
     def test_main_runs(self):
         import contextlib
         import io
@@ -164,6 +197,14 @@ def mr_gap(robot, q):
 
 
 class TestRosMath(unittest.TestCase):
+    def test_arm_positions(self):
+        class JS:
+            name = ["gripper_left_joint", "joint4", "joint3", "joint2", "joint1"]
+            position = [0.01, 0.4, 0.3, 0.2, 0.1]
+        self.assertEqual(mr.arm_positions(JS), [0.1, 0.2, 0.3, 0.4])
+        JS.name = ["joint1", "joint2"]
+        self.assertIsNone(mr.arm_positions(JS))
+
     def test_depth_roi(self):
         d = np.zeros((10, 10), np.uint16)
         d[4:7, 4:7] = 500

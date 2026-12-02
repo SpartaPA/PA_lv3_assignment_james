@@ -1,6 +1,7 @@
 # 실물 측정 기입표 — 재서 null 을 값으로 바꾸고 `python3 tools/measure/check_measurements.py` 로 코드 값과 비교한다.
 #
 # 단위: 길이 mm, 무게 g, 각도 deg (자·캘리퍼스로 읽은 그대로 적도록 m 가 아니라 mm).
+# 2026-12-02 발제 반영: 카메라는 손목 D435 (데크 카메라 항목은 뺌. 데크 카메라도 재려면 camera: 절을 git 이력에서 복사).
 # 기준점 "바퀴축 중심" = 좌우 두 바퀴 중심을 이은 선의 가운데를 바닥에 내린 점 (= base_footprint 원점).
 #   x = 앞(+), y = 왼쪽(+), z = 바닥에서 위(+). 앞뒤·옆 "거리" 항목은 부호 없이 양수로 적는다.
 # 모르는 값은 null 로 둔다 (미측정으로 표시만 하고 다른 검사는 계속한다).
@@ -25,15 +26,16 @@ robot:
   deck_height_mm: null             # 바닥 → 맨 위 데크 윗면 (참고)
   robot_mass_g: null               # 로봇 전체 무게 (참고. 코드에서 쓰지 않음)
 
-camera:                            # D435
-  lens_x_mm: null                  # 바퀴축 중심 → 컬러 렌즈 앞면 (앞으로)
-  lens_y_mm: null                  # 차체 중심선 → 컬러 렌즈 중심 (왼쪽 +, 오른쪽 -). D435 정면에서 보아 컬러 렌즈는 오른쪽 끝 쪽
-  lens_z_mm: null                  # 바닥 → 컬러 렌즈 중심 높이
-  pitch_down_deg: null             # 아래로 숙인 각 (수평 0). 휴대폰 수평계를 카메라 윗면에
-  depth_min_mm: null               # [ROS] 640x480 에서 깊이가 나오는 최소 거리 (measure_ros.py depth)
-  depth_samples:                   # [ROS] 물체를 줄자로 잰 위치에 두고 measure_ros.py point 로 읽은 위치 (base_footprint)
-    []                             # 예: - {tape_x_mm: 500, tape_y_mm: 0, read_x_mm: 512, read_y_mm: -6, cam_mm: [..], frame: ..}
-                                   # measure_ros.py 가 출력한 줄을 통째로 붙인다 (cam_mm·frame = URDF 와 무관한 원값)
+wrist_camera:                      # 손목 D435 (발제 평가표 4). 팔 자세에 따라 움직이므로 "기준 자세" 에서 잰다
+  ref_joints: null                 # [ROS] 기준 자세의 관절값 (measure_ros.py joints 가 출력한 줄). 예: [0.0, -1.0, 0.7, 0.3]
+  lens_x_mm: null                  # 기준 자세에서 바퀴축 중심 → 컬러 렌즈 중심 (앞으로 +)
+  lens_y_mm: null                  # 기준 자세에서 차체 중심선 → 컬러 렌즈 중심 (왼쪽 +, 오른쪽 -)
+  lens_z_mm: null                  # 기준 자세에서 바닥 → 컬러 렌즈 중심 높이
+  pitch_down_deg: null             # 기준 자세에서 카메라가 아래로 숙인 각 (수평 0, 아래 +). 휴대폰 수평계를 카메라 윗면에
+  depth_min_mm: null               # [ROS] 깊이가 나오는 최소 거리 (measure_ros.py depth). 카메라 자체 성질
+  depth_samples:                   # [ROS] 바닥 물체를 줄자로 잰 자리에 두고 measure_ros.py point 가 출력한 줄 (3곳 이상)
+    []                             # 예: - {tape_x_mm: 300, tape_y_mm: 0, cam_mm: [..], frame: .., joints: [..]}
+                                   # cam_mm·joints 는 원값 → 장착 위치·URDF 가 바뀌어도 다시 계산된다
 
 lidar:                             # LDS
   center_x_mm: null                # 바퀴축 중심 → LiDAR 회전 중심 (뒤면 음수)

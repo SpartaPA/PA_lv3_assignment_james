@@ -5,7 +5,8 @@
 이 도구는 그 전후 값을 읽어 measurements.yaml 에 붙여 넣을 줄을 출력한다.
 
   python3 tools/measure/measure_ros.py depth             # D435 최소 측정거리
-  python3 tools/measure/measure_ros.py point [--u U --v V]  # 화면 한 점의 위치 (base_footprint)
+  python3 tools/measure/measure_ros.py joints            # 팔 관절값 (손목 카메라 기준 자세 기록)
+  python3 tools/measure/measure_ros.py point [--u U --v V]  # 화면 한 점의 카메라 원값 + 그때 관절값
   python3 tools/measure/measure_ros.py scan              # 정면 물체의 LiDAR 각
   python3 tools/measure/measure_ros.py odom              # 직진·회전 오도메트리 (Enter 로 시작·끝)
   python3 tools/measure/measure_ros.py gripper           # 그리퍼 관절 값 + 캘리퍼스 입력 → 손가락 오프셋
@@ -212,17 +213,55 @@ def cmd_depth(a) -> int:
     return 0
 
 
+ARM_JOINTS = ("joint1", "joint2", "joint3", "joint4")
+
+
+def arm_positions(msg) -> list[float] | None:
+    """JointState → [joint1..joint4] (하나라도 없으면 None)."""
+    pos = dict(zip(msg.name, msg.position))
+    if not all(n in pos and math.isfinite(pos[n]) for n in ARM_JOINTS):
+        return None
+    return [float(pos[n]) for n in ARM_JOINTS]
+
+
+def cmd_joints(a) -> int:
+    from sensor_msgs.msg import JointState
+    r = Reader("measure_joints")
+    r.sub(JointState, a.joint_topic, "js")
+    r.start()
+    if not r.wait(["js"]):
+        r.close()
+        return 1
+    vals = []
+    end = time.time() + 2.0
+    while time.time() < end:
+        q = arm_positions(r.get("js"))
+        if q:
+            vals.append(q)
+        time.sleep(0.05)
+    r.close()
+    if not vals:
+        print(f"{a.joint_topic} 에 joint1~4 가 없습니다.", file=sys.stderr)
+        return 1
+    q = np.median(np.array(vals), axis=0)
+    print("팔 관절값 (rad, 2 s 중앙값):", " ".join(f"{n}={v:+.4f}" for n, v in zip(ARM_JOINTS, q)))
+    print("measurements.yaml wrist_camera 에 (이 자세 그대로 두고 렌즈 위치·숙인 각을 잰다):")
+    print(f"  ref_joints: [{', '.join(f'{v:.4f}' for v in q)}]")
+    return 0
+
+
 def cmd_point(a) -> int:
     import rclpy.duration
     import tf2_ros
-    from sensor_msgs.msg import CameraInfo, Image
+    from sensor_msgs.msg import CameraInfo, Image, JointState
     r = Reader("measure_point")
     r.sub(Image, a.depth_topic, "depth")
     r.sub(CameraInfo, a.info_topic, "info")
+    r.sub(JointState, a.joint_topic, "js")
     buf = tf2_ros.Buffer()
     listener = tf2_ros.TransformListener(buf, r.node)  # noqa: F841 — 참조를 잡아 둬야 TF 를 계속 받는다
     r.start()
-    if not r.wait(["depth", "info"]):
+    if not r.wait(["depth", "info", "js"]):
         r.close()
         return 1
     info = r.get("info")
@@ -230,7 +269,7 @@ def cmd_point(a) -> int:
     v = a.v if a.v is not None else info.height // 2
     print(f"픽셀 ({u}, {v}) 의 위치를 {a.frames} 프레임 모아 {a.target_frame} 기준으로 냅니다.")
     print("물체를 줄자로 잰 자리에 두고, 화면 해당 픽셀이 물체 앞면 가운데에 오게 하세요 (rqt_image_view 로 확인).")
-    pts, cams, last_stamp, frame = [], [], None, ""
+    pts, cams, joints, last_stamp, frame, tf_err = [], [], [], None, "", None
     end = time.time() + 30
     while len(pts) < a.frames and time.time() < end:
         msg = r.get("depth")
@@ -241,31 +280,42 @@ def cmd_point(a) -> int:
         z, ratio = depth_roi_stats(depth_image(msg), u, v, a.half, a.unit)
         if z is None or ratio < 0.5:
             continue
-        p = deproject(u, v, z, list(info.k))
-        try:
-            t = buf.lookup_transform(a.target_frame, msg.header.frame_id, msg.header.stamp,
-                                     timeout=rclpy.duration.Duration(seconds=0.2))
-        except Exception as e:  # noqa: BLE001 — TF 실패 이유를 그대로 보여 준다
-            print(f"TF 실패: {e}", file=sys.stderr)
+        q_arm = arm_positions(r.get("js"))
+        if q_arm is None:
             continue
-        q = t.transform.rotation
-        tr = t.transform.translation
-        pts.append(quat_rotate((q.x, q.y, q.z, q.w), p) + np.array([tr.x, tr.y, tr.z]))
+        p = deproject(u, v, z, list(info.k))
         cams.append(p)
+        joints.append(q_arm)
         frame = msg.header.frame_id
+        # TF 는 참고용: 손목 카메라가 아직 URDF 에 없으면 실패한다 (원값·관절값으로 check_measurements 가 계산)
+        if tf_err is None:
+            try:
+                t = buf.lookup_transform(a.target_frame, msg.header.frame_id, msg.header.stamp,
+                                         timeout=rclpy.duration.Duration(seconds=0.2))
+                q = t.transform.rotation
+                tr = t.transform.translation
+                pts.append(quat_rotate((q.x, q.y, q.z, q.w), p) + np.array([tr.x, tr.y, tr.z]))
+            except Exception as e:  # noqa: BLE001 — 이유만 한 번 보여 준다
+                tf_err = str(e)
     r.close()
-    if not pts:
-        print("유효한 깊이를 못 얻었습니다 (픽셀이 물체 위인지, 최소 거리보다 먼지 확인).", file=sys.stderr)
+    if not cams:
+        print("유효한 깊이를 못 얻었습니다 (픽셀이 물체 위인지, 최소 거리보다 먼지, /joint_states 가 오는지 확인).",
+              file=sys.stderr)
         return 1
-    arr = np.array(pts)
-    med, sd = np.median(arr, axis=0), arr.std(axis=0)
-    print(f"\n{len(pts)} 프레임: x {med[0] * 1000:.0f} mm, y {med[1] * 1000:.0f} mm, z {med[2] * 1000:.0f} mm "
-          f"(표준편차 x {sd[0] * 1000:.1f}, y {sd[1] * 1000:.1f} mm)  ← 보이는 앞면 위치 (중심 아님)")
     cam = np.median(np.array(cams), axis=0) * 1000
-    print("measurements.yaml camera.depth_samples 에 (tape_* 는 줄자로 잰 앞면 위치).")
-    print("cam_mm·frame 은 URDF 와 무관한 카메라 원값 — URDF 가 바뀌어도 check_measurements.py 가 새 URDF 로 다시 계산한다:")
-    print(f"    - {{tape_x_mm: ?, tape_y_mm: ?, read_x_mm: {med[0] * 1000:.0f}, read_y_mm: {med[1] * 1000:.0f}, "
-          f"cam_mm: [{cam[0]:.1f}, {cam[1]:.1f}, {cam[2]:.1f}], frame: {frame}}}")
+    q = np.median(np.array(joints), axis=0)
+    spread = np.array(joints).max(axis=0) - np.array(joints).min(axis=0)
+    print(f"\n{len(cams)} 프레임: 카메라 원값 x {cam[0]:.0f}, y {cam[1]:.0f}, z(앞) {cam[2]:.0f} mm  ← 보이는 앞면 (중심 아님)")
+    if spread.max() > 0.01:
+        print(f"주의: 측정 중 팔이 움직였습니다 (관절 변화 최대 {spread.max():.3f} rad). 팔을 멈춘 채 다시 재세요.")
+    if pts:
+        med = np.median(np.array(pts), axis=0)
+        print(f"(참고, 지금 URDF 의 TF 로 본 위치: x {med[0] * 1000:.0f}, y {med[1] * 1000:.0f} mm — 손목 카메라가 URDF 에 없으면 틀린 값)")
+    elif tf_err:
+        print("(참고: TF 로는 변환하지 못했습니다 — 손목 카메라가 아직 URDF 에 없으면 정상. 아래 원값으로 계산합니다)")
+    print("measurements.yaml wrist_camera.depth_samples 에 아래 줄을 통째로 붙이고, ? 두 곳만 줄자 값(바퀴축 중심 기준 mm)으로:")
+    print(f"    - {{tape_x_mm: ?, tape_y_mm: ?, cam_mm: [{cam[0]:.1f}, {cam[1]:.1f}, {cam[2]:.1f}], frame: {frame}, "
+          f"joints: [{', '.join(f'{v:.4f}' for v in q)}]}}")
     return 0
 
 
@@ -435,6 +485,9 @@ def main(argv=None) -> int:
         p.add_argument("--half", type=int, default=5, help="ROI 반폭 px")
         p.add_argument("--unit", type=float, default=0.001, help="깊이 한 단위 [m] (realsense 기본 1 mm)")
     sp.choices["point"].add_argument("--info-topic", default="/camera/color/camera_info")
+    sp.choices["point"].add_argument("--joint-topic", default="/joint_states")
+    p = sp.add_parser("joints")
+    p.add_argument("--joint-topic", default="/joint_states")
     sp.choices["point"].add_argument("--target-frame", default="base_footprint")
     sp.choices["point"].add_argument("--frames", type=int, default=30)
     p = sp.add_parser("scan")
@@ -449,7 +502,7 @@ def main(argv=None) -> int:
     p.add_argument("--joint", default="gripper_left_joint")
     p.add_argument("--urdf", default=DEFAULT_URDF)
     a = ap.parse_args(argv)
-    return {"depth": cmd_depth, "point": cmd_point, "scan": cmd_scan, "odom": cmd_odom, "gripper": cmd_gripper}[a.cmd](a)
+    return {"depth": cmd_depth, "joints": cmd_joints, "point": cmd_point, "scan": cmd_scan, "odom": cmd_odom, "gripper": cmd_gripper}[a.cmd](a)
 
 
 if __name__ == "__main__":
