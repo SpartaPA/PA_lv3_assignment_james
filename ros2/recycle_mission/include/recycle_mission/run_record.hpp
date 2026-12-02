@@ -109,6 +109,7 @@ struct ParamSnapshot
   std::string effective_sha256 = "unknown";  // 회차 시작 때 노드 파라미터 전체 (이름=값, 이름순)
   std::string git_commit = "unknown";    // git rev-parse HEAD
   std::string git_dirty = "unknown";     // clean | dirty | unknown
+  std::string arena_polygon_sha256 = "unknown";  // vlm_select.arena.polygon 값의 sha256 (반사 필터 경기장)
 };
 std::string to_json(const ParamSnapshot & p);
 

@@ -1,4 +1,5 @@
 """VLM 판단의 순수 로직 (ROS·네트워크 없이 테스트 가능)."""
+import hashlib
 import json
 import math
 import os
@@ -158,3 +159,190 @@ def log_record(*, seq, stamp, run_id, run_state, instruction, model, requested, 
         'crop_box': list(crop_box) if crop_box is not None else None, 'crop_path': crop_path or '',
         'position': list(position), 'frame': frame,
     }
+
+
+# ---------------- 대상 선택 (/recycle/vlm_select, set-of-mark) ----------------
+# 후보마다 번호 상자를 컬러 영상에 그리고, 지시에 맞는 번호 하나를 고르게 하거나 보류하게 한다.
+# 문구·종류 설명·벽 안내는 recycle_perception/config/perception.yaml (vlm_verifier.select_*) 한 곳에만 둔다.
+# 문구 자리 표시: <INSTRUCTION> <REQUESTED> <CANDIDATES> <WALL_NOTE>
+#   unmarked = 지시에 맞는 진짜 물품이 보이는데 번호 상자가 없음 (탐지·반사 필터가 놓침) → mission 은 보류
+SELECT_VERDICTS = ('select', 'ambiguous', 'absent', 'unmarked')
+PLACEHOLDERS = ('<INSTRUCTION>', '<REQUESTED>', '<CANDIDATES>', '<WALL_NOTE>')
+
+SELECT_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'verdict': {'type': 'string', 'enum': list(SELECT_VERDICTS)},
+        'id': {'type': 'integer'},
+        'reason': {'type': 'string'},
+    },
+    'required': ['verdict', 'id'],
+}
+
+
+def check_prompt(template):
+    """문구 검사. 문제 없으면 '', 아니면 사유."""
+    if not template or not template.strip():
+        return 'select_prompt 가 비어 있음 (perception.yaml vlm_verifier.select_prompt)'
+    missing = [k for k in PLACEHOLDERS if k not in template]
+    return f'select_prompt 에 자리 표시 없음: {missing}' if missing else ''
+
+
+def parse_class_text(items):
+    """["can:설명", ...] → {종류: 설명}. 형식이 틀리면 ValueError."""
+    out = {}
+    for it in items:
+        name, sep, text = str(it).partition(':')
+        if not sep or not name.strip() or not text.strip():
+            raise ValueError(f'select_class_text 형식은 "종류:설명": {it!r}')
+        out[name.strip()] = text.strip()
+    return out
+
+
+def requested_text(classes, class_text, all_text):
+    """요청 종류 → 문구. 비면 전부 수거 문구."""
+    if not classes:
+        return all_text
+    return ' or '.join(class_text.get(c, c) for c in classes)
+
+
+def build_select_prompt(template, instruction, classes, marks, class_text, wall_note, all_text):
+    """marks = [(id, class_name)] (영상에 그린 후보)."""
+    cands = ', '.join(f'{i}: {c}' for i, c in marks) if marks else '(none)'
+    instr = instruction.strip() if instruction and instruction.strip() else '(no text) collect the requested object type'
+    return (template.replace('<INSTRUCTION>', instr)
+            .replace('<REQUESTED>', requested_text(classes, class_text, all_text))
+            .replace('<CANDIDATES>', cands)
+            .replace('<WALL_NOTE>', wall_note or ''))
+
+
+def parse_select(text, valid_ids):
+    """모델 출력 → (verdict, id, reason). 쓸 수 없으면 ('error', -1, 이유) — mission 은 보류한다.
+
+    select 인데 id 가 valid_ids (영상에 그린 번호) 에 없으면 error. JSON 이 깨지면 판단하지 않는다 (추측 금지).
+    """
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError):
+        return 'error', -1, 'JSON 아님'
+    if not isinstance(data, dict):
+        return 'error', -1, 'JSON 객체 아님'
+    verdict = str(data.get('verdict', '')).strip().lower()
+    reason = str(data.get('reason', ''))
+    if verdict not in SELECT_VERDICTS:
+        return 'error', -1, f'모르는 verdict: {verdict!r}'
+    if verdict != 'select':
+        return verdict, -1, reason
+    raw_id = data.get('id')
+    if isinstance(raw_id, bool) or not isinstance(raw_id, (int, float, str)):
+        return 'error', -1, f'id 형식 오류: {raw_id!r}'
+    try:
+        f = float(raw_id)
+    except ValueError:
+        return 'error', -1, f'id 형식 오류: {raw_id!r}'
+    if not math.isfinite(f) or f != int(f):
+        return 'error', -1, f'id 형식 오류: {raw_id!r}'
+    i = int(f)
+    if i not in set(valid_ids):
+        return 'error', -1, f'id {i} 는 그린 후보가 아님 ({sorted(valid_ids)})'
+    return 'select', i, reason
+
+
+def hold_reason(verdict):
+    """VLM 답만 본 보류 사유 (select 면 ''). 최종 행동은 mission run_log 의 final_action·hold_reason."""
+    if verdict == 'select':
+        return ''
+    if verdict in ('ambiguous', 'absent'):
+        return verdict
+    return 'filter_conflict' if verdict == 'unmarked' else 'vlm_error'
+
+
+def select_options(model, seed, keep_alive):
+    """영상을 뺀 요청 설정 (기록용과 요청 본문이 같은 값을 쓰게)."""
+    return {'model': model, 'stream': False, 'think': False, 'format': SELECT_SCHEMA,
+            'options': {'temperature': 0, 'seed': int(seed)}, 'keep_alive': keep_alive}
+
+
+def ollama_select_request(model, prompt, image_b64, seed, keep_alive='10m'):
+    """대상 선택용 Ollama /api/chat 요청 본문."""
+    body = select_options(model, seed, keep_alive)
+    body['messages'] = [{'role': 'user', 'content': prompt, 'images': [image_b64]}]
+    return body
+
+
+def sha256_hex(data):
+    if isinstance(data, str):
+        data = data.encode('utf-8')
+    return hashlib.sha256(data).hexdigest()
+
+
+def model_digest(tags_json, model):
+    """Ollama /api/tags 응답에서 model 의 digest. 없으면 ''."""
+    for m in (tags_json or {}).get('models', []):
+        if model in (m.get('name'), m.get('model')):
+            return str(m.get('digest', ''))
+    return ''
+
+
+def pick_image(buffer, stamp_s, tolerance_s):
+    """[(촬영 시각 s, 영상, header)] 중 stamp_s 에 가장 가까운 것. 차이가 tolerance_s 를 넘거나 없으면 None."""
+    if not buffer or not (stamp_s > 0):
+        return None
+    best = min(buffer, key=lambda e: abs(e[0] - stamp_s))
+    return best if abs(best[0] - stamp_s) <= tolerance_s else None
+
+
+def mark_box(box, uv, z, f, width, height, size_m, min_px, max_px):
+    """후보 하나의 번호 상자 (u0, v0, u1, v1). box = 탐지 상자 (u_min, v_min, u_max, v_max), 모르면 -1.
+
+    탐지 상자가 유효하면 영상 안으로 자른 것을 쓰고, 아니면 투영점 uv (거리 z, 초점 f) 중심의 size_m 정사각형.
+    화면에 그릴 수 없으면 None.
+    """
+    u0, v0, u1, v1 = box
+    if min(box) >= 0 and u1 > u0 and v1 > v0:
+        u0, v0 = max(0, min(u0, width - 1)), max(0, min(v0, height - 1))
+        u1, v1 = max(0, min(u1, width - 1)), max(0, min(v1, height - 1))
+        return (u0, v0, u1, v1) if u1 > u0 and v1 > v0 else None
+    if uv is None or not (z > 1e-6):
+        return None
+    u, v = uv
+    if not (0 <= u < width and 0 <= v < height):
+        return None
+    half = int(min(max(f * size_m / z, min_px), max_px)) // 2
+    return (max(0, int(u) - half), max(0, int(v) - half), min(width - 1, int(u) + half), min(height - 1, int(v) + half))
+
+
+def draw_marks(bgr, marks, color=(0, 255, 255), font_scale=0.8):
+    """marks = [(id, (u0, v0, u1, v1))] 를 번호 상자로 그린 사본. 원본은 바꾸지 않는다."""
+    import cv2  # vlm_core 의 다른 함수는 cv2 없이 쓸 수 있게
+    color = tuple(int(c) for c in color)
+    out = bgr.copy()
+    for i, (u0, v0, u1, v1) in marks:
+        cv2.rectangle(out, (u0, v0), (u1, v1), color, 2)
+        label = str(i)
+        (tw, th), base = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, font_scale, 2)
+        ty = v0 - 4 if v0 - th - 6 >= 0 else v0 + th + 4
+        cv2.rectangle(out, (u0, ty - th - 4), (u0 + tw + 6, ty + base), (0, 0, 0), -1)
+        cv2.putText(out, label, (u0 + 3, ty - 2), cv2.FONT_HERSHEY_SIMPLEX, font_scale, color, 2, cv2.LINE_AA)
+    return out
+
+
+def select_filename(seq, stamp_s, verdict):
+    """대상 선택 입력 영상 이름: <순번>_<영상 시각 ns>_select_<답>.jpg"""
+    return f'{seq:04d}_{int(round(stamp_s * 1e9))}_select_{safe_name(verdict)}.jpg'
+
+
+def save_select_image(log_dir, run_id, filename, jpg):
+    """<log_dir>/<run_id>/vlm/<filename> 에 저장 (회차당 한도 없음: max_crops_per_run 과 따로). (경로, 오류)."""
+    if not log_dir:
+        return '', 'log_dir 이 비어 있음 (기록 꺼짐)'
+    if jpg is None:
+        return '', '영상 없음'
+    path = os.path.join(run_dir(log_dir, run_id), 'vlm', filename)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'wb') as f:
+            f.write(jpg)
+    except OSError as e:
+        return '', f'저장 실패 {path}: {e}'
+    return path, ''

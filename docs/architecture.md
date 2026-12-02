@@ -46,6 +46,7 @@
 | `/camera/color/camera_info` | sensor_msgs/CameraInfo | |
 | `/recycle/detections_2d` | vision_msgs/Detection2DArray | 2D 탐지기 (시뮬레이션: sim_color_detector). `results[0].hypothesis.class_id` = can/pet/carton |
 | `/recycle/vlm_check` | recycle_interfaces/CheckObject (srv) | vlm_verifier. mission 이 재관측 후 호출 |
+| `/recycle/vlm_select` | recycle_interfaces/SelectTarget (srv) | vlm_verifier. mission 이 Nav 로 물품에 가기 전 호출 (반사 필터 → set-of-mark 선택, 모호·부재면 HOLD) |
 | `/recycle/vlm_log` | std_msgs/String (JSON) | VLM 요청·원출력·판단 기록. `run_id`·지시·입력 영상 토픽·영상 시각(`image_stamp`)·저장한 입력 JPEG 경로(`crop_path`) 포함. 같은 내용을 `<log_dir>/<run_id>/vlm_log.jsonl`, 입력 JPEG 를 `<log_dir>/<run_id>/vlm/` 에 (`log_dir` 기본 `$LV3_RUN_DIR` 또는 `~/lv3_runs`) |
 | `/recycle/objects` | recycle_interfaces/DetectedObjectArray | object_localizer. frame 은 파라미터 (기본 `odom`) |
 
@@ -83,7 +84,7 @@ live_camera|sim_camera|recorded|test_input — `env`·`input_source` 를 비우�
 | `unconfirmed` | 최종 관측을 못 해 완료를 판단할 수 없음 (VERIFY 프레임 부족·시간 초과). 다른 실패가 없을 때만 (mission_spec_v1 10절) | 아니오 |
 | `no_target` | 요청 대상을 하나도 찾지 못하고 끝남 (성공·실패 사이클 0. 전부 수거에서 VLM 이 모두 "대상 아님" 으로 거른 경우 포함) | 아니오 |
 | `aborted` | 사람이 멈춤 (`/mission/stop`, 사람이 보낸 `/safety/estop`) 또는 노드 종료 (`reason: node_shutdown`) | 아니오 |
-| `hold` | VLM 이 대상 선택 단계에서 보류 (모호·부재, 이동·팔 명령 미전송). VLM SelectTarget 이 쓴다 (아직 연결 전) | 아니오 (VLM 단위 시험에서는 모호·부재 정답 판정 근거) |
+| `hold` | VLM 이 대상 선택 단계에서 보류 (모호·부재·VLM 오류, 이동·팔 명령 미전송). `aborted` 와 별도. `/mission/status` state=`HOLD` | 아니오 (VLM 단위 시험에서는 모호·부재 정답 판정 근거) |
 | `cycle_limit` | `max_cycles` 에 닿아 끝남 (남은 목표가 있을 수 있음). 남긴 목표가 있으면 `fail` | 아니오 |
 
 `fail_stage` 는 실패·중단·보류한 단계. 개입이 한 건이라도 있으면 `autonomous_success=false`.

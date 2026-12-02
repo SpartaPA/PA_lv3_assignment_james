@@ -1,0 +1,30 @@
+# VLM 작업 대상 선택 (Nav 로 물품에 가기 전, 회차마다). project3overview ④ · docs/mission_spec_v1.md 9절.
+# 후보마다 번호 상자를 컬러 영상에 그려 (set-of-mark) 지시에 맞는 번호를 하나 고르게 하거나, 모호·부재로 보류하게 한다.
+# 판단은 VLM 이 한다. 응답이 select 가 아니면 mission 은 이동·팔 명령을 보내지 않고 HOLD 로 멈춘다.
+string run_id                   # 회차 ID (기록용, 없으면 "")
+string instruction              # 사람이 한 지시 원문 (없으면 "")
+string[] requested_classes      # 해석된 대상 종류 (can | pet | carton). 비면 전부 수거
+string frame_id                 # candidates[].position 의 좌표계 (보통 map)
+# 후보를 만든 탐지 프레임의 촬영 시각. VLM 노드는 이 시각의 컬러 영상·TF 를 쓴다 (못 찾으면 error → 보류)
+builtin_interfaces/Time capture_stamp
+bool require_image_record       # true (평가 회차) 면 표시 영상 저장·발행에 실패할 때 error 로 답한다
+TargetCandidate[] candidates    # 반사 필터를 통과한 후보 (비어도 묻는다: 부재 판단도 VLM 이 한다)
+# 반사 필터 기록 (vlm_log.jsonl 의 candidates_in · dropped 로 그대로 남긴다)
+uint32 candidates_in            # 필터 전 후보 수 (= candidates 수 + dropped 수)
+uint32[] dropped_ids            # 필터가 뺀 후보 id
+string[] dropped_reasons        # dropped_ids 와 같은 순서: outside_arena | no_depth | not_on_floor
+---
+string verdict                  # VLM 자신의 답: select | ambiguous | absent | unmarked | error
+int32 selected_id               # select 면 고른 후보 id, 아니면 -1
+string reason                   # 모델이 준 이유 또는 오류 사유
+string raw_output               # 모델 원출력 그대로 (bag 재현용)
+float32 latency_s
+string model
+string model_digest             # Ollama /api/show 의 모델 digest (노드 시작 때 한 번). 모르면 ""
+string prompt_sha256            # 모델에 보낸 문구의 sha256
+string image_sha256             # 모델에 보낸 표시 영상 (JPEG) 의 sha256
+string request_options          # 영상을 뺀 요청 설정 JSON (model, temperature, think, seed, format)
+builtin_interfaces/Time image_stamp  # 실제로 쓴 컬러 영상의 촬영 시각
+uint32[] marked_ids             # 영상에 번호를 그린 후보
+uint32[] not_in_view_ids        # 화면 밖·카메라 뒤·투영 실패로 그리지 못한 후보 (VLM 이 볼 수 없음)
+string image_path               # 모델에 보낸 표시 영상을 저장한 경로 (없으면 "")

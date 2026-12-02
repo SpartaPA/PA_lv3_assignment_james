@@ -272,7 +272,7 @@ std::string to_json(const ParamSnapshot & p)
     o << (i ? "," : "") << "{\"path\":" << str(p.files[i].path) << ",\"sha256\":" << str(p.files[i].sha256) << "}";
   }
   o << "],\"effective_sha256\":" << str(p.effective_sha256) << ",\"git_commit\":" << str(p.git_commit)
-    << ",\"git_dirty\":" << str(p.git_dirty) << "}";
+    << ",\"git_dirty\":" << str(p.git_dirty) << ",\"arena_polygon_sha256\":" << str(p.arena_polygon_sha256) << "}";
   return o.str();
 }
 

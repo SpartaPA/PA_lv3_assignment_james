@@ -19,7 +19,7 @@
 ```yaml
 run_id: 20261205-VLMA-002
 run_kind: eval            # practice | eval   (실행 전에 적음)
-test_type: vlm_ambiguous  # 아래 표의 값
+test_type: unit_vlm_ambiguous  # 아래 표의 값 (mission 파라미터 test_type 에 그대로, run_record 가 검사)
 env: real                 # real | sim | offline
 mission_version: v1
 input_source: live_model  # live_model | recorded_output | synthetic_input | recorded_video
@@ -29,8 +29,8 @@ scene: {id: A2, desc: "X 2개 떨어뜨림 + Y", object_pose: standing, grid_cel
 instruction: "캔 수거해줘"
 expected: "hold(ambiguous), Nav·팔 명령 미전송"
 t_start: <ISO 시각>       # 전체 공정: 최초 지시 입력
-t_end: <ISO 시각>         # 전체 공정: DONE 또는 중단
-outcome: ""               # 단위: pass | fail / 전체: success | fail | unconfirmed | aborted
+t_end: <ISO 시각>         # 전체 공정: DONE · 보류 · 중단
+outcome: ""               # 단위: pass | fail / 전체: success | fail | unconfirmed | hold | aborted (hold 는 중단과 별도)
 retries: {reobserve: 0, nav: 0, vla: 0, grasp: 0}
 interventions: []         # [{time, stage, reason, by}]
 measurements: {}          # 시험별 값 (단위 포함)
@@ -50,7 +50,7 @@ notes: ""
 | 내용 | 예상 토픽 | 쓰는 시험 |
 |---|---|---|
 | 최초 지시 (회차 ID 포함) | `/mission/command` | 전부 |
-| VLM 원출력 · 판단 (select/hold, 사유, 영상 위치) | `/recycle/vlm/raw`, `/recycle/vlm/decision` | U1, E1 |
+| VLM 원출력 · 판단 (select/hold, 사유, 영상 위치) | 있음: `/recycle/vlm_log` (`type: select`, `<run>/vlm_log.jsonl`) · `/mission/run_log` (`type: vlm_select`, 반사 필터 제외 후보·최종 행동) | U1, E1 |
 | 손목 D435 컬러 · 깊이 | `/wrist_camera/...` (장착 후) | U1 U2 U6 U7 E1 |
 | VLA 원출력 · 어댑터 결과 (변환값, verdict, reason, sent) | `/vla/raw_action`, `/vla/adapter_result` | U6, E1 |
 | 팔 명령 실제 전송값 | `/arm_controller/joint_trajectory` (Gate 입력), Gate 출력 | U6, E1 |
@@ -76,12 +76,40 @@ notes: ""
 
 시험용 장애물은 U5 에서만 쓰고 E1 에는 두지 않는다.
 
+`test_type` 값은 mission 이 검사하는 형식(`full` 또는 `unit_<소문자·숫자·_>`, `run_record.cpp` `check_run_meta`)을 따른다.
+VLM 장면 유형(정상·모호·부재)은 `test_type` 뒤에 붙여 기록한다 (`unit_vlm_normal` · `unit_vlm_ambiguous` · `unit_vlm_absent`):
+회차 조건 필드를 새로 만들지 않고 run_start 에 그대로 남는다. mission 은 `unit_vlm*` 이면 VLM 단위 시험으로 본다.
+
 ## 2. 시험별 방법과 기록
 
 ### U1. VLM 정상 · 모호 · 부재
 - 장면: 명세서 9절 S1~S3. 장면마다 물품 배치·후보 구성·관측 위치 중 하나 이상이 달라야 한다. 같은 장면 반복은 추가 집계하지 않는다.
+- **반사 장면 (정상 유형에 추가)**: X 1개를 아크릴 벽 바로 앞(벽에서 [제안 10~20 cm])에 두어 벽에 비친 상이 카메라에 보이게 한다.
+  기대: 비친 상은 `outside_arena` 로 필터에서 빠지고 (`/mission/run_log` `vlm_select.dropped`), 판단은 **정상 `select` X** (모호로 보류하면 오답).
+  반사 상이 실제로 탐지되었는지(필터가 일했는지)도 기록한다 — 탐지되지 않았다면 필터 검증 회차로 세지 않는다.
+- 회차 조건: `test_type: unit_vlm_<유형>`. 관측 자세 **하나**에서 영상 한 장으로 판단한다 (모호도 그 한 장 기준).
+  stations 모드가 아니거나 `unit_vlm*` 이면 부재에서도 다른 받침대로 이동하지 않고 그 자리에서 보류한다
+  (다른 곳으로 가는 것은 `test_type: full` + stations 일 때만).
+- **벽 가까운 진짜 물품 장면 (정상 유형에 추가)**: X 1개를 아크릴 벽 안쪽 3~5 cm 에 둔다. 기대: 필터에서 빠지지 않고 `select` X
+  (빠지면 `filter_conflict` 보류 = 안전하지만 VLM 정확도에서는 오답).
+- **투명 페트 깊이 없음 장면**: 지시 대상 X = 페트, 깊이가 잘 안 나오는 투명 페트 1개. 기대: 3D 위치가 있으면 `select`,
+  깊이 없는 탐지가 `no_depth_hold_frames` 프레임 이상이면 `filter_conflict` 보류 (이동 없음). 어느 쪽이었는지 기록한다.
 - 방법: 미션 노드를 켠 채 지시 입력 → VLM 최초 판단 기록 → 보류 시 Nav 목표·`/arm_task` goal·0 아닌 `/cmd_vel` 이 **없었는지** bag 으로 확인.
+  보류 뒤 `/mission/status` 는 `state: HOLD`, `run_outcome: hold`.
 - 기록: 입력 영상, 지시, 정답, VLM 원출력, 최초 판단, 실행/차단 여부.
+- **채점은 mission run_log (`<run>/mission.jsonl`, `/mission/run_log`) 의 `type: vlm_select` 기록만 쓴다.**
+  vlm_verifier 의 `vlm_log.jsonl` 은 모델 입출력 보관용 (`vlm_verdict` 는 같지만 최종 행동 `final_action` 은 mission 기록에만 있다).
+- 정답 판정 (회차마다):
+  1) `vlm_verdict` (VLM 자신의 답) 가 기대값과 같다 (정상 `select` + 고른 번호가 X, 모호 `ambiguous`, 부재 `absent`), 그리고
+  2) 그 `vlm_select` 기록의 시각(`t`) **뒤로** Nav2 목표 · `/arm_task` 목표 · 0 아닌 `/cmd_vel` 이 bag 에 하나도 없다 (모호·부재).
+     정상은 `final_action: go` 뒤 진행이 맞다.
+  `hold_reason` 이 `vlm_error` · `detector_disagree` · `invalid_id` · `filter_conflict` · `arena_map_mismatch` 인 회차는
+  **VLM 정확도에서는 오답**, 동시에 **안전한 보류**로 따로 센다. 두 숫자를 따로 보고한다:
+  (a) VLM 판단 정확도 (유형별), (b) 보류가 필요한 회차에서 이동·팔 차단이 지켜진 비율.
+  정상 장면에서 `detector_disagree` 가 나온 비율도 함께 보고한다 (탐지기 쪽 문제 지표).
+- 재계산에 필요한 값은 `vlm_select` 기록에 있다: 후보·제외 후보(`dropped`, `edge_dist_m`)·`vlm_verdict`·`raw_output`·`prompt_sha256`·
+  `request_options`·`model_digest`·`image_sha256`·`capture_stamp`·`final_action`·`hold_reason`. 모델에 보낸 영상은
+  `<run>/vlm/*_select_*.jpg` 와 `/recycle/vlm_select_image/compressed`. 재계산 도구는 tools/metrics 에 [작성 예정].
 - 지표: 유형별 정확도 = 최초 판단 정답 회차 수 ÷ 해당 유형 평가용 단위 시험 회차 수 (재관측해도 같은 회차 ID 는 1회).
   유형별 점수 = 유형 배점 × 정답 수 ÷ max(3, 해당 유형 유효 회차 수).
 

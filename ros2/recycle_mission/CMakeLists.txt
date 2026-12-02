@@ -21,7 +21,8 @@ find_package(recycle_interfaces REQUIRED)
 find_package(recycle_kinematics REQUIRED)
 
 # 순수 로직 (ROS 의존 없음)
-add_library(mission_logic src/mission_logic.cpp src/cycle_log.cpp src/run_record.cpp src/grasp_check.cpp)
+add_library(mission_logic src/mission_logic.cpp src/cycle_log.cpp src/run_record.cpp src/grasp_check.cpp
+  src/target_select.cpp)
 target_include_directories(mission_logic PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 target_link_libraries(mission_logic PUBLIC recycle_kinematics::recycle_kinematics)
@@ -30,13 +31,18 @@ target_link_libraries(mission_logic PUBLIC recycle_kinematics::recycle_kinematic
 add_library(mission_params src/mission_params.cpp)
 target_link_libraries(mission_params PUBLIC mission_logic rclcpp::rclcpp)
 
+# VLM 대상 선택 단계 (SelectTarget 서비스 호출·반사 필터·보류 판단)
+add_library(target_select_step src/target_select_step.cpp)
+target_link_libraries(target_select_step PUBLIC mission_logic rclcpp::rclcpp tf2_ros::tf2_ros
+  tf2_geometry_msgs::tf2_geometry_msgs ${geometry_msgs_TARGETS} ${recycle_interfaces_TARGETS})
+
 add_executable(mission_manager src/mission_manager.cpp)
-target_link_libraries(mission_manager mission_params
+target_link_libraries(mission_manager mission_params target_select_step
   rclcpp_action::rclcpp_action tf2::tf2 tf2_ros::tf2_ros tf2_geometry_msgs::tf2_geometry_msgs
   ${geometry_msgs_TARGETS} ${nav_msgs_TARGETS} ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS}
   ${std_msgs_TARGETS} ${std_srvs_TARGETS} ${recycle_interfaces_TARGETS})
 
-install(TARGETS mission_logic mission_params ARCHIVE DESTINATION lib LIBRARY DESTINATION lib)
+install(TARGETS mission_logic mission_params target_select_step ARCHIVE DESTINATION lib LIBRARY DESTINATION lib)
 install(TARGETS mission_manager DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
@@ -46,6 +52,20 @@ if(BUILD_TESTING)
   target_link_libraries(test_mission_logic mission_logic)
   ament_add_gtest(test_run_record test/test_run_record.cpp)
   target_link_libraries(test_run_record mission_logic)
+  # VLM 대상 선택: 반사 필터·판정 수 세기·보류 규칙 (ROS 없음)
+  ament_add_gtest(test_target_select test/test_target_select.cpp)
+  target_link_libraries(test_target_select mission_logic)
+  # VLM 대상 선택 단계 (가짜 SelectTarget 서비스로 보류·시간 초과·서비스 없음)
+  ament_add_gtest(test_target_select_step test/test_target_select_step.cpp TIMEOUT 60)
+  target_link_libraries(test_target_select_step target_select_step)
+  # mission_manager 노드 (같은 프로세스, 가짜 서비스·액션): VLM 보류 뒤 Nav·팔·바퀴 명령이 없는지, eval 필터 거부
+  ament_add_gtest(test_mission_hold test/test_mission_hold.cpp TIMEOUT 120)
+  target_link_libraries(test_mission_hold mission_params target_select_step
+    rclcpp_action::rclcpp_action tf2::tf2 tf2_ros::tf2_ros tf2_geometry_msgs::tf2_geometry_msgs
+    ${geometry_msgs_TARGETS} ${nav_msgs_TARGETS} ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS}
+    ${std_msgs_TARGETS} ${std_srvs_TARGETS} ${recycle_interfaces_TARGETS})
+  target_compile_definitions(test_mission_hold PRIVATE
+    MISSION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/mission.yaml")
 
   # config/mission.yaml 의 grasp_cell 이 고정 커밋 URDF 에서 IK·KeepOut 검사를 통과하는지
   ament_add_gtest(test_mission_config test/test_mission_config.cpp)

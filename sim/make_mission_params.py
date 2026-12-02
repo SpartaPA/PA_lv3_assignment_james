@@ -62,7 +62,11 @@ def project3(sc, use_vlm, path):
     lines = ['# sim/make_mission_params.py 가 생성 (%s, 발제 에셋 좌표). 직접 고치지 말 것.' % path,
              'mission_manager:', '  ros__parameters:', '    mode: stations', '    use_nav2: true', '    map_frame: map',
              '    bin_frame: map', '    check_grasp_ik: false        # stations 는 파지 자세가 물품마다 달라 arm_task 가 IK 검사',
-             '    use_vlm: %s' % ('true' if use_vlm else 'false'), '    max_cycles: 9', '    search_dwell_s: 2.0',
+             '    use_vlm: %s' % ('true' if use_vlm else 'false'),
+             # VLM 대상 선택 (Nav 전). VLM 노드 없이 (--no-vlm) 켜면 매번 보류(vlm_error) 로 끝난다.
+             # 반사 필터 다각형은 mission.yaml 의 [임시값] (발제 에셋 경기장) 을 그대로 쓴다.
+             '    vlm_select:', '      enabled: %s' % ('true' if use_vlm else 'false'),
+             '    max_cycles: 9', '    search_dwell_s: 2.0',
              '    wheel_clear_m: %.3f' % (p3_assets.WHEEL_Y + p3_assets.STAND_CLEAR),
              '    grasp_y_min_m: %.3f' % p3_assets.GRASP_Y[0], '    grasp_reach_y_m: %.3f' % p3_assets.GRASP_Y[1],
              '    stand_half_m: %.4f' % p3_assets.STAND['half'], '    grasp_x_m: %.3f' % p3_assets.GRASP_X,
@@ -111,6 +115,9 @@ def main(path, use_vlm=True):
     lines = ['# sim/make_mission_params.py 가 생성 (%s). 직접 고치지 말 것.' % path,
              'mission_manager:', '  ros__parameters:',
              '    use_vlm: %s' % ('true' if use_vlm else 'false'),
+             # 단순 도형 시나리오: VLM 이 캔·페트·종이팩으로 알아보지 못하고 map 도 없다 → VLM 대상 선택·반사 필터 끔
+             # (평가 회차 run_kind=eval 이면 mission 이 그래도 켠다)
+             '    vlm_select:', '      enabled: false', '      arena:', '        enabled: false',
              '    max_cycles: %d' % (len(sc['objects']) * 3)] + speed_lines()
     for b in sc['bins']:
         p = bin_pose(b['xy'], b['robot_yaw'], offset)
