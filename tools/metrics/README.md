@@ -117,8 +117,9 @@ bag 에 토픽이 없으면 그 항목은 "확인 불가" (불일치로 세지 �
 
 ## 한계
 
-- VLM 선택·보류 재계산은 작성 예정 (VLM 선택 브랜치 머지 뒤). 지금은 `vlm_log.jsonl` 의 `verdict`
-  (select | ambiguous | absent) 와 `hold_reason` 개수만 센다.
+- VLM 선택·보류 재계산은 작성 예정. 지금은 `vlm_log.jsonl` 의 `vlm_verdict`
+  (select | ambiguous | absent | unmarked | error) 와 `vlm_hold_reason` 개수만 센다 (예전 이름 `verdict`·`hold_reason` 도 읽음).
+  채점은 mission run_log 의 `vlm_select` 기록 (`vlm_verdict`·`final_action`·`hold_reason`) 기준 — 시험 계획 U1.
 - VLA 재계산은 판정(decide)까지다. 모델 재추론은 하지 않고, Gate 응답(`gate_verdict`)은 무결성 대상이 아니다.
 - `joint_state` 를 남기기 전(이 변경 전)의 어댑터 기록은 부분 재계산이다.
 - 배치 허용 오차가 명세에서 TBD 라 초과 판정을 하지 않는다 (`metrics.yaml`).

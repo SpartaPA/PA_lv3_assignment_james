@@ -157,18 +157,20 @@ def placement_summary(runs):
 
 
 def vlm_counts(root, runs, warnings):
-    """vlm_log.jsonl: 판단별 개수. verdict = select | ambiguous | absent (ambiguous·absent = 보류),
-    hold_reason 은 보류 사유 원문 (개수만 셈). verdict 가 없는 예전 기록은 answer 라벨만 센다."""
+    """vlm_log.jsonl (노드 기록, 참고용): VLM 답별 개수. vlm_verdict = select | ambiguous | absent | unmarked | error
+    (select 외는 보류), vlm_hold_reason 은 VLM 답 기준 보류 사유 (개수만 셈). 예전 이름 verdict·hold_reason 도 읽는다.
+    채점(최종 행동·보류 사유)은 mission run_log 의 vlm_select 기록 기준 — 시험 계획 U1."""
     verdicts, answers, accepted, n, reasons = collections.Counter(), collections.Counter(), 0, 0, 0
     for r in runs:
         for d in runrec.read_jsonl(runrec.run_files(root, r['run_id'], 'vlm_log.jsonl'), None):
             n += 1
-            if d.get('verdict'):
-                verdicts[d['verdict']] += 1
-            reasons += bool(d.get('hold_reason'))
+            v = d.get('vlm_verdict') or d.get('verdict')
+            if v:
+                verdicts[v] += 1
+            reasons += bool(d.get('vlm_hold_reason') or d.get('hold_reason'))
             answers[d.get('answer', '?')] += 1
             accepted += bool(d.get('accepted'))
-    return {'records': n, 'verdicts': dict(verdicts), 'hold': verdicts['ambiguous'] + verdicts['absent'],
+    return {'records': n, 'verdicts': dict(verdicts), 'hold': sum(c for k, c in verdicts.items() if k != 'select'),
             'hold_with_reason': reasons, 'answers': dict(answers), 'accepted': accepted}
 
 
