@@ -46,16 +46,75 @@
 | `/camera/color/camera_info` | sensor_msgs/CameraInfo | |
 | `/recycle/detections_2d` | vision_msgs/Detection2DArray | 2D 탐지기 (시뮬레이션: sim_color_detector). `results[0].hypothesis.class_id` = can/pet/carton |
 | `/recycle/vlm_check` | recycle_interfaces/CheckObject (srv) | vlm_verifier. mission 이 재관측 후 호출 |
-| `/recycle/vlm_log` | std_msgs/String (JSON) | VLM 요청·원출력·판단 기록 |
+| `/recycle/vlm_log` | std_msgs/String (JSON) | VLM 요청·원출력·판단 기록. `run_id`·지시·입력 영상 토픽·영상 시각(`image_stamp`)·저장한 입력 JPEG 경로(`crop_path`) 포함. 같은 내용을 `<log_dir>/<run_id>/vlm_log.jsonl`, 입력 JPEG 를 `<log_dir>/<run_id>/vlm/` 에 (`log_dir` 기본 `$LV3_RUN_DIR` 또는 `~/lv3_runs`) |
 | `/recycle/objects` | recycle_interfaces/DetectedObjectArray | object_localizer. frame 은 파라미터 (기본 `odom`) |
 
 ### 미션
 
 | 이름 | 타입 | 설명 |
 |---|---|---|
-| `/mission/start` | std_srvs/Trigger | 사람이 시작 |
-| `/mission/stop` | std_srvs/Trigger | 즉시 정지 (바퀴 0, 팔 현재 위치 유지) |
-| `/mission/status` | recycle_interfaces/MissionStatus | |
+| `/mission/start` | std_srvs/Trigger | 사람이 시작 (전부 수거). 받아들여 시작되면 새 회차 |
+| `/mission/collect` | recycle_interfaces/Collect | 대상 지정 수거. `instruction`(원문)·`interpretation`(해석기 원출력) 은 선택. 바로 시작하면 응답에 `run_id` |
+| `/mission/stop` | std_srvs/Trigger | 즉시 정지 (바퀴 0, 팔 현재 위치 유지). 회차 결과 `aborted` |
+| `/mission/intervention` | recycle_interfaces/Intervention | 사람 개입 기록 (종류·사유). 지금 회차를 자율 성공에서 뺀다. 로봇은 건드리지 않음. 회차 밖(끝난 뒤·시작 전)이면 거부하고 `run_id: "none"` 으로 `<log_dir>/no_run/interventions.jsonl` 에만 남긴다 (끝난 회차·다음 회차에 넣지 않음) |
+| `/mission/status` | recycle_interfaces/MissionStatus | 상태 + 회차 (`run_id`, `run_active`, `run_outcome`, `interventions`). 회차 조건·설정 지문은 `/mission/run_log` 의 `run_start` 줄에만 |
+| `/mission/instruction` | std_msgs/String (JSON, transient_local) | 회차를 시작한 지시: 원문·해석 원출력·종류·구역·회차 조건 |
+| `/mission/run_log` | std_msgs/String (JSON) | 기록 파일 `<log_dir>/<run_id>/mission.jsonl` 과 같은 줄 (`run_start`, `cycle`, `intervention`, `mission_end`, `run_end`) — bag 재현용 |
+
+### 회차 (run)
+
+지시 하나가 받아들여져 시작되면 회차 하나 (`/mission/start`, `/mission/collect`; 대기열에 있던 지시는 시작될 때).
+회차 ID `<YYYYmmdd-HHMMSS>-<run_kind>-<번호>`. 회차 조건은 mission_manager 파라미터로 시작 전에 정한다
+(`run_kind` practice|eval, `test_type` full|unit_<기능>, `env` real|sim|offline, `mission_version`, `input_source`
+live_camera|sim_camera|recorded|test_input — `env`·`input_source` 를 비우면 use_sim_time 으로 정함). 회차 사이에
+`ros2 param set /mission_manager run_kind eval` 로 바꿀 수 있고, 진행 중 회차에는 반영되지 않는다.
+
+`run_start` 줄에는 회차 조건과 함께 설정 지문 `params` 가 들어간다: 실제로 읽은 `--params-file` (mission.yaml 등) 의
+경로·sha256, 회차 시작 때 노드 파라미터 전체의 sha256 (`effective_sha256`, `ros2 param set` 으로 바꾼 값 포함),
+소스 `git rev-parse HEAD` (`git_commit`) 와 `git_dirty` (clean|dirty). git 이 없거나 저장소 밖이면 `unknown`
+(--symlink-install 이 아니면 설치된 yaml 이 저장소 밖이라 `unknown` 이 될 수 있다 — 그때는 커밋을 회차 표에 손으로 적는다).
+
+결과 (`run_end.outcome`, 판정은 `decide_outcome` 한 곳):
+
+| 결과 | 언제 | 자율 성공에 넣나 |
+|---|---|---|
+| `success` | 더 찾을 대상이 없어 끝났고 (요청 대상 모두 수거·VERIFY 확인), 남긴 대상 0, 실패 사이클이 `success_allowed_retries` (기본 0) 이하, 관측 못 한 사이클 0 | 개입 0건일 때만 |
+| `fail` | 남긴 대상이 있음 (재시도 한도·갈 수 없음), 허용보다 많은 실패, 성공 0 에 실패만, 복구(RECOVER) 실패, 자율 동작 실패로 스스로 멈춤 (떨어뜨린 물품 다시 집기 실패·시간 초과, 대상 지정 수거에서 재관측 뒤 VLM 확인 불일치 — `fail_stage: REOBSERVE`) | 아니오 |
+| `unconfirmed` | 최종 관측을 못 해 완료를 판단할 수 없음 (VERIFY 프레임 부족·시간 초과). 다른 실패가 없을 때만 (mission_spec_v1 10절) | 아니오 |
+| `no_target` | 요청 대상을 하나도 찾지 못하고 끝남 (성공·실패 사이클 0. 전부 수거에서 VLM 이 모두 "대상 아님" 으로 거른 경우 포함) | 아니오 |
+| `aborted` | 사람이 멈춤 (`/mission/stop`, 사람이 보낸 `/safety/estop`) 또는 노드 종료 (`reason: node_shutdown`) | 아니오 |
+| `hold` | VLM 이 대상 선택 단계에서 보류 (모호·부재, 이동·팔 명령 미전송). VLM SelectTarget 이 쓴다 (아직 연결 전) | 아니오 (VLM 단위 시험에서는 모호·부재 정답 판정 근거) |
+| `cycle_limit` | `max_cycles` 에 닿아 끝남 (남은 목표가 있을 수 있음). 남긴 목표가 있으면 `fail` | 아니오 |
+
+`fail_stage` 는 실패·중단·보류한 단계. 개입이 한 건이라도 있으면 `autonomous_success=false`.
+노드가 Ctrl-C·SIGTERM 으로 끝나면 열린 회차를 `aborted` (`node_shutdown`) 로 닫는다. SIGKILL·전원 차단은
+`run_end` 가 남지 않으므로 `sim/summarize.py` 는 회차를 `run_start` 로 세고, `run_end` 가 없으면 `aborted` (사유 모름) 로 센다.
+(`/safety/estop` 은 지금 사람·say.py 만 보낸다. Safety Gate 의 자동 정지는 미션을 멈추지 않으므로 회차 결과에 들어가지 않는다.)
+
+기록 위치: 회차 하나의 파일은 한 폴더 `<log_dir>/<run_id>/` 에 — `mission.jsonl`, `vlm/` (VLM 입력 JPEG, 회차당
+`max_crops_per_run` 장, 기본 200), `vlm_log.jsonl`, `say_log.jsonl`. `log_dir` 를 비우면 `$LV3_RUN_DIR`, 없으면
+`~/lv3_runs` (mission·vlm_verifier·say.py 가 같은 규칙). 회차 밖 기록은 `<log_dir>/no_run/`.
+
+#### 회차 종류를 나중에 바로잡기
+
+2-4 규칙: 연습 회차는 끝난 뒤 평가용으로 바꾸지 않는다. 그래서 기록 파일·bag 은 고치지 않는다.
+- **연습 → 평가: 하지 않는다.** 평가가 필요하면 `:평가` (또는 `ros2 param set /mission_manager run_kind eval`) 후 새 지시로 새 회차.
+- **평가 → 연습 (잘못 eval 로 시작함), 단위/전체 공정 표시 착오, 무효 처리**: 원본은 그대로 두고 회차 폴더 옆
+  `relabel.jsonl` 에 한 줄을 덧붙인다. 집계할 때 이 파일을 원본 위에 적용하고, 제출 표에 정정 사실을 같이 적는다.
+  ```json
+  {"run_id": "20261202-141503-eval-3", "field": "run_kind", "from": "eval", "to": "practice",
+   "reason": "시작 전 :연습 을 잊음", "by": "<이름>", "wall": "2026-12-02T15:10:00+0900"}
+  ```
+  평가 회차를 정정할 때는 분모에서 빼는 것이 되므로 사유를 반드시 적는다 (⑩: 실패 회차를 분모에서 빼면 불인정).
+
+#### 함께 맞출 것
+
+- **PC 와 Pi 는 같은 커밋에서 `recycle_interfaces` 를 빌드한다.** MissionStatus·Collect·Intervention 필드가 다르면
+  메시지 타입 해시가 달라 서로 받지 못하거나 (토픽이 조용히 비어 있음) 서비스 호출이 실패한다.
+  `ros2 interface show recycle_interfaces/msg/MissionStatus` 결과를 양쪽에서 비교하고, `run_start.params.git_commit` 도 맞춘다.
+- **bag 과 회차 폴더는 한 묶음으로 낸다.** bag (`~/recycle_bags/recycle_<…>/`) 에는 토픽이, 회차 폴더
+  (`<log_dir>/<run_id>/` 의 `mission.jsonl`·`vlm/` 입력 JPEG·`vlm_log.jsonl`·`say_log.jsonl`, `no_run/`) 에는
+  파일만 있는 기록이 있다. 다른 팀원이 재계산하려면 둘 다 필요하므로 같은 압축 파일로 제출·공유한다.
 
 ## 좌표계
 

@@ -40,6 +40,8 @@ def _setup(context):
             over['model'] = arg('vlm_model')
         if arg('ollama_url'):
             over['ollama_url'] = arg('ollama_url')
+        if arg('vlm_log_dir'):
+            over['log_dir'] = arg('vlm_log_dir')
         nodes.append(Node(package='recycle_perception_py', executable='vlm_verifier', name='vlm_verifier',
                           output='screen', parameters=[params, common, over]))
     return nodes
@@ -60,5 +62,7 @@ def generate_launch_description():
         DeclareLaunchArgument('vlm_enforce', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('vlm_model', default_value=''),
         DeclareLaunchArgument('ollama_url', default_value=''),
+        DeclareLaunchArgument('vlm_log_dir', default_value='',
+                              description='VLM 입력 영상·기록 폴더 (<폴더>/<회차 ID>/). 비면 $LV3_RUN_DIR 또는 ~/lv3_runs'),
         OpaqueFunction(function=_setup),
     ])

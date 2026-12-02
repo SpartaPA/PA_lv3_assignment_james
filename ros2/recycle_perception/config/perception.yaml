@@ -20,7 +20,9 @@ vlm_verifier:
     image_topic: /camera/color/image_raw
     use_compressed: false
     camera_info_topic: /camera/color/camera_info
-    save_crops_dir: ""         # 예: ~/.ros/recycle_logs/vlm_crops
+    save_crops_dir: ""         # 예: ~/.ros/recycle_logs/vlm_crops (예전 방식. 회차별 기록은 아래 log_dir)
+    # log_dir: 모델에 보낸 입력 JPEG·vlm_log.jsonl 을 <log_dir>/<회차 ID>/ 에 남긴다.
+    #   여기 적지 않으면 $LV3_RUN_DIR 또는 ~/lv3_runs. "" 로 적으면 끔. launch 인자 vlm_log_dir 로도 준다.
 
 object_localizer:
   ros__parameters:

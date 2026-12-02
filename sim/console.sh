@@ -8,7 +8,10 @@
 # 명령 창에서:
 #   페트병 수거해줘 / Space3 캔 치워 / 다 치워 / Space2로 가 / 앞에 뭐가 보여? / 멈춰 / 위험해
 #   (움직이는 명령은 해석 결과를 보여 주고 y 로 확인. 실행 중에 새 수거 지시를 하면 대기열에 들어감)
-#   :상태   미션 상태·최근 진행      :로그   최근 미션 로그 20줄
+#   :상태   미션 상태·회차·최근 진행  :로그   최근 미션 로그 20줄
+#   :평가 / :연습   다음 회차부터 평가(eval) / 연습(practice) 로 기록 (진행 중 회차는 그대로). 프롬프트에 [eval] 표시
+#   :개입 [종류] 사유   사람이 손댄 것을 지금 회차에 기록 (자율 성공에서 제외). 종류: reinstruct select_target
+#                      reposition_object reposition_robot manual_drive manual_arm other (생략하면 other)
 #   :끝     시뮬레이션 정리하고 종료 (Ctrl-D 도 같음)
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -17,11 +20,14 @@ source "$HERE/common.sh"   # 설정·실행 방식·ros_sh·ros_cat
 # 내부용: 미션이 IDLE·DONE 이 되면 이유를 띄운다 (VLM 확인 실패로 멈춰 다시 지시를 기다릴 때 등). 떨어뜨림·바닥 탐색도
 if [ "${1:-}" = --watch-status ]; then
   ros_sh "export PYTHONUNBUFFERED=1; ros2 topic echo /mission/status" 2>/dev/null \
-    | awk '/^state:/ {st=$2} /^message:/ {sub(/^message: /, ""); msg=$0
-           key=st "|" msg
-           if (key != last) { if (last != "" && (st == "IDLE" || st == "DONE" || msg ~ /떨어뜨|바닥/)) { gsub(/^\x27|\x27$/, "", msg)
-               printf "\n[미션] %s: %s\n명령> ", st, msg; fflush() }
-             last = key } }'
+    | awk '/^state:/ {st=$2} /^message:/ {sub(/^message: /, ""); msg=$0}
+           /^run_id:/ {rid=$2; gsub(/\x27/, "", rid)} /^run_outcome:/ {out=$2; gsub(/\x27/, "", out)}
+           /^---/ { key=st "|" msg "|" out
+             if (key != last) { if (last != "" && (st == "IDLE" || st == "DONE" || msg ~ /떨어뜨|바닥/)) { gsub(/^\x27|\x27$/, "", msg)
+                 kind = rid ~ /-eval-[0-9]+$/ ? "eval" : (rid ~ /-practice-[0-9]+$/ ? "practice" : "회차 없음")
+                 run = rid == "" ? "" : " (회차 " rid (out == "" ? "" : ", 결과 " out) ")"
+                 printf "\n[미션][%s] %s: %s%s\n명령> ", kind, st, msg, run; fflush() }
+               last = key } }'
   exit 0
 fi
 
@@ -93,7 +99,7 @@ while ! grep -q 'Ctrl-C 로 정리합니다' "$LOG" 2>/dev/null; do
   printf '.'
 done
 echo
-echo "준비 완료. 자연어로 명령하세요 (:상태 :로그 :끝)."
+echo "준비 완료. 자연어로 명령하세요 (:상태 :로그 :평가 :연습 :개입 :끝)."
 echo "(알아듣지 못한 명령은 실행하지 않고 다시 묻습니다. 미션이 멈추거나 끝나면 [미션] 으로 알립니다)"
 
 setsid "$0" --watch-status < /dev/null &   # 자기 프로세스 그룹 → 끝낼 때 그룹째 정리
@@ -101,24 +107,47 @@ WATCH_PID=$!
 
 ros() { ros_sh "export PYTHONUNBUFFERED=1; $1" 2>/dev/null; }
 
+# 다음 회차의 종류 (mission_manager 파라미터 run_kind). 프롬프트와 [미션] 알림에 늘 보인다
+run_kind_now() { ros "timeout 5 ros2 param get /mission_manager run_kind" | sed -n 's/^String value is: //p'; }
+RUN_KIND=$(run_kind_now); RUN_KIND=${RUN_KIND:-?}
+echo "회차 종류: [$RUN_KIND] — 평가 회차는 지시 전에 :평가 (연습으로 되돌리기 :연습)"
+
 while true; do
   if ! kill -0 "$RUN_PID" 2>/dev/null; then
     echo "시뮬레이션이 끝났습니다:"; tail -3 "$LOG"; exit 1
   fi
-  IFS= read -r -e -p "명령> " line || break
+  IFS= read -r -e -p "명령[$RUN_KIND]> " line || break
   line="${line#"${line%%[![:space:]]*}"}"
   [ -z "$line" ] && continue
   history -s "$line"
   case "$line" in
     :끝|:q|:quit|:exit) break ;;
     :상태|:status)
-      ros "timeout 5 ros2 topic echo /mission/status --once --field state; \
-           timeout 5 ros2 topic echo /mission/status --once --field message" | grep -v '^---'
+      echo "다음 회차 종류: [$RUN_KIND]"
+      ros "timeout 5 ros2 topic echo /mission/status --once" \
+        | grep -E '^(state|message|run_id|run_active|run_outcome|interventions):'
       ros_cat mission.log | grep -E '→|다음 받침대|대기|집을' | tail -5 \
         | sed -E 's/^\[[A-Z]+\] \[[0-9.]+\] \[mission_manager\]: /  /' ;;
     :로그|:log)
       ros_cat mission.log | tail -20 | sed -E 's/^\[([A-Z]+)\] \[[0-9.]+\] \[mission_manager\]: /  [\1] /' ;;
-    :*) echo "모르는 명령: $line (:상태 :로그 :끝)" ;;
+    :개입*|:intervention*)
+      rest="${line#* }"; [ "$rest" = "$line" ] && rest=""
+      kind=other
+      case "${rest%% *}" in
+        reinstruct|select_target|reposition_object|reposition_robot|manual_drive|manual_arm|other)
+          kind="${rest%% *}"; [ "$rest" = "$kind" ] && rest="" || rest="${rest#* }" ;;
+      esac
+      if [ -z "$rest" ]; then echo "사유를 적어 주세요. 예) :개입 reposition_object 병이 넘어져 세움"; continue; fi
+      rest="${rest//\\/\\\\}"; rest="${rest//\"/\\\"}"
+      ros "ros2 service call /mission/intervention recycle_interfaces/srv/Intervention $(printf %q "{kind: $kind, reason: \"$rest\"}")" ;;
+    :평가|:eval|:연습|:practice)
+      case "$line" in :평가|:eval) want=eval ;; *) want=practice ;; esac
+      if ros "timeout 5 ros2 param set /mission_manager run_kind $want" | grep -q successful; then
+        RUN_KIND=$want; echo "다음 회차부터 [$want] (진행 중 회차는 시작할 때 종류 그대로)"
+      else
+        RUN_KIND=$(run_kind_now); RUN_KIND=${RUN_KIND:-?}; echo "바꾸지 못함 — 지금 [$RUN_KIND]"
+      fi ;;
+    :*) echo "모르는 명령: $line (:상태 :로그 :평가 :연습 :개입 :끝)" ;;
     *) "$HERE/say.sh" "$line" ;;
   esac
 done

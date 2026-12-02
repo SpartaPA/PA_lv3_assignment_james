@@ -1,37 +1,99 @@
-"""rosbag2 기록: 모델 원출력(탐지) → 미션 판단 → Gate 판단 → 실제 명령을 재현할 수 있게 남긴다.
+"""rosbag2 기록: 지시 → 모델 원출력(탐지·VLM·VLA) → 미션 판단·상태 전이 → Gate 판단 → 실제 명령을 같은 회차로 재현할 수 있게 남긴다.
+(project3overview ⑪: 다른 팀원이 bag 을 재생해 대상 선택·보류, 행동 거부, 완료 판정을 다시 계산하고 원 회차와 대조)
 
-  ros2 launch recycle_bringup record.launch.py                       # 기본 (영상 제외)
-  ros2 launch recycle_bringup record.launch.py images:=true          # 압축 컬러 영상 포함
+  ros2 launch recycle_bringup record.launch.py                       # 기본: 압축 컬러 영상 5 Hz, 깊이 없음
+  ros2 launch recycle_bringup record.launch.py depth:=true           # 정렬 깊이도 (3D 검출 재실행용, 디스크 많이 씀)
+  ros2 launch recycle_bringup record.launch.py images:=false         # 영상 빼고 (연습·디스크 부족)
+  ros2 launch recycle_bringup record.launch.py image_hz:=10          # 영상 솎기 주기 바꾸기 (0 = 솎지 않음)
+  ros2 launch recycle_bringup record.launch.py run_id:=20261202-141503-eval-3   # 폴더 이름에 회차 ID
+
+회차 ID 는 지시를 받을 때 mission_manager 가 정한다 (/mission/instruction, /mission/status.run_id, /mission/run_log).
+bag 하나에 여러 회차가 들어가도 run_id 로 나눌 수 있다. 평가 회차는 영상을 끄지 말 것 (원본 영상이 확인 자료).
+
+영상 솎기: image_throttle.py 가 /camera/color/image_raw/compressed 를 image_hz 로 솎아
+/camera/color/image_throttled/compressed 로 내고 그것을 기록한다 (디버그 영상도 /recycle/debug_image_throttled/compressed).
+재생할 때 원래 이름이 필요하면 --remap /camera/color/image_throttled/compressed:=/camera/color/image_raw/compressed.
+
+디스크 사용 (추정, 640x480 기준 — 실측 전. 실제 값은 1 분 기록 후 du -sh <bag> 로 확인해 README 에 고칠 것):
+  기본 (영상 5 Hz, 깊이 없음)  ≈ 25~45 MB/분
+    - 컬러 JPEG 30~60 KB × 5 Hz           ≈ 9~18 MB/분
+    - 디버그 영상 JPEG 30~60 KB × 5 Hz     ≈ 9~18 MB/분 (탐지기가 낼 때만)
+    - 나머지 (tf·odom·scan·joint_states·상태·VLM 기록 등) ≈ 5~10 MB/분
+  images:=false                             ≈ 5~10 MB/분
+  depth:=true 를 더하면 compressedDepth PNG 150~300 KB × 15~30 Hz ≈ 130~540 MB/분 이 늘어난다
 """
 import os
 import time
 
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
 
 TOPICS = [
+    # 좌표·로봇 상태
     '/tf', '/tf_static', '/robot_description', '/joint_states', '/odom', '/scan',
-    '/cmd_vel', '/safety/cmd_vel_out', '/safety/events', '/safety/status',
-    '/recycle/detections_2d', '/recycle/objects', '/mission/status',
-    '/arm_task/_action/feedback', '/arm_task/_action/status',
+    # 지도·위치·경로 (Nav2)
+    '/map', '/amcl_pose', '/plan',
+    # 명령과 Safety Gate
+    '/cmd_vel', '/safety/cmd_vel_out', '/safety/events', '/safety/status', '/safety/estop',
+    # 인식 결과 (3D 결과 재생용) · VLM 원출력
+    '/recycle/detections_2d', '/recycle/objects', '/recycle/bin_objects', '/recycle/floor_regions',
+    '/recycle/vlm_log',
+    # 미션: 지시 · 상태 전이 · 회차 기록 (시작·사이클·개입·끝)
+    '/mission/instruction', '/mission/status', '/mission/run_log',
+    # 조작
+    '/manipulation/holding',
+    # VLA (아직 없으면 기록 안 됨. 생기면 그대로 들어간다)
+    '/learning/predicted_action', '/vla/decision',
     '/camera/color/camera_info',
 ]
+# 액션은 목표·결과·피드백·상태를 모두 (ros2 bag record --actions)
+ACTIONS = ['/navigate_to_pose', '/arm_task']
+# (원본, 솎은 토픽)
+IMAGES = [('/camera/color/image_raw/compressed', '/camera/color/image_throttled/compressed'),
+          ('/recycle/debug_image/compressed', '/recycle/debug_image_throttled/compressed')]
+DEPTH = ['/camera/aligned_depth_to_color/image_raw/compressedDepth', '/camera/aligned_depth_to_color/camera_info']
 
 
 def start(context):
-    out = LaunchConfiguration('output').perform(context) or os.path.expanduser(
-        time.strftime('~/recycle_bags/recycle_%Y%m%d_%H%M%S'))
+    def arg(name):
+        return LaunchConfiguration(name).perform(context)
+
+    name = 'recycle_' + (arg('run_id') or time.strftime('%Y%m%d_%H%M%S'))
+    out = arg('output') or os.path.expanduser(os.path.join('~/recycle_bags', name))
     topics = list(TOPICS)
-    if LaunchConfiguration('images').perform(context) == 'true':
-        topics += ['/camera/color/image_raw/compressed', '/recycle/debug_image/compressed']
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    return [ExecuteProcess(cmd=['ros2', 'bag', 'record', '-o', out, *topics], output='screen')]
+    actions = []
+    if arg('images') == 'true':
+        hz = float(arg('image_hz'))
+        for src, dst in IMAGES:
+            if hz > 0:
+                actions.append(Node(package='recycle_bringup', executable='image_throttle.py',
+                                    name='image_throttle_' + dst.strip('/').split('/')[1], output='screen',
+                                    arguments=[src, dst, str(hz)]))
+                topics.append(dst)
+            else:
+                topics.append(src)
+    if arg('depth') == 'true':
+        topics += DEPTH
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    qos = os.path.join(get_package_share_directory('recycle_bringup'), 'config', 'record_qos.yaml')
+    cmd = ['ros2', 'bag', 'record', '-o', out, '--qos-profile-overrides-path', qos, '--topics', *topics,
+           '--actions', *ACTIONS]
+    return actions + [ExecuteProcess(cmd=cmd, output='screen')]
 
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('output', default_value='', description='기본 ~/recycle_bags/recycle_<시각>'),
-        DeclareLaunchArgument('images', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('output', default_value='',
+                              description='bag 폴더. 기본 ~/recycle_bags/recycle_<run_id 또는 시각>'),
+        DeclareLaunchArgument('run_id', default_value='', description='폴더 이름에 넣을 회차 ID (선택)'),
+        DeclareLaunchArgument('images', default_value='true', choices=['true', 'false'],
+                              description='압축 컬러 영상 (평가 회차는 켤 것)'),
+        DeclareLaunchArgument('image_hz', default_value='5.0',
+                              description='기록할 영상 주기 [Hz]. 0 = 솎지 않고 원본 그대로'),
+        DeclareLaunchArgument('depth', default_value='false', choices=['true', 'false'],
+                              description='정렬 깊이 (compressedDepth) — 3D 검출 재실행용, 130~540 MB/분 추가'),
         OpaqueFunction(function=start),
     ])

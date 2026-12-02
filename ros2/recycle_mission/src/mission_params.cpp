@@ -1,8 +1,12 @@
 #include "recycle_mission/mission_params.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 #include <stdexcept>
+
+#include <rcl/arguments.h>
+#include <rcl/error_handling.h>
 
 namespace recycle_mission
 {
@@ -32,6 +36,76 @@ const ClassParams * MissionParams::find(const std::string & cls) const
     }
   }
   return nullptr;
+}
+
+std::vector<std::string> param_files(rclcpp::Node & n)
+{
+  std::vector<std::string> out;
+  const auto collect = [&out](const rcl_arguments_t * args) {
+      if (args == nullptr || args->impl == nullptr) {
+        return;
+      }
+      const int count = rcl_arguments_get_param_files_count(args);
+      if (count <= 0) {
+        return;
+      }
+      rcl_allocator_t alloc = rcl_get_default_allocator();
+      char ** files = nullptr;
+      if (rcl_arguments_get_param_files(args, alloc, &files) != RCL_RET_OK || files == nullptr) {
+        rcl_reset_error();
+        return;
+      }
+      for (int i = 0; i < count; ++i) {
+        out.emplace_back(files[i]);
+        alloc.deallocate(files[i], alloc.state);
+      }
+      alloc.deallocate(files, alloc.state);
+    };
+  try {
+    const auto ctx = n.get_node_base_interface()->get_context();
+    if (ctx && ctx->get_rcl_context()) {
+      collect(&ctx->get_rcl_context()->global_arguments);
+    }
+    const rcl_node_options_t * opts = n.get_node_options().get_rcl_node_options();
+    if (opts != nullptr) {
+      collect(&opts->arguments);
+    }
+  } catch (...) {
+    // 지문은 기록용. 못 구해도 노드는 그대로 돈다
+  }
+  return out;
+}
+
+std::string effective_params_sha256(rclcpp::Node & n)
+{
+  try {
+    auto names = n.list_parameters({}, 0).names;
+    std::sort(names.begin(), names.end());
+    std::string all;
+    for (const auto & p : n.get_parameters(names)) {
+      all += p.get_name() + "=" + p.value_to_string() + "\n";
+    }
+    return sha256_hex(all);
+  } catch (...) {
+    return "unknown";
+  }
+}
+
+RunMeta read_run_meta(rclcpp::Node & n)
+{
+  RunMeta m;
+  m.run_kind = n.get_parameter("run_kind").as_string();
+  m.test_type = n.get_parameter("test_type").as_string();
+  m.env = n.get_parameter("env").as_string();
+  if (m.env.empty()) {
+    m.env = n.get_parameter("use_sim_time").as_bool() ? "sim" : "real";
+  }
+  m.mission_version = n.get_parameter("mission_version").as_string();
+  m.input_source = n.get_parameter("input_source").as_string();
+  if (m.input_source.empty()) {
+    m.input_source = m.env == "sim" ? "sim_camera" : m.env == "offline" ? "recorded" : "live_camera";
+  }
+  return m;
 }
 
 MissionParams declare_and_load(rclcpp::Node & n)
@@ -138,6 +212,14 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.retry_match_radius_m = d("retry_match_radius_m", p.retry_match_radius_m);
   p.max_cycles = static_cast<int>(d("max_cycles", static_cast<int64_t>(p.max_cycles)));
   p.log_dir = d("log_dir", p.log_dir);
+  p.success_allowed_retries = static_cast<int>(d("success_allowed_retries", static_cast<int64_t>(p.success_allowed_retries)));
+  // 회차 조건 (기본은 연습·전체 공정. 평가 회차는 시작 전에 run_kind:=eval 로 정한다)
+  const RunMeta rm;
+  d("run_kind", rm.run_kind);
+  d("test_type", rm.test_type);
+  d("env", std::string());           // "" = use_sim_time 으로 정함
+  d("mission_version", rm.mission_version);
+  d("input_source", std::string());  // "" = env 로 정함
   p.use_vlm = d("use_vlm", p.use_vlm);
   p.vlm_service = d("vlm_service", p.vlm_service);
   p.vlm_timeout_s = d("vlm_timeout_s", p.vlm_timeout_s);
@@ -253,6 +335,9 @@ MissionParams declare_and_load(rclcpp::Node & n)
     require(f->size() >= 6 && f->size() % 2 == 0, "footprint_empty/carry 는 [x0, y0, x1, y1, ...] 점 3 개 이상");
   }
   require(p.select.max_retries >= 0 && p.max_cycles >= 0, "max_retries, max_cycles >= 0");
+  require(p.success_allowed_retries >= 0, "success_allowed_retries >= 0");
+  const std::string run_err = check_run_meta(read_run_meta(n));
+  require(run_err.empty(), run_err);
   return p;
 }
 

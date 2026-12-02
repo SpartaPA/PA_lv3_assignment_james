@@ -8,6 +8,7 @@
 
 #include "recycle_mission/class_params.hpp"
 #include "recycle_mission/mission_logic.hpp"
+#include "recycle_mission/run_record.hpp"
 
 namespace recycle_mission
 {
@@ -133,7 +134,10 @@ struct MissionParams
   // 재시도·기록
   double retry_match_radius_m = 0.15;
   int max_cycles = 0;  // 0 = 무제한
-  std::string log_dir = "~/.ros/recycle_logs";
+  // 회차 기록 뿌리 폴더 (<log_dir>/<run_id>/mission.jsonl). "" = $LV3_RUN_DIR, 없으면 ~/lv3_runs
+  std::string log_dir = "";
+  // 성공으로 인정하는 실패 사이클 수 (미션 명세서의 허용 재시도). 0 = 실패가 한 번이라도 있으면 성공 아님
+  int success_allowed_retries = 0;
 
   // VLM 작업 대상 판단 (REOBSERVE 끝에서 1회, recycle_perception_py/vlm_verifier)
   bool use_vlm = false;
@@ -154,6 +158,16 @@ struct MissionParams
   std::vector<ClassParams> classes;
   const ClassParams * find(const std::string & cls) const;
 };
+
+// 회차 조건 파라미터 (run_kind, test_type, env, mission_version, input_source) 의 현재 값.
+// declare_and_load 가 선언한 뒤, 회차를 시작할 때마다 다시 읽는다 (회차 사이에 ros2 param set 으로 바꿀 수 있음).
+// env 가 "" 면 use_sim_time 으로 sim/real, input_source 가 "" 면 env 로 sim_camera/recorded/live_camera.
+RunMeta read_run_meta(rclcpp::Node & node);
+
+// 이 노드가 받은 --params-file 경로 (전역 인자 + 노드 인자, 받은 순서). 못 구하면 빈 목록.
+std::vector<std::string> param_files(rclcpp::Node & node);
+// 지금 노드 파라미터 전체 ("이름=값" 을 이름순으로 이은 것) 의 SHA-256. 실패하면 "unknown".
+std::string effective_params_sha256(rclcpp::Node & node);
 
 // 모든 파라미터를 선언하고 읽는다. 값이 잘못되면 std::invalid_argument (사유 포함).
 MissionParams declare_and_load(rclcpp::Node & node);

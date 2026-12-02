@@ -7,6 +7,10 @@ VLM 은 아래 동작·장소 중에서만 고른다 (JSON 스키마 enum). 고�
 실제 이동은 Nav2(경로 계획·장애물 회피) → collision_monitor → Safety Gate 를 그대로 거친다.
 E-stop 해제(/safety/reset) 는 사람만 한다 (여기서는 하지 않음).
 
+기록: 수거 지시는 원문과 해석기 원출력을 /mission/collect 에 같이 보내 회차 기록(/mission/instruction)에 남긴다.
+해석할 때마다 원문·모델 원출력·해석 결과·실행 여부를 회차 폴더 $LV3_RUN_DIR/<run_id>/say_log.jsonl 에 덧붙인다
+(회차가 정해지지 않은 해석·되묻기·대기열은 <뿌리>/no_run/). 멈춤·E-stop 은 보낸 뒤 'sent' 로 남긴다.
+
   동작      go(장소로 이동) | collect(지정 종류[·구역]만 수거, /mission/collect) | mission_start(전부 수거) | mission_stop
             | estop | ask(카메라 장면 질문) | none(해석 불가)
   장소      start, Space1~3 (관측 자세), bin_can·bin_pet·bin_carton (수거함 앞 확인 자세)
@@ -15,6 +19,8 @@ import argparse
 import json
 import math
 import os
+import re
+import shlex
 import subprocess
 import sys
 import time
@@ -102,7 +108,47 @@ def grounded(cmd, text):
     return True, ''
 
 
-def interpret(text, url, model, names):
+RUN_ID_RE = re.compile(r"run_id='([^']*)'")
+
+
+def parse_run_id(service_output):
+    """ros2 service call 출력 (…Collect_Response(success=True, message='…', run_id='…')) 에서 회차 ID. 없으면 ''."""
+    m = RUN_ID_RE.search(service_output or '')
+    return m.group(1) if m else ''
+
+
+def collect_request(classes, stations, text, raw):
+    """/mission/collect 요청 (YAML 로 읽히는 JSON). 종류·구역이 비면 전부 수거 (/mission/start 와 같음)."""
+    return {'classes': list(classes), 'stations': list(stations), 'instruction': text, 'interpretation': raw}
+
+
+def run_dir_name(run_id):
+    """회차 폴더 이름 (mission_manager run_dir_name 과 같은 규칙). 회차가 없으면 no_run."""
+    return re.sub(r'[^A-Za-z0-9._-]', '_', run_id or '').lstrip('.') or 'no_run'
+
+
+def say_log_command(run_id):
+    """해석 기록을 회차 폴더 <뿌리>/<run_id>/say_log.jsonl 에 덧붙이는 셸 명령 (stdin 으로 한 줄).
+    뿌리는 $LV3_RUN_DIR (sim/say.sh 가 미션·VLM 과 같은 $ROS_WORK 로 줌), 없으면 ROS 쪽의 ~/lv3_runs.
+    ROS 쪽(native = 이 PC, docker = 컨테이너)에서 쓰므로 mission_manager·vlm_verifier 와 같은 파일 시스템이다."""
+    root = os.environ.get('LV3_RUN_DIR')
+    d = (shlex.quote(root) if root else '"$HOME/lv3_runs"') + '/' + shlex.quote(run_dir_name(run_id))
+    return f'mkdir -p {d} && cat >> {d}/say_log.jsonl'
+
+
+def say_log(entry, ctx, run_id=''):
+    """해석 기록 한 줄 (JSONL). ctx = (container, domain). 기록 실패는 명령 실행을 막지 않는다."""
+    line = json.dumps(dict(entry, run_id=run_id, t=time.time(), wall=time.strftime('%Y-%m-%dT%H:%M:%S%z')),
+                      ensure_ascii=False) + '\n'
+    try:
+        if ros(ctx[0], ctx[1], say_log_command(run_id), stdin_text=line, quiet=True) != 0:
+            print('(해석 기록 실패)', file=sys.stderr)
+    except OSError as e:
+        print(f'(해석 기록 실패: {e})', file=sys.stderr)
+
+
+def interpret(text, url, model, names, with_raw=False):
+    """해석 결과 (cmd, 걸린 시간). with_raw=True 면 모델 원출력도 (cmd, dt, raw)."""
     schema = {'type': 'object', 'required': ['action', 'place', 'classes', 'stations', 'question', 'clear', 'reask',
                                              'reason'], 'properties': {
         'action': {'type': 'string', 'enum': ACTIONS}, 'place': {'type': 'string', 'enum': names + ['']},
@@ -121,8 +167,9 @@ def interpret(text, url, model, names):
         if not isinstance(cmd, dict):
             raise ValueError('JSON 객체가 아님')
     except ValueError:  # 빈 답·깨진 JSON (qwen3-vl:4b 가 "저거 치워" 에 37 s 뒤 빈 답) → 실행하지 않고 되묻기
-        return ({'action': 'none', 'place': '', 'classes': [], 'stations': [], 'question': '', 'clear': False,
-                 'reask': '', 'reason': f'해석 결과가 JSON 이 아님: {out[:120]!r}'}, time.time() - t)
+        cmd = {'action': 'none', 'place': '', 'classes': [], 'stations': [], 'question': '', 'clear': False,
+               'reask': '', 'reason': f'해석 결과가 JSON 이 아님: {out[:120]!r}'}
+        return (cmd, time.time() - t, out) if with_raw else (cmd, time.time() - t)
     # 스키마를 어긴 답은 실행하지 않는다
     classes = cmd.get('classes') or []
     bad = (cmd.get('action') not in ACTIONS or (cmd['action'] == 'go' and cmd.get('place') not in names)
@@ -131,17 +178,31 @@ def interpret(text, url, model, names):
     if bad:
         cmd = {'action': 'none', 'place': '', 'classes': [], 'stations': [], 'question': '', 'clear': False,
                'reask': '', 'reason': f'해석 결과가 허용 범위 밖: {out[:120]}'}
-    return cmd, time.time() - t
+    return (cmd, time.time() - t, out) if with_raw else (cmd, time.time() - t)
 
 
-def ros(container, domain, command, interactive=False):
-    """ROS 명령 실행. sim/common.sh 가 넘긴 SIM_MODE·ENV_ROS 를 쓴다 (native = 이 PC, docker = 컨테이너)."""
+def ros(container, domain, command, interactive=False, capture=None, stdin_text=None, quiet=False):
+    """ROS 명령 실행. sim/common.sh 가 넘긴 SIM_MODE·ENV_ROS 를 쓴다 (native = 이 PC, docker = 컨테이너).
+    capture 에 list 를 주면 출력을 화면에 그대로 보이면서 그 list 에도 덧붙인다.
+    stdin_text 를 주면 명령의 표준 입력으로 보낸다 (quiet = 출력 숨김)."""
     env = os.environ.get('ENV_ROS') or (f'export ROS_DOMAIN_ID={domain} ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST; '
                                          'source /root/lv3_ws/install/setup.bash')
     if os.environ.get('SIM_MODE', 'native') == 'native':
-        return subprocess.call(['bash', '-c', env + '; ' + command])
-    return subprocess.call(['docker', 'exec'] + (['-it'] if interactive and sys.stdin.isatty() else []) +
-                           [container, 'bash', '-c', env + '; ' + command])
+        argv = ['bash', '-c', env + '; ' + command]
+    else:
+        argv = (['docker', 'exec'] + (['-it'] if interactive and sys.stdin.isatty() else []) +
+                [container, 'bash', '-c', env + '; ' + command])
+    if stdin_text is not None:
+        if argv[0] == 'docker':
+            argv.insert(2, '-i')
+        out = subprocess.DEVNULL if quiet else None
+        return subprocess.run(argv, input=stdin_text, text=True, stdout=out, stderr=out).returncode
+    if capture is None:
+        return subprocess.call(argv)
+    p = subprocess.run(argv, stdout=subprocess.PIPE, text=True)
+    sys.stdout.write(p.stdout)
+    capture.append(p.stdout)
+    return p.returncode
 
 
 def main():
@@ -154,16 +215,21 @@ def main():
     model = os.environ.get('SAY_MODEL') or os.environ.get('VLM_MODEL') or 'qwen3-vl:4b-instruct'
     container = os.environ.get('ROS_CONTAINER', 'isaacRosDocker')
     domain = os.environ.get('SIM_DOMAIN_ID', '99')
+    ctx = (container, domain)
 
     # 멈춤·위험은 VLM 해석을 기다리지 않는다 (해석이 수 초 걸리고, Ollama 가 죽어 있어도 멈춰야 함)
     t = args.text.lower().replace(' ', '')
     if any(w in t for w in ESTOP_WORDS):
         print('위험 말 → E-stop (VLM 거치지 않음)')
-        return ros(container, domain, "ros2 topic pub --once -w 1 /safety/estop std_msgs/msg/Bool '{data: true}'"
-                   " && echo 'E-stop 걸림. 해제는 사람이: ros2 service call /safety/reset std_srvs/srv/Trigger'")
+        rc = ros(container, domain, "ros2 topic pub --once -w 1 /safety/estop std_msgs/msg/Bool '{data: true}'"
+                 " && echo 'E-stop 걸림. 해제는 사람이: ros2 service call /safety/reset std_srvs/srv/Trigger'")
+        say_log({'text': args.text, 'model': '', 'decision': 'sent', 'action': 'estop', 'returncode': rc}, ctx)
+        return rc
     if any(w in t for w in STOP_WORDS):
         print('멈춤 말 → 미션 정지 (VLM 거치지 않음)')
-        return ros(container, domain, 'ros2 service call /mission/stop std_srvs/srv/Trigger')
+        rc = ros(container, domain, 'ros2 service call /mission/stop std_srvs/srv/Trigger')
+        say_log({'text': args.text, 'model': '', 'decision': 'sent', 'action': 'mission_stop', 'returncode': rc}, ctx)
+        return rc
 
     if any(w in t for w in SCENE_WORDS) and not any(w in t for w in ACTION_WORDS):
         print('카메라 장면 질문 → VLM 에 바로 물음 (5~20 초)', flush=True)
@@ -171,35 +237,47 @@ def main():
 
     pl = places()
     print(f'명령 해석 중 ({model})...', flush=True)
+    log = {'text': args.text, 'model': model, 'raw_output': '', 'parsed': None, 'latency_s': None, 'decision': ''}
     try:
-        cmd, dt = interpret(args.text, url, model, list(pl))
+        cmd, dt, raw = interpret(args.text, url, model, list(pl), with_raw=True)
     except urllib.error.HTTPError as e:  # 404 = 모델 없음 (SAY_MODEL 을 pull 안 함)
         hint = f" — 'ollama pull {model}' 또는 sim/sim.env 의 SAY_MODEL 비우기" if e.code == 404 else ''
         print(f'명령 해석 실패: Ollama {e.code} ({model}){hint}. 아무것도 실행하지 않았습니다.')
+        say_log(dict(log, decision=f'error: Ollama {e.code}'), ctx)
         return 4
     except (urllib.error.URLError, TimeoutError, OSError, KeyError, ValueError) as e:
         print(f'명령 해석 실패: {type(e).__name__}: {e} (Ollama {url} 가 떠 있는지 확인). 아무것도 실행하지 않았습니다.')
+        say_log(dict(log, decision=f'error: {type(e).__name__}: {e}'), ctx)
         return 4
+    log.update(raw_output=raw, parsed=cmd, latency_s=round(dt, 3))
     print(f'해석 ({model}, {dt:.1f} s): {json.dumps(cmd, ensure_ascii=False)}')
     action = cmd['action']
     # 검증: 확실하지 않거나 문장에 근거가 없으면 움직이지 않고 다시 묻는다
     if action == 'none' or not cmd.get('clear', False):
         print('다시 말씀해 주세요: ' + (cmd.get('reask') or '무엇을 할지 알아듣지 못했습니다. '
               '예) "우유팩 수거해줘", "구역 2 캔 치워줘", "구역 1로 가"'))
+        say_log(dict(log, decision='reask (불명확)'), ctx)
         return 3
     ok, reask = grounded(cmd, args.text)
     if not ok:
         print('다시 말씀해 주세요: ' + reask)
+        say_log(dict(log, decision='reask (문장 근거 없음): ' + reask), ctx)
         return 3
     if args.dry_run:
+        say_log(dict(log, decision='dry_run'), ctx)
         return 0
 
-    if action == 'estop':  # 멈추는 쪽은 확인 없이 바로
-        return ros(container, domain, "ros2 topic pub --once /safety/estop std_msgs/msg/Bool '{data: true}'"
-                   " && echo 'E-stop 걸림. 해제는 사람이: ros2 service call /safety/reset std_srvs/srv/Trigger'")
+    if action == 'estop':  # 멈추는 쪽은 확인 없이 바로. 보낸 뒤에 'sent' 로 기록
+        rc = ros(container, domain, "ros2 topic pub --once /safety/estop std_msgs/msg/Bool '{data: true}'"
+                 " && echo 'E-stop 걸림. 해제는 사람이: ros2 service call /safety/reset std_srvs/srv/Trigger'")
+        say_log(dict(log, decision='sent', returncode=rc), ctx)
+        return rc
     if action == 'mission_stop':
-        return ros(container, domain, 'ros2 service call /mission/stop std_srvs/srv/Trigger')
+        rc = ros(container, domain, 'ros2 service call /mission/stop std_srvs/srv/Trigger')
+        say_log(dict(log, decision='sent', returncode=rc), ctx)
+        return rc
     if action == 'ask':
+        say_log(dict(log, decision='started (ask_vlm.sh)'), ctx)
         return subprocess.call([os.path.join(HERE, 'ask_vlm.sh'), cmd['question'] or args.text])
 
     if action == 'go':
@@ -217,15 +295,24 @@ def main():
         try:
             if input(f'{what} — 실행할까요? [y/N] ').strip().lower() not in ('y', 'yes', 'ㅛ'):
                 print('취소')
+                say_log(dict(log, decision='cancelled'), ctx)
                 return 1
         except EOFError:
             print('확인 입력이 없어 취소 (-y 로 생략 가능)')
+            say_log(dict(log, decision='cancelled'), ctx)
             return 1
-    if action == 'mission_start':
-        return ros(container, domain, 'ros2 service call /mission/start std_srvs/srv/Trigger')
-    if action == 'collect':
-        return ros(container, domain, "ros2 service call /mission/collect recycle_interfaces/srv/Collect "
-                   f"'{{classes: [{', '.join(classes)}], stations: [{', '.join(stations)}]}}'")
+    if action in ('mission_start', 'collect'):
+        # 전부 수거도 /mission/collect (종류·구역 비움 = /mission/start 와 같음) 로 보내 원문·원출력을 회차에 남긴다
+        req = (collect_request(classes, stations, args.text, raw) if action == 'collect'
+               else collect_request([], [], args.text, raw))
+        out = []
+        rc = ros(container, domain, 'ros2 service call /mission/collect recycle_interfaces/srv/Collect ' +
+                 shlex.quote(json.dumps(req, ensure_ascii=False)), capture=out)
+        # 바로 시작했으면 그 회차 폴더에, 대기열·거부면 no_run 에 (대기 작업의 회차는 /mission/instruction 의 원문으로 대조)
+        say_log(dict(log, decision='sent', service='/mission/collect', request=req, returncode=rc), ctx,
+                parse_run_id(''.join(out)))
+        return rc
+    say_log(dict(log, decision='started (navigate_to_pose)'), ctx)
     goal = ('{pose: {header: {frame_id: map}, pose: {position: {x: %.4f, y: %.4f}, '
             'orientation: {z: %.6f, w: %.6f}}}}' % (x, y, math.sin(yaw / 2), math.cos(yaw / 2)))
     return ros(container, domain, f"ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose '{goal}'",

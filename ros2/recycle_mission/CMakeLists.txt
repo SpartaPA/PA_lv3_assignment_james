@@ -21,7 +21,7 @@ find_package(recycle_interfaces REQUIRED)
 find_package(recycle_kinematics REQUIRED)
 
 # 순수 로직 (ROS 의존 없음)
-add_library(mission_logic src/mission_logic.cpp src/cycle_log.cpp src/grasp_check.cpp)
+add_library(mission_logic src/mission_logic.cpp src/cycle_log.cpp src/run_record.cpp src/grasp_check.cpp)
 target_include_directories(mission_logic PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 target_link_libraries(mission_logic PUBLIC recycle_kinematics::recycle_kinematics)
@@ -44,6 +44,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_mission_logic test/test_mission_logic.cpp)
   target_link_libraries(test_mission_logic mission_logic)
+  ament_add_gtest(test_run_record test/test_run_record.cpp)
+  target_link_libraries(test_run_record mission_logic)
 
   # config/mission.yaml 의 grasp_cell 이 고정 커밋 URDF 에서 IK·KeepOut 검사를 통과하는지
   ament_add_gtest(test_mission_config test/test_mission_config.cpp)

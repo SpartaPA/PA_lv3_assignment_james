@@ -3,6 +3,9 @@
 # 실행 중에 오면 대기열에 넣고, 지금 작업이 끝나면 이어서 한다. (/mission/start 는 전부 수거, /mission/stop 은 대기열까지 비움)
 string[] classes    # can | pet | carton (mission.yaml classes). 비면 전부
 string[] stations   # Space1 | Space2 | Space3 (mission.yaml stations). 비면 전부 (가까운 곳부터 찾아다님)
+string instruction       # (선택) 사람이 한 지시 원문. 회차 기록·/mission/instruction 에 남긴다. 비어도 됨
+string interpretation    # (선택) 명령 해석기(VLM) 원출력 (JSON 문자열 등). 비어도 됨
 ---
 bool success
 string message      # "시작 ..." 또는 "대기 N번째 ..."
+string run_id       # 바로 시작했으면 그 회차 ID. 대기열에 들어갔거나 거부되면 "" (시작될 때 /mission/instruction 에 나옴)

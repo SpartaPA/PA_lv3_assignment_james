@@ -53,7 +53,7 @@ std::string str(const std::string & s) { return "\"" + json_escape(s) + "\""; }
 std::string to_json(const CycleRecord & r)
 {
   std::ostringstream o;
-  o << "{\"type\":\"cycle\",\"cycle\":" << r.cycle << ",\"class\":" << str(r.cls)
+  o << "{\"type\":\"cycle\",\"run_id\":" << str(r.run_id) << ",\"cycle\":" << r.cycle << ",\"class\":" << str(r.cls)
     << ",\"attempt\":" << r.attempt
     << ",\"object\":{\"frame\":" << str(r.frame) << ",\"x\":" << num(r.x) << ",\"y\":" << num(r.y)
     << ",\"z\":" << num(r.z) << "}"
