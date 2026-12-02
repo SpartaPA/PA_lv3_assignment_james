@@ -21,7 +21,8 @@ find_package(recycle_kinematics REQUIRED)
 add_library(safety_checks STATIC src/checks.cpp)
 set_target_properties(safety_checks PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(safety_checks PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 target_link_libraries(safety_checks PUBLIC recycle_kinematics::recycle_kinematics)
 
 add_executable(safety_gate src/safety_gate_node.cpp)
@@ -30,6 +31,12 @@ target_link_libraries(safety_gate safety_checks rclcpp::rclcpp rclcpp_action::rc
   ${trajectory_msgs_TARGETS} ${control_msgs_TARGETS} ${recycle_interfaces_TARGETS})
 
 install(TARGETS safety_gate DESTINATION lib/${PROJECT_NAME})
+# 검사 로직을 다른 패키지(recycle_vla 어댑터)가 Gate 와 같은 코드로 쓰도록 내보낸다
+install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
+install(TARGETS safety_checks EXPORT export_safety_checks
+  ARCHIVE DESTINATION lib LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
+ament_export_targets(export_safety_checks HAS_LIBRARY_TARGET)
+ament_export_dependencies(recycle_kinematics)
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)

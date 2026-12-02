@@ -43,7 +43,8 @@ sim/console.sh --record          # rosbag 기록 (sim/runs/<시각>/bag) — :�
 sim/run.sh --scenario p3_round001         # 사람 없이 전부 수거 → 결과 판정 (종료 코드 0 = 전부 성공)
 sim/run.sh --scenario p3_round001 --gui   # 같은 것을 창으로
 sim/run.sh --scenario p3_round001 --no-mission   # 띄워만 두고 직접 시험 (Ctrl-C 로 정리)
-SAFETY_STREAM=1 sim/console.sh   # VLA 시험용 (Gate 연속 스트림 모드), 다른 터미널에서 sim/vla.sh
+sim/console.sh                   # VLA 시험: 다른 터미널에서 sim/vla.sh (어댑터 경유, 스트림 모드 불필요)
+SAFETY_STREAM=1 sim/console.sh   # 예전 직접 모드 sim/vla.sh --direct 용 (Gate 연속 스트림 모드)
 TRUTH_HZ=10 sim/console.sh       # 물품 실제 위치를 10 Hz 로 기록 (운반 중 낙하 분석)
 sim/drop_test.sh                 # (console.sh 를 띄운 뒤 다른 터미널) 지시는 보내지 않음 — 명령 창에서 말로 지시하면
                                  #   운반 중 일부러 떨어뜨리고 감지·바닥 재탐색·다시 집기 과정과 실제 위치 출력. --no-drop: 지켜보기만
