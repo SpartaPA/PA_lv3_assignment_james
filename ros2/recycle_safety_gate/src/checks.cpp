@@ -102,19 +102,18 @@ std::optional<std::string> TrajectoryChecker::collision(const recycle_kinematics
   if (!arm_) {
     return std::nullopt;
   }
-  for (const auto & [link, p] : arm_->link_points(q)) {
-    const bool tip = link == arm_->tip();
-    if (p.z() < (tip ? limits_.tip_floor_clearance : limits_.floor_clearance)) {
-      return link + " 이(가) 바닥 아래 (z=" + fmt(p.z()) + ")";
-    }
-    if (keepout_ && (tip || link == "link4" || link == "link5")) {
-      const std::string hit = keepout_->hit(p);
-      if (!hit.empty()) {
-        return link + " 이(가) " + hit + " 상자와 충돌";
-      }
-    }
+  // 바닥(링크 원점·tip·손가락 끝) + keepout 상자(링크 선분 샘플). 판정은 recycle_kinematics 한 곳 (planner 와 같음)
+  recycle_kinematics::ArmCollisionConfig c;
+  c.floor_clearance = limits_.floor_clearance;
+  c.tip_floor_clearance = limits_.tip_floor_clearance;
+  c.finger_floor_clearance = limits_.finger_floor_clearance;
+  c.finger_keepout_margin = limits_.finger_keepout_margin;
+  c.segment_step = limits_.segment_step;
+  std::string why = arm_->collision(q, keepout_, c);
+  if (why.empty()) {
+    return std::nullopt;
   }
-  return std::nullopt;
+  return why;
 }
 
 bool TrajectoryChecker::is_small_step(

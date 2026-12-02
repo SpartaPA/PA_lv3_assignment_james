@@ -101,6 +101,12 @@ mission_manager:
     check_grasp_ik: true
     keepout_margin_m: 0.025        # arm_task_server keepout_margin 과 같게 (manipulation.yaml)
     floor_clearance_m: 0.01
+    # 충돌 근사 여유: safety_gate.yaml arm.* (tip_floor_clearance, finger_floor_clearance, finger_keepout_margin,
+    # segment_step) 과 같게 둔다. 시작 검사가 통과한 grasp_cell 을 Gate 가 거부하지 않도록
+    tip_floor_clearance_m: 0.02
+    finger_floor_clearance_m: 0.005
+    finger_keepout_margin_m: 0.01
+    segment_step_m: 0.01
     ik_limit_margin_rad: 0.06      # arm_task_server limit_margin 과 같게
     grasp_check_tolerance_m: 0.01  # cell ±1 cm 도 IK 가능해야 통과
 

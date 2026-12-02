@@ -1,6 +1,7 @@
 // 클래스별 grasp_cell 이 팔로 집을 수 있는 곳인지 시작 시 검사한다.
 // tools/analysis/reach_fov.py 의 reachable() 과 같은 조건: IK 해가 있고, 목표점(물체 반지름 포함)이
-// KeepOut(base_link, camera_link) 밖이고, 링크 원점이 바닥보다 위이며 link4/link5/tip 이 KeepOut 밖.
+// KeepOut(base_link, camera_link) 밖이고, ArmKinematics::collision (Safety Gate·arm_planner 와 같은 판정:
+// 링크 원점·tip·손가락 끝 바닥 여유, link3→tip·손가락 선분이 KeepOut 밖) 을 통과하는 해가 있는가.
 #pragma once
 
 #include <string>
@@ -16,6 +17,10 @@ namespace recycle_mission
 struct GraspCheckParams
 {
   double floor_clearance = 0.01;  // [m] tip 을 뺀 링크 원점의 최소 높이
+  double tip_floor_clearance = 0.02;      // [m] tip (Safety Gate arm.tip_floor_clearance 와 같게)
+  double finger_floor_clearance = 0.005;  // [m] 손가락 윤곽 점 (Safety Gate 와 같게)
+  double finger_keepout_margin = 0.01;    // [m] 손가락 윤곽과 keepout 상자 원래 크기 사이 (Safety Gate 와 같게)
+  double segment_step = 0.01;             // [m] 링크 선분·손가락 윤곽 샘플 간격 (Safety Gate 와 같게)
   double limit_margin = 0.0;      // [rad] 관절 한계를 안쪽으로
   double tolerance = 0.0;         // [m] cell 주변 ±tolerance (x, y 4 점) 도 같이 검사
 };

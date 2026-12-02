@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <stdexcept>
 
 namespace recycle_kinematics
@@ -83,6 +84,11 @@ ArmKinematics::ArmKinematics(const RobotModel & model, std::string base, std::st
   a = planar(slice(i2 + 1, i3 + 1));
   b = planar(slice(i3 + 1, i4 + 1));
   c = planar(slice(i4 + 1, chain.size()));
+  if (model_.has_joint("gripper_left_joint")) {
+    const Joint & g = model_.joint("gripper_left_joint");
+    has_fingers_ = true;
+    finger_origin_ = model_.fk("link5", g.child, {{g.name, g.upper.value_or(0.0)}}).translation();
+  }
 }
 
 std::vector<IkSolution> ArmKinematics::solve(
@@ -155,6 +161,81 @@ std::vector<std::pair<std::string, Eigen::Vector3d>> ArmKinematics::link_points(
     out.emplace_back(link, model_.fk(base_, link, q).translation());
   }
   return out;
+}
+
+std::vector<std::vector<Eigen::Vector3d>> ArmKinematics::finger_outline(
+  const JointValues & q, const ArmCollisionConfig & c) const
+{
+  std::vector<std::vector<Eigen::Vector3d>> out;
+  if (!has_fingers_) {
+    return out;
+  }
+  const Eigen::Isometry3d t = model_.fk(base_, "link5", q);
+  const Eigen::Vector3d & o = finger_origin_;
+  const double y0 = std::abs(o.y());
+  for (double sy : {1.0, -1.0}) {
+    for (double sz : {1.0, -1.0}) {
+      auto pt = [&](double x, double outer_y, double half_h) {
+          return t * Eigen::Vector3d(o.x() + x, sy * (y0 + outer_y), o.z() + sz * half_h);
+        };
+      out.push_back({pt(c.finger_root_back, c.finger_root_outer_y, c.finger_root_half_height),
+          pt(c.finger_root_front, c.finger_root_outer_y, c.finger_root_half_height),
+          pt(c.finger_root_front, c.finger_tip_outer_y, c.finger_tip_half_height),
+          pt(c.finger_tip, c.finger_tip_outer_y, c.finger_tip_half_height)});
+    }
+  }
+  return out;
+}
+
+std::string ArmKinematics::collision(const JointValues & q, const KeepOut * keepout, const ArmCollisionConfig & c) const
+{
+  auto fmt = [](double v) {
+      char buf[32];
+      std::snprintf(buf, sizeof(buf), "%.3f", v);
+      return std::string(buf);
+    };
+  const auto pts = link_points(q);  // link2, link3, link4, link5, tip
+  const auto fingers = finger_outline(q, c);
+  for (const auto & [link, p] : pts) {
+    const double clearance = link == tip_ ? c.tip_floor_clearance : c.floor_clearance;
+    if (p.z() < clearance) {
+      return link + " 이(가) 바닥 여유 " + fmt(clearance) + " m 아래 (z=" + fmt(p.z()) + ")";
+    }
+  }
+  for (const auto & line : fingers) {
+    for (const auto & p : line) {
+      if (p.z() < c.finger_floor_clearance) {
+        return "손가락이 바닥 여유 " + fmt(c.finger_floor_clearance) + " m 아래 (z=" + fmt(p.z()) + ")";
+      }
+    }
+  }
+  if (!keepout) {
+    return {};
+  }
+  struct Seg { std::string name; Eigen::Vector3d a, b; double radius; };
+  std::vector<Seg> segs;
+  for (size_t i = 1; i + 1 < pts.size(); ++i) {  // link3→link4, link4→link5, link5→tip
+    segs.push_back({pts[i].first + "→" + pts[i + 1].first, pts[i].second, pts[i + 1].second, 0.0});
+  }
+  // 윤곽은 표면 점: 상자 margin 을 finger_keepout_margin 으로 바꿔 비교 (hit 의 radius 는 margin 에 더해짐)
+  const double finger_radius = c.finger_keepout_margin - keepout->margin();
+  for (const auto & line : fingers) {
+    for (size_t i = 0; i + 1 < line.size(); ++i) {
+      segs.push_back({"손가락 윤곽", line[i], line[i + 1], finger_radius});
+    }
+  }
+  const double step = c.segment_step > 1e-4 ? c.segment_step : 1e-4;
+  for (const auto & s : segs) {
+    const int n = std::max(1, static_cast<int>(std::ceil((s.b - s.a).norm() / step)));
+    for (int k = 0; k <= n; ++k) {
+      const Eigen::Vector3d p = s.a + (s.b - s.a) * (static_cast<double>(k) / n);
+      const std::string hit = keepout->hit(p, s.radius);
+      if (!hit.empty()) {
+        return s.name + " 선분이 " + hit + " 상자와 충돌 (" + fmt(p.x()) + ", " + fmt(p.y()) + ", " + fmt(p.z()) + ")";
+      }
+    }
+  }
+  return {};
 }
 
 double finger_gap(const RobotModel & model, double q)

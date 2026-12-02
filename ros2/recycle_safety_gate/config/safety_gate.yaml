@@ -29,9 +29,17 @@ safety_gate:
       min_first_point_time: 0.5
       max_duration: 60.0
       check_collision: true
-      floor_clearance: 0.01
-      tip_floor_clearance: 0.0
-      sample_step: 0.02
+      floor_clearance: 0.01      # m, link2~link5 원점
+      tip_floor_clearance: 0.02  # m, end_effector_link 원점. grasp_depth 로 이보다 더 내려가면 거부
+      # 손가락 윤곽 점. 위에서(pitch 90°) 집으면 손끝이 tip 보다 약 0.021 m 낮다 → tip 높이 ≥ 약 0.026 m 라야 통과.
+      # mission.yaml 가장 낮은 grasp_height_m 은 0.030 (carton) → 여유 약 4 mm (grasp_depth 로 더 내리면 그만큼 줄고, 모자라면 계획 단계에서 거부). 낮추지 말 것 (손끝이 바닥을 누름).
+      # 손가락은 두 단 윤곽 (뿌리 블록 x ≤ 0.03·z ±0.029 / 손가락 x 0.03~0.065·z ±0.013, gripper_left_link 기준).
+      # 치수는 gripper_left_palm.stl 에서 읽은 추정값 (실물 미측정, recycle_kinematics ArmCollisionConfig).
+      # 아래 네 값은 manipulation.yaml(arm_task_server)·mission.yaml(grasp 검사) 과 같게 둔다
+      finger_floor_clearance: 0.005
+      finger_keepout_margin: 0.01  # m, 손가락 윤곽(표면 점)과 keepout 상자 원래 크기 사이 여유 (링크 중심선은 keepout.margin)
+      segment_step: 0.01         # m, link3→tip 선분·손가락 윤곽을 이 간격으로 keepout 상자와 검사
+      sample_step: 0.02          # rad, 관절 보간 샘플 간격
       stream_max_step: 0.1     # rad. 현재값 대비 이 이하만 스트림 걸음으로 본다
       input_topic: /arm_controller/joint_trajectory
       downstream_action: /arm_controller/follow_joint_trajectory

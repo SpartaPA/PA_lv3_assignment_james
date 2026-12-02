@@ -110,3 +110,74 @@ TEST_F(Planner, LiftFallsBackWhenHighPointUnreachable)
   const auto t = model->fk("base_footprint", "end_effector_link", plan.retreat.front().joints).translation();
   EXPECT_GE(t.z(), 0.033 + 0.045 - 1e-4);
 }
+
+// ---------------------------------------------------------------- 발제: 받침대 옆 파지 · 바닥 파지
+// 계획 전체(돌기 → 위 → pregrasp → 내려감 → 파지 → 들기 → 운반)를 Safety Gate 와 같은 방식으로 다시 본다:
+// 관절 보간 0.02 rad 간격, Gate keepout margin 0.02, 같은 충돌 함수 (safety_gate.yaml 기본값).
+class PlannerVsGate : public Planner
+{
+protected:
+  std::string gate_path(const Plan & plan, const JointValues & start)
+  {
+    const recycle_kinematics::KeepOut gate_keep(*model, {"base_link", "camera_link"}, 0.02);
+    recycle_kinematics::ArmCollisionConfig cfg;  // = safety_gate.yaml arm.*
+    JointValues from = start;
+    for (const auto * part : {&plan.approach, &plan.retreat}) {
+      for (const auto & wp : *part) {
+        double delta = 0.0;
+        for (const auto & n : kArmJoints) {
+          delta = std::max(delta, std::abs(wp.joints.at(n) - from.at(n)));
+        }
+        const int steps = std::max(1, static_cast<int>(std::ceil(delta / 0.02)));
+        for (int s = 1; s <= steps; ++s) {
+          JointValues q;
+          for (const auto & n : kArmJoints) {
+            q[n] = from.at(n) + (wp.joints.at(n) - from.at(n)) * s / steps;
+          }
+          const std::string why = planner->kinematics().collision(q, &gate_keep, cfg);
+          if (!why.empty()) {
+            return wp.label + ": " + why;
+          }
+        }
+        from = wp.joints;
+      }
+    }
+    return "";
+  }
+};
+
+TEST_F(PlannerVsGate, StationSideGraspFullSequence)
+{
+  // sim/p3_assets.py stations: EE x=-0.03, 받침대 물품 높이 0.145, 수평 접근. pregrasp 는 y-0.06 (차체 위)
+  for (double y : {0.26, 0.27}) {
+    const auto plan = planner->plan_pick(home, {-0.03, y, 0.145}, 0.0);
+    ASSERT_TRUE(plan.ok()) << y << ": " << plan.error;
+    bool has_pregrasp = false, has_lift = false;
+    for (const auto & wp : plan.approach) {has_pregrasp |= wp.label == "pregrasp";}
+    for (const auto & wp : plan.retreat) {has_lift |= wp.label == "lift";}
+    EXPECT_TRUE(has_pregrasp && has_lift) << y;
+    EXPECT_EQ(gate_path(plan, home), "") << y;
+    expect_valid(plan.approach, home);
+  }
+}
+
+TEST_F(PlannerVsGate, FloorTopDownGraspPasses)
+{
+  // 바닥에 누운 물품을 위에서 (mission.yaml 0.030~0.033, sim FLOOR_GRASP 최저 0.028)
+  for (double z : {0.028, 0.030, 0.033}) {
+    const auto plan = planner->plan_pick(home, {-0.06, 0.23, z}, M_PI / 2);
+    ASSERT_TRUE(plan.ok()) << z << ": " << plan.error;
+    EXPECT_EQ(gate_path(plan, home), "") << z;
+  }
+}
+
+TEST_F(PlannerVsGate, TooLowGraspRejected)
+{
+  // tip 0.02 는 지키지만 손끝(약 2 cm 아래)이 바닥 여유 0.005 아래 → 계획 단계에서 거부 (Gate 로 보내지 않음)
+  auto plan = planner->plan_pick(home, {-0.06, 0.23, 0.022}, M_PI / 2);
+  EXPECT_FALSE(plan.ok());
+  EXPECT_NE(plan.error.find("손가락"), std::string::npos) << plan.error;
+  // tip 자체가 여유 아래
+  plan = planner->plan_pick(home, {-0.06, 0.23, 0.01}, M_PI / 2);
+  EXPECT_FALSE(plan.ok());
+}

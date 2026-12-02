@@ -28,23 +28,20 @@ std::string check_grasp_point(
   if (sols.empty()) {
     return fmt(target) + " IK 해 없음";
   }
+  recycle_kinematics::ArmCollisionConfig cc;
+  cc.floor_clearance = p.floor_clearance;
+  cc.tip_floor_clearance = p.tip_floor_clearance;
+  cc.finger_floor_clearance = p.finger_floor_clearance;
+  cc.finger_keepout_margin = p.finger_keepout_margin;
+  cc.segment_step = p.segment_step;
+  std::string last;
   for (const auto & sol : sols) {
-    bool ok = true;
-    for (const auto & [name, pt] : arm.link_points(sol.values())) {
-      if (name != arm.tip() && pt.z() < p.floor_clearance) {
-        ok = false;
-        break;
-      }
-      if ((name == "link4" || name == "link5" || name == arm.tip()) && !keepout.hit(pt).empty()) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok) {
+    last = arm.collision(sol.values(), &keepout, cc);
+    if (last.empty()) {
       return "";
     }
   }
-  return fmt(target) + " IK 해는 있으나 모두 바닥/차체/카메라와 충돌";
+  return fmt(target) + " IK 해는 있으나 모두 바닥/차체/카메라와 충돌 (" + last + ")";
 }
 
 std::string check_grasp_cell(
