@@ -47,6 +47,7 @@
 #include "recycle_mission/mission_logic.hpp"
 #include "recycle_mission/mission_params.hpp"
 #include "recycle_mission/run_record.hpp"
+#include "recycle_mission/target_select_step.hpp"
 
 namespace recycle_mission
 {
@@ -94,6 +95,12 @@ public:
 
     tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
     tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_buffer_);
+    try {  // VLM 대상 선택 (vlm_select.*, target_select_step)
+      select_step_ = std::make_unique<TargetSelectStep>(*this, *tf_buffer_, p_.odom_frame, p_.map_frame, p_.base_frame);
+    } catch (const std::exception & e) {
+      RCLCPP_FATAL(get_logger(), "파라미터 오류: %s", e.what());
+      throw;
+    }
 
     cmd_pub_ = create_publisher<geometry_msgs::msg::TwistStamped>("/cmd_vel", 10);
     hb_pub_ = create_publisher<std_msgs::msg::Empty>("/safety/heartbeat", 10);
@@ -234,18 +241,25 @@ private:
     std::vector<Observation> frame;
     const std::string src = m.header.frame_id.empty() ? p_.odom_frame : m.header.frame_id;
     std::optional<geometry_msgs::msg::TransformStamped> tf;
+    const bool select_obs = state_ == State::SEARCH && observing_ &&
+      (now() - observe_since_).seconds() >= p_.observe_settle_s;  // VLM 대상 선택용 관측 프레임
     if (src != p_.odom_frame) {
-      try {
-        tf = tf_buffer_->lookupTransform(p_.odom_frame, src, tf2::TimePointZero);
+      try {  // 촬영 시각의 TF (VLM 선택 영상과 같은 시각의 위치)
+        tf = tf_buffer_->lookupTransform(p_.odom_frame, src, rclcpp::Time(m.header.stamp));
       } catch (const tf2::TransformException & e) {
         RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "물체 좌표 변환 실패 (%s→%s): %s",
           src.c_str(), p_.odom_frame.c_str(), e.what());
+        if (select_obs) {
+          select_step_->note_tf_fail();  // VLM 선택은 이 관측을 믿지 않는다 (보류)
+        }
         return;
       }
     }
     // stations: 지금 보는 받침대 위 물체만. 떨어뜨린 물체를 찾는 중이면 임시 바닥 영역(kDropRegion)만
     const std::string & label = drop_ ? kDropRegion : station_;
     const double tf_yaw = tf ? tf2::getYaw(tf->transform.rotation) : 0.0;
+    std::vector<TargetSelectStep::Box> boxes;  // VLM 대상 선택 후보의 영상 상자
+    std::vector<std::string> no_depth;          // 3D 위치 없는 탐지의 종류 (반사 필터 no_depth)
     for (const auto & o : m.objects) {
       if (stations() && o.source_label != label) {
         continue;
@@ -255,11 +269,16 @@ private:
         tf2::doTransform(o.position, pt, *tf);
       }
       if (!std::isfinite(pt.x) || !std::isfinite(pt.y)) {
+        no_depth.push_back(o.class_name);
         continue;
       }
       // 바닥에 누운 물체는 높이로 종류를 알 수 없다 → 떨어뜨린 종류로 본다
       const std::string cls = drop_ && stations() ? drop_->cls : o.class_name;
       frame.push_back({cls, pt.x, pt.y, pt.z, o.score, wrap_angle(o.axis_yaw_rad + tf_yaw), o.length_m});
+      boxes.push_back({cls, pt.x, pt.y, o.u_min, o.v_min, o.u_max, o.v_max});
+    }
+    if (select_obs) {
+      select_step_->note_frame(rclcpp::Time(m.header.stamp), std::move(boxes), no_depth);
     }
     const bool settled = (now() - observe_since_).seconds() >= p_.observe_settle_s;
     if (!observing_ || !settled) {
@@ -405,13 +424,23 @@ private:
         return "";
       }();
     const RunMeta meta = read_run_meta(*this);
-    const std::string meta_err = why.empty() ? check_run_meta(meta) : "";
+    std::string meta_err = why.empty() ? check_run_meta(meta) : "";
+    if (why.empty() && meta_err.empty()) {  // 평가 회차는 반사 필터·detector_guard 를 끌 수 없다
+      meta_err = eval_select_violation(meta.run_kind, select_step_->arena_enabled(), select_step_->detector_guard());
+    }
     if (!why.empty() || !meta_err.empty()) {
       msg = why.empty() ? "회차 조건 파라미터 오류: " + meta_err : why;
       RCLCPP_WARN(get_logger(), "시작 거부: %s", msg.c_str());
       return false;
     }
     begin_run(task, meta);
+    held_ = false;
+    absent_seen_ = false;
+    // 평가 회차는 VLM 대상 선택을 끌 수 없다 (vlm_select.enabled=false 여도 켬)
+    select_on_ = vlm_select_required(select_step_->enabled_param(), meta.run_kind);
+    if (select_on_ && !select_step_->enabled_param()) {
+      RCLCPP_WARN(get_logger(), "run_kind=eval: vlm_select.enabled=false 지만 VLM 대상 선택을 켬");
+    }
     clear_pending();
     cycle_ = succeeded_ = failed_ = 0;
     retries_.clear();
@@ -516,6 +545,7 @@ private:
     Instruction ins{task.text, task.interpretation, task.source, task.classes, task.stations, task.received};
     ParamSnapshot snap = param_snapshot_;
     snap.effective_sha256 = effective_params_sha256(*this);
+    snap.arena_polygon_sha256 = select_step_->polygon_sha256();
     run_.begin(meta, ins, now().seconds(), std::time(nullptr), snap);
     remaining_ = 0;
     unconfirmed_ = 0;
@@ -634,6 +664,8 @@ private:
   // 정지·E-stop: 바퀴 0, 진행 중 액션 취소, IDLE. how = 회차 결과 판정용 (HELD = VLM 보류로 멈춤)
   void abort_mission(const std::string & why, RunEnd how = RunEnd::ABORTED)
   {
+    select_step_->cancel();
+    held_ = false;  // 보류 중 /mission/stop → IDLE
     motion_.clear();
     request_stop();
     cancel_arm();
@@ -662,6 +694,7 @@ private:
     }
     write_mission_end(why, how, at);
     state_ = State::IDLE;
+    held_ = how == RunEnd::HELD;
     message_ = "중단: " + why;
     publish_status();
   }
@@ -687,7 +720,7 @@ private:
   {
     recycle_interfaces::msg::MissionStatus s;
     s.header.stamp = now();
-    s.state = to_string(state_);
+    s.state = held_ ? "HOLD" : to_string(state_);  // HOLD = VLM 보류로 멈춤 (안에서는 IDLE: 이동·팔 없음, 새 지시 받음)
     s.target_class = target_valid_ ? target_.cls : "";
     s.cycle = cycle_;
     s.succeeded = succeeded_;
@@ -1104,6 +1137,7 @@ private:
   // ---------------- SEARCH ----------------
   void enter_search()
   {
+    select_step_->cancel();
     merger_.clear();
     target_valid_ = false;
     cycle_open_ = false;
@@ -1136,6 +1170,10 @@ private:
       finish(false, odom_lost());
       return;
     }
+    if (select_step_->busy()) {  // VLM 대상 선택 응답 대기 (멈춘 채, Nav·팔 없음)
+      tick_select();
+      return;
+    }
     if (stations() && drop_) {
       tick_drop_search();
       return;
@@ -1150,7 +1188,7 @@ private:
       }
       observing_ = false;
       if (search_index_ + 1 >= search_positions_) {
-        select_and_finish();
+        select_on_ ? begin_select() : select_and_finish();
         return;
       }
       Pose2d g = *pose_;
@@ -1171,10 +1209,63 @@ private:
     }
   }
 
-  void select_and_finish()
+  // VLM 대상 선택 시작 (Nav 로 물품에 가기 전). 관측을 멈춘 뒤 부른다. 결과는 tick_select
+  void begin_select()
+  {
+    TargetSelectStep::Request q;
+    q.run_id = run_.run_id();
+    q.instruction = run_.instruction().text;
+    q.requested = only_;
+    q.run_kind = run_.meta().run_kind;
+    q.test_type = run_.meta().test_type;
+    // 최초 판단 = 이 회차에서 아직 수거를 마친 대상이 없음 (첫 사이클이 실패한 뒤의 부재도 보류)
+    q.ctx.first_selection = succeeded_ == 0;
+    // stations: 지금 받침대(아직 0) 말고도 안 본 곳이 있으면 부재 때 그쪽을 본다. test_type=full 일 때만
+    q.ctx.more_places = stations() && std::count(station_state_.begin(), station_state_.end(), 0) > 1;
+    q.ctx.allow_next_place = stations() && q.test_type == "full";
+    q.quality = select_params();
+    message_ = "VLM 대상 선택 중";
+    select_step_->start(merger_.clusters(), retries_, q);
+  }
+
+  void tick_select()
+  {
+    const auto r = select_step_->poll();
+    if (!r) {
+      return;
+    }
+    log_line(r->log_json);
+    const SelectDecision & d = r->decision;
+    RCLCPP_INFO(get_logger(), "VLM 대상 선택: %s — %s", to_string(d.action), d.detail.c_str());
+    switch (d.action) {
+      case SelectAction::GO: select_and_finish(d.cluster); break;
+      case SelectAction::HOLD: hold_mission(d.hold_reason, d.detail); break;
+      case SelectAction::NEXT_PLACE:
+      case SelectAction::DONE:
+        absent_seen_ = true;
+        if (stations()) {
+          station_state_[station_i_] = 1;
+          start_station();
+        } else {
+          finish(true, d.detail, false);
+        }
+        break;
+    }
+  }
+
+  // VLM 보류 (모호·부재·VLM 오류): 이동·팔 명령 없이 멈추고 새 지시 또는 /mission/stop 을 기다린다. 회차 결과 hold
+  void hold_mission(const std::string & reason, const std::string & detail)
+  {
+    const std::string why = "보류(" + reason + "): " + detail;
+    abort_mission(why, RunEnd::HELD);
+    message_ = why + " — 이동·팔 차단, 새 지시 또는 /mission/stop 대기";
+    publish_status();
+  }
+
+  void select_and_finish(std::optional<size_t> chosen = std::nullopt)
   {
     const auto & cs = merger_.clusters();
-    const auto idx = select_target(cs, *pose_, select_params(), retries_);
+    const auto idx = chosen ? chosen : select_target(cs, *pose_, select_params(), retries_);
     std::ostringstream o;
     o << "후보 " << cs.size() << " 묶음";
     if (!idx) {
@@ -2396,6 +2487,10 @@ private:
   {
     if (pending_search_done_) {
       pending_search_done_ = false;
+      if (select_on_ && absent_seen_ && succeeded_ == 0) {  // 부재로 넘긴 받침대만 있고 고른 적 없음 → 최초 판단 부재
+        hold_mission("absent", "남은 받침대 없음, VLM 이 지시에 맞는 물품을 찾지 못함");
+        return;
+      }
       finish(true, "모든 받침대 확인", false);
       return;
     }
@@ -2441,6 +2536,10 @@ private:
     observing_ = false;
     const auto & cs = merger_.clusters();
     remember_station(station_i_, cs);
+    if (select_on_) {
+      begin_select();
+      return;
+    }
     const auto idx = select_target(cs, *pose_, select_params(), retries_);
     if (!idx) {
       std::string seen;
@@ -2622,6 +2721,10 @@ private:
   bool verify_unobserved_ = false;  // 다음 finish(false) 가 VERIFY 관측 불가
   JsonlWriter orphan_log_;      // 회차 밖 개입 (log_dir/no_run/interventions.jsonl)
   bool vlm_rejected_ = false;
+  std::unique_ptr<TargetSelectStep> select_step_;
+  bool select_on_ = false;     // 이 회차에서 VLM 대상 선택을 쓰나 (eval 은 항상)
+  bool held_ = false;          // VLM 보류로 멈춤 (/mission/status state=HOLD)
+  bool absent_seen_ = false;   // 이 회차에서 VLM 이 부재로 넘긴 곳이 있음
   bool done_by_limit_ = false;  // 이번 DONE 이 max_cycles 때문 (회차 결과 cycle_limit)
   ParamSnapshot param_snapshot_;  // 시작 때 읽은 파라미터 파일 sha256·git commit (effective 는 회차마다)   // 다음 finish(false) 가 VLM 의 "대상 아님" 거부 (올바른 제외, 포기로 세지 않음)
   RunRecorder run_;

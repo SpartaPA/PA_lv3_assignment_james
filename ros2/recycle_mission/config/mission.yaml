@@ -109,6 +109,37 @@ mission_manager:
     vlm_service: /recycle/vlm_check
     vlm_timeout_s: 60.0
 
+    # VLM 대상 선택 (Nav 로 물품에 가기 전, 관측 끝에서 1회). vlm_verifier 의 /recycle/vlm_select 필요.
+    # 후보에 번호 상자를 그려 VLM 이 지시에 맞는 번호를 고르거나 모호·부재로 보류한다 (docs/mission_spec_v1.md 9절).
+    # 판단은 VLM 이 한다. 반사 필터는 번호 상자 후보만 줄이고, 탐지기 수는 보류 쪽으로만 쓴다.
+    # 모호·부재·VLM 오류·시간 초과·필터 충돌 → HOLD: 이동·팔 명령 없이 멈추고 새 지시 또는 /mission/stop 대기 (결과 hold).
+    # run_kind: eval 이면 enabled 와 관계없이 켜고, arena.enabled=false 나 detector_guard=false 면 회차 시작을 거부한다.
+    # 부재일 때 다른 받침대로 가는 것은 test_type: full + mode: stations 일 때만 (그 밖은 그 자리에서 보류).
+    vlm_select:
+      enabled: true
+      service: /recycle/vlm_select
+      timeout_s: 60.0            # vlm_verifier request_timeout_s (45) 보다 길게
+      # VLM 이 select 해도 탐지기 기준 요청 종류 후보가 1 개가 아니면 보류 (보류로만 바뀐다, 이동으로는 안 바뀜)
+      detector_guard: true
+      box_match_radius_m: 0.10   # 후보 묶음과 촬영 프레임 탐지 상자를 같은 물체로 볼 거리 (merge_radius_m 과 별도)
+      no_depth_hold_frames: 3    # 요청 종류가 3D 위치 없이 이 프레임 수 이상 탐지되면 보류 (투명 페트 등, filter_conflict)
+      tf_fail_hold_frames: 1     # 촬영 시각 TF 를 못 구해 버린 관측 프레임이 이만큼이면 보류 (vlm_error)
+      # 아크릴 벽 반사 필터 (VLM 에 묻기 전). 후보의 map 위치가 다각형 밖으로 margin_m 보다 멀면 뺀다 (여유는 바깥쪽).
+      # 로봇(base_footprint) 이 다각형 밖이면 좌표계가 지도와 안 맞는 것으로 보고 보류 (arena_map_mismatch).
+      arena:
+        enabled: true
+        # [임시값] 경기장 안쪽 경계 [x0, y0, x1, y1, ...] (map, m). 시뮬레이션 에셋 OUTER_C (4.434 × 6.334 m,
+        # sim/p3_assets.py arena()) 그대로이며 실물 경기장 실측 전이다. SLAM 지도가 나오면 지도 기준으로 바꾼다.
+        polygon: [0.0, 0.0, 4.434, 0.0, 4.434, 6.334, 0.0, 6.334]
+        margin_m: 0.05           # [임시값] 경계 밖으로 이 거리까지는 남긴다 (벽 두께·위치 오차)
+        # [임시값] 요청 종류 후보가 경계 밖 margin_m ~ conflict_band_m 에서 빠지면 진짜일 수 있어 보류 (filter_conflict)
+        conflict_band_m: 0.15
+      # 바닥 높이 검사 (선택). 물체 중심 z (map) 가 범위 밖이면 뺀다. 받침대 위 물품을 쓰는 동안은 끈다.
+      floor_check:
+        enabled: false
+        min_z_m: -0.05
+        max_z_m: 0.20            # [임시값] 세운 페트 0.21 m 의 중심 ≈ 0.105 m + 여유
+
     # 시작 시 grasp_cell 검사 (/robot_description, recycle_kinematics)
     check_grasp_ik: true
     keepout_margin_m: 0.025        # arm_task_server keepout_margin 과 같게 (manipulation.yaml)

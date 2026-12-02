@@ -40,7 +40,7 @@ TOPICS = [
     '/cmd_vel', '/safety/cmd_vel_out', '/safety/events', '/safety/status', '/safety/estop',
     # 인식 결과 (3D 결과 재생용) · VLM 원출력
     '/recycle/detections_2d', '/recycle/objects', '/recycle/bin_objects', '/recycle/floor_regions',
-    '/recycle/vlm_log',
+    '/recycle/vlm_log', '/recycle/vlm_select_image/compressed',  # VLM 대상 선택에 보낸 번호 상자 영상 (선택마다 1장)
     # 미션: 지시 · 상태 전이 · 회차 기록 (시작·사이클·개입·끝)
     '/mission/instruction', '/mission/status', '/mission/run_log',
     # 조작

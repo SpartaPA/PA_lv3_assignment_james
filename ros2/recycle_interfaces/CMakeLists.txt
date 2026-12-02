@@ -12,11 +12,13 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   msg/SafetyStatus.msg
   msg/MissionStatus.msg
   msg/VlaResult.msg
+  msg/TargetCandidate.msg
   action/ArmTask.action
   srv/CheckObject.srv
   srv/Collect.srv
   srv/Intervention.srv
   srv/VlaEnable.srv
+  srv/SelectTarget.srv
   DEPENDENCIES builtin_interfaces std_msgs geometry_msgs)
 ament_export_dependencies(rosidl_default_runtime)
 ament_package()
