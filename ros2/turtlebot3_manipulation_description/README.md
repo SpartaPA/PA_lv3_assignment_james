@@ -2,11 +2,9 @@
 
 
 - Onshape로 다시 만든 실물 팔 메시를 쓴다. 손목 회전(J5) 모터 없음, 그리퍼는 크랭크·로드 링크 포함, 라이다는 LDS-03 메시.
-- 이 패키지만으로는 로봇이 안 움직인다. 튜터님 레포(`SpartaPA/waffle-mpx-lyrical`)의 아래 패키지가 같이 필요하다.
-  - `turtlebot3_manipulation_bringup`, `turtlebot3_manipulation_moveit_config`
-  - `turtlebot3_manipulation_hardware` (`ros2_control` xacro가 이 플러그인을 부른다)
-  - `topic_based_ros2_control` (Isaac 시뮬 모드)
-- 튜터님 레포의 같은 이름 패키지를 지우고 이걸로 바꿔 넣는다 (둘 다 있으면 이름이 겹침).
+- 함께 쓰는 패키지는 이 저장소 `ros2/` 에 같이 들어 있다: `turtlebot3_manipulation_bringup`, `turtlebot3_manipulation_hardware`
+  (`ros2_control` xacro 가 이 플러그인을 부른다), `topic_based_ros2_control` (Isaac 시뮬 모드). 실제 기동은 `recycle_bringup/robot.launch.py`.
+- MoveIt 설정(`turtlebot3_manipulation_moveit_config`)은 이 저장소에 없다 (쓰려면 아래 move_group 수정 참고).
 
 ## 손목 D435 (12-02)
 
@@ -19,7 +17,7 @@ D435 는 차체 앞이 아니라 손목(link5 위 브라켓)에 달려 있다. `
 - 손목 모드에서 joint4 하한 -1.30 rad: 브라켓-link4 간격이 -1.30 에서 10.4 mm, -1.60 에서 닿음 (우리 모델 계산, MoveIt 시뮬에서도 같음).
   URDF 와 ros2_control 둘 다.
 - `launch/model.launch.py` 는 `wrist_d435:=...` 를 넘긴다.
-- **튜터님 레포 쪽 두 파일도 고쳐야 한다** (이 묶음에 고친 파일이 들어 있음). 안 고치면 로봇 모델은 손목형인데 MoveIt SRDF 는 차체형이라
+- (팀 zip 기준 메모) **bringup·MoveIt 쪽 두 파일도 고쳐야 한다** — `turtlebot3_manipulation_bringup` 은 이 저장소에 고친 것이 들어 있음. 안 고치면 로봇 모델은 손목형인데 MoveIt SRDF 는 차체형이라
   시작 자세부터 `link5-wrist_bracket` 자기충돌로 막힌다.
   - `turtlebot3_manipulation_bringup/launch/robot.launch.py`: `DeclareLaunchArgument('wrist_d435', default_value='true')`
     추가, xacro mappings 에 `'wrist_d435': str(arg('wrist_d435').lower() in ('true', '1')).lower()`.

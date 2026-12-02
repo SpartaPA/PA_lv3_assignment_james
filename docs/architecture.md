@@ -4,7 +4,7 @@
 
 | 노드 | 패키지 | 언어 | 기본 실행 위치 |
 |---|---|---|---|
-| waffle 하드웨어·컨트롤러, LiDAR, D435 | waffle-mpx-lyrical (재사용) | C++ | Pi |
+| waffle 하드웨어·컨트롤러, LiDAR, D435 | turtlebot3_manipulation_{hardware,bringup}, coin_d4_driver, realsense2_camera (저장소 `ros2/`) | C++ | Pi |
 | `safety_gate` | recycle_safety_gate | C++ | **Pi** (Wi-Fi 가 끊겨도 동작해야 함) |
 | `arm_task_server` | recycle_manipulation | C++ | Pi |
 | 2D 탐지기 (미정, todo.md #2) / `sim_color_detector` (시뮬레이션 전용) | recycle_perception_py | Python | 노트북 GPU |

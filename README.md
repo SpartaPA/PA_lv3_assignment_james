@@ -2,8 +2,8 @@
 
 TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3)에 놓인 **알루미늄 캔 · 빈 페트병(500 ml) · 우유 종이팩**을
 찾아 집고 종류별 수거함에 넣는 ROS 2 Lyrical 프로젝트입니다. 말로 지시합니다 ("종이팩 수거해줘").
-로봇 모델·드라이버·컨트롤러는 [SpartaPA/waffle-mpx-lyrical](https://github.com/SpartaPA/waffle-mpx-lyrical) 를 **수정 없이** 쓰고,
-이 저장소는 그 위에 Safety Gate · 팔 작업 · 인지 · VLM · 미션을 얹습니다.
+로봇 모델(팀 URDF 12-02, 손목 D435)·모터/LiDAR 드라이버·컨트롤러 설정까지 이 저장소 하나에 들어 있고 (따로 받을 저장소 없음),
+그 위에 Safety Gate · 팔 작업 · 인지 · VLM · 미션을 얹습니다.
 
 > **팀 공유 문서**: [docs/overview2.html](docs/overview2.html) — 노드 구조, 상세 명세, 실행 방법, TODO, 지금까지 결과.
 > 실물 로봇을 켜기 전에 [KNOWN_ISSUES.md](KNOWN_ISSUES.md) 와 [docs/real_robot_test.md](docs/real_robot_test.md) 를 읽어 주세요.
@@ -13,13 +13,13 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 
 | 경로 | 내용 |
 |---|---|
-| `ros2/` | ROS 2 패키지 8개 (아래 표) |
-| `sim/` | Isaac Sim 시뮬레이션: 한 줄 실행(`console.sh`, `run.sh`), 장면, 시나리오, 결과 판정 |
+| `ros2/` | ROS 2 패키지 (아래 표) |
+| `sim/` | Isaac Sim 시뮬레이션: 한 줄 실행(`console.sh`, `run.sh`), 장면, 시나리오, 결과 판정, 센서·명령 브리지(`isaac_bridge/`) |
+| `learning/` | VLA 실행기(`ros_policy.py`)·정책·체크포인트 |
 | `docs/` | 팀 공유 문서(overview2.html), 실물 시험 절차, 구조 |
 | `tools/` | 보조: 실물 터미널 환경(`robot_env.bash`), URDF 펼치기, mock 시험, 오프라인 분석과 그 입력(카메라·물품 치수, `tools/analysis/`) |
 | `models/arena/` | 발제 경기장 에셋 (맵·받침대·수거함·물품·회차, project3_isaac_assets 원본 그대로) |
-| `models/robot/` | 로봇 URDF (upstream 9fbf0c1 에서 펼친 한 벌, 테스트·분석용) |
-| `waffle.repos` | upstream 고정 커밋 (9fbf0c1) |
+| `models/robot/` | 로봇 URDF (`ros2/turtlebot3_manipulation_description` 을 펼친 한 벌, 테스트·분석용) |
 
 | 패키지 | 언어 | 역할 |
 |---|---|---|
@@ -31,6 +31,10 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 | `recycle_perception_py` | Python | VLM 물체 확인 (Ollama) |
 | `recycle_mission` | C++ | 미션: 대기열 · 받침대 선택 · 집기 · 운반 · 확인 |
 | `recycle_bringup` | launch·설정 | 로봇 / Nav2 / 기록 launch, 지도, **주행 속도(`config/drive_speed.yaml`)** |
+| `turtlebot3_manipulation_description` | URDF·메시 | 로봇 모델 (팀 URDF 12-02: 손목 D435, Onshape 팔·그리퍼, LDS-03) |
+| `turtlebot3_manipulation_hardware` | C++ | ros2_control 하드웨어 플러그인 (OpenCR·다이나믹셀) |
+| `turtlebot3_manipulation_bringup` | 설정 | 컨트롤러 설정(`hardware_controller_manager.yaml`: 바퀴·팔·그리퍼), `nav2.yaml`, 텔레옵 |
+| `dynamixel_sdk` · `coin_d4_driver` · `topic_based_ros2_control` | C++ | 다이나믹셀 통신 · LDS-03 LiDAR · Isaac↔ros2_control |
 
 ## 설치 (docker 없이, PC 에 직접)
 
@@ -38,25 +42,22 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 
 ```bash
 mkdir -p ~/lv3_ws && cd ~/lv3_ws
-git clone https://github.com/SpartaPA/PA_lv3_assignment_james.git
-vcs import src < PA_lv3_assignment_james/waffle.repos     # upstream waffle-mpx-lyrical @ 9fbf0c1 → 모두 같은 로봇 모델(URDF)
-rosdep install --from-paths src PA_lv3_assignment_james --ignore-src -y
+git clone https://github.com/SpartaPA/PA_lv3_assignment_james.git   # 로봇 모델·드라이버 포함, 따로 받을 것 없음
+rosdep install --from-paths PA_lv3_assignment_james --ignore-src -y -r
 source /opt/ros/lyrical/setup.bash
 colcon build --symlink-install
 ollama pull qwen3-vl:4b                     # 기본 VLM (다른 모델로 바꾸는 법은 아래)
 ```
 
 빌드가 막히면:
-- **Cartographer 가 없다** (`ros-lyrical-cartographer-ros` 를 못 찾음, Lyrical apt 에 없음): 필요한 것만 빌드 (발제는 실물 SLAM 지도를 요구 — 방식은 todo 18절)
-  `colcon build --symlink-install --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py`
-  (rosdep 은 `-r --skip-keys "cartographer cartographer_ros cartographer_ros_msgs"`)
-- **`control_msgs` · `nav2_msgs` · `vision_msgs` 를 못 찾음** (ROS 를 apt 가 아니라 소스로 설치한 PC): 같은 버전 소스를 받아 함께 빌드
-  `mkdir -p src/deps && vcs import src/deps < PA_lv3_assignment_james/tools/ros_deps_source.repos` (빌드·단위 테스트용. 시뮬레이션 실행에는 Nav2·ros2_control 설치가 필요)
+- 필요한 것만 빌드: `colcon build --symlink-install --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py`
+- **`control_msgs` · `nav2_msgs` · `vision_msgs` 를 못 찾음**: apt 로 설치
+  `sudo apt install ros-lyrical-control-msgs ros-lyrical-nav2-msgs ros-lyrical-vision-msgs`
 - **`Killed signal terminated program cc1plus`** (라즈베리파이 등 메모리 부족): `MAKEFLAGS=-j1 colcon build --executor sequential ...`
 - **라즈베리파이**: 확인된 순서와 증상별 해결은 아래 [실물 로봇 (Pi)](#실물-로봇-pi) 의 "빌드"
 
-**로봇 URDF**: 저장소 `models/robot/turtlebot3_manipulation_9fbf0c1.urdf` 에 있습니다 (upstream 고정 커밋 9fbf0c1 에서 펼친 것).
-시뮬레이션은 같은 커밋의 xacro 에서 매번 같은 URDF 를 다시 만들고, 메시는 `vcs import` 로 받은 upstream 에서 읽으므로 모든 PC 가 같은 로봇이 됩니다.
+**로봇 URDF**: xacro·메시는 `ros2/turtlebot3_manipulation_description/` (팀 URDF 12-02, 손목 D435).
+`models/robot/turtlebot3_manipulation_wrist_d435.urdf` 는 그것을 펼친 한 벌 (`tools/expand_urdf.sh`). 저장소 하나만 받으면 모든 PC 가 같은 로봇이 됩니다.
 
 경로가 다르면 `PA_lv3_assignment_james/sim/sim.env` 를 고칩니다: `LV3_WS` (워크스페이스), `ISAAC_PYTHON` (Isaac Sim 파이썬).
 
@@ -144,16 +145,13 @@ ls -l /dev/ttyACM0 /dev/ttyUSB0       # 포트가 다르면 launch 인자로 지
 
 ### 2. 빌드
 
-받은 저장소 폴더를 그대로 워크스페이스로 씁니다 (upstream 은 `src/`, 빌드 결과 `build/` `install/` `log/` 는 `.gitignore` 가 제외). **폴더를 옮기지 마세요.**
+받은 저장소 폴더를 그대로 워크스페이스로 씁니다 (빌드 결과 `build/` `install/` `log/` 는 `.gitignore` 가 제외). **폴더를 옮기지 마세요.**
 
 ```bash
 mkdir -p ~/git && cd ~/git
 git clone https://github.com/SpartaPA/PA_lv3_assignment_james.git
 cd PA_lv3_assignment_james
-mkdir -p src && vcs import src < waffle.repos                     # waffle-mpx-lyrical @ 9fbf0c1 (src 폴더가 먼저 있어야 함)
-rosdep install --from-paths src ros2 --ignore-src -y -r \
-  --skip-keys "cartographer cartographer_ros cartographer_ros_msgs"
-touch src/waffle-mpx-lyrical/turtlebot3_manipulation_cartographer/COLCON_IGNORE
+rosdep install --from-paths ros2 --ignore-src -y -r
 source /opt/ros/lyrical/setup.bash
 MAKEFLAGS=-j1 colcon build --symlink-install --executor sequential
 echo "export WAFFLE_WS=$HOME/git/PA_lv3_assignment_james; source \$WAFFLE_WS/tools/robot_env.bash" >> ~/.bashrc
@@ -163,9 +161,7 @@ echo "export WAFFLE_WS=$HOME/git/PA_lv3_assignment_james; source \$WAFFLE_WS/too
 
 | 증상 | 원인 · 해결 |
 |---|---|
-| `vcs import: error: ... Path 'src' does not exist` | `mkdir -p src` 를 먼저 |
-| rosdep: `Unable to locate package ros-lyrical-cartographer-ros` | Lyrical apt 에 Cartographer 가 없음 → `--skip-keys` 로 건너뜀 (SLAM 방식은 todo 18절에서 결정) |
-| `Could not find CARTOGRAPHER_ROS_INCLUDE` | 위 `COLCON_IGNORE` 로 그 upstream 패키지를 빌드에서 뺌 (우리 git 에는 안 잡힘) |
+| 예전 `src/waffle-mpx-lyrical` 이 워크스페이스에 남아 있음 | 같은 이름 패키지가 둘이라 colcon 이 거부 → 그 폴더와 `build/` `install/` 의 `turtlebot3_manipulation_*` 등을 지우고 다시 빌드 |
 | `c++: fatal error: Killed signal terminated program cc1plus` | 메모리 부족. `MAKEFLAGS=-j1 ... --executor sequential`, 그래도 나면 스왑을 늘림 |
 | `ament_cmake_symlink_install_directory() can't find .../recycle_manipulation/config` | 예전 develop 의 버그 (PR #3 에서 고침). `git pull` |
 | `CMake Deprecation Warning`, `parameter passing ... changed in GCC 10.1`, `tests_require` | 경고일 뿐. 마지막 `Summary: N packages finished` 에 Failed 가 없으면 성공 |
