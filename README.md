@@ -79,7 +79,9 @@ ollama pull <모델이름>                          # 영상을 받는(vision) �
 VLM_MODEL=<모델이름> sim/console.sh            # 이번 실행만
 ```
 
-계속 쓰려면 `sim/sim.env` 의 `VLM_MODEL=` 한 줄을 바꿉니다. 물체 확인 · 명령 해석 · 장면 질문이 모두 이 모델을 씁니다.
+계속 쓰려면 `sim/sim.env` 의 `VLM_MODEL=` 한 줄을 바꿉니다. 물체 확인 · 장면 질문이 이 모델을 씁니다.
+자연어 명령 해석은 `SAY_MODEL` (기본 `qwen3-vl:4b-instruct`, 비우면 `VLM_MODEL`). 먼저 `ollama pull qwen3-vl:4b-instruct`.
+모델 비교: `python3 sim/say_bench.py <모델> [<모델> ...]` (명령 문장 18개 정답률·시간).
 Ollama 가 다른 PC 에 있으면 `OLLAMA_URL` 을 바꿉니다.
 
 ## 실물 로봇 (Pi)

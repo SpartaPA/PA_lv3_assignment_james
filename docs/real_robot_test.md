@@ -3,6 +3,10 @@
 mock 에서 통과한 것은 배선·거부 동작뿐입니다. 실물에서는 **한 단계씩** 확인하고 다음으로 넘어갑니다.
 각 단계 결과(통과/실패, 측정값)를 기록해 두세요.
 
+측정값은 `tools/measure/measurements.yaml` 에 적고 `python3 tools/measure/check_measurements.py` 로 코드 값과 비교합니다.
+로봇을 켜고 읽는 값(깊이 최소거리·위치, LiDAR 각, 오도메트리, 그리퍼 간격)은 `python3 tools/measure/measure_ros.py <depth|point|scan|odom|gripper>`
+(토픽 구독만 — 로봇은 텔레옵·Gate 액션으로 사람이 움직입니다).
+
 ## 0. 시작 전 (매번)
 
 - [ ] OpenCR 전원 스위치에 손이 닿는다. 이상하면 **전원부터 끈다** (소프트웨어 E-stop 은 보조).

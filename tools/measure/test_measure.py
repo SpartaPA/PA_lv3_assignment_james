@@ -1,0 +1,213 @@
+"""측정 도구 테스트 (표준 unittest, ROS 불필요).
+
+  python3 -m unittest discover -s tools/measure -v
+"""
+import copy
+import math
+import os
+import sys
+import unittest
+
+import numpy as np
+import yaml
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import check_measurements as cm  # noqa: E402
+import measure_ros as mr  # noqa: E402
+
+# 지금 코드·URDF 값과 같게 채운 실측표 (모두 "일치" 가 나와야 함)
+MATCHING = {
+    "robot": {"wheel_diameter_mm": 66.0, "wheel_center_distance_mm": 288.0, "wheel_outer_y_mm": 153.0,
+              "body_front_mm": 125.0, "body_rear_mm": 205.0, "body_half_width_mm": 160.0},
+    "camera": {"lens_x_mm": 121.1, "lens_y_mm": 32.5, "lens_z_mm": 87.5, "pitch_down_deg": 0.0,
+               "depth_min_mm": 280.0,
+               "depth_samples": [{"tape_x_mm": 500, "tape_y_mm": 0, "read_x_mm": 505, "read_y_mm": -5}]},
+    "lidar": {"center_x_mm": -24.0, "center_z_mm": 132.0, "yaw_offset_deg": 0.0},
+    "arm": {"joint1_x_mm": -80.0, "joint1_y_mm": 0.0},
+    "gripper": {"samples": []},
+    "odometry": {"straight": [{"odom_mm": 1000, "tape_mm": 1000}],
+                 "rotation": [{"odom_deg": 360, "actual_deg": 360}]},
+    "objects": {
+        "can": {"diameter_mm": 66.0, "height_mm": 122.0, "mass_g": 15},
+        "pet": {"diameter_mm": 65.0, "height_mm": 205.0, "cap_diameter_mm": 30.0, "mass_g": 20},
+        "carton": {"width_mm": 60.0, "depth_mm": 60.0, "height_mm": 100.0, "mass_g": 12},
+    },
+}
+
+
+class TestCheck(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.code = cm.load_code(cm.DEFAULT_URDF)
+
+    def rows(self, meas):
+        return cm.run_checks(meas, self.code)
+
+    def find(self, rows, group, item_prefix):
+        hits = [r for r in rows if r.group == group and r.item.startswith(item_prefix)]
+        self.assertTrue(hits, f"{group}/{item_prefix} 없음")
+        return hits[0]
+
+    def test_template_all_missing(self):
+        with open(os.path.join(HERE, "measurements.yaml")) as f:
+            rows = self.rows(yaml.safe_load(f))
+        self.assertTrue(rows)
+        self.assertTrue(all(r.verdict == cm.MISSING for r in rows), [r for r in rows if r.verdict != cm.MISSING])
+
+    def test_matching_values_agree(self):
+        rows = self.rows(MATCHING)
+        bad = [r.item for r in rows if r.verdict == cm.DIFF]
+        # d435.yaml min_z_m 0.28 과 perception.yaml min_depth_m 0.2 는 지금 설정끼리 어긋나 있다 (실측으로 정할 값)
+        self.assertEqual(bad, ["localizer min_depth_m"])
+        # 누운 물체가 LiDAR 높이 아래라는 경고는 지금 설계의 사실 (todo 9절) → 위험으로 나와야 함
+        self.assertEqual(self.find(rows, "LiDAR", "누운 물체").verdict, cm.DANGER)
+
+    def test_footprint_smaller_than_robot_is_danger(self):
+        m = copy.deepcopy(MATCHING)
+        m["robot"]["body_front_mm"] = 160.0
+        self.assertEqual(self.find(self.rows(m), "차체", "앞 끝").verdict, cm.DANGER)
+
+    def test_wheel_radius_diff(self):
+        m = copy.deepcopy(MATCHING)
+        m["robot"]["wheel_diameter_mm"] = 64.0
+        self.assertEqual(self.find(self.rows(m), "차체", "바퀴 반지름").verdict, cm.DIFF)
+
+    def test_camera_mount_suggestion(self):
+        m = copy.deepcopy(MATCHING)
+        m["camera"]["lens_z_mm"] = 107.5  # 20 mm 높음 → mount z 0.065 + 0.020
+        r = self.find(self.rows(m), "D435", "렌즈 z")
+        self.assertEqual(r.verdict, cm.DIFF)
+        self.assertIn("0.0850", r.note)
+
+    def test_lidar_yaw_sign(self):
+        m = copy.deepcopy(MATCHING)
+        m["lidar"]["yaw_offset_deg"] = 5.0  # 정면 물체가 +5° 로 보임 → offset = -5°
+        r = self.find(self.rows(m), "LiDAR", "정면 물체")
+        self.assertEqual(r.verdict, cm.DIFF)
+        self.assertIn(f"{-math.radians(5):.4f}", r.note)
+
+    def test_gripper_offset_and_fit(self):
+        robot = self.code.robot
+        off = 0.005
+        m = copy.deepcopy(MATCHING)
+        m["gripper"]["samples"] = [{"joint_m": q, "inner_gap_mm": (mr_gap(robot, q) - 2 * off) * 1000}
+                                   for q in (-0.01, 0.005, 0.019)]
+        mean, spread = cm.finger_offset(m["gripper"]["samples"], robot)
+        self.assertAlmostEqual(mean, off, places=6)
+        self.assertLess(spread, 1e-9)
+        rows = self.rows(m)
+        # 최대 안쪽 간격 80 - 10 = 70 mm: 캔 66 + 여유 10 > 70 → 위험, 뚜껑 30 → 가능
+        self.assertEqual(self.find(rows, "그리퍼", "can diameter").verdict, cm.DANGER)
+        self.assertEqual(self.find(rows, "그리퍼", "pet cap_diameter").verdict, cm.OK)
+
+    def test_odometry_error(self):
+        m = copy.deepcopy(MATCHING)
+        m["odometry"]["rotation"] = [{"odom_deg": 360, "actual_deg": 350}]  # +2.9 %
+        rows = self.rows(m)
+        self.assertEqual(self.find(rows, "오도메트리", "회전 오차").verdict, cm.DIFF)
+        self.assertIn(self.find(rows, "오도메트리", "파지 자리").verdict, (cm.DIFF, cm.DANGER))
+
+    def test_overweight(self):
+        m = copy.deepcopy(MATCHING)
+        m["objects"]["can"]["mass_g"] = 600
+        self.assertEqual(self.find(self.rows(m), "물체 can", "무게").verdict, cm.DANGER)
+
+    def test_depth_sample_recomputed_with_new_urdf(self):
+        """측정 때 URDF 와 비교 URDF 가 달라도 카메라 원값으로 다시 계산 (다시 잴 필요 없음)."""
+        import tempfile
+        robot = self.code.robot
+        frame = "camera_color_optical_frame"
+        t = robot.fk("base_footprint", frame)
+        truth = np.array([0.500, 0.000, 0.050])               # 줄자로 잰 물체 앞면 (base_footprint)
+        cam = t[:3, :3].T @ (truth - t[:3, 3])                # 카메라가 본 원값
+        sample = {"tape_x_mm": 500, "tape_y_mm": 0, "read_x_mm": 500, "read_y_mm": 0,
+                  "cam_mm": [float(v * 1000) for v in cam], "frame": frame}
+        rx, ry = cm.recompute_read(sample, robot)
+        self.assertAlmostEqual(rx, 500, delta=0.5)
+        self.assertAlmostEqual(ry, 0, delta=0.5)
+        # 새 URDF: 카메라 장착 joint 를 앞으로 20 mm → 같은 원값이 20 mm 앞으로 계산돼야 함
+        chain = robot.chain("base_footprint", frame)
+        mount = next(j for j in chain if j.type == "fixed" and "camera" in j.child)
+        with open(cm.DEFAULT_URDF) as f:
+            text = f.read()
+        old_xyz = " ".join(f"{v:g}" for v in mount.xyz)
+        import re
+        pat = re.compile(r'(<joint name="%s"[^>]*>.*?<origin[^>]*xyz=")([^"]*)(")' % re.escape(mount.name), re.S)
+        m = pat.search(text)
+        self.assertIsNotNone(m, old_xyz)
+        xyz = [float(v) for v in m.group(2).split()]
+        moved = pat.sub(lambda g: g.group(1) + f"{xyz[0] + 0.02} {xyz[1]} {xyz[2]}" + g.group(3), text, count=1)
+        with tempfile.NamedTemporaryFile("w", suffix=".urdf", delete=False) as f:
+            f.write(moved)
+        try:
+            new_robot = cm.Robot.from_file(f.name)
+            rx2, ry2 = cm.recompute_read(sample, new_robot)
+        finally:
+            os.unlink(f.name)
+        self.assertAlmostEqual(rx2 - rx, 20, delta=0.5)
+        self.assertAlmostEqual(ry2, ry, delta=0.5)
+        # 원값이 없거나 프레임이 없는 URDF 면 측정 때 읽은 값 그대로
+        self.assertEqual(cm.recompute_read({"read_x_mm": 7, "read_y_mm": 8}, robot), (7.0, 8.0))
+        self.assertEqual(cm.recompute_read(dict(sample, frame="no_such_frame"), robot), (500.0, 0.0))
+
+    def test_main_runs(self):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cm.main(["--hide-missing"]), 0)
+
+
+def mr_gap(robot, q):
+    from grip_check import finger_gap
+    return finger_gap(robot, q)
+
+
+class TestRosMath(unittest.TestCase):
+    def test_depth_roi(self):
+        d = np.zeros((10, 10), np.uint16)
+        d[4:7, 4:7] = 500
+        z, ratio = mr.depth_roi_stats(d, 5, 5, 1, 0.001)
+        self.assertAlmostEqual(z, 0.5)
+        self.assertEqual(ratio, 1.0)
+        z, ratio = mr.depth_roi_stats(np.zeros((10, 10), np.uint16), 5, 5, 1, 0.001)
+        self.assertIsNone(z)
+        self.assertEqual(ratio, 0.0)
+
+    def test_deproject_center(self):
+        k = [600, 0, 320, 0, 600, 240, 0, 0, 1]
+        np.testing.assert_allclose(mr.deproject(320, 240, 1.0, k), [0, 0, 1])
+        np.testing.assert_allclose(mr.deproject(380, 240, 1.0, k), [0.1, 0, 1])
+
+    def test_optical_to_base(self):
+        # 광학 프레임 z(앞) → base x(앞): URDF optical rpy (-pi/2, 0, -pi/2) 의 쿼터니언 (-0.5, 0.5, -0.5, 0.5)
+        q = (-0.5, 0.5, -0.5, 0.5)
+        np.testing.assert_allclose(mr.quat_rotate(q, np.array([0, 0, 1.0])), [1, 0, 0], atol=1e-9)
+        np.testing.assert_allclose(mr.quat_rotate(q, np.array([1.0, 0, 0])), [0, -1, 0], atol=1e-9)
+
+    def test_yaw_accumulator_full_turn(self):
+        acc = mr.YawAccumulator(0.0)
+        for i in range(1, 73):  # 5° 씩 360°
+            acc.add(mr.wrap(math.radians(5 * i)))
+        self.assertAlmostEqual(math.degrees(acc.total), 360.0, places=6)
+
+    def test_front_object_angle(self):
+        n = 360
+        inc = 2 * math.pi / n
+        ranges = [float("inf")] * n
+        for i in (3, 4, 5):  # 3~5° 에 0.5 m 물체
+            ranges[i] = 0.5
+        ranges[180] = 0.2  # 뒤쪽 (창 밖)
+        ang, r = mr.front_object_angle(ranges, 0.0, inc, 0.12, 3.5, math.radians(30))
+        self.assertAlmostEqual(math.degrees(ang), 4.0, places=6)
+        self.assertAlmostEqual(r, 0.5)
+        # 0° 를 가로지르는 물체 (359, 0, 1)
+        ranges = [float("inf")] * n
+        for i in (359, 0, 1):
+            ranges[i] = 0.5
+        ang, _ = mr.front_object_angle(ranges, 0.0, inc, 0.12, 3.5, math.radians(30))
+        self.assertAlmostEqual(math.degrees(ang), 0.0, places=6)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -18,6 +18,7 @@ import os
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -115,7 +116,13 @@ def interpret(text, url, model, names):
                                  {'Content-Type': 'application/json'})
     t = time.time()
     out = json.load(urllib.request.urlopen(req, timeout=90))['message']['content']
-    cmd = json.loads(out)
+    try:
+        cmd = json.loads(out)
+        if not isinstance(cmd, dict):
+            raise ValueError('JSON 객체가 아님')
+    except ValueError:  # 빈 답·깨진 JSON (qwen3-vl:4b 가 "저거 치워" 에 37 s 뒤 빈 답) → 실행하지 않고 되묻기
+        return ({'action': 'none', 'place': '', 'classes': [], 'stations': [], 'question': '', 'clear': False,
+                 'reask': '', 'reason': f'해석 결과가 JSON 이 아님: {out[:120]!r}'}, time.time() - t)
     # 스키마를 어긴 답은 실행하지 않는다
     classes = cmd.get('classes') or []
     bad = (cmd.get('action') not in ACTIONS or (cmd['action'] == 'go' and cmd.get('place') not in names)
@@ -144,7 +151,7 @@ def main():
     ap.add_argument('--dry-run', action='store_true', help='해석만 하고 실행하지 않음')
     args = ap.parse_args()
     url = os.environ.get('OLLAMA_URL', 'http://localhost:11434')
-    model = os.environ.get('VLM_MODEL', 'qwen3-vl:4b')
+    model = os.environ.get('SAY_MODEL') or os.environ.get('VLM_MODEL') or 'qwen3-vl:4b-instruct'
     container = os.environ.get('ROS_CONTAINER', 'isaacRosDocker')
     domain = os.environ.get('SIM_DOMAIN_ID', '99')
 
@@ -163,8 +170,16 @@ def main():
         return 0 if args.dry_run else subprocess.call([os.path.join(HERE, 'ask_vlm.sh'), args.text])
 
     pl = places()
-    print(f'명령 해석 중 ({model}, 보통 5~40 초)...', flush=True)
-    cmd, dt = interpret(args.text, url, model, list(pl))
+    print(f'명령 해석 중 ({model})...', flush=True)
+    try:
+        cmd, dt = interpret(args.text, url, model, list(pl))
+    except urllib.error.HTTPError as e:  # 404 = 모델 없음 (SAY_MODEL 을 pull 안 함)
+        hint = f" — 'ollama pull {model}' 또는 sim/sim.env 의 SAY_MODEL 비우기" if e.code == 404 else ''
+        print(f'명령 해석 실패: Ollama {e.code} ({model}){hint}. 아무것도 실행하지 않았습니다.')
+        return 4
+    except (urllib.error.URLError, TimeoutError, OSError, KeyError, ValueError) as e:
+        print(f'명령 해석 실패: {type(e).__name__}: {e} (Ollama {url} 가 떠 있는지 확인). 아무것도 실행하지 않았습니다.')
+        return 4
     print(f'해석 ({model}, {dt:.1f} s): {json.dumps(cmd, ensure_ascii=False)}')
     action = cmd['action']
     # 검증: 확실하지 않거나 문장에 근거가 없으면 움직이지 않고 다시 묻는다

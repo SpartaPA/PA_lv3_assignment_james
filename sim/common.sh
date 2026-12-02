@@ -10,6 +10,7 @@ SIM_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SIM_DIR")"
 # 명령줄에서 준 값이 sim.env 보다 우선 (예: VLM_MODEL=qwen3-vl:8b sim/console.sh, TRUTH_HZ=10 sim/run.sh)
 _CALLER_VLM_MODEL="${VLM_MODEL:-}"
+_CALLER_SAY_MODEL="${SAY_MODEL:-}"
 _CALLER_TRUTH_HZ="${TRUTH_HZ:-}"
 source "$SIM_DIR/sim.env"
 [ -f "$SIM_DIR/sim.local.env" ] && source "$SIM_DIR/sim.local.env"
@@ -18,8 +19,10 @@ if [ "$ROS_MODE" != native ] && [ -f "$REPO_ROOT/docker/docker.env" ]; then  # �
   [ -f "$SIM_DIR/sim.local.env" ] && source "$SIM_DIR/sim.local.env"   # 개인 값이 우선
 fi
 [ -n "$_CALLER_VLM_MODEL" ] && VLM_MODEL="$_CALLER_VLM_MODEL"
+[ -n "$_CALLER_SAY_MODEL" ] && SAY_MODEL="$_CALLER_SAY_MODEL"
+SAY_MODEL="${SAY_MODEL:-$VLM_MODEL}"   # 명령 해석 모델 (비우면 VLM_MODEL)
 [ -n "$_CALLER_TRUTH_HZ" ] && TRUTH_HZ="$_CALLER_TRUTH_HZ"
-export VLM_MODEL OLLAMA_URL SIM_DOMAIN_ID
+export VLM_MODEL SAY_MODEL OLLAMA_URL SIM_DOMAIN_ID
 
 if [ "$ROS_MODE" = native ] || [ "$ISAAC_MODE" = native ]; then
   [ "$ROS_MODE" = native ] && [ "$ISAAC_MODE" = native ] \

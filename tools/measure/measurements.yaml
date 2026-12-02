@@ -1,0 +1,74 @@
+# 실물 측정 기입표 — 재서 null 을 값으로 바꾸고 `python3 tools/measure/check_measurements.py` 로 코드 값과 비교한다.
+#
+# 단위: 길이 mm, 무게 g, 각도 deg (자·캘리퍼스로 읽은 그대로 적도록 m 가 아니라 mm).
+# 기준점 "바퀴축 중심" = 좌우 두 바퀴 중심을 이은 선의 가운데를 바닥에 내린 점 (= base_footprint 원점).
+#   x = 앞(+), y = 왼쪽(+), z = 바닥에서 위(+). 앞뒤·옆 "거리" 항목은 부호 없이 양수로 적는다.
+# 모르는 값은 null 로 둔다 (미측정으로 표시만 하고 다른 검사는 계속한다).
+# [ROS] 표시는 로봇을 켜고 tools/measure/measure_ros.py 로 읽는 값. 나머지는 전원을 끄고 자·저울로 잰다.
+#
+# 이 파일을 고쳐도 로봇 코드·설정은 바뀌지 않는다. 비교 결과를 보고 설정·URDF 를 따로 고친다.
+#
+# URDF 가 나중에 바뀌어도 다시 잴 필요 없음: 여기 값은 모두 실물 기준(바퀴축 중심·자·저울) 또는 센서 원값이다.
+#   새 URDF 가 오면 `check_measurements.py --urdf <새 URDF>` 로 같은 기록을 새 URDF 와 다시 비교한다.
+#   예외 — 실물 자체가 바뀌면(카메라 마운트를 옮김, 손목 카메라 추가, 바퀴 교체 등) 그 부분만 다시 잰다.
+
+measured_on: null          # 예: "2026-12-03"
+measured_by: null          # 예: "홍길동"
+
+robot:
+  wheel_diameter_mm: null          # 바퀴(타이어 포함) 지름. 캘리퍼스로 2~3 곳 재서 평균
+  wheel_center_distance_mm: null   # 왼쪽 바퀴 두께 가운데 ↔ 오른쪽 바퀴 두께 가운데 (바깥면 간격 - 바퀴 두께)
+  wheel_outer_y_mm: null           # 차체 중심선 → 바퀴 바깥면 (한쪽)
+  body_front_mm: null              # 바퀴축 중심 → 가장 앞 (D435·마운트 포함)
+  body_rear_mm: null               # 바퀴축 중심 → 가장 뒤 (캐스터·배터리 포함)
+  body_half_width_mm: null         # 차체 중심선 → 가장 바깥 옆 (바퀴 포함, 팔은 접은 상태)
+  deck_height_mm: null             # 바닥 → 맨 위 데크 윗면 (참고)
+  robot_mass_g: null               # 로봇 전체 무게 (참고. 코드에서 쓰지 않음)
+
+camera:                            # D435
+  lens_x_mm: null                  # 바퀴축 중심 → 컬러 렌즈 앞면 (앞으로)
+  lens_y_mm: null                  # 차체 중심선 → 컬러 렌즈 중심 (왼쪽 +, 오른쪽 -). D435 정면에서 보아 컬러 렌즈는 오른쪽 끝 쪽
+  lens_z_mm: null                  # 바닥 → 컬러 렌즈 중심 높이
+  pitch_down_deg: null             # 아래로 숙인 각 (수평 0). 휴대폰 수평계를 카메라 윗면에
+  depth_min_mm: null               # [ROS] 640x480 에서 깊이가 나오는 최소 거리 (measure_ros.py depth)
+  depth_samples:                   # [ROS] 물체를 줄자로 잰 위치에 두고 measure_ros.py point 로 읽은 위치 (base_footprint)
+    []                             # 예: - {tape_x_mm: 500, tape_y_mm: 0, read_x_mm: 512, read_y_mm: -6, cam_mm: [..], frame: ..}
+                                   # measure_ros.py 가 출력한 줄을 통째로 붙인다 (cam_mm·frame = URDF 와 무관한 원값)
+
+lidar:                             # LDS
+  center_x_mm: null                # 바퀴축 중심 → LiDAR 회전 중심 (뒤면 음수)
+  center_z_mm: null                # 바닥 → 레이저 창 높이 가운데
+  yaw_offset_deg: null             # [ROS] 정면에 둔 물체가 scan 에서 보이는 각 (measure_ros.py scan)
+
+arm:
+  joint1_x_mm: null                # 바퀴축 중심 → 팔 첫 관절(밑동 회전축) (뒤면 음수)
+  joint1_y_mm: null                # 차체 중심선 → 같은 축 (왼쪽 +)
+
+gripper:
+  # [ROS] measure_ros.py gripper 로 관절 값을 읽고, 그 자세에서 손가락 안쪽 면 사이를 캘리퍼스로 잰다.
+  # 최소 3 개 (끝까지 열림 · 중간 · 끝까지 닫힘). 손끝 쪽과 뿌리 쪽이 다르면 손끝 쪽.
+  samples:
+    []                             # 예: - {joint_m: 0.018, inner_gap_mm: 70.5}
+  finger_width_mm: null            # 손가락 한쪽 두께 (물체에 닿는 면 ↔ 바깥면). 접근 시 물체를 미는 문제 판단용 (참고)
+
+odometry:                          # [ROS] measure_ros.py odom 으로 odom 값을 읽고 실제는 줄자·바닥 테이프로
+  straight:                        # 1 m 이상 직진 3 회 이상
+    []                             # 예: - {odom_mm: 1000, tape_mm: 992}
+  rotation:                        # 제자리 360° 회전 3 회 이상 (바닥 테이프 선에 차체 모서리를 맞춰 시작·끝)
+    []                             # 예: - {odom_deg: 360.0, actual_deg: 356.0}
+
+objects:                           # 실제 대회에서 쓸 물체. 서로 다른 개체 2~3 개 재서 평균
+  can:
+    diameter_mm: null
+    height_mm: null
+    mass_g: null
+  pet:                             # 빈 병, 뚜껑 닫힘
+    diameter_mm: null              # 몸통 가장 굵은 곳
+    height_mm: null                # 뚜껑 포함
+    cap_diameter_mm: null
+    mass_g: null
+  carton:
+    width_mm: null                 # 윗면이 납작한 방향의 폭 (긴 변)
+    depth_mm: null                 # 짧은 변
+    height_mm: null                # 지붕 접힘 포함
+    mass_g: null

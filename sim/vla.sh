@@ -103,8 +103,10 @@ case "$STATE" in
   *) echo "미션이 실행 중입니다 ($STATE). 팔을 같이 쓰므로 먼저 멈추세요 (명령 창에서 '멈춰')." >&2; exit 1 ;;
 esac
 
-echo "GPU 확보: Ollama 의 $VLM_MODEL 내림"
-curl -s "$OLLAMA/api/generate" -d "{\"model\":\"$VLM_MODEL\",\"keep_alive\":0}" >/dev/null || true
+echo "GPU 확보: Ollama 의 $VLM_MODEL · $SAY_MODEL 내림"
+for m in "$VLM_MODEL" "$SAY_MODEL"; do
+  curl -s "$OLLAMA/api/generate" -d "{\"model\":\"$m\",\"keep_alive\":0}" >/dev/null || true
+done
 sleep 2
 
 BASE_REMAP='-r cmd_vel:=/vla/cmd_vel_blocked'
