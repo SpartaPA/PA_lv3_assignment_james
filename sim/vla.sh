@@ -1,18 +1,25 @@
 #!/usr/bin/env bash
-# 떠 있는 Isaac 시뮬레이션에 upstream VLA 실행기(learning/ros_policy.py --execute)를 붙인다 (호스트 터미널에서 실행).
+# 떠 있는 Isaac 시뮬레이션에 upstream VLA 실행기(learning/ros_policy.py)를 붙인다 (호스트 터미널에서 실행).
 # 미션과는 연결돼 있지 않은 단독 실행이다. 실행 방식은 sim/sim.env (native: VLA_PYTHON, docker: 작성자 PC 컨테이너).
 #
-#   SAFETY_STREAM=1 sim/console.sh       # 1) 다른 터미널에서 (Gate 스트림 모드 필수). 로봇은 시작 구역에서 출발
+# 기본 (어댑터 모드): ros_policy 를 --execute 없이 띄워 원출력(/learning/predicted_action)만 받고,
+#   recycle_vla vla_adapter 가 Gate 와 같은 검사(관절 한계·바닥·keepout)로 판정해 Gate 액션 입력으로만 보낸다.
+#   범위 밖 목표는 자르지 않고 거부·기록, 바퀴 출력은 항상 무시. 걸음 0.5 s · ≤ 2 Hz 라 Gate 스트림 모드가 필요 없다.
+#   sim/console.sh                       # 1) 다른 터미널에서. 로봇은 시작 구역에서 출발
 #   명령> 구역 3으로 가                    # 2) 명령 창에서 물품 앞(관측 자세)까지 주행 — VLA 는 바퀴를 쓰지 않는다
-#   sim/vla.sh                           # 3) 도착한 뒤 VLA 60 초 실행
-#   sim/vla.sh --seconds 120 --instruction pick_and_place
+#   sim/vla.sh --target 0.25,0,0.12      # 3) 도착한 뒤 VLA 접근 창 (역할 approach: joint1~4 만, 기본 20 s)
+#     --target X,Y,Z: pre-grasp 손끝 목표 [m] (base_footprint). 오차 ≤ --tolerance(기본 0.015 m) 면 reached
+#   sim/vla.sh --target 0.25,0,0.12 --seconds 30 --role grasp --instruction pick_and_place
+#   기록: <ROS_WORK>/no_run/vla.jsonl (미션 회차 중이면 <ROS_WORK>/<회차>/vla.jsonl) — 원출력 7 값·판정·이유·
+#         보낸 걸음·Gate 응답(source_stamp 매칭), 첫 걸음·거부 영상 vla_images/<run_id>/*.ppm
+# 예전 직접 모드 (--direct): ros_policy --execute 가 5 Hz 로 Gate 에 직접 보냄 (SAFETY_STREAM=1 sim/console.sh 필요, sim 전용)
+#   sim/vla.sh --direct [--allow-base]   # --allow-base: VLA 바퀴 명령도 Gate 로 (sim 에서만, 장애물 검사 없음)
 #   sim/vla.sh --setup      # 준비 안내 (native) / 컨테이너에 VLA 실행 환경 복사 (docker, 약 7 GB, 내려받기 없음)
 #
 # native 준비 (upstream learning/README.md): VLA_PYTHON(Isaac Lab venv)에 learning/requirements.txt,
 #   SmolVLM2-500M-Video-Instruct (rev 4cde9d2) 를 Hugging Face 캐시에 (첫 실행 때 받거나 미리 받기).
 #
-# 안전: 팔·그리퍼 명령은 Safety Gate(연속 스트림 모드)를 지난다. 바퀴 명령은 기본으로 막는다
-#       (VLA 바퀴는 collision_monitor 를 거치지 않음). Ctrl-C 로 끝내면 0.5 s 안에 Gate 가 팔을 멈춘다.
+# 안전: 팔·그리퍼 명령은 Safety Gate 를 지난다. Ctrl-C 로 끝내면 창을 닫고(진행 중 걸음 취소) 실행기를 끈다.
 # GPU: 8 GB 에서 Isaac + VLM(qwen3-vl) + VLA 를 함께 올릴 수 없어 실행 전에 Ollama 의 VLM 을 내린다.
 #      VLM 은 다음 질문 때 다시 올라온다 (그동안 VLA 와 겹치면 VLA 가 메모리 부족으로 죽을 수 있음).
 set -uo pipefail
@@ -24,19 +31,43 @@ UPSTREAM="$ROS_WS/src/waffle-mpx-lyrical/learning"
 LEARNING_DEPS="${LEARNING_DEPS:-$ROS_WS/.learning-deps}"   # native: upstream 이 추가 패키지를 두는 곳
 HF_MODEL=models--HuggingFaceTB--SmolVLM2-500M-Video-Instruct   # upstream policy.py MODEL (rev 4cde9d2)
 
-SECONDS_RUN=60 INSTRUCTION=pick_and_place ALLOW_BASE=0 SETUP=0
+SECONDS_RUN='' INSTRUCTION=pick_and_place ROLE=approach ALLOW_BASE=0 DIRECT=0 SETUP=0 TARGET='' TOLERANCE=0.015
+LOAD_WAIT="${VLA_LOAD_WAIT:-240}"   # s, 모델을 올리고 첫 원출력이 나올 때까지 기다리는 시간
 while [ $# -gt 0 ]; do
   case "$1" in
     --seconds) SECONDS_RUN="$2"; shift ;;
     --instruction) INSTRUCTION="$2"; shift ;;
+    --role) ROLE="$2"; shift ;;
+    --target) TARGET="$2"; shift ;;
+    --tolerance) TOLERANCE="$2"; shift ;;
+    --direct) DIRECT=1 ;;
     --allow-base) ALLOW_BASE=1 ;;
     --setup) SETUP=1 ;;
-    -h|--help) sed -n 2,13p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,24p "$0"; exit 0 ;;
     *) echo "모르는 옵션: $1 (--help)" >&2; exit 2 ;;
   esac
   shift
 done
+# 기본 시간: 어댑터(접근) 20 s (spec §8), 직접 모드 60 s
+[ -n "$SECONDS_RUN" ] || { [ "$DIRECT" = 1 ] && SECONDS_RUN=60 || SECONDS_RUN=20; }
 [[ "$SECONDS_RUN" =~ ^[0-9]+$ ]] || { echo "--seconds 는 정수" >&2; exit 2; }
+NUM='-?[0-9]+(\.[0-9]+)?'
+[[ "$TOLERANCE" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "--tolerance 는 양수 [m]" >&2; exit 2; }
+if [ -n "$TARGET" ]; then
+  [[ "$TARGET" =~ ^$NUM,$NUM,$NUM$ ]] || { echo "--target 은 X,Y,Z [m] (예: 0.25,0,0.12)" >&2; exit 2; }
+  IFS=, read -r TX TY TZ <<< "$TARGET"
+  TARGET_YAML="has_pregrasp_target: true, pregrasp_target: {x: $TX, y: $TY, z: $TZ}"
+else
+  TARGET_YAML="has_pregrasp_target: false"
+  if [ "$DIRECT" = 0 ] && [ "$ROLE" = approach ]; then
+    echo "approach 는 --target X,Y,Z (pre-grasp 손끝 목표, base_footprint) 가 필요합니다 (완료 판정 기준)" >&2; exit 2
+  fi
+fi
+[[ "$INSTRUCTION" =~ ^[A-Za-z0-9_\ .,-]+$ ]] || { echo "--instruction 은 영문·숫자·공백·_.,- 만" >&2; exit 2; }
+[[ "$ROLE" =~ ^[a-z_]+$ ]] || { echo "--role 은 approach | grasp" >&2; exit 2; }
+if [ "$ALLOW_BASE" = 1 ] && [ "$DIRECT" = 0 ]; then
+  echo "--allow-base 는 --direct 와 함께만 (어댑터 모드는 바퀴 출력을 항상 무시)" >&2; exit 2
+fi
 if [ "$SIM_MODE" = docker ]; then
   command -v docker >/dev/null || { echo "호스트 터미널에서 실행하세요" >&2; exit 2; }
 fi
@@ -81,20 +112,28 @@ else
     || { echo "체크포인트 없음: $UPSTREAM/checkpoints/waffle-hf-vla.pt (docker/container_build.sh 로 빌드)" >&2; exit 1; }
   OFFLINE=1
 fi
-# 시뮬레이션이 실제로 떠 있고 Gate 스트림 모드가 켜져 있는지 노드에 직접 묻는다
+# 시뮬레이션(use_sim_time) 이 실제로 떠 있는지 Gate 노드에 직접 묻는다
 # (예전 로그 파일로 판단하면 꺼진 시뮬레이션에 붙어 영상을 한 장도 못 받는다)
-STREAM=$(ros_sh "timeout 15 ros2 param get /safety_gate stream.enabled 2>&1")
-case "$STREAM" in
+SIMTIME=$(ros_sh "timeout 15 ros2 param get /safety_gate use_sim_time 2>&1")
+case "$SIMTIME" in
   *True*) ;;
-  *False*)
-    echo "Safety Gate 연속 스트림 모드가 꺼져 있습니다 (VLA 명령이 전부 거부됨). 시뮬레이션을 다시 띄우세요:" >&2
-    echo "  SAFETY_STREAM=1 sim/console.sh" >&2
-    exit 1 ;;
+  *False*) echo "Safety Gate 가 use_sim_time=false (실물) 입니다. vla.sh 는 시뮬레이션 전용입니다." >&2; exit 1 ;;
   *)
     echo "시뮬레이션이 떠 있지 않습니다 (/safety_gate 응답 없음). 먼저 다른 터미널에서:" >&2
-    echo "  SAFETY_STREAM=1 sim/console.sh   # \"준비 완료\" 뒤 명령 창에서 \"구역 3으로 가\", 도착하면 vla.sh" >&2
+    echo "  sim/console.sh   # \"준비 완료\" 뒤 명령 창에서 \"구역 3으로 가\", 도착하면 vla.sh" >&2
     exit 1 ;;
 esac
+if [ "$DIRECT" = 1 ]; then
+  # 직접 모드는 5 Hz · 0.25 s 걸음이라 Gate 연속 스트림 모드가 켜져 있어야 한다
+  STREAM=$(ros_sh "timeout 15 ros2 param get /safety_gate stream.enabled 2>&1")
+  case "$STREAM" in
+    *True*) ;;
+    *)
+      echo "Safety Gate 연속 스트림 모드가 꺼져 있습니다 (--direct 명령이 전부 거부됨). 시뮬레이션을 다시 띄우세요:" >&2
+      echo "  SAFETY_STREAM=1 sim/console.sh   (또는 --direct 없이 어댑터 모드로)" >&2
+      exit 1 ;;
+  esac
+fi
 ros_sh "timeout 10 ros2 topic echo /camera/color/image_raw --once --field encoding >/dev/null 2>&1" \
   || { echo "카메라 영상(/camera/color/image_raw)이 오지 않습니다. Isaac 이 떠 있는지 확인하세요." >&2; exit 1; }
 STATE=$(ros_sh "timeout 5 ros2 topic echo /mission/status --once --field state 2>/dev/null | head -1")
@@ -109,10 +148,76 @@ for m in "$VLM_MODEL" "$SAY_MODEL"; do
 done
 sleep 2
 
-BASE_REMAP='-r cmd_vel:=/vla/cmd_vel_blocked'
-[ "$ALLOW_BASE" = 1 ] && { BASE_REMAP=''; echo "주의: VLA 바퀴 명령을 Gate 로 보냄 (장애물 검사 없음)"; }
 TRACE="$ROS_WORK/vla_trace_$(date +%H%M%S).jsonl"
 FILTER="grep -v -i -E 'warn|^ *\$|Loading weights|LOAD REPORT|UNEXPECTED|^Key|^---|^Notes|can be ignored|Kwargs passed'"
+
+if [ "$DIRECT" = 0 ]; then
+  # ---------------------------------------------------------------- 어댑터 모드 (기본)
+  RUN_ID="vla_$(date +%Y%m%d_%H%M%S)"
+  LOGDIR="$ROS_WORK"   # mission 과 같은 기록 뿌리 (sim/run.sh log_dir). 창 기록은 $LOGDIR/no_run/vla.jsonl
+  # --execute 없음: ros_policy 는 원출력만 낸다. 그래도 명령 토픽은 모두 막힌 이름으로 돌려 둔다 (이중 안전)
+  SHADOW_ARGS="--policy checkpoints/waffle-hf-vla.pt --instruction '$INSTRUCTION' --hz 5 --trace $TRACE \
+    --ros-args -p use_sim_time:=true -r cmd_vel:=/vla/blocked/cmd_vel \
+    -r arm_controller/joint_trajectory:=/vla/blocked/arm -r gripper_controller/joint_trajectory:=/vla/blocked/gripper"
+  ADAPTER_CMD="ros2 launch recycle_vla vla_adapter.launch.py use_sim_time:=true instruction:='$INSTRUCTION' log_dir:=$LOGDIR"
+  LIFE=$((LOAD_WAIT + SECONDS_RUN + 60))   # 어떤 경우에도 이 시간 뒤에는 끝난다
+  if [ "$SIM_MODE" = native ]; then
+    setsid bash -c "$ENV_ROS; exec timeout -s INT $LIFE $ADAPTER_CMD" < /dev/null > "$ROS_WORK/vla_adapter.log" 2>&1 &
+    ADAPTER_PID=$!
+    setsid bash -c "$ENV_ROS; export HF_HUB_OFFLINE=$OFFLINE; cd $UPSTREAM; \
+      PYTHONPATH=$LEARNING_DEPS:\$PYTHONPATH:/usr/lib/python3/dist-packages \
+      timeout -s INT $LIFE $VLA_PYTHON ros_policy.py $SHADOW_ARGS 2>&1 | $FILTER" < /dev/null &
+    VLA_PID=$!
+    stop_all() {
+      for pid in "${VLA_PID:-}" "${ADAPTER_PID:-}"; do [ -n "$pid" ] && kill -INT -- "-$pid" 2>/dev/null; done
+      sleep 2
+      for pid in "${VLA_PID:-}" "${ADAPTER_PID:-}"; do [ -n "$pid" ] && kill -KILL -- "-$pid" 2>/dev/null; done
+      return 0
+    }
+    SUMMARY() { python3 "$HERE/vla_summary.py" "$LOGDIR/no_run/vla.jsonl" "$RUN_ID"; }
+  else
+    docker exec "$ROSC" bash -c "$ENV_ROS; mkdir -p $LOGDIR; exec timeout -s INT $LIFE $ADAPTER_CMD > $ROS_WORK/vla_adapter.log 2>&1" &
+    docker exec "$ROSC" bash -c "$ENV_ROS; export HF_HUB_OFFLINE=1; cd $UPSTREAM; PYTHONPATH=/root/vla_py:\$PYTHONPATH \
+      timeout -s INT $LIFE python3 ros_policy.py $SHADOW_ARGS 2>&1 | $FILTER" &
+    stop_all() {
+      # docker exec 를 끊어도 컨테이너 안 프로세스는 남는다 → 안에서 INT (pkill 은 docker exec 로 직접: 자기 자신을 잡지 않게)
+      docker exec "$ROSC" pkill -INT -f "python3 ros_policy.py --policy" 2>/dev/null
+      docker exec "$ROSC" pkill -INT -f "lib/recycle_vla/vla_adapter" 2>/dev/null
+      sleep 2
+      docker exec "$ROSC" pkill -KILL -f "python3 ros_policy.py --policy" 2>/dev/null
+      docker exec "$ROSC" pkill -KILL -f "lib/recycle_vla/vla_adapter" 2>/dev/null
+      return 0
+    }
+    SUMMARY() { docker exec -i "$ROSC" python3 - "$LOGDIR/no_run/vla.jsonl" "$RUN_ID" < "$HERE/vla_summary.py"; }
+  fi
+  close_window() {
+    ros_sh "timeout 10 ros2 service call /vla/enable recycle_interfaces/srv/VlaEnable '{enable: false}' >/dev/null 2>&1"
+  }
+  trap 'echo; echo "VLA 중단: 창 닫고 실행기 끔"; close_window; stop_all; exit 130' INT TERM
+  echo "VLA 실행기(원출력만) + 어댑터 시작. 모델을 올리는 중 (최대 ${LOAD_WAIT}s) ..."
+  ros_sh "timeout $LOAD_WAIT ros2 topic echo /learning/predicted_action --once --field name >/dev/null 2>&1" \
+    || { echo "VLA 원출력이 ${LOAD_WAIT}s 안에 나오지 않음 (모델 로드 실패? 위 출력 확인)" >&2; stop_all; exit 1; }
+  ros_sh "timeout 30 ros2 service list 2>/dev/null | grep -qx /vla/enable" \
+    || { echo "어댑터 /vla/enable 서비스 없음 ($ROS_WORK/vla_adapter.log 확인)" >&2; stop_all; exit 1; }
+  echo "창 열기: run_id $RUN_ID, 역할 $ROLE, ${SECONDS_RUN}s, 지시문 '$INSTRUCTION' (Ctrl-C 로 중단)"
+  # 결과 구독을 먼저 띄운 뒤 창을 연다 (짧은 창의 결과를 놓치지 않게)
+  OUT=$(ros_sh "timeout $((SECONDS_RUN + 20)) ros2 topic echo /vla/result --once --field outcome 2>/dev/null & sleep 2; \
+    ros2 service call /vla/enable recycle_interfaces/srv/VlaEnable \
+      \"{run_id: $RUN_ID, instruction: '$INSTRUCTION', role: $ROLE, $TARGET_YAML, \
+        pos_tolerance_m: $TOLERANCE, timeout_s: $SECONDS_RUN.0, enable: true}\" \
+      | grep -o 'success=[A-Za-z]*\|message=.*' ; wait")
+  echo "$OUT"
+  close_window
+  stop_all
+  trap - INT TERM
+  SUMMARY || echo "기록 없음: $LOGDIR/no_run/vla.jsonl ($RUN_ID)"
+  exit 0
+fi
+
+# ---------------------------------------------------------------- 예전 직접 모드 (--direct, sim 전용)
+BASE_REMAP='-r cmd_vel:=/vla/cmd_vel_blocked'
+# --allow-base 는 위에서 use_sim_time=true (시뮬레이션) 를 확인한 뒤에만 여기까지 온다
+[ "$ALLOW_BASE" = 1 ] && { BASE_REMAP=''; echo "주의: VLA 바퀴 명령을 Gate 로 보냄 (sim 전용, 장애물 검사 없음)"; }
 POLICY_ARGS="--policy checkpoints/waffle-hf-vla.pt --instruction '$INSTRUCTION' --execute --hz 5 --trace $TRACE \
   --ros-args -p use_sim_time:=true $BASE_REMAP"
 if [ "$SIM_MODE" = native ]; then
