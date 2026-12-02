@@ -110,6 +110,18 @@ ros2 launch recycle_bringup record.launch.py depth:=true     # 정렬 깊이도 
 - **PC 와 Pi 는 같은 커밋에서 빌드**합니다 (특히 `recycle_interfaces`). 메시지 정의가 다르면 서로 통신하지 못합니다.
   회차 기록 `run_start.params.git_commit` 으로 확인할 수 있습니다.
 
+**다른 팀원이 수치 재현** ([tools/metrics/README.md](tools/metrics/README.md)):
+
+```bash
+python3 tools/metrics/metrics.py <회차 뿌리> --window <시작> <끝> --expect-commit <시연 커밋> --repo . --out report.md  # ROS 불필요
+python3 tools/metrics/replay_check.py <bag> <회차 뿌리> --by <재현자> --out replay.md                    # ROS 2 환경 (rosbag2_py)
+```
+
+`metrics.py`: 자율 성공률(사전 지정 회차 `planned_runs.yaml` + 시작한 eval 전체 공정 회차가 분모)·사이클 타임·처리량(관측 시간당
+완료 수)·배치 오차(`placement.csv` 사람 실측)를 내고, 설정 지문(`git_commit`·파라미터 sha256)이 다르면 경고합니다.
+`replay_check.py`: VLA 후보 판정을 같은 `decide()` 로 **재계산** (`vla_recompute`), 보류 뒤 후속 동작 차단을 원 토픽으로 **재계산**,
+회차 결과·사이클 타임은 bag·폴더 **무결성** 확인 — 행마다 방식을 적습니다.
+
 ## 실물 로봇 (Pi)
 
 Ubuntu 26.04 arm64 + ROS 2 Lyrical. **빌드는 2026-12-01 Pi 에서 확인** (15 패키지, 약 11 분). 실행은 아직 Pi 에서 검증하지 않았습니다
@@ -187,4 +199,5 @@ ros2 service call /safety/reset std_srvs/srv/Trigger
 ```bash
 colcon build --cmake-args -DBUILD_TESTING=ON && colcon test && colcon test-result --all   # ROS 137개
 python3 -m pytest PA_lv3_assignment_james/tools/analysis                                                  # 분석 8개 (ROS 불필요)
+python3 -m pytest -q PA_lv3_assignment_james/tools/metrics/tests                                         # 지표·bag 대조 (ROS 없으면 bag 시험은 건너뜀)
 ```

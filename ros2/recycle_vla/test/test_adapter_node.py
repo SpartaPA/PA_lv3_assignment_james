@@ -250,6 +250,63 @@ def test_in_range_step_goes_through_gate(env):
                and m['source_stamp_nanosec'] == sent[0]['image_stamp_nanosec'] for m in matched), matched
 
 
+def run_recompute(lines, tmp_name):
+    path = os.path.join(tempfile.mkdtemp(prefix='vla_recompute_'), tmp_name)
+    with open(path, 'w') as f:
+        for d in lines:
+            f.write(json.dumps(d, ensure_ascii=False) + '\n')
+    p = subprocess.run([os.environ['RECOMPUTE_EXE'], path, '--urdf', os.environ['TEST_URDF'], '--json'],
+                       capture_output=True, text=True, timeout=60)
+    assert p.returncode in (0, 1), p.stderr
+    return p.returncode, json.loads(p.stdout)
+
+
+def test_log_recomputes_fully(env):
+    """어댑터가 남긴 step 줄(joint_state·joint_state_age_s·now_sec/nanosec)과 window_open 만으로
+    vla_recompute 가 모든 판정을 **완전 재계산** (부분 재계산 없음) 하고 기록과 일치하는가.
+    window_open 은 /vla/decision 에도 나와서 bag 만으로도 된다."""
+    if not os.environ.get('RECOMPUTE_EXE'):
+        pytest.skip('vla_recompute 가 빌드되지 않음 (nlohmann_json·yaml-cpp 없음)')
+    h, log_dir = env
+    h.goals.clear()
+    r = h.enable(run_id='recompute_run')
+    assert r.success, r.message
+    gate_done = lambda: sum(1 for d in h.decisions if d['type'] == 'gate' and d.get('run_id') == 'recompute_run'
+                            and d.get('gate_verdict') == 'done')
+    h.predict([0.3, -1.0, 0.7, 0.3])                 # 범위 안 → accept·전송
+    assert wait_for(lambda: gate_done() == 1, 5.0)
+    time.sleep(0.6)
+    nan = float('nan')
+    h.predict([nan, -1.0, 0.7, 0.3])                 # NaN → 형식 거부
+    time.sleep(0.6)
+    h.predict([0.3, -1.0, 0.7, 0.3], gripper=0.0)    # 그리퍼 닫기 성분 (approach 에서 보내지 않음)
+    time.sleep(1.0)
+    assert h.enable(on=False).success
+    assert wait_for(lambda: h.results and h.results[-1].outcome == 'stopped', 5.0)
+
+    # bag 에 해당: /vla/decision 만으로 (window_open 이 여기에도 나왔는가)
+    bag = [d for d in h.decisions if d.get('run_id') == 'recompute_run' and d['type'] in ('window_open', 'step')]
+    assert bag and bag[0]['type'] == 'window_open', [d['type'] for d in bag]
+    assert bag[0]['role_joints'] and 'tip_floor_clearance' in bag[0]
+    steps = [d for d in bag if d['type'] == 'step']
+    assert len(steps) >= 3
+    for d in steps:
+        assert isinstance(d['joint_state'], dict) and set(ARM) <= set(d['joint_state'])
+        assert isinstance(d['joint_state_age_s'], float | int)
+        assert isinstance(d['now_sec'], int) and 0 <= d['now_nanosec'] < 10**9
+    rc, out = run_recompute(bag, 'bag_vla_decision.jsonl')
+    assert rc == 0, out
+    assert 'partial' not in out['counts'] and 'mismatch' not in out['counts'], out
+    assert out['counts'].get('match', 0) >= 3, out
+    verdicts = {s['recomputed_verdict'] for s in out['steps'] if s['status'] == 'match'}
+    assert {'accept', 'reject'} <= verdicts, out
+
+    # 회차 폴더 기록 (파일) 도 같은 결과
+    rows = [d for d in read_log(log_dir, 'no_run', 'recompute_run') if d['type'] in ('window_open', 'step')]
+    rc, out = run_recompute(rows, 'vla.jsonl')
+    assert rc == 0 and 'partial' not in out['counts'] and out['counts'].get('match', 0) >= 3, out
+
+
 def test_log_goes_to_mission_run_dir(env):
     """미션 회차가 진행 중이면 기록은 <뿌리>/<회차 run_id>/vla.jsonl (mission.jsonl 옆)."""
     h, log_dir = env
