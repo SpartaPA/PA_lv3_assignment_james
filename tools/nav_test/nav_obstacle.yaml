@@ -50,7 +50,7 @@ footprint:
   source: "nav2.yaml local_costmap/global_costmap footprint (팔 접은 상태)"
 
 # ── LiDAR 위치 (base_link → base_scan). 스캔 점을 base_link 로 옮길 때
-lidar_offset: {x: -0.024, y: 0.0, yaw: 0.0, source: "models/robot/turtlebot3_manipulation_9fbf0c1.urdf scan_joint"}
+lidar_offset: {x: -0.024, y: 0.0, yaw: 0.0, source: "models/robot/turtlebot3_manipulation_wrist_d435.urdf scan_joint"}
 
 # ── 기록 토픽. 바퀴 명령 단계: controller/behavior → /cmd_vel_nav → velocity_smoother → /cmd_vel_smoothed
 #    → collision_monitor → /cmd_vel → Safety Gate → /safety/cmd_vel_out

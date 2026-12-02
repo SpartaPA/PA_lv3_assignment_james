@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from urdf_kin import Robot  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # 저장소 최상위
-DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "turtlebot3_manipulation_9fbf0c1.urdf")
+DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "turtlebot3_manipulation_wrist_d435.urdf")
 
 
 def finger_gap(robot: Robot, q: float) -> float:

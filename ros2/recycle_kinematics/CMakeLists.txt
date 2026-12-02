@@ -25,9 +25,9 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_arm_kinematics test/test_arm_kinematics.cpp)
   target_link_libraries(test_arm_kinematics ${PROJECT_NAME})
-  # 고정 커밋 9fbf0c1 에서 펼친 URDF (tools/expand_urdf.sh 가 만든 한 벌, 분석·다른 패키지 테스트도 이것을 씀)
+  # 팀 URDF 12-02 를 펼친 한 벌 (models/robot/, 분석·다른 패키지 테스트도 이것을 씀)
   target_compile_definitions(test_arm_kinematics PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_9fbf0c1.urdf")
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_wrist_d435.urdf")
 endif()
 
 ament_package()

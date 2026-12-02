@@ -55,13 +55,13 @@ if(BUILD_TESTING)
   ament_add_gtest(test_decision test/test_decision.cpp)
   target_link_libraries(test_decision vla_decision)
   target_compile_definitions(test_decision PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_9fbf0c1.urdf")
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_wrist_d435.urdf")
 
   if(VLA_RECOMPUTE)
     ament_add_gtest(test_recompute test/test_recompute.cpp)
     target_link_libraries(test_recompute vla_recompute_core)
     target_compile_definitions(test_recompute PRIVATE
-      TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_9fbf0c1.urdf"
+      TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_wrist_d435.urdf"
       ADAPTER_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/vla_adapter.yaml"
       GATE_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../recycle_safety_gate/config/safety_gate.yaml")
   endif()
@@ -70,7 +70,7 @@ if(BUILD_TESTING)
   find_package(ament_cmake_ros REQUIRED)
   set(VLA_TEST_ENV
     "ADAPTER_EXE=$<TARGET_FILE:vla_adapter>"
-    "TEST_URDF=${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_9fbf0c1.urdf")
+    "TEST_URDF=${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_wrist_d435.urdf")
   if(VLA_RECOMPUTE)
     # 어댑터가 남긴 기록을 vla_recompute 로 다시 판정 (부분 재계산이 아닌 완전 재계산인지)
     list(APPEND VLA_TEST_ENV "RECOMPUTE_EXE=$<TARGET_FILE:vla_recompute>")

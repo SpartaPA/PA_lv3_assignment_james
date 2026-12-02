@@ -35,7 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import runrec  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DEFAULT_URDF = os.path.join(REPO, 'models', 'robot', 'turtlebot3_manipulation_9fbf0c1.urdf')
+DEFAULT_URDF = os.path.join(REPO, 'models', 'robot', 'turtlebot3_manipulation_wrist_d435.urdf')
 
 TOPICS = (
     '/mission/run_log', '/mission/status', '/safety/events',
