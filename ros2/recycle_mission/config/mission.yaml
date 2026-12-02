@@ -90,7 +90,19 @@ mission_manager:
     verify_max_distance_m: 2.0
     verify_timeout_s: 5.0
 
-    log_dir: ~/.ros/recycle_logs
+    # 회차 기록 뿌리 폴더: <log_dir>/<run_id>/ 에 mission.jsonl · vlm/ (VLM 입력 JPEG) · vlm_log.jsonl · say_log.jsonl.
+    # "" = $LV3_RUN_DIR, 없으면 ~/lv3_runs (vlm_verifier·say.py 와 같은 규칙). 회차 밖 개입은 <log_dir>/no_run/
+    log_dir: ""
+    # 성공으로 인정하는 실패 사이클 수 (미션 명세서 허용 재시도, 첫 평가 전에 정하고 바꾸면 mission_version 을 올린다)
+    success_allowed_retries: 0
+
+    # 회차 조건 (project3overview 2-4). 지시 하나 = 회차 하나, 회차 ID = <시각>-<run_kind>-<번호>.
+    # 회차 사이에 바꿀 수 있다: ros2 param set /mission_manager run_kind eval (진행 중 회차에는 반영 안 됨)
+    run_kind: practice        # practice | eval (연습 회차는 평가 지표에 넣지 않는다)
+    test_type: full           # full | unit_vlm | unit_vla | unit_nav | unit_pick | unit_<기능>
+    env: ""                   # real | sim | offline. "" = use_sim_time 으로 sim/real
+    mission_version: v1       # 미션 명세서 버전. 조건(허용 오차·재시도 등)을 바꾸면 올린다
+    input_source: ""          # live_camera | sim_camera | recorded | test_input. "" = env 로 정함
 
     # VLM 작업 대상 판단 (재관측 후 1회, 거부되면 이 목표 제외). vlm_verifier 노드 필요.
     use_vlm: false

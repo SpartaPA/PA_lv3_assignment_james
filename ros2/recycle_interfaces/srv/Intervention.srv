@@ -1,0 +1,9 @@
+# 사람 개입 기록 (/mission/intervention). 회차 시작 후 사람이 지시를 다시 주거나, 대상을 골라 주거나,
+# 물품·로봇 위치를 바꾸거나, 수동 조종하면 부른다. 개입 시각·사유를 지금 회차에 남기고 그 회차는 자율 성공에서 뺀다 (⑨).
+# 로봇을 움직이거나 멈추지 않는다 (기록만). 수동 복구 후 처음부터 다시 하면 새 지시 = 새 회차.
+string kind    # reinstruct | select_target | reposition_object | reposition_robot | manual_drive | manual_arm | other
+string reason  # 사유 (비우면 거부)
+---
+bool success   # 진행 중인 회차가 있고 값이 맞으면 true
+string run_id  # 기록한 회차
+string message

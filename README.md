@@ -85,6 +85,31 @@ VLM_MODEL=<모델이름> sim/console.sh            # 이번 실행만
 모델 비교: `python3 sim/say_bench.py <모델> [<모델> ...]` (명령 문장 18개 정답률·시간).
 Ollama 가 다른 PC 에 있으면 `OLLAMA_URL` 을 바꿉니다.
 
+## 회차 기록과 bag (평가·재현)
+
+지시 하나가 시작되면 회차 하나입니다 (회차 ID `<시각>-<practice|eval>-<번호>`). 평가 회차는 지시 **전에**
+`:평가` (console) 또는 `ros2 param set /mission_manager run_kind eval`. 사람이 손대면 `:개입 <종류> <사유>`
+(또는 `/mission/intervention`). 결과 종류·정정 방법은 [docs/architecture.md](docs/architecture.md) "회차 (run)".
+
+```bash
+ros2 launch recycle_bringup record.launch.py                 # 기본: 컬러 영상 5 Hz, 깊이 없음
+ros2 launch recycle_bringup record.launch.py depth:=true     # 정렬 깊이도 (3D 검출 재실행용)
+```
+
+| 기록 | 디스크 (추정, 640x480 — 실측 전) |
+|---|---|
+| 기본 (컬러·디버그 영상 5 Hz) | 약 25~45 MB/분 |
+| `images:=false` | 약 5~10 MB/분 |
+| `depth:=true` 추가 | 약 130~540 MB/분 더 |
+
+실측: 1 분 기록 후 `du -sh ~/recycle_bags/recycle_<…>` 로 확인하고 이 표를 고칩니다.
+
+- **bag 과 회차 폴더는 한 묶음으로** 제출·공유합니다: bag 폴더 + 회차 폴더 `~/lv3_runs/<run_id>/`
+  (`mission.jsonl`·VLM 입력 JPEG `vlm/`·`vlm_log.jsonl`·`say_log.jsonl`) + `~/lv3_runs/no_run/`.
+  뿌리 폴더는 `$LV3_RUN_DIR` 로 바꿀 수 있습니다 (mission `log_dir`, vlm_verifier `log_dir` 로도).
+- **PC 와 Pi 는 같은 커밋에서 빌드**합니다 (특히 `recycle_interfaces`). 메시지 정의가 다르면 서로 통신하지 못합니다.
+  회차 기록 `run_start.params.git_commit` 으로 확인할 수 있습니다.
+
 ## 실물 로봇 (Pi)
 
 Ubuntu 26.04 arm64 + ROS 2 Lyrical. **빌드는 2026-12-01 Pi 에서 확인** (15 패키지, 약 11 분). 실행은 아직 Pi 에서 검증하지 않았습니다

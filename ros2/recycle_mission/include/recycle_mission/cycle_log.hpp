@@ -1,4 +1,5 @@
 // 사이클 기록을 JSON Lines 로 남긴다 (한 줄 = 한 사이클 또는 미션 끝 요약).
+// 회차 시작·끝·개입 줄은 run_record.hpp (모든 줄에 run_id).
 #pragma once
 
 #include <fstream>
@@ -21,6 +22,7 @@ struct StageRecord
 
 struct CycleRecord
 {
+  std::string run_id;  // 이 사이클이 속한 회차 (run_record.hpp)
   unsigned cycle = 0;
   std::string cls;
   double x = 0.0, y = 0.0, z = 0.0;  // odom

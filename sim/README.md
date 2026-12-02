@@ -80,13 +80,18 @@ VLM 판단 3회:
 결과: 전부 성공
 ```
 
+기록 도구 검사 (ROS 없이): `python3 -m pytest -q sim/tests`
+
 종료 코드는 모든 물체가 맞는 수거함에 들어갔을 때만 0 입니다. 수정 후 회귀 확인에 그대로 쓰면 됩니다.
 
 | 파일 | 내용 |
 |---|---|
 | `summary.txt` | 위 요약 |
 | `run.log` | 단계·상태 전이 |
-| `mission_*.jsonl` | 사이클별 단계 시간·결과·사유 |
+| `<run_id>/mission.jsonl` | 회차 하나 (지시 하나): 회차 시작(지시·조건·설정 지문)·사이클별 단계 시간·결과·사유·개입·회차 끝(결과) |
+| `<run_id>/vlm/`, `<run_id>/vlm_log.jsonl` | VLM 에 보낸 입력 영상 (JPEG 그대로, 회차당 200 장까지)·원출력 |
+| `<run_id>/say_log.jsonl`, `no_run/` | 명령 해석 기록 (sim/say.py). 회차가 정해지지 않은 해석·회차 밖 개입은 `no_run/` |
+| `bag/` | `--record` 일 때 rosbag (run.sh 는 `images:=false` 라 영상 없음). 위 회차 파일들과 한 묶음으로 공유 |
 | `mission.log`, `robot.log`, `perception.log` | 노드 로그 (VLM 원출력은 mission.log) |
 | `scene.log` | Isaac 로그 |
 | `final_objects.txt` | 끝났을 때 물체 실제 위치 |

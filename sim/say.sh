@@ -13,4 +13,6 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/common.sh"   # SAY_MODEL(명령 해석)·OLLAMA_URL·실행 방식 (sim/sim.env)
 export SIM_MODE ENV_ROS ROS_CONTAINER="${ROSC:-}" P3_ASSETS="${P3_ASSETS:-}"
 [ -n "$P3_ASSETS" ] || unset P3_ASSETS
+# 해석 기록을 미션·VLM 과 같은 회차 뿌리 폴더에 (run.sh 가 log_dir·vlm_log_dir 로 주는 $ROS_WORK)
+export LV3_RUN_DIR="${LV3_RUN_DIR:-$ROS_WORK}"
 exec python3 "$HERE/say.py" "$@"

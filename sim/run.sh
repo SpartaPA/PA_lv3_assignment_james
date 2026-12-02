@@ -400,10 +400,10 @@ fi
 ros_bg perception "ros2 launch recycle_perception perception.launch.py use_sim_time:=true \
   $([ "$PROJECT3" = 1 ] && echo 'detector:=region localizer:=false' || echo 'detector:=sim_color') \
   vlm:=$([ "$VLM" = 1 ] && echo true || echo false) vlm_enforce:=$([ "$ENFORCE" = 1 ] && echo true || echo false) \
-  vlm_model:=$VLM_MODEL ollama_url:=$OLLAMA_URL"
+  vlm_model:=$VLM_MODEL ollama_url:=$OLLAMA_URL vlm_log_dir:=$ROS_WORK"
 # 실제 위치 기록 (차체·AMCL·물품, TRUTH_HZ — 기본 1 Hz) → truth.jsonl. summarize.py 가 AMCL 오차·물품이 움직인 시각을 뽑는다
 ros_bg truth "python3 $ROS_WORK/truth_log.py $ROS_WORK/truth.jsonl --hz ${TRUTH_HZ:-1}"
-[ "$RECORD" = 1 ] && ros_bg record "ros2 launch recycle_bringup record.launch.py output:=$ROS_WORK/bag images:=false"
+[ "$RECORD" = 1 ] && ros_bg record "ros2 launch recycle_bringup record.launch.py output:=$ROS_WORK/bag images:=false depth:=false"
 ros_bg mission "ros2 run recycle_mission mission_manager --ros-args \
   --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
   --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true -p log_dir:=$ROS_WORK"

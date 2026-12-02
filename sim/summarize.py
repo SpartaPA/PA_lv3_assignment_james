@@ -92,6 +92,35 @@ def truth_report(run, sc):
     return out
 
 
+def mission_logs(run):
+    """회차 기록 파일: <run>/<run_id>/mission.jsonl (지금), <run>/mission_*.jsonl (예전)."""
+    return sorted(glob.glob(os.path.join(run, '*', 'mission.jsonl'))) + \
+        sorted(glob.glob(os.path.join(run, 'mission_*.jsonl')))
+
+
+def tally_runs(records):
+    """회차는 run_start 로 센다. run_end 가 없으면 (노드가 SIGKILL·전원 차단으로 끝남) aborted, 사유 모름.
+
+    records = 기록 파일의 JSON 줄들. 돌려주는 것: run_start 순서대로 회차 dict (run_end 내용, 없으면 채운 값).
+    """
+    starts, ends = [], {}
+    for d in records:
+        if d.get('type') == 'run_start':
+            starts.append(d)
+        elif d.get('type') == 'run_end':
+            ends.setdefault(d.get('run_id'), d)
+    out = []
+    for s in starts:
+        e = ends.get(s.get('run_id'))
+        if e is None:
+            e = {k: s.get(k) for k in ('run_id', 'run_kind', 'test_type', 'env', 'mission_version', 'input_source')}
+            e.update(outcome='aborted', reason='unknown (run_end 없음 — 노드가 강제 종료됨)', fail_stage='',
+                     interventions=[], autonomous_success=False, missing_end=True,
+                     instruction_text=(s.get('instruction') or {}).get('text', ''))
+        out.append(e)
+    return out
+
+
 def main(run):
     sc = json.load(open(os.path.join(run, 'scenario.json')))
     here = os.path.dirname(os.path.abspath(__file__))
@@ -108,20 +137,32 @@ def main(run):
     final = load_final(os.path.join(run, 'final_objects.txt'))
     out = [f"시나리오: {sc.get('description', '')}"]
 
-    cycles, end = [], None
-    for f in sorted(glob.glob(os.path.join(run, 'mission_*.jsonl'))):
+    cycles, end, records = [], None, []
+    for f in mission_logs(run):
         for line in open(f):
+            if not line.strip():
+                continue
             d = json.loads(line)
+            records.append(d)
             if d.get('type') == 'cycle':
                 cycles.append(d)
             elif d.get('type') == 'mission_end':
                 end = d
-    out.append(f'미션 사이클 {len(cycles)}개: 성공 {sum(c["result"] == "ok" for c in cycles)}, '
-               f'실패 {sum(c["result"] != "ok" for c in cycles)}')
+    runs = tally_runs(records)
+    ok = ('ok', 'success')  # cycle result 는 success | fail (예전 기록은 ok)
+    out.append(f'미션 사이클 {len(cycles)}개: 성공 {sum(c["result"] in ok for c in cycles)}, '
+               f'실패 {sum(c["result"] not in ok for c in cycles)}')
     for c in cycles:
         out.append(f'  #{c["cycle"]} {c["class"]:6s} {c["result"]:4s} {c["cycle_time_s"]:6.1f}s  {c.get("reason", "")[:90]}')
     if end:
         out.append(f'미션 종료: {end.get("reason", "")}')
+    for r in runs:
+        iv = r.get('interventions') or []
+        out.append(f'회차 {r["run_id"]} ({r.get("run_kind")}/{r.get("test_type")}/{r.get("env")}, '
+                   f'{r.get("mission_version")}): {r.get("outcome")}'
+                   + (f' @ {r["fail_stage"]}' if r.get('fail_stage') else '')
+                   + (f', 개입 {len(iv)}건 → 자율 성공 아님' if iv else '')
+                   + (f' — 지시 "{r["instruction_text"]}"' if r.get('instruction_text') else ''))
 
     try:
         vlm = [l.split('VLM 판단', 1)[1].strip() for l in open(os.path.join(run, 'mission.log')) if 'VLM 판단' in l]
