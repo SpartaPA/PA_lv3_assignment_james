@@ -61,6 +61,8 @@ private:
 };
 
 // base 기준 축정렬 상자 (URDF box 충돌형상 + margin). 링크 메시는 반영하지 않는 근사.
+// 상자는 영점 자세에서 한 번 계산하므로 base 에 고정된 링크만 받는다. links 중 base 와 가동 관절로 이어진 링크
+// (예: 팔에 달린 손목 카메라)나 box 충돌형상이 없는 링크가 있으면 생성자가 std::runtime_error 를 던진다.
 class KeepOut
 {
 public:
@@ -76,9 +78,11 @@ public:
     Eigen::Vector3d hi;
   };
   const std::vector<Aabb> & boxes() const { return boxes_; }
+  double margin() const { return margin_; }
 
 private:
   std::vector<Aabb> boxes_;
+  double margin_ = 0.0;
 };
 
 }  // namespace recycle_kinematics

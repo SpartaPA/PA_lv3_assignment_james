@@ -8,8 +8,10 @@
 //        현재값 대비 이동량 ≤ <채널>.stream_max_step 이면 첫 점 시간 하한을 stream.min_first_point_time 으로 낮추고,
 //        실행 중인 goal 도 스트림에서 온 것일 때만 새 걸음으로 교체한다 (액션 경로 goal 은 끊지 않음).
 //        스트림이 stream.timeout 넘게 끊기면 실행 중인 걸음을 취소해 현재 위치에 멈춘다.
-// 판단은 모두 /safety/events 로 남긴다.
+// 판단은 모두 /safety/events 로 남긴다. 팔·그리퍼 궤적 요청은 경로(action/topic/stream)와 무관하게 요청마다
+// accept 또는 reject 를 하나씩 남기고 seq(요청 순번)·source_stamp(요청 header.stamp)·마지막 점을 담는다 (VLA 추적용).
 #include <chrono>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -72,6 +74,17 @@ std::string summarize(const trajectory_msgs::msg::JointTrajectory & msg)
   return ss.str();
 }
 
+// 궤적 요청 하나의 추적 정보 (/safety/events 의 seq·source_stamp·source·joint_names·positions)
+struct RequestTag
+{
+  uint64_t seq = 0;
+  builtin_interfaces::msg::Time stamp;
+  std::string source;  // action | topic | stream
+  std::vector<std::string> joint_names;
+  std::vector<double> positions;  // 마지막 점
+  std::string note;    // 통과했지만 남길 말 (예: 충돌 영역에서 빠져나오는 궤적)
+};
+
 }  // namespace
 
 // 팔 또는 그리퍼 한 채널: 검사 → 하위 컨트롤러 액션으로 전달
@@ -95,6 +108,7 @@ struct Channel
   bool cancel_requested = false;    // 응답 전 goal 을 취소해야 함 (스트림 끊김)
   GoalHandleClient::SharedPtr superseded;        // 교체된 직전 걸음 (E-stop·끊김 때 같이 취소)
   uint64_t gen = 0;                 // forward 마다 증가. 교체된 goal 의 늦은 콜백은 무시
+  RequestTag tag;                   // 실행 중인(마지막으로 전달한) 요청. stop 이벤트에 같은 seq 를 남긴다
 };
 
 class SafetyGate : public rclcpp::Node
@@ -123,7 +137,10 @@ public:
     arm_.limits.max_duration = declare_parameter("arm.max_duration", 60.0);
     arm_.limits.check_collision = declare_parameter("arm.check_collision", true);
     arm_.limits.floor_clearance = declare_parameter("arm.floor_clearance", 0.01);
-    arm_.limits.tip_floor_clearance = declare_parameter("arm.tip_floor_clearance", 0.0);
+    arm_.limits.tip_floor_clearance = declare_parameter("arm.tip_floor_clearance", 0.02);
+    arm_.limits.finger_floor_clearance = declare_parameter("arm.finger_floor_clearance", 0.005);
+    arm_.limits.finger_keepout_margin = declare_parameter("arm.finger_keepout_margin", 0.01);
+    arm_.limits.segment_step = declare_parameter("arm.segment_step", 0.01);
     arm_.limits.sample_step = declare_parameter("arm.sample_step", 0.02);
     gripper_.name = "gripper";
     gripper_.joints = declare_parameter("gripper.joints", std::vector<std::string>{"gripper_left_joint"});
@@ -241,7 +258,7 @@ public:
 private:
   // ------------------------------------------------------------ 공통
   void event(const std::string & channel, const std::string & verdict, const std::string & reason,
-    const std::string & request, const std::string & command)
+    const std::string & request, const std::string & command, const RequestTag * tag = nullptr)
   {
     recycle_interfaces::msg::SafetyEvent e;
     e.header.stamp = now();
@@ -250,6 +267,13 @@ private:
     e.reason = reason;
     e.request = request;
     e.command = command;
+    if (tag) {
+      e.seq = tag->seq;
+      e.source_stamp = tag->stamp;
+      e.source = tag->source;
+      e.joint_names = tag->joint_names;
+      e.positions = tag->positions;
+    }
     events_->publish(e);
     // 바퀴 idle/timeout 감속 정지는 정상 동작이라 경고로 띄우지 않는다
     if (verdict == "reject" || (verdict == "stop" && (channel != "base" || reason == "estop"))) {
@@ -278,6 +302,20 @@ private:
       gripper_.checker.reset();
       RCLCPP_ERROR(get_logger(), "robot_description 처리 실패, 팔 명령을 모두 거부합니다: %s", e.what());
     }
+  }
+
+  // 호출 전 mutex_ 잠금. 들어온 궤적 요청마다 한 번 (순번 증가)
+  RequestTag make_tag(const trajectory_msgs::msg::JointTrajectory & traj, const std::string & source)
+  {
+    RequestTag t;
+    t.seq = ++next_seq_;
+    t.stamp = traj.header.stamp;
+    t.source = source;
+    t.joint_names = traj.joint_names;
+    if (!traj.points.empty()) {
+      t.positions = traj.points.back().positions;
+    }
+    return t;
   }
 
   bool heartbeat_ok() const { return !require_heartbeat_ || (now() - heartbeat_time_).seconds() < heartbeat_timeout_; }
@@ -376,13 +414,15 @@ private:
     ch.downstream = rclcpp_action::create_client<FollowJT>(this, downstream);
     ch.server = rclcpp_action::create_server<FollowJT>(
       this, server_name,
-      [this, &ch](const rclcpp_action::GoalUUID &, std::shared_ptr<const FollowJT::Goal> goal) {
+      [this, &ch](const rclcpp_action::GoalUUID & uuid, std::shared_ptr<const FollowJT::Goal> goal) {
         std::lock_guard<std::mutex> lock(mutex_);
-        const std::string why = validate(ch, goal->trajectory);
+        RequestTag tag = make_tag(goal->trajectory, "action");
+        const std::string why = validate(ch, goal->trajectory, false, &tag.note);
         if (!why.empty()) {
-          event(ch.name, "reject", why, summarize(goal->trajectory), "");
+          event(ch.name, "reject", why, summarize(goal->trajectory), "", &tag);
           return rclcpp_action::GoalResponse::REJECT;
         }
+        pending_tags_[uuid] = tag;  // accept 이벤트는 forward 에서 (같은 seq)
         return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
       },
       [this, &ch](std::shared_ptr<GoalHandleServer>) {
@@ -396,14 +436,23 @@ private:
       },
       [this, &ch](std::shared_ptr<GoalHandleServer> handle) {
         std::lock_guard<std::mutex> lock(mutex_);
-        forward(ch, *handle->get_goal(), handle);
+        RequestTag tag;
+        auto it = pending_tags_.find(handle->get_goal_id());
+        if (it != pending_tags_.end()) {
+          tag = it->second;
+          pending_tags_.erase(it);
+        } else {
+          tag = make_tag(handle->get_goal()->trajectory, "action");  // 일어나지 않아야 함. 그래도 기록은 남긴다
+        }
+        forward(ch, *handle->get_goal(), handle, false, tag);
       });
     ch.topic = create_subscription<trajectory_msgs::msg::JointTrajectory>(
       input_topic, 10, [this, &ch](trajectory_msgs::msg::JointTrajectory::ConstSharedPtr msg) {
         std::lock_guard<std::mutex> lock(mutex_);
         const bool stream = stream_enabled_ && ch.checker &&
         ch.checker->is_small_step(to_plain(*msg), joints_now_, ch.stream_max_step);
-        std::string why = validate(ch, *msg, stream);
+        RequestTag tag = make_tag(*msg, stream ? "stream" : "topic");
+        std::string why = validate(ch, *msg, stream, &tag.note);
         if (why.empty() && stream) {
           // 끝점 속도·가속도·effort 는 JTC 가 보간에 써서 목표를 넘을 수 있다 → 스트림에서는 위치만 받는다
           for (const auto & p : msg->points) {
@@ -420,17 +469,19 @@ private:
           }
         }
         if (!why.empty()) {
-          event(ch.name, "reject", why + (stream ? " (stream)" : " (topic)"), summarize(*msg), "");
+          event(ch.name, "reject", why + (stream ? " (stream)" : " (topic)"), summarize(*msg), "", &tag);
           return;
         }
         FollowJT::Goal goal;
         goal.trajectory = *msg;
-        forward(ch, goal, nullptr, stream);
+        forward(ch, goal, nullptr, stream, tag);
       });
   }
 
   // 호출 전 mutex_ 잠금. 빈 문자열 = 통과. stream: 연속 스트림 걸음 (토픽, 점 1개, 작은 이동량)
-  std::string validate(Channel & ch, const trajectory_msgs::msg::JointTrajectory & traj, bool stream = false)
+  // note: 통과했지만 accept 이벤트에 덧붙일 말 (이벤트는 호출자가 요청당 하나만 남긴다)
+  std::string validate(Channel & ch, const trajectory_msgs::msg::JointTrajectory & traj, bool stream,
+    std::string * note)
   {
     if (estop_latched_) {
       return "E-stop latch 중 (/safety/reset 필요)";
@@ -457,15 +508,15 @@ private:
     if (!d.ok) {
       return d.reason;
     }
-    if (!d.reason.empty()) {
-      event(ch.name, "accept", d.reason, summarize(traj), "");
+    if (note) {
+      *note = d.reason;
     }
     return {};
   }
 
   // 호출 전 mutex_ 잠금
   void forward(Channel & ch, const FollowJT::Goal & goal_in, std::shared_ptr<GoalHandleServer> upstream,
-    bool stream = false)
+    bool stream, const RequestTag & tag)
   {
     FollowJT::Goal goal = goal_in;
     goal.trajectory.header.stamp = rclcpp::Time(0, 0, RCL_ROS_TIME);  // 지금 시작
@@ -482,11 +533,11 @@ private:
       ch.stream_time = std::chrono::steady_clock::now();
     }
     ch.upstream_goal = upstream;
+    ch.tag = tag;
     const std::string how = upstream ? "action" : stream ? (replace ? "stream (교체)" : "stream") : "topic";
-    // 스트림은 5 Hz 로 들어오므로 accept 이벤트는 남기지 않는다 (reject·stop 은 남김)
-    if (!stream) {
-      event(ch.name, "accept", how, summarize(goal.trajectory), summarize(goal.trajectory));
-    }
+    // 스트림(5 Hz)도 걸음마다 남긴다: VLA 가 보낸 명령이 모두 accept/reject 로 추적되어야 한다
+    event(ch.name, "accept", tag.note.empty() ? how : how + ": " + tag.note, summarize(goal.trajectory),
+      summarize(goal.trajectory), &ch.tag);
     auto opts = rclcpp_action::Client<FollowJT>::SendGoalOptions();
     opts.goal_response_callback = [this, &ch, gen](GoalHandleClient::SharedPtr handle) {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -556,7 +607,7 @@ private:
       }
     }
     if (!ok) {
-      event(ch.name, "stop", msg, "", "");
+      event(ch.name, "stop", msg, "", "", &ch.tag);
     }
     ch.upstream_goal.reset();
     ch.active.reset();
@@ -595,7 +646,7 @@ private:
         ch->streaming = false;  // 다음 스트림 걸음은 이 취소가 끝난 뒤에 받는다
         ch->cancel_requested = true;  // 아직 응답 전이면 goal_response 에서 취소
         event(ch->name, "stop", "연속 명령이 " + std::to_string(stream_timeout_).substr(0, 4) +
-          " s 넘게 끊김 → 현재 위치에서 정지", "", "");
+          " s 넘게 끊김 → 현재 위치에서 정지", "", "", &ch->tag);
         abort_channel(*ch, "stream timeout");
       }
     }
@@ -622,6 +673,8 @@ private:
   bool stream_enabled_ = false;
   double stream_min_first_ = 0.2, stream_timeout_ = 0.5, stream_min_period_ = 0.1;
   std::vector<std::string> keepout_links_;
+  uint64_t next_seq_ = 0;  // 궤적 요청 순번 (make_tag)
+  std::map<rclcpp_action::GoalUUID, RequestTag> pending_tags_;  // 액션 goal 수락 → 실행 사이
   std::optional<Twist2D> base_request_;
   rclcpp::Time base_request_time_{0, 0, RCL_ROS_TIME};
   rclcpp::Time heartbeat_time_{0, 0, RCL_ROS_TIME};

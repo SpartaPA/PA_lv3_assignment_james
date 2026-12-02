@@ -1,7 +1,7 @@
 """Safety Gate 노드 수준 테스트 (실제 safety_gate 실행 파일 + 가짜 컨트롤러 액션 서버).
 
 checks.cpp 의 순수 로직은 test_checks.cpp 가 본다. 여기서는 노드 배선·상태를 본다:
-바퀴 제한·끊김 정지, E-stop latch·reset, 팔 액션 통과·거부, 실행 중 중복 거부, heartbeat 끊김 시 실행 중 궤적 취소,
+바퀴 제한·끊김 정지, E-stop latch·reset, 팔 액션 통과·거부, 토픽 요청마다 seq·source_stamp 가 붙은 accept/reject 이벤트, 실행 중 중복 거부, heartbeat 끊김 시 실행 중 궤적 취소,
 실물에서 스트림 모드 거부 시 파라미터 표시, 실행 중 파라미터 변경 거부.
 
 CMake 가 GATE_EXE (safety_gate 실행 파일), TEST_URDF 환경변수를 준다. ROS_DOMAIN_ID 는 ament_add_ros_isolated_pytest 가 격리.
@@ -23,7 +23,7 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
-from recycle_interfaces.msg import SafetyStatus
+from recycle_interfaces.msg import SafetyEvent, SafetyStatus
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Bool, Empty, String
 from std_srvs.srv import Trigger
@@ -77,6 +77,9 @@ class Harness(Node):
                                  callback_group=cb)
         self.status_count = 0
         self.create_subscription(SafetyStatus, '/safety/status', self._on_status, 10, callback_group=cb)
+        self.events = []
+        self.create_subscription(SafetyEvent, '/safety/events', self.events.append, 100, callback_group=cb)
+        self.traj_pub = self.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 10)
         self.reset_cli = self.create_client(Trigger, '/safety/reset', callback_group=cb)
         self.get_cli = self.create_client(GetParameters, '/safety_gate/get_parameters', callback_group=cb)
         self.set_cli = self.create_client(SetParameters, '/safety_gate/set_parameters', callback_group=cb)
@@ -227,6 +230,42 @@ class TestDefault:
         assert not ok3
         time.sleep(0.3)
         assert ros.goals == []
+
+    def test_topic_requests_traced_with_seq(self, ros):
+        """토픽 경로: 요청마다 accept/reject 이벤트 하나, seq 증가, source_stamp = 요청 header.stamp."""
+        reset_state(ros)
+        ros.events.clear()
+
+        def publish(positions, sec, nsec):
+            m = JointTrajectory(joint_names=ARM, points=[JointTrajectoryPoint(
+                positions=list(positions), time_from_start=Duration(sec=2))])
+            m.header.stamp.sec, m.header.stamp.nanosec = sec, nsec
+            ros.traj_pub.publish(m)
+
+        def arm_events(sec):
+            return [e for e in list(ros.events) if e.channel == 'arm' and e.source_stamp.sec == sec]
+
+        publish([0.1] + HOME[1:], 1001, 7)
+        assert wait_for(lambda: arm_events(1001), 3.0), '토픽 accept 이벤트 없음'
+        acc = arm_events(1001)
+        assert [e.verdict for e in acc] == ['accept'], [(e.verdict, e.reason) for e in acc]
+        a = acc[0]
+        assert a.seq > 0 and a.source == 'topic' and a.source_stamp.nanosec == 7
+        assert list(a.joint_names) == ARM and abs(a.positions[0] - 0.1) < 1e-9
+        assert wait_for(lambda: len(ros.goals) == 1, 3.0)
+        reset_state(ros)
+        # 관절 한계 밖 → reject 이벤트, 다음 seq
+        publish([0.0, 3.0, 0.7, 0.3], 1002, 9)
+        assert wait_for(lambda: arm_events(1002), 3.0), '토픽 reject 이벤트 없음'
+        rej = arm_events(1002)
+        assert [e.verdict for e in rej] == ['reject'], [(e.verdict, e.reason) for e in rej]
+        assert rej[0].seq > a.seq and rej[0].source_stamp.nanosec == 9 and abs(rej[0].positions[1] - 3.0) < 1e-9
+        # 액션 경로도 seq 가 붙는다
+        ok, _ = ros.send_arm([0.1] + HOME[1:])
+        assert ok
+        assert wait_for(lambda: any(e.source == 'action' and e.verdict == 'accept' and e.seq > rej[0].seq
+                                    for e in list(ros.events)), 3.0)
+        reset_state(ros)
 
     def test_estop_latch_and_reset(self, ros):
         reset_state(ros)

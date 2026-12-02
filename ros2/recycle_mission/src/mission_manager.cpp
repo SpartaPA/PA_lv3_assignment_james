@@ -289,6 +289,10 @@ private:
       j1x_ = model.fk(p_.base_frame, "link2").translation().x();  // joint1 회전축 위치
       GraspCheckParams gp;
       gp.floor_clearance = p_.floor_clearance_m;
+      gp.tip_floor_clearance = p_.tip_floor_clearance_m;
+      gp.finger_floor_clearance = p_.finger_floor_clearance_m;
+      gp.finger_keepout_margin = p_.finger_keepout_margin_m;
+      gp.segment_step = p_.segment_step_m;
       gp.limit_margin = p_.ik_limit_margin_rad;
       gp.tolerance = p_.grasp_check_tolerance_m;
       for (const auto & c : p_.classes) {

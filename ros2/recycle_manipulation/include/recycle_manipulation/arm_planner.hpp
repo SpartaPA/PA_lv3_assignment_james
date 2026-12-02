@@ -33,7 +33,12 @@ struct PlannerConfig
   double carry_speed = 0.2;       // rad/s, 물체를 든 뒤 (빠르면 Isaac 에서 물체가 튕겨 나갔다)
   double min_segment_time = 1.0;  // s
   double limit_margin = 0.06;     // rad, Gate(0.05) 보다 약간 안쪽
-  double floor_clearance = 0.01;
+  // 바닥 여유: Safety Gate (safety_gate.yaml arm.*) 와 같은 값. 판정 함수도 같다 (ArmKinematics::collision)
+  double floor_clearance = 0.01;          // m, link2~link5 원점
+  double tip_floor_clearance = 0.02;      // m, end_effector_link
+  double finger_floor_clearance = 0.005;  // m, 손가락 윤곽 점
+  double finger_keepout_margin = 0.01;    // m, 손가락 윤곽과 keepout 상자 원래 크기 사이
+  double segment_step = 0.01;             // m, 링크 선분·손가락 윤곽 샘플 간격
   std::vector<std::string> keepout_links{"base_link", "camera_link"};
   double keepout_margin = 0.025;
 };

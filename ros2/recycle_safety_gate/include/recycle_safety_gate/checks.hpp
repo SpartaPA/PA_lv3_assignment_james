@@ -70,7 +70,10 @@ struct TrajectoryLimits
   // 충돌 근사 (팔만)
   bool check_collision = true;
   double floor_clearance = 0.01;     // m, link2~link5 원점
-  double tip_floor_clearance = 0.0;  // m, end_effector_link 원점 (파지 높이가 낮으므로 별도)
+  double tip_floor_clearance = 0.02; // m, end_effector_link 원점 (파지 높이가 낮으므로 별도)
+  double finger_floor_clearance = 0.005;  // m, 손가락 윤곽 점 (손끝은 tip 보다 도구 x 로 약 2 cm 더 나감)
+  double finger_keepout_margin = 0.01;    // m, 손가락 윤곽(표면)과 keepout 상자 원래 크기 사이
+  double segment_step = 0.01;        // m, 링크 선분 샘플 간격 (선분이 keepout 상자를 관통하는지)
   double sample_step = 0.02;         // rad, 보간 샘플 간격
 };
 

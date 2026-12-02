@@ -6,6 +6,13 @@ arm_task_server:
     max_speed: 0.4          # rad/s (Safety Gate 상한 0.6 보다 낮게)
     min_segment_time: 1.0
     limit_margin: 0.06      # Gate 0.05 보다 안쪽
+    # 충돌 근사 여유 (recycle_kinematics ArmKinematics::collision, Gate 와 같은 함수).
+    # 아래 다섯 값은 safety_gate.yaml arm.* 과 같게 둔다 — 계획이 통과한 자세를 Gate 가 거부하지 않도록
+    floor_clearance: 0.01         # link2~link5 원점
+    tip_floor_clearance: 0.02     # end_effector_link (grasp_depth 로 내린 목표가 이보다 낮으면 IK 해 없음 처리)
+    finger_floor_clearance: 0.005 # 손가락 윤곽 점 (근거는 safety_gate.yaml)
+    finger_keepout_margin: 0.01   # 손가락 윤곽(표면)과 keepout 상자 원래 크기 사이
+    segment_step: 0.01            # 링크 선분·손가락 윤곽 샘플 간격
     keepout_links: [base_link, camera_link]
     keepout_margin: 0.025
     gripper:

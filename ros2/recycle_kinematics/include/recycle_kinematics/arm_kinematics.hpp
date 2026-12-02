@@ -15,6 +15,28 @@ namespace recycle_kinematics
 
 inline const std::array<std::string, 4> kArmJoints{"joint1", "joint2", "joint3", "joint4"};
 
+// 팔 충돌 근사 설정. Safety Gate · arm_planner · 미션 grasp 검사가 같은 함수(ArmKinematics::collision)를 쓴다.
+// 여유·샘플 간격은 각 노드가 yaml 에서 읽는다 (safety_gate.yaml arm.*, manipulation.yaml, mission.yaml — 서로 같게).
+struct ArmCollisionConfig
+{
+  double floor_clearance = 0.01;         // [m] link2~link5 원점의 최소 높이
+  double tip_floor_clearance = 0.02;     // [m] tip(end_effector_link) 원점의 최소 높이
+  double finger_floor_clearance = 0.005; // [m] 손가락 윤곽 점의 최소 높이 (손끝이 바닥을 누르지 않게)
+  // 손가락 윤곽 점은 실제 표면이므로 링크 중심선용 keepout margin 대신 이 여유로 상자와 비교한다 [m]
+  double finger_keepout_margin = 0.01;
+  double segment_step = 0.01;            // [m] 링크 선분·손가락 윤곽 샘플 간격 (keepout 상자를 선분이 관통하는 경우)
+  // 손가락 형상 (gripper_left_link 기준, 가장 벌린 상태). 메시라 URDF 로 읽을 수 없어 gripper_left_palm.stl 에서 읽은
+  // 추정값 (실물 미측정). 두 단: 뿌리 블록 x -0.0231~0.03, z ±0.029, 바깥 y 0.0276 /
+  // 손가락 x 0.03~0.065, z ±0.013, 바깥 y 0.0122. 좌우는 URDF gripper_left_joint 상한 위치에 더한다.
+  double finger_root_back = -0.0231;
+  double finger_root_front = 0.03;
+  double finger_root_half_height = 0.029;
+  double finger_root_outer_y = 0.0276;
+  double finger_tip = 0.065;
+  double finger_tip_half_height = 0.013;
+  double finger_tip_outer_y = 0.0122;
+};
+
 struct IkSolution
 {
   std::array<double, 4> q{};
@@ -39,6 +61,17 @@ public:
 
   // 충돌 근사 검사용 점: link2..link5 원점과 tip (base 기준)
   std::vector<std::pair<std::string, Eigen::Vector3d>> link_points(const JointValues & q) const;
+  // 손가락 윤곽 (base 기준, 가장 벌린 상태): 좌우 × 위아래 4 개의 꺾은선, 각각 뿌리 뒤 → 뿌리 앞 → 손가락 시작 → 손끝.
+  // URDF 에 gripper_left_joint 가 없으면 빈 목록.
+  std::vector<std::vector<Eigen::Vector3d>> finger_outline(const JointValues & q, const ArmCollisionConfig & c) const;
+
+  // 충돌 근사. 비어 있으면 통과, 아니면 이유.
+  //  바닥: link2~link5 원점 ≥ floor_clearance, tip ≥ tip_floor_clearance, 손가락 윤곽 점 ≥ finger_floor_clearance
+  //  keepout(nullptr 이면 생략): link3→link4→link5→tip 선분 (keepout 상자 margin 그대로) 과
+  //   손가락 윤곽 꺾은선 (상자 원래 크기 + finger_keepout_margin) 을 segment_step 간격으로 샘플.
+  //   (link2 원점은 차체 상자 안에 있어 link2→link3 선분은 보지 않는다. 바닥은 평면이라 직선 선분의 최저점이
+  //    끝점이므로 끝점 검사로 충분하다 — 관절 보간 중 바닥을 지나는 경우는 호출자가 자세를 샘플해 잡는다.)
+  std::string collision(const JointValues & q, const KeepOut * keepout, const ArmCollisionConfig & c) const;
 
   const RobotModel & model() const { return model_; }
   const std::string & base() const { return base_; }
@@ -52,6 +85,8 @@ private:
   std::string base_;
   std::string tip_;
   Eigen::Vector3d j1_origin_;  // joint1 회전축 위치 (base 기준)
+  bool has_fingers_ = false;
+  Eigen::Vector3d finger_origin_;  // 가장 벌린 gripper_left_link 원점 (link5 기준)
 };
 
 // gripper_left_joint = q 일 때 좌우 손가락 링크 원점 간격 [m] (mimic 반영)

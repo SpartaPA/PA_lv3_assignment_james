@@ -45,21 +45,17 @@ double ArmPlanner::segment_time(const JointValues & from, const JointValues & to
 
 bool ArmPlanner::collides(const JointValues & q, std::string * why) const
 {
-  for (const auto & [link, p] : arm_.link_points(q)) {
-    const bool tip = link == arm_.tip();
-    if (!tip && p.z() < config_.floor_clearance) {
-      if (why) {*why = link + " 이(가) 바닥 아래";}
-      return true;
-    }
-    if (tip || link == "link4" || link == "link5") {
-      const std::string hit = keepout_.hit(p);
-      if (!hit.empty()) {
-        if (why) {*why = link + " 이(가) " + hit + " 근처";}
-        return true;
-      }
-    }
+  recycle_kinematics::ArmCollisionConfig c;
+  c.floor_clearance = config_.floor_clearance;
+  c.tip_floor_clearance = config_.tip_floor_clearance;
+  c.finger_floor_clearance = config_.finger_floor_clearance;
+  c.finger_keepout_margin = config_.finger_keepout_margin;
+  c.segment_step = config_.segment_step;
+  const std::string hit = arm_.collision(q, &keepout_, c);
+  if (!hit.empty() && why) {
+    *why = hit;
   }
-  return false;
+  return !hit.empty();
 }
 
 std::optional<JointValues> ArmPlanner::best_ik(

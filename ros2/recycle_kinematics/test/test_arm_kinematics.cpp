@@ -94,3 +94,105 @@ TEST_F(Kinematics, KeepOutContainsBase)
   EXPECT_EQ(keep.hit({-0.05, 0.0, 0.05}), "base_link");
   EXPECT_EQ(keep.hit({0.5, 0.0, 0.05}), "");
 }
+
+TEST_F(Kinematics, KeepOutRejectsMovingOrBoxlessLink)
+{
+  // 팔을 따라 움직이는 링크는 영점 자세 상자가 틀리므로 조용히 쓰지 않고 throw
+  EXPECT_THROW(recycle_kinematics::KeepOut(*model, {"base_link", "link5"}, 0.0), std::runtime_error);
+  // box 충돌형상이 없는 링크도 보호되지 않으므로 throw
+  EXPECT_THROW(recycle_kinematics::KeepOut(*model, {"camera_bottom_screw_frame"}, 0.0), std::runtime_error);
+  EXPECT_NO_THROW(recycle_kinematics::KeepOut(*model, {"base_link", "camera_link"}, 0.02));
+}
+
+// 충돌 근사 (Safety Gate · arm_planner 공용)
+class Collision : public Kinematics
+{
+protected:
+  void SetUp() override
+  {
+    arm = std::make_unique<ArmKinematics>(*model);
+    keep = std::make_unique<recycle_kinematics::KeepOut>(*model, std::vector<std::string>{"base_link", "camera_link"},
+      0.02);
+  }
+  std::string at(const Eigen::Vector3d & target, double pitch_deg)
+  {
+    const auto sols = arm->solve(target, pitch_deg * M_PI / 180.0, 0.05);
+    EXPECT_FALSE(sols.empty()) << target.transpose();
+    return sols.empty() ? "IK 없음" : arm->collision(sols.front().values(), keep.get(), cfg);
+  }
+  std::unique_ptr<ArmKinematics> arm;
+  std::unique_ptr<recycle_kinematics::KeepOut> keep;
+  recycle_kinematics::ArmCollisionConfig cfg;  // 기본값 = safety_gate.yaml
+};
+
+TEST_F(Collision, HomeAndCarryClear)
+{
+  for (double yaw : {0.0, 1.57, -1.57}) {
+    JointValues q{{"joint1", yaw}, {"joint2", -1.0}, {"joint3", 0.7}, {"joint4", 0.3}};
+    EXPECT_EQ(arm->collision(q, keep.get(), cfg), "") << yaw;
+  }
+}
+
+TEST_F(Collision, ExistingGraspPosesClear)
+{
+  EXPECT_EQ(at({-0.06, 0.23, 0.028}, 90.0), "");  // 바닥 다시 집기 (sim FLOOR_GRASP 최저 높이)
+  EXPECT_EQ(at({-0.06, 0.23, 0.033}, 90.0), "");  // mission.yaml 누운 캔
+  EXPECT_EQ(at({-0.03, 0.26, 0.145}, 0.0), "");   // stations 옆 파지
+  EXPECT_EQ(at({-0.03, 0.36, 0.145}, 0.0), "");
+  EXPECT_EQ(at({0.0, 0.30, 0.25}, 0.0), "");      // place bin
+  EXPECT_EQ(at({0.0, 0.24, 0.20}, 60.0), "");     // place drop
+}
+
+TEST_F(Collision, TipAndFingerFloorClearance)
+{
+  // tip z=0.01 < tip_floor_clearance 0.02 → tip 이 걸린다
+  EXPECT_NE(at({-0.06, 0.23, 0.01}, 90.0).find("end_effector_link"), std::string::npos);
+  // tip z=0.022 는 tip 여유는 지키지만, 위에서 내려갈 때 손끝(tip 보다 약 2 cm 아래)이 0.005 아래
+  EXPECT_NE(at({-0.06, 0.23, 0.022}, 90.0).find("손가락"), std::string::npos);
+  // 손끝 위치는 URDF + 메시 길이: 위에서 내려갈 때 tip 보다 (손가락 원점 x + finger_tip) - tip x 아래
+  const auto sols = arm->solve({-0.06, 0.23, 0.05}, M_PI / 2, 0.05);
+  ASSERT_FALSE(sols.empty());
+  double lowest = 1.0;
+  for (const auto & line : arm->finger_outline(sols.front().values(), cfg)) {
+    for (const auto & p : line) {
+      lowest = std::min(lowest, p.z());
+    }
+  }
+  EXPECT_NEAR(lowest, 0.05 - (0.0817 + 0.065 - 0.126), 1e-6);
+}
+
+TEST_F(Collision, StationSideGraspPregraspClear)
+{
+  // stations 옆 파지 y=0.26 의 pregrasp (EE y 0.20, 수평). 예전 link5→손가락 모서리 대각선 모델은 존재하지 않는
+  // 선을 차체 상자에 넣어 거부했다. 실제 윤곽(뿌리 블록 아래 모서리는 차체 위 약 12 mm) 으로는 통과해야 한다.
+  recycle_kinematics::KeepOut planner_keep(*model, {"base_link", "camera_link"}, 0.025);
+  const auto sols = arm->solve({-0.03, 0.20, 0.145}, 0.0, 0.06);
+  ASSERT_FALSE(sols.empty());
+  EXPECT_EQ(arm->collision(sols.front().values(), &planner_keep, cfg), "");
+  // 손가락 윤곽을 차체 상자 안으로 넣으면 여전히 거부 (finger_keepout_margin 을 크게)
+  auto strict = cfg;
+  strict.finger_keepout_margin = 0.03;
+  EXPECT_NE(arm->collision(sols.front().values(), &planner_keep, strict).find("손가락"), std::string::npos);
+}
+
+TEST_F(Collision, LinkSegmentThroughKeepOut)
+{
+  // link3·link4·link5·tip·손가락 끝 점은 모두 상자 밖이고 바닥 위인데, link4→link5 선분이 차체 상자 위 모서리를 지난다
+  // (예전 점 검사로는 통과하던 자세)
+  JointValues q{{"joint1", -1.18}, {"joint2", 1.44}, {"joint3", -0.29}, {"joint4", -1.28}};
+  for (const auto & [name, p] : arm->link_points(q)) {
+    if (name != "link2") {
+      EXPECT_EQ(keep->hit(p), "") << name;
+    }
+  }
+  for (const auto & line : arm->finger_outline(q, cfg)) {
+    for (const auto & p : line) {
+      EXPECT_EQ(keep->hit(p), "");
+    }
+  }
+  const std::string why = arm->collision(q, keep.get(), cfg);
+  EXPECT_NE(why.find("선분"), std::string::npos) << why;
+  EXPECT_NE(why.find("base_link"), std::string::npos) << why;
+  // keepout 없이 보면 바닥은 통과
+  EXPECT_EQ(arm->collision(q, nullptr, cfg), "");
+}

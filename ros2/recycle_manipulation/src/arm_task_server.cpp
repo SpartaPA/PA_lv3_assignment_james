@@ -47,6 +47,10 @@ public:
     c.min_segment_time = declare_parameter("min_segment_time", c.min_segment_time);
     c.limit_margin = declare_parameter("limit_margin", c.limit_margin);
     c.floor_clearance = declare_parameter("floor_clearance", c.floor_clearance);
+    c.tip_floor_clearance = declare_parameter("tip_floor_clearance", c.tip_floor_clearance);
+    c.finger_floor_clearance = declare_parameter("finger_floor_clearance", c.finger_floor_clearance);
+    c.finger_keepout_margin = declare_parameter("finger_keepout_margin", c.finger_keepout_margin);
+    c.segment_step = declare_parameter("segment_step", c.segment_step);
     c.keepout_links = declare_parameter("keepout_links", c.keepout_links);
     c.keepout_margin = declare_parameter("keepout_margin", c.keepout_margin);
     base_frame_ = declare_parameter("base_frame", std::string("base_footprint"));

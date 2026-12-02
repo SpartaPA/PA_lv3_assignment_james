@@ -277,3 +277,71 @@ TEST_F(Stream, OtherChecksStillApply)
   d = strict->check(traj({{1.5, 1.4, 0.2, 0.8}}, {30.0}), side);
   ASSERT_FALSE(d.ok);
 }
+
+// ---------------------------------------------------------------- 바닥 · 선분 (발제: 바닥 물품 파지)
+TEST_F(Arm, AcceptsHome)
+{
+  EXPECT_TRUE(checker->check(traj({{0.0, -1.0, 0.7, 0.3}}, {2.0}), home).ok);
+  JointValues side = home;
+  side["joint1"] = 1.5;
+  auto d = checker->check(traj({{0.0, -1.0, 0.7, 0.3}}, {5.0}), side);  // 운반 자세 옆 → HOME
+  EXPECT_TRUE(d.ok) << d.reason;
+}
+
+TEST_F(Arm, RejectsPathThroughFloorBetweenSafeWaypoints)
+{
+  // 두 자세는 모든 점(손가락 윤곽 포함)이 바닥 위 3 cm 이상이고 충돌도 없지만,
+  // 관절 보간 중간에 tip 이 바닥 아래(약 -0.038 m)로 내려간다 (가는 길에 먼저 걸리는 것도 바닥)
+  const std::vector<double> a{1.5, 1.3, -0.25, -0.95}, b{1.5, 0.85, 1.25, 1.6};
+  const JointValues qa{{"joint1", a[0]}, {"joint2", a[1]}, {"joint3", a[2]}, {"joint4", a[3]}};
+  const JointValues qb{{"joint1", b[0]}, {"joint2", b[1]}, {"joint3", b[2]}, {"joint4", b[3]}};
+  for (const auto * q : {&qa, &qb}) {
+    for (const auto & [name, p] : arm->link_points(*q)) {
+      if (name != "link2") {
+        ASSERT_GT(p.z(), 0.03) << name;
+      }
+    }
+  }
+  EXPECT_TRUE(checker->check(traj({a}, {2.0}), qa).ok);  // 끝점 자체는 허용
+  EXPECT_TRUE(checker->check(traj({b}, {2.0}), qb).ok);
+  auto d = checker->check(traj({b}, {30.0}), qa);
+  EXPECT_FALSE(d.ok);
+  EXPECT_NE(d.reason.find("바닥"), std::string::npos) << d.reason;
+}
+
+TEST_F(Arm, RejectsTipBelowClearance)
+{
+  // 손가락 끝 검사를 끄고 tip 여유(0.02 m)만 본다
+  TrajectoryLimits lim;
+  lim.finger_floor_clearance = -1.0;
+  TrajectoryChecker tip_only(*model, joints, lim, keep.get(), arm.get());
+  auto solve = [this](double z) {
+      const auto s = arm->solve({-0.06, 0.23, z}, M_PI / 2, 0.05);
+      EXPECT_FALSE(s.empty()) << z;
+      return s.empty() ? std::vector<double>{} : std::vector<double>(s.front().q.begin(), s.front().q.end());
+    };
+  const auto up = solve(0.06), low = solve(0.01), ok = solve(0.028);
+  ASSERT_FALSE(up.empty() || low.empty() || ok.empty());
+  const JointValues start{{"joint1", up[0]}, {"joint2", up[1]}, {"joint3", up[2]}, {"joint4", up[3]}};
+  auto d = tip_only.check(traj({low}, {10.0}), start);
+  EXPECT_FALSE(d.ok);
+  EXPECT_NE(d.reason.find("end_effector_link"), std::string::npos) << d.reason;
+  // 기본값(손가락 끝 0.005 포함)으로도 바닥 파지 높이 0.028 은 허용, 0.01 은 거부
+  d = checker->check(traj({ok}, {10.0}), start);
+  EXPECT_TRUE(d.ok) << d.reason;
+  EXPECT_FALSE(checker->check(traj({low}, {10.0}), start).ok);
+}
+
+TEST_F(Arm, RejectsLinkSegmentThroughKeepOut)
+{
+  // 링크 원점·tip 은 상자 밖이지만 link4→link5 선분이 차체 상자를 지나는 자세 (test_arm_kinematics 참고)
+  const JointValues q{{"joint1", -1.18}, {"joint2", 1.44}, {"joint3", -0.29}, {"joint4", -1.28}};
+  JointValues near = q;
+  near["joint2"] = 1.2;  // 충돌 없는 자세에서 출발해 그 자세로 들어가는 궤적
+  recycle_kinematics::ArmCollisionConfig cfg;
+  ASSERT_EQ(arm->collision(near, keep.get(), cfg), "");
+  ASSERT_NE(arm->collision(q, keep.get(), cfg).find("선분"), std::string::npos);
+  auto d = checker->check(traj({{-1.18, 1.44, -0.29, -1.28}}, {5.0}), near);
+  EXPECT_FALSE(d.ok);
+  EXPECT_NE(d.reason.find("충돌"), std::string::npos) << d.reason;
+}

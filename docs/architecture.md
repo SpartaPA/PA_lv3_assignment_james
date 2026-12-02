@@ -35,7 +35,7 @@
 | `/safety/reset` | std_srvs/Trigger | latch 해제 (사람이 호출) |
 | `/safety/heartbeat` | std_msgs/Empty | `require_heartbeat:=true` 이면 끊길 때 정지 |
 | `/safety/status` | recycle_interfaces/SafetyStatus | 상태 |
-| `/safety/events` | recycle_interfaces/SafetyEvent | accept/clip/reject/stop 기록 (rosbag) |
+| `/safety/events` | recycle_interfaces/SafetyEvent | accept/clip/reject/stop 기록 (rosbag). 팔·그리퍼 궤적 요청(action/topic/stream)마다 accept 또는 reject 하나 + `seq`·`source_stamp`(요청 header.stamp)·마지막 점. 같은 seq 의 stop 은 둘일 수 있음 (스트림 끊김 → 취소됨). 필드 추가로 이전 bag 의 /safety/events 는 새 타입으로 디코딩 안 됨 |
 
 ### 인식
 

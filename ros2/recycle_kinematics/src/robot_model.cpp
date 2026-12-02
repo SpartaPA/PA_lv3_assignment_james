@@ -161,6 +161,21 @@ bool RobotModel::within_limits(const JointValues & q, double margin) const
 KeepOut::KeepOut(
   const RobotModel & model, const std::vector<std::string> & links, double margin, const std::string & base)
 {
+  margin_ = margin;
+  for (const auto & link : links) {
+    // 영점 자세 상자는 base 에 고정된 링크에서만 맞다. 팔을 따라 움직이는 링크면 조용히 틀린 상자를 쓰지 않고 멈춘다
+    for (const Joint * j : model.chain(base, link)) {  // base 의 자손이 아니면 여기서 throw
+      if (j->movable()) {
+        throw std::runtime_error("keepout 링크 " + link + " 은(는) 가동 관절 " + j->name +
+                "(을)를 따라 움직임 — 영점 자세 상자를 쓸 수 없음 (keepout.links 에서 빼거나 자세별 상자를 구현)");
+      }
+    }
+    const bool has_box = std::any_of(model.boxes().begin(), model.boxes().end(),
+        [&link](const Box & b) {return b.link == link;});
+    if (!has_box) {
+      throw std::runtime_error("keepout 링크 " + link + " 에 URDF box 충돌형상이 없음 (보호되지 않음)");
+    }
+  }
   for (const auto & box : model.boxes()) {
     if (std::find(links.begin(), links.end(), box.link) == links.end()) {
       continue;
