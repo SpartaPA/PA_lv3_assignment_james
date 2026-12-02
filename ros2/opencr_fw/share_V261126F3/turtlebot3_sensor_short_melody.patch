@@ -1,0 +1,51 @@
+--- /home/pa16/.arduino15/packages/OpenCR/hardware/OpenCR/1.5.3/libraries/turtlebot3_ros2/src/turtlebot3/turtlebot3_sensor.cpp	2026-11-11 10:08:21.807298292 +0900
++++ /home/pa16/opencr_fw/turtlebot3_manipulation_fast/src/turtlebot3_ros2/src/turtlebot3/turtlebot3_sensor.cpp	2026-11-26 18:13:33.114865272 +0900
+@@ -163,9 +163,11 @@
+         noTone(BDPIN_BUZZER);
+         current_note_number++;
+ 
+-        if(current_note_number == 8){
++        // [수정] 8음을 다 쳤거나 길이 0인 음(멜로디 끝 표시)을 만나면 멈춘다
++        if(current_note_number == 8 || melody_duration_[current_note_number] == 0){
+           is_melody_play_complete_ = true;
+           current_note_number = 0;
++          pre_note_number = 7;
+         }
+       }
+     }
+@@ -193,26 +195,19 @@
+ 
+   switch (index)
+   {
++    // [수정] 시작·종료 소리를 8음(약 2.6초)에서 3음 8분음표(약 0.5초)로 줄인다. 길이 0은 "여기서 끝"
+     case ON:
+-      melody_note_[0] = NOTE_C4;   melody_duration_[0] = 4;
+-      melody_note_[1] = NOTE_D4;   melody_duration_[1] = 4;
+-      melody_note_[2] = NOTE_E4;   melody_duration_[2] = 4;
+-      melody_note_[3] = NOTE_F4;   melody_duration_[3] = 4;
+-      melody_note_[4] = NOTE_G4;   melody_duration_[4] = 4;
+-      melody_note_[5] = NOTE_A4;   melody_duration_[5] = 4;
+-      melody_note_[6] = NOTE_B4;   melody_duration_[6] = 4;
+-      melody_note_[7] = NOTE_C5;   melody_duration_[7] = 4;
++      melody_note_[0] = NOTE_C4;   melody_duration_[0] = 8;
++      melody_note_[1] = NOTE_E4;   melody_duration_[1] = 8;
++      melody_note_[2] = NOTE_G4;   melody_duration_[2] = 8;
++      melody_note_[3] = 0;         melody_duration_[3] = 0;
+      break;
+ 
+     case OFF:
+-      melody_note_[0] = NOTE_C5;   melody_duration_[0] = 4;
+-      melody_note_[1] = NOTE_B4;   melody_duration_[1] = 4;
+-      melody_note_[2] = NOTE_A4;   melody_duration_[2] = 4;
+-      melody_note_[3] = NOTE_G4;   melody_duration_[3] = 4;
+-      melody_note_[4] = NOTE_F4;   melody_duration_[4] = 4;
+-      melody_note_[5] = NOTE_E4;   melody_duration_[5] = 4;
+-      melody_note_[6] = NOTE_D4;   melody_duration_[6] = 4;
+-      melody_note_[7] = NOTE_C4;   melody_duration_[7] = 4;  
++      melody_note_[0] = NOTE_G4;   melody_duration_[0] = 8;
++      melody_note_[1] = NOTE_E4;   melody_duration_[1] = 8;
++      melody_note_[2] = NOTE_C4;   melody_duration_[2] = 8;
++      melody_note_[3] = 0;         melody_duration_[3] = 0;
+      break;
+ 
+     case LOW_BATTERY:

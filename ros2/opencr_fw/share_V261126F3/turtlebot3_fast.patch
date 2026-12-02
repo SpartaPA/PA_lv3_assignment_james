@@ -1,0 +1,83 @@
+--- /home/pa16/.arduino15/packages/OpenCR/hardware/OpenCR/1.5.3/libraries/turtlebot3_ros2/src/turtlebot3/turtlebot3.cpp	2026-11-11 10:08:21.807117606 +0900
++++ src/turtlebot3_ros2/src/turtlebot3/turtlebot3.cpp	2026-11-26 17:14:12.775469745 +0900
+@@ -119,11 +119,20 @@
+ static void update_battery_status(uint32_t interval_ms);
+ static void update_analog_sensors(uint32_t interval_ms);
+ static void update_joint_status(uint32_t interval_ms);
++static void process_host_packets();
+ 
+ 
+ DYNAMIXEL::USBSerialPortHandler port_dxl_slave(SERIAL_DXL_SLAVE);
+ DYNAMIXEL::Slave dxl_slave(port_dxl_slave, MODEL_NUM_DXL_SLAVE);
+ 
++// [수정] PC(ROS2 노드)에서 온 요청을 쌓인 만큼(최대 4개) 바로 처리한다 (원본은 루프당 1개)
++static void process_host_packets()
++{
++  for (uint8_t i = 0; i < 4 && port_dxl_slave.available() > 0; i++) {
++    dxl_slave.processPacket();
++  }
++}
++
+ enum ControlTableItemAddr{
+   ADDR_MODEL_INFORM    = 2,
+   
+@@ -589,6 +598,7 @@
+   /* For sensing and run buzzer */
+   // Update the IMU unit
+   sensors.updateIMU();
++  process_host_packets();  // [수정]
+   // Update sonar data
+   // TODO: sensors.updateSonar(t);
+   // Run buzzer if there is still melody to play.
+@@ -604,12 +614,13 @@
+   update_times(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
+   update_gpios(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
+   update_motor_status(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
++  process_host_packets();  // [수정]
+   update_battery_status(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
+   update_analog_sensors(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
+   update_joint_status(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
+ 
+   // Packet processing with ROS2 Node.
+-  dxl_slave.processPacket();
++  process_host_packets();  // [수정] 원본: dxl_slave.processPacket();
+ 
+   /* For controlling DYNAMIXEL motors (Wheels) */  
+   if (millis()-pre_time_to_control_motor >= INTERVAL_MS_TO_CONTROL_MOTOR)
+@@ -622,7 +633,8 @@
+     if(get_connection_state_with_motors() == true){
+       motor_driver.control_motors(p_tb3_model_info->wheel_separation, goal_velocity[VelocityType::LINEAR], goal_velocity[VelocityType::ANGULAR]);
+     }
+-  }  
++    process_host_packets();  // [수정]
++  }
+ }
+ 
+ 
+@@ -746,11 +758,14 @@
+     pre_time_dxl = millis();
+     if(get_connection_state_with_motors() == true){
+       motor_driver.read_present_position(control_items.present_position[MortorLocation::LEFT], control_items.present_position[MortorLocation::RIGHT]);
++      process_host_packets();  // [수정]
+       motor_driver.read_present_velocity(control_items.present_velocity[MortorLocation::LEFT], control_items.present_velocity[MortorLocation::RIGHT]);
++      process_host_packets();  // [수정]
+       if(motor_driver.read_present_current(current_l, current_r) == true){
+         control_items.present_current[MortorLocation::LEFT] = current_l;
+         control_items.present_current[MortorLocation::RIGHT] = current_r;
+       }
++      process_host_packets();  // [수정]
+ 
+       control_items.motor_torque_enable_state = motor_driver.get_torque();
+     }
+@@ -765,8 +780,11 @@
+     pre_time = millis();
+ 
+     manipulator_driver.read_present_position(control_items.joint_present_position);
++    process_host_packets();  // [수정]
+     manipulator_driver.read_present_velocity(control_items.joint_present_velocity);
++    process_host_packets();  // [수정]
+     manipulator_driver.read_present_current(control_items.joint_present_current);
++    process_host_packets();  // [수정]
+ 
+     if(get_connection_state_with_joints() == true){
+ 

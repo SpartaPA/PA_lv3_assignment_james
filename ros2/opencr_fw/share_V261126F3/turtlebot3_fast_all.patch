@@ -1,0 +1,184 @@
+diff -ru /home/pa16/.arduino15/packages/OpenCR/hardware/OpenCR/1.5.3/libraries/turtlebot3_ros2/src/turtlebot3/open_manipulator_driver.cpp /home/pa16/opencr_fw/turtlebot3_manipulation_fast/src/turtlebot3_ros2/src/turtlebot3/open_manipulator_driver.cpp
+--- /home/pa16/.arduino15/packages/OpenCR/hardware/OpenCR/1.5.3/libraries/turtlebot3_ros2/src/turtlebot3/open_manipulator_driver.cpp	2026-11-11 10:08:21.807092471 +0900
++++ /home/pa16/opencr_fw/turtlebot3_manipulation_fast/src/turtlebot3_ros2/src/turtlebot3/open_manipulator_driver.cpp	2026-11-26 18:20:25.817381575 +0900
+@@ -401,6 +401,20 @@
+   return ret;
+ }
+ 
++bool OpenManipulatorDriver::setup_gripper_current_mode(int16_t goal_current)
++{
++  if (is_ready() == false) return false;
++
++  const uint8_t id = motor_id_[GRIPPER];
++  // 모드는 EEPROM 값이라 다를 때만 쓴다 (모드 변경은 토크를 끈 상태에서만 가능)
++  if (dxl.readControlTableItem(ControlTableItem::OPERATING_MODE, id) != OP_CURRENT_BASED_POSITION) {
++    dxl.torqueOff(id);
++    if (dxl.setOperatingMode(id, OP_CURRENT_BASED_POSITION) == false) return false;
++  }
++  // 모드 5에서 목표 전류는 기본이 최대값이므로 반드시 낮은 값으로 써 둔다
++  return dxl.writeControlTableItem(ControlTableItem::GOAL_CURRENT, id, goal_current);
++}
++
+ bool OpenManipulatorDriver::write_goal_current_gripper(joint_current_info_t &current_info)
+ {
+   bool ret = false;
+diff -ru /home/pa16/.arduino15/packages/OpenCR/hardware/OpenCR/1.5.3/libraries/turtlebot3_ros2/src/turtlebot3/turtlebot3.cpp /home/pa16/opencr_fw/turtlebot3_manipulation_fast/src/turtlebot3_ros2/src/turtlebot3/turtlebot3.cpp
+--- /home/pa16/.arduino15/packages/OpenCR/hardware/OpenCR/1.5.3/libraries/turtlebot3_ros2/src/turtlebot3/turtlebot3.cpp	2026-11-11 10:08:21.807117606 +0900
++++ /home/pa16/opencr_fw/turtlebot3_manipulation_fast/src/turtlebot3_ros2/src/turtlebot3/turtlebot3.cpp	2026-11-26 18:20:25.935379131 +0900
+@@ -119,11 +119,20 @@
+ static void update_battery_status(uint32_t interval_ms);
+ static void update_analog_sensors(uint32_t interval_ms);
+ static void update_joint_status(uint32_t interval_ms);
++static void process_host_packets();
+ 
+ 
+ DYNAMIXEL::USBSerialPortHandler port_dxl_slave(SERIAL_DXL_SLAVE);
+ DYNAMIXEL::Slave dxl_slave(port_dxl_slave, MODEL_NUM_DXL_SLAVE);
+ 
++// [수정] PC(ROS2 노드)에서 온 요청을 쌓인 만큼(최대 4개) 바로 처리한다 (원본은 루프당 1개)
++static void process_host_packets()
++{
++  for (uint8_t i = 0; i < 4 && port_dxl_slave.available() > 0; i++) {
++    dxl_slave.processPacket();
++  }
++}
++
+ enum ControlTableItemAddr{
+   ADDR_MODEL_INFORM    = 2,
+   
+@@ -545,7 +554,9 @@
+   if (p_tb3_model_info->has_manipulator == true) {
+     // Check connection state with joints.
+     if(manipulator_driver.is_connected() == true){
+-      manipulator_driver.set_torque(true);    
++      // [수정] 물체를 쥘 때 과부하로 멈추지 않게 그리퍼 힘을 제한한다 (80 x 2.69mA = 약 215mA, 드라이버 GOAL_CURRENT와 같은 값)
++      manipulator_driver.setup_gripper_current_mode(80);
++      manipulator_driver.set_torque(true);
+       control_items.is_connect_manipulator = true;
+       set_connection_state_with_joints(true);
+       DEBUG_PRINTLN("Joint motors are connected");      
+@@ -589,6 +600,7 @@
+   /* For sensing and run buzzer */
+   // Update the IMU unit
+   sensors.updateIMU();
++  process_host_packets();  // [수정]
+   // Update sonar data
+   // TODO: sensors.updateSonar(t);
+   // Run buzzer if there is still melody to play.
+@@ -604,12 +616,13 @@
+   update_times(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
+   update_gpios(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
+   update_motor_status(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
++  process_host_packets();  // [수정]
+   update_battery_status(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
+   update_analog_sensors(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
+   update_joint_status(INTERVAL_MS_TO_UPDATE_CONTROL_ITEM);
+ 
+   // Packet processing with ROS2 Node.
+-  dxl_slave.processPacket();
++  process_host_packets();  // [수정] 원본: dxl_slave.processPacket();
+ 
+   /* For controlling DYNAMIXEL motors (Wheels) */  
+   if (millis()-pre_time_to_control_motor >= INTERVAL_MS_TO_CONTROL_MOTOR)
+@@ -622,7 +635,8 @@
+     if(get_connection_state_with_motors() == true){
+       motor_driver.control_motors(p_tb3_model_info->wheel_separation, goal_velocity[VelocityType::LINEAR], goal_velocity[VelocityType::ANGULAR]);
+     }
+-  }  
++    process_host_packets();  // [수정]
++  }
+ }
+ 
+ 
+@@ -746,11 +760,14 @@
+     pre_time_dxl = millis();
+     if(get_connection_state_with_motors() == true){
+       motor_driver.read_present_position(control_items.present_position[MortorLocation::LEFT], control_items.present_position[MortorLocation::RIGHT]);
++      process_host_packets();  // [수정]
+       motor_driver.read_present_velocity(control_items.present_velocity[MortorLocation::LEFT], control_items.present_velocity[MortorLocation::RIGHT]);
++      process_host_packets();  // [수정]
+       if(motor_driver.read_present_current(current_l, current_r) == true){
+         control_items.present_current[MortorLocation::LEFT] = current_l;
+         control_items.present_current[MortorLocation::RIGHT] = current_r;
+       }
++      process_host_packets();  // [수정]
+ 
+       control_items.motor_torque_enable_state = motor_driver.get_torque();
+     }
+@@ -765,8 +782,11 @@
+     pre_time = millis();
+ 
+     manipulator_driver.read_present_position(control_items.joint_present_position);
++    process_host_packets();  // [수정]
+     manipulator_driver.read_present_velocity(control_items.joint_present_velocity);
++    process_host_packets();  // [수정]
+     manipulator_driver.read_present_current(control_items.joint_present_current);
++    process_host_packets();  // [수정]
+ 
+     if(get_connection_state_with_joints() == true){
+ 
+diff -ru /home/pa16/.arduino15/packages/OpenCR/hardware/OpenCR/1.5.3/libraries/turtlebot3_ros2/src/turtlebot3/turtlebot3_sensor.cpp /home/pa16/opencr_fw/turtlebot3_manipulation_fast/src/turtlebot3_ros2/src/turtlebot3/turtlebot3_sensor.cpp
+--- /home/pa16/.arduino15/packages/OpenCR/hardware/OpenCR/1.5.3/libraries/turtlebot3_ros2/src/turtlebot3/turtlebot3_sensor.cpp	2026-11-11 10:08:21.807298292 +0900
++++ /home/pa16/opencr_fw/turtlebot3_manipulation_fast/src/turtlebot3_ros2/src/turtlebot3/turtlebot3_sensor.cpp	2026-11-26 18:13:33.114865272 +0900
+@@ -163,9 +163,11 @@
+         noTone(BDPIN_BUZZER);
+         current_note_number++;
+ 
+-        if(current_note_number == 8){
++        // [수정] 8음을 다 쳤거나 길이 0인 음(멜로디 끝 표시)을 만나면 멈춘다
++        if(current_note_number == 8 || melody_duration_[current_note_number] == 0){
+           is_melody_play_complete_ = true;
+           current_note_number = 0;
++          pre_note_number = 7;
+         }
+       }
+     }
+@@ -193,26 +195,19 @@
+ 
+   switch (index)
+   {
++    // [수정] 시작·종료 소리를 8음(약 2.6초)에서 3음 8분음표(약 0.5초)로 줄인다. 길이 0은 "여기서 끝"
+     case ON:
+-      melody_note_[0] = NOTE_C4;   melody_duration_[0] = 4;
+-      melody_note_[1] = NOTE_D4;   melody_duration_[1] = 4;
+-      melody_note_[2] = NOTE_E4;   melody_duration_[2] = 4;
+-      melody_note_[3] = NOTE_F4;   melody_duration_[3] = 4;
+-      melody_note_[4] = NOTE_G4;   melody_duration_[4] = 4;
+-      melody_note_[5] = NOTE_A4;   melody_duration_[5] = 4;
+-      melody_note_[6] = NOTE_B4;   melody_duration_[6] = 4;
+-      melody_note_[7] = NOTE_C5;   melody_duration_[7] = 4;
++      melody_note_[0] = NOTE_C4;   melody_duration_[0] = 8;
++      melody_note_[1] = NOTE_E4;   melody_duration_[1] = 8;
++      melody_note_[2] = NOTE_G4;   melody_duration_[2] = 8;
++      melody_note_[3] = 0;         melody_duration_[3] = 0;
+      break;
+ 
+     case OFF:
+-      melody_note_[0] = NOTE_C5;   melody_duration_[0] = 4;
+-      melody_note_[1] = NOTE_B4;   melody_duration_[1] = 4;
+-      melody_note_[2] = NOTE_A4;   melody_duration_[2] = 4;
+-      melody_note_[3] = NOTE_G4;   melody_duration_[3] = 4;
+-      melody_note_[4] = NOTE_F4;   melody_duration_[4] = 4;
+-      melody_note_[5] = NOTE_E4;   melody_duration_[5] = 4;
+-      melody_note_[6] = NOTE_D4;   melody_duration_[6] = 4;
+-      melody_note_[7] = NOTE_C4;   melody_duration_[7] = 4;  
++      melody_note_[0] = NOTE_G4;   melody_duration_[0] = 8;
++      melody_note_[1] = NOTE_E4;   melody_duration_[1] = 8;
++      melody_note_[2] = NOTE_C4;   melody_duration_[2] = 8;
++      melody_note_[3] = 0;         melody_duration_[3] = 0;
+      break;
+ 
+     case LOW_BATTERY:
+diff -ru /home/pa16/.arduino15/packages/OpenCR/hardware/OpenCR/1.5.3/libraries/turtlebot3_ros2/include/turtlebot3/open_manipulator_driver.h /home/pa16/opencr_fw/turtlebot3_manipulation_fast/src/turtlebot3_ros2/include/turtlebot3/open_manipulator_driver.h
+--- /home/pa16/.arduino15/packages/OpenCR/hardware/OpenCR/1.5.3/libraries/turtlebot3_ros2/include/turtlebot3/open_manipulator_driver.h	2026-11-11 10:08:21.807321966 +0900
++++ /home/pa16/opencr_fw/turtlebot3_manipulation_fast/src/turtlebot3_ros2/include/turtlebot3/open_manipulator_driver.h	2026-11-26 18:20:25.677384474 +0900
+@@ -82,6 +82,9 @@
+   bool write_profile_velocity_gripper(joint_accel_info_t &accel_info);
+   bool write_goal_current_gripper(joint_current_info_t &current_info);
+ 
++  // [수정] 그리퍼를 전류 기반 위치 제어(모드 5)로 바꾸고 목표 전류를 써서 쥐는 힘을 제한한다
++  bool setup_gripper_current_mode(int16_t goal_current);
++
+  private:
+   
+   bool is_ready(void);
