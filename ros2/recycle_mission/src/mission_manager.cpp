@@ -48,6 +48,7 @@
 #include "recycle_mission/mission_params.hpp"
 #include "recycle_mission/run_record.hpp"
 #include "recycle_mission/target_select_step.hpp"
+#include "recycle_mission/vla_approach.hpp"
 
 namespace recycle_mission
 {
@@ -101,6 +102,7 @@ public:
       RCLCPP_FATAL(get_logger(), "파라미터 오류: %s", e.what());
       throw;
     }
+    vla_ = std::make_unique<VlaApproach>(*this, *tf_buffer_, declare_vla_approach(*this));  // PICK 앞 VLA 접근
 
     cmd_pub_ = create_publisher<geometry_msgs::msg::TwistStamped>("/cmd_vel", 10);
     hb_pub_ = create_publisher<std_msgs::msg::Empty>("/safety/heartbeat", 10);
@@ -310,6 +312,7 @@ private:
 
   void on_robot_description(const std::string & xml)
   {
+    vla_->set_robot_description(xml);
     if (!p_.check_grasp_ik) {  // IK 검사는 안 해도 joint1 축 위치(파지점·바닥 파지 자세 계산)는 갱신
       try {
         j1x_ = recycle_kinematics::RobotModel::from_urdf_string(xml).fk(p_.base_frame, "link2").translation().x();
@@ -421,7 +424,16 @@ private:
         if (!odom_fresh()) {return "/odom 없음";}
         if (!arm_client_->action_server_is_ready()) {return "/arm_task 액션 서버 없음";}
         if (p_.require_scan && !scan_fresh()) {return "/scan 없음 (require_scan=true)";}
-        return "";
+        {  // 설정 위반(평가 회차의 반사 필터·detector_guard 끄기)을 실행 준비(VLA 서비스) 보다 먼저 알린다
+          const RunMeta m = read_run_meta(*this);
+          if (check_run_meta(m).empty()) {
+            const std::string e = eval_select_violation(m.run_kind, select_step_->arena_enabled(), select_step_->detector_guard());
+            if (!e.empty()) {return "회차 조건 파라미터 오류: " + e;}
+          }
+        }
+        const VlaRunPlan v = vla_->prepare_run(read_run_meta(*this).run_kind);  // 평가 회차는 VLA 강제
+        if (!v.warning.empty()) {RCLCPP_WARN(get_logger(), "VLA 접근: %s", v.warning.c_str());}
+        return v.refuse;
       }();
     const RunMeta meta = read_run_meta(*this);
     std::string meta_err = why.empty() ? check_run_meta(meta) : "";
@@ -801,7 +813,8 @@ private:
   }
 
   // 현재 단계 끝. 다음 상태를 정하고 사이클 기록·재시도 처리.
-  void finish(bool ok, const std::string & reason, bool target_found = true)
+  // stage: 실패 단계 이름을 상태 이름 대신 (PICK 안의 VLA 접근 = APPROACH_VLA)
+  void finish(bool ok, const std::string & reason, bool target_found = true, const char * stage = nullptr)
   {
     if (state_ == State::IDLE || state_ == State::DONE || state_ == State::CONFIG_ERROR) {
       return;
@@ -820,8 +833,8 @@ private:
     if (!ok) {
       RCLCPP_WARN(get_logger(), "%s 실패: %s", to_string(cur), reason.c_str());
       if (cur != State::RECOVER) {
-        fail_reason_ = std::string(to_string(cur)) + ": " + reason;
-        fail_stage_ = to_string(cur);
+        fail_stage_ = stage ? stage : to_string(cur);
+        fail_reason_ = fail_stage_ + ": " + reason;
         if (target_valid_) {
           const int n = retries_.record_failure(target_.cls, target_.p);
           if (n > (1 << 19)) {  // retries_.exclude 로 이미 제외됨
@@ -947,7 +960,7 @@ private:
       case State::STANDOFF: tick_move_state(); break;
       case State::REOBSERVE: tick_reobserve(); break;
       case State::FINAL_MOVE: tick_final_move(); break;
-      case State::PICK:
+      case State::PICK: if (!tick_vla_approach()) {tick_arm("팔 작업");} break;
       case State::PLACE: tick_arm("팔 작업"); break;
       case State::TO_BIN: tick_to_bin(); break;
       case State::VERIFY: tick_verify(); break;
@@ -1613,6 +1626,8 @@ private:
 
   void cancel_arm()
   {
+    vla_->cancel("미션 정지·복구");
+    vla_phase_ = VlaPhase::OFF;
     ++arm_seq_;
     arm_result_.reset();
     if (arm_gh_) {
@@ -1665,7 +1680,7 @@ private:
       g.object_width_m = cp.grasp_width_m;
       g.grasp_depth_m = cp.grasp_depth_m;
     }
-    send_arm(g);
+    start_pick(g);
   }
 
   // 바닥에 떨어진 물체를 위에서. 누워 있으면 축 방향 파지점(긴 물체는 안쪽으로), 서 있으면 윗부분 가운데
@@ -1689,7 +1704,142 @@ private:
     g.grasp_depth_m = 0.0;
     RCLCPP_INFO(get_logger(), "바닥 파지 (%s): (%.3f, %.3f, %.3f) odom, 접근 %.0f°, 폭 %.3f m", upright ? "서 있음" : "누움",
       gp.x, gp.y, g.target.point.z, cp.floor_approach_pitch_deg, cp.floor_grasp_width_m);
-    send_arm(g);
+    start_pick(g);
+  }
+
+  // ---------------- VLA 접근 (spec §7 6단계·§8-1, 클라이언트는 vla_approach.cpp) ----------------
+  // PICK 앞에 VLA 접근 창. 이 회차에서 VLA 를 안 쓰면(연습 + use_vla_approach=false) 기존 계산 경로 그대로
+  void start_pick(const ArmTask::Goal & g)
+  {
+    pick_goal_ = g;
+    vla_attempt_ = 0;
+    if (!vla_->use_for_run()) {
+      vla_phase_ = VlaPhase::OFF;
+      send_arm(g);
+      return;
+    }
+    stage_.name = kVlaFailStage;  // 단계 기록: APPROACH_VLA → PICK
+    open_vla_window();
+  }
+
+  void open_vla_window()
+  {
+    ++vla_attempt_;
+    message_ = "VLA 접근 " + std::to_string(vla_attempt_) + "/" + std::to_string(vla_->params().policy.max_attempts);
+    vla_phase_ = VlaPhase::WINDOW;
+    vla_->start(pick_goal_, run_.run_id() + "-c" + std::to_string(cycle_) + "-a" + std::to_string(vla_attempt_),
+      run_.instruction().text);
+  }
+
+  // VLA 접근 중이면 true. 창 결과 → (팔이 멈춘 뒤) PICK · 관측 자세로 되돌려 재시도 · 연습 대신 · 실패
+  bool tick_vla_approach()
+  {
+    switch (vla_phase_) {
+      case VlaPhase::OFF:
+        return false;
+      case VlaPhase::WINDOW: {
+          const auto r = vla_->poll();
+          if (!r) {
+            return true;
+          }
+          vla_next_ = decide_vla_approach(r->outcome, r->reason, run_.meta().run_kind, vla_attempt_,
+              vla_->params().policy);
+          log_line(vla_->result_json(*r, run_.run_id(), cycle_, vla_attempt_, to_string(vla_next_.action),
+            now().seconds()));
+          RCLCPP_INFO(get_logger(), "%s → %s", vla_next_.reason.c_str(), to_string(vla_next_.action));
+          if (vla_next_.action == ApproachAction::FAIL) {
+            vla_phase_ = VlaPhase::OFF;
+            finish(false, vla_next_.reason, true, kVlaFailStage);  // RECOVER 가 팔이 멈춘 뒤 HOME
+            return true;
+          }
+          vla_phase_ = VlaPhase::SETTLE;
+          return true;
+        }
+      case VlaPhase::SETTLE: {
+          if (!vla_settled()) {
+            return true;
+          }
+          if (vla_next_.action == ApproachAction::RETRY) {  // spec §12: 관측 자세로 돌아가 다시
+            ArmTask::Goal h;
+            h.task = vla_->params().retry_arm_task == "carry" ? ArmTask::Goal::CARRY : ArmTask::Goal::HOME;
+            vla_phase_ = VlaPhase::RESET;
+            message_ = "VLA 재시도 전 관측 자세로";
+            send_arm(h);
+            return true;
+          }
+          ArmTask::Goal g = pick_goal_;
+          if (vla_next_.action == ApproachAction::FALLBACK) {  // 연습 회차만: 개입으로 남겨 자율 성공에서 뺀다
+            const Intervention iv{now().seconds(), wall_iso(std::time(nullptr)), kVlaFallbackKind, vla_next_.reason,
+              kVlaFailStage};
+            run_.add_intervention(iv);
+            log_line(run_.intervention_json(iv));
+          } else {
+            g.start_from_pregrasp = true;
+          }
+          close_stage(vla_next_.action == ApproachAction::FALLBACK ? "fallback" : "ok", vla_next_.reason);
+          stage_ = StageRecord{to_string(State::PICK), now().seconds(), 0.0, "", ""};
+          stage_open_ = true;
+          vla_phase_ = VlaPhase::OFF;
+          send_arm(g);
+          return true;
+        }
+      case VlaPhase::RESET: {
+          if (!arm_result_) {
+            if ((now() - arm_sent_).seconds() > p_.arm_task_timeout_s) {
+              cancel_arm();
+              finish(false, "VLA 재시도 전 관측 자세 시간 초과", true, kVlaFailStage);
+            }
+            return true;
+          }
+          const auto [ok, msg] = *arm_result_;
+          arm_result_.reset();
+          if (!ok) {
+            vla_phase_ = VlaPhase::OFF;
+            finish(false, "VLA 재시도 전 관측 자세: " + msg, true, kVlaFailStage);
+            return true;
+          }
+          open_vla_window();
+          return true;
+        }
+    }
+    return false;
+  }
+
+  // 창이 닫힌 뒤 팔이 멈췄나 (Gate arm_busy=false, 관절 속도 ≈ 0). 시간 초과면 PICK·HOME 을 보내지 않고 실패
+  bool vla_settled()
+  {
+    std::string j;
+    const Settle s = vla_->settle(run_.run_id(), &j);
+    if (!j.empty()) {
+      log_line(j);
+    }
+    if (s == Settle::TIMEOUT) {
+      vla_phase_ = VlaPhase::OFF;
+      const std::string why = "VLA 창 뒤 팔이 멈추지 않음 (settle_timeout_s) — 다음 팔 명령을 보내지 않음";
+      // PICK 안이면 사이클 실패 (APPROACH_VLA) → RECOVER 가 다시 기다림. RECOVER 안이면 복구 실패로 정지
+      finish(false, why, true, state_ == State::RECOVER ? nullptr : kVlaFailStage);
+      return false;
+    }
+    return s == Settle::OK;
+  }
+
+  // RECOVER: VLA 창 뒤면 팔이 멈춘 다음에 HOME/CARRY (sub_ -1 = 멈춤 기다림)
+  bool recover_after_vla(const ArmTask::Goal & g)
+  {
+    if (!vla_->settle_pending()) {
+      return false;
+    }
+    recover_goal_ = g;
+    sub_ = -1;
+    return true;
+  }
+
+  void tick_recover_settle()
+  {
+    if (vla_settled()) {
+      sub_ = 0;
+      send_arm(recover_goal_);
+    }
   }
 
   void enter_place()
@@ -1720,6 +1870,9 @@ private:
     ArmTask::Goal g;
     // 물체를 든 채로 HOME(정면)으로 접으면 매달린 물체가 LiDAR 앞을 가린다 → 옆 운반 자세 유지
     g.task = picked_ ? ArmTask::Goal::CARRY : ArmTask::Goal::HOME;
+    if (recover_after_vla(g)) {
+      return;
+    }
     send_arm(g);
     sub_ = 0;  // 0 = 팔 HOME, 1 = 물러나기
   }
@@ -1728,6 +1881,10 @@ private:
   // 물체를 바라보며 standoff 거리로 물러나 다음 SEARCH 에서 다시 보이게 한다 (항상 전진 주행).
   void tick_recover()
   {
+    if (sub_ == -1) {
+      tick_recover_settle();
+      return;
+    }
     if (sub_ == 0) {
       if (!arm_result_) {
         tick_arm("팔 HOME");
@@ -2716,6 +2873,12 @@ private:
   bool stage_open_ = false;
   std::string fail_reason_;
   std::string fail_stage_;      // 마지막으로 실패한 단계 (회차 결과의 fail_stage)
+  std::unique_ptr<VlaApproach> vla_;  // PICK 앞 VLA 접근 (vla_approach.cpp)
+  ArmTask::Goal pick_goal_;           // VLA 접근 뒤 보낼 PICK
+  int vla_attempt_ = 0;
+  enum class VlaPhase { OFF, WINDOW, SETTLE, RESET } vla_phase_ = VlaPhase::OFF;  // 창 → 멈춤 확인 → (재시도: 관측 자세)
+  ApproachDecision vla_next_;
+  ArmTask::Goal recover_goal_;        // RECOVER: VLA 창 뒤 멈춤 확인 후 보낼 HOME/CARRY
   unsigned remaining_ = 0;      // 이번 회차에서 재시도 한도·갈 수 없음으로 남긴 목표 수 (회차 결과 판정)
   unsigned unconfirmed_ = 0;    // VERIFY 에서 관측을 못 해 (프레임 부족·시간 초과) 실패한 사이클 수
   bool verify_unobserved_ = false;  // 다음 finish(false) 가 VERIFY 관측 불가
