@@ -26,7 +26,7 @@ namespace recycle_vla
 // 어댑터 노드가 읽는 파라미터와 같은 것 (vla_adapter_node.cpp 생성자와 같은 키·같은 기본값)
 struct AdapterParams
 {
-  std::vector<std::string> keepout_links{"base_link", "camera_link"};
+  std::vector<std::string> keepout_links{"base_link"};  // 손목 D435 (팀 URDF 12-02): camera_link 는 팔에 달려 keepout 아님
   double keepout_margin = 0.02;
   std::vector<std::string> arm_joints = kArmJoints;
   recycle_safety_gate::TrajectoryLimits arm_limits = default_arm_limits();
