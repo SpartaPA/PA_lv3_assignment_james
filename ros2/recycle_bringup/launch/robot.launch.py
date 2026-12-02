@@ -1,6 +1,6 @@
 """Pi 에서 실행: waffle 하드웨어·컨트롤러 + Safety Gate + 팔 작업 서버.
 
-upstream turtlebot3_manipulation_bringup/robot.launch.py (9fbf0c1) 와 같은 URDF·컨트롤러 설정·드라이버를
+저장소 안 turtlebot3_manipulation_{description,bringup,hardware} (팀 URDF 12-02, 손목 D435) 의 URDF·컨트롤러 설정·드라이버를
 쓰되, 컨트롤러 입력 토픽을 Safety Gate 전용 이름으로 remap 해서 바퀴·팔 명령이 Gate 를 거치게 한다.
 
   ros2 launch recycle_bringup robot.launch.py                 # 실물 (hardware)
@@ -49,6 +49,8 @@ def start(context):
         'opencr_port': arg('opencr_port'),
         'camera_mount_xyz': arg('camera_mount_xyz'),
         'camera_mount_rpy': arg('camera_mount_rpy'),
+        # 팀 수정 URDF (12-02): D435 는 손목 브라켓 (true, 기본). false 면 예전 차체 앞 카메라 (camera_mount_*)
+        'wrist_d435': str(arg('wrist_d435').lower() in ('true', '1')).lower(),
     }).toxml()
     controller_config = str(Path(share('turtlebot3_manipulation_bringup')) / 'config/hardware_controller_manager.yaml')
     controllers = ['joint_state_broadcaster', 'diff_drive_controller', 'arm_controller', 'gripper_controller']
@@ -67,7 +69,11 @@ def start(context):
     speed = drive_speed.load(arg('drive_speed'))
     nodes = [
         Node(package='robot_state_publisher', executable='robot_state_publisher',
-             parameters=[clock, {'robot_description': ParameterValue(model, value_type=str)}]),
+             parameters=[clock, {'robot_description': ParameterValue(model, value_type=str)}],
+             remappings=[('joint_states', 'joint_states_full')]),
+        # 그리퍼 크랭크·로드 각 (손가락 위치로 계산) → /joint_states_full (RSP 만 읽음, Gate·팔은 /joint_states 그대로)
+        Node(package='turtlebot3_manipulation_description', executable='gripper_linkage_state.py',
+             parameters=[clock], respawn=True),
         Node(package='controller_manager', executable='ros2_control_node', parameters=[clock, controller_config]),
         Node(package='recycle_safety_gate', executable='safety_gate', output='screen',
              parameters=[arg('safety_params'), clock, {
@@ -118,6 +124,8 @@ def generate_launch_description():
                               description='D435 해상도·fps. Wi-Fi 대역폭 때문에 기본 15 fps'),
         DeclareLaunchArgument('camera_mount_xyz', default_value='0.1061547 0 0.065'),
         DeclareLaunchArgument('camera_mount_rpy', default_value='0 0 0'),
+        DeclareLaunchArgument('wrist_d435', default_value='true',
+                              description='D435 위치: true 손목 브라켓 (팀 URDF 12-02) / false 차체 앞 (camera_mount_*)'),
         DeclareLaunchArgument('require_heartbeat', default_value='false', choices=['true', 'false'],
                               description='true 면 /safety/heartbeat 가 끊길 때 정지 (mission 이 발행)'),
         DeclareLaunchArgument('drive_speed', default_value=drive_speed.default_path(),
