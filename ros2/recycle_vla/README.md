@@ -15,6 +15,8 @@ VLA가 맡는 동작은 **접근**(관측 자세 → pre-grasp)뿐입니다.
   - 범위 밖 후보는 **잘라서 보내지 않고 거부**합니다.
 - 완료: `end_effector_link`와 pre-grasp 목표 사이 오차가 `pos_tolerance_m`(기본 15 mm) 이하이면 `reached`입니다. 시간 상한은 기본 20 s입니다.
 - 기록: `/vla/decision`(JSON), `/vla/result`, 그리고 `<log_dir>/<mission run_id>/vla.jsonl`.
+  `window_open`(역할·관절·pre-grasp·검사값)과 step(원출력·`joint_state`·`joint_state_age_s`·`now_sec/now_nanosec`)은 `/vla/decision` 에도 나오므로
+  bag 만으로 `ros2 run recycle_vla vla_recompute <jsonl> --urdf <urdf>` 가 판정을 다시 계산합니다 (`tools/metrics/replay_check.py` 가 부름).
   미션 회차가 진행 중(`/mission/status` run_active)이면 그 회차 폴더(`mission.jsonl` 옆)에 쓰고, 아니면 `no_run/vla.jsonl`에 씁니다.
   `log_dir`이 비어 있으면 mission과 같은 규칙으로 `$LV3_RUN_DIR`, 그것도 없으면 `~/lv3_runs`를 씁니다.
   Gate 이벤트는 `source_stamp`(어댑터가 보낸 `header.stamp`)로 걸음과 맞춰 `match: source_stamp`로 기록합니다.

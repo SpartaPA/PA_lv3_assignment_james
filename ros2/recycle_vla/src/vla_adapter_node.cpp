@@ -445,14 +445,27 @@ private:
     .num("gripper_max_step", cfg_.gripper_max_step).num("min_period", min_period_)
     .num("max_stamp_age", cfg_.max_stamp_age).integer("max_consecutive_rejects", max_consecutive_rejects_)
     .num("limit_margin_arm", arm_limits_.limit_margin).num("floor_clearance", arm_limits_.floor_clearance)
-    .num("keepout_margin", keepout_margin_).num("wall_time", now().seconds());
+    .num("keepout_margin", keepout_margin_)
+    // 재계산(vla_recompute)이 파라미터 파일 없이도 실행 당시 검사값을 쓰도록 판정에 쓰는 나머지 값도 남긴다
+    .num("tip_floor_clearance", arm_limits_.tip_floor_clearance).num("arm_max_velocity", arm_limits_.max_velocity)
+    .num("arm_min_first_point_time", arm_limits_.min_first_point_time).num("arm_max_duration", arm_limits_.max_duration)
+    .num("arm_sample_step", arm_limits_.sample_step).boolean("arm_check_collision", arm_limits_.check_collision)
+    .num("limit_margin_gripper", gripper_limits_.limit_margin).num("gripper_max_velocity", gripper_limits_.max_velocity)
+    .num("gripper_min_first_point_time", gripper_limits_.min_first_point_time)
+    .num("gripper_max_duration", gripper_limits_.max_duration).strs("keepout_links", keepout_links_)
+    .strs("arm_joints", arm_joints_).strs("gripper_joints", gripper_joints_)
+    .num("joint_state_timeout", cfg_.joint_state_timeout).num("future_tolerance", cfg_.future_tolerance)
+    .num("hold_tolerance_arm", cfg_.hold_tolerance_arm).num("hold_tolerance_gripper", cfg_.hold_tolerance_gripper)
+    .num("base_zero_tolerance", cfg_.base_zero_tolerance).num("gripper_close_threshold", cfg_.gripper_close_threshold)
+    .num("wall_time", now().seconds());
     if (pregrasp_) {
       o.nums("pregrasp_target", {pregrasp_->x(), pregrasp_->y(), pregrasp_->z()}).str("pregrasp_frame", arm_kin_->base());
       if (auto err = ee_error(*arm_kin_, joints_now_, *pregrasp_)) {
         o.num("start_ee_error_m", *err);
       }
     }
-    write(o);
+    // bag 만으로 창 정보(역할·관절·pre-grasp·검사값)를 알 수 있게 /vla/decision 에도 낸다
+    publish_and_write(o);
     if (open_cmd) {
       write(JsonObject().str("type", "gripper_open").str("run_id", run_id_).num("from", grip_now)
         .num("to", gripper_open_position_).num("time_from_start", open_time));
@@ -563,7 +576,9 @@ private:
     in.raw.stamp = seconds(msg.header.stamp);
     in.raw.names = msg.name;
     in.raw.values = msg.position;
-    in.now = now().seconds();
+    const rclcpp::Time now_t = now();
+    const long long now_ns = now_t.nanoseconds();
+    in.now = now_t.seconds();
     in.window_open = open_;
     in.current = joints_now_;
     in.joint_state_age = joint_state_time_ == SteadyClock::time_point{} ? 1e9 : since(joint_state_time_);
@@ -638,13 +653,18 @@ private:
     }
     std::vector<std::string> raw_text;  // NaN 도 남도록 문자열로
     for (double v : msg.position) {
-      raw_text.push_back(json_number(v) == "null" ? std::to_string(v) : json_number(v));
+      raw_text.push_back(std::isfinite(v) ? json_number_exact(v) : std::to_string(v));
+    }
+    JsonObject joint_state;  // decide() 에 넣은 현재 관절 상태 그대로 (재계산 입력)
+    for (const auto & [name, pos] : in.current) {
+      joint_state.exact(name, pos);
     }
     JsonObject rec;
     rec.str("type", "step").str("run_id", open_ ? run_id_ : "").integer("seq", seq)
     .num("image_stamp", in.raw.stamp).integer("image_stamp_sec", msg.header.stamp.sec)
     .integer("image_stamp_nanosec", msg.header.stamp.nanosec).num("now", in.now)
-    .num("latency_s", latency).str("instruction", open_ ? instruction_ : policy_instruction_)
+    .integer("now_sec", now_ns / 1000000000LL).integer("now_nanosec", now_ns % 1000000000LL)
+    .num("latency_s", latency).obj("joint_state", joint_state).num("joint_state_age_s", in.joint_state_age).str("instruction", open_ ? instruction_ : policy_instruction_)
     .str("role", open_ ? role_ : "").str("model_id", model_id_).str("checkpoint", checkpoint_)
     .strs("raw_names", msg.name).nums("raw", msg.position).strs("raw_text", raw_text)
     .strs("units", {"m/s", "rad/s", "rad", "rad", "rad", "rad", "m"})
@@ -839,6 +859,15 @@ private:
   }
 
   void write(const JsonObject & o) { write_line(o.dump()); }
+
+  void publish_and_write(const JsonObject & o)
+  {
+    const std::string line = o.dump();
+    std_msgs::msg::String out;
+    out.data = line;
+    decision_pub_->publish(out);
+    write_line(line);
+  }
 
   void write_line(const std::string & line)
   {

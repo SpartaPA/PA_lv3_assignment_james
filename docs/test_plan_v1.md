@@ -231,12 +231,15 @@ ros2 bag play <bag> --clock                  # use_sim_time:=true 로 판정 코
 
 | 재계산 항목 | 입력 (bag 에 저장된 것) | 사용 코드 | 원 회차와 대조 |
 |---|---|---|---|
-| 대상 선택·보류 | `/recycle/vlm/raw` | 미션과 **같은** 판단 규칙 함수 [작성 예정: `tools/replay/recompute_vlm.py`] | select/hold, 사유 |
-| 명령 전송·거부와 전송값 | `/vla/raw_action` | 어댑터와 **같은** 검사 함수 [작성 예정: `tools/replay/recompute_vla.py`] | verdict, sent, 전송값 (허용 차이 [TBD]) |
+| 대상 선택·보류 | `/recycle/vlm_log` (`vlm_log.jsonl` 원출력) | 미션과 **같은** 판단 규칙 함수 — **작성 예정 (VLM 선택 브랜치 머지 뒤)**: `tools/metrics/recompute_vlm.py` 자리만 있음 | verdict (select/ambiguous/absent), hold_reason |
+| 명령 전송·거부와 전송값 | `/vla/decision` (bag) 의 `window_open`(역할·관절·pre-grasp·검사값) 과 step 원출력 (현재 관절 상태 `joint_state`·나이·받은 시각 포함), URDF 는 bag `/robot_description` | 어댑터와 **같은** `recycle_vla::decide()`: `ros2 run recycle_vla vla_recompute` (replay_check 가 부름). bag 만으로 완전 재계산. `joint_state` 없는 옛 기록만 부분 재계산 | verdict, check, 성분, sent, 전송값 (허용 차 1e-6) |
 | 완료 판정 | VERIFY 관측 (영상·깊이 또는 기록된 3D 결과), 그리퍼 상태 | VERIFY 판정 함수 [작성 예정] | 성공/실패/미확인, 배치 오차 |
-| 지표 | 모든 회차 `run.yaml` | [작성 예정: `tools/replay/metrics.py`] | 성공률·사이클 타임·처리량 |
+| 보류 뒤 후속 동작 차단 | `/cmd_vel`, `/navigate_to_pose`·`/arm_task` 액션 status·feedback, `/arm_controller`·`/gripper_controller` 명령, `/joint_states` | `tools/metrics/replay_check.py` (창 = 보류 판정 `run_end.end` ~ min(다음 회차 시작, +`after_s` 초), 보류 전 동작은 정상. 기준값 `tools/metrics/metrics.yaml hold_check`) — 재계산 | 0 아닌 바퀴 명령 0, Nav 목표 수락 0, 팔 명령 0, 관절 움직임 ≤ 기준 |
+| 회차 결과·사이클 타임 (무결성) | `/mission/run_log`, `/mission/status`, `/safety/events` | `tools/metrics/replay_check.py <bag> <회차 뿌리> --by <재현자>` — **재계산 아님**: 같은 결과가 bag·회차 폴더에 같게 남았는지 확인 | outcome, 자율 성공, 개입 수, 사이클 타임, 회차 시간 |
+| 지표 | 회차 폴더 `<회차 뿌리>/<run_id>/mission.jsonl` + `planned_runs.yaml` (사전 지정 회차) + `placement.csv` (배치 실측) + `relabel.jsonl` | `tools/metrics/metrics.py <회차 뿌리> --window <시작> <끝> --expect-commit <시연 커밋> --repo .` | 성공률·사이클 타임·처리량(관측 시간)·배치 오차, 설정 지문 |
 
 - 기록된 3D 좌표를 입력으로 썼으면 "3D 결과 재생", 깊이 원본으로 검출기를 다시 돌렸으면 "3D 검출 재실행" 으로 표시.
+- 실행 방법·설정 지문 확인 순서: [tools/metrics/README.md](../tools/metrics/README.md).
 - 재현 결과표: 회차 ID · 항목 · 원 결과 · 재계산 결과 · 일치 여부 · "재계산/단순 재생" · 재현자 · 한계.
 
 ## 4. 결정할 것 (TBD 모음)

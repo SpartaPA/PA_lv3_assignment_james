@@ -136,10 +136,14 @@ def say_log_command(run_id):
     return f'mkdir -p {d} && cat >> {d}/say_log.jsonl'
 
 
+T_INPUT = None  # 지시를 받은 시각 (벽시계 epoch, main 첫 줄). 사이클 타임 t0 (명세 7절: 최초 지시 입력)
+
+
 def say_log(entry, ctx, run_id=''):
-    """해석 기록 한 줄 (JSONL). ctx = (container, domain). 기록 실패는 명령 실행을 막지 않는다."""
-    line = json.dumps(dict(entry, run_id=run_id, t=time.time(), wall=time.strftime('%Y-%m-%dT%H:%M:%S%z')),
-                      ensure_ascii=False) + '\n'
+    """해석 기록 한 줄 (JSONL). ctx = (container, domain). 기록 실패는 명령 실행을 막지 않는다.
+    t = 기록한 시각, t_input = 지시를 받은 시각 (tools/metrics 가 사이클 타임 t0 로 쓴다)."""
+    line = json.dumps(dict(entry, run_id=run_id, t=time.time(), t_input=T_INPUT,
+                           wall=time.strftime('%Y-%m-%dT%H:%M:%S%z')), ensure_ascii=False) + '\n'
     try:
         if ros(ctx[0], ctx[1], say_log_command(run_id), stdin_text=line, quiet=True) != 0:
             print('(해석 기록 실패)', file=sys.stderr)
@@ -206,6 +210,8 @@ def ros(container, domain, command, interactive=False, capture=None, stdin_text=
 
 
 def main():
+    global T_INPUT
+    T_INPUT = time.time()
     ap = argparse.ArgumentParser()
     ap.add_argument('text')
     ap.add_argument('-y', '--yes', action='store_true', help='움직이는 동작도 확인 없이 실행')

@@ -43,14 +43,16 @@ TOPICS = [
     '/recycle/vlm_log',
     # 미션: 지시 · 상태 전이 · 회차 기록 (시작·사이클·개입·끝)
     '/mission/instruction', '/mission/status', '/mission/run_log',
-    # 조작
-    '/manipulation/holding',
+    # 조작 · 팔 명령 (Gate 입력 토픽 — 보류 뒤 팔 명령이 없었는지 bag 으로 재계산)
+    '/manipulation/holding', '/arm_controller/joint_trajectory', '/gripper_controller/joint_trajectory',
     # VLA (아직 없으면 기록 안 됨. 생기면 그대로 들어간다)
-    '/learning/predicted_action', '/vla/decision',
+    '/learning/predicted_action', '/vla/decision', '/vla/result',
     '/camera/color/camera_info',
 ]
 # 액션은 목표·결과·피드백·상태를 모두 (ros2 bag record --actions)
-ACTIONS = ['/navigate_to_pose', '/arm_task']
+# 보류 뒤 Nav 목표·팔 동작이 없었는지 (tools/metrics/replay_check.py) 는 이 액션들의 status·feedback 으로 재계산한다
+ACTIONS = ['/navigate_to_pose', '/arm_task', '/safety/arm/follow_joint_trajectory',
+           '/safety/gripper/follow_joint_trajectory']
 # (원본, 솎은 토픽)
 IMAGES = [('/camera/color/image_raw/compressed', '/camera/color/image_throttled/compressed'),
           ('/recycle/debug_image/compressed', '/recycle/debug_image_throttled/compressed')]
