@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """팔이 집을 수 있는 바닥 영역과 D435 가 보는 영역이 겹치는지 계산한다.
 
-모터 명령은 보내지 않는다. 입력은 펼쳐진 URDF(tools/expand_urdf.sh)와 tools/analysis/*.yaml.
+모터 명령은 보내지 않는다. 입력은 펼쳐진 URDF(models/robot/)와 tools/analysis/*.yaml.
 
   python3 tools/analysis/reach_fov.py                          # 현재 카메라 장착(pitch 0)
   python3 tools/analysis/reach_fov.py --camera-pitch-deg 0 20 35  # 카메라를 아래로 기울인 경우 비교
@@ -26,7 +26,7 @@ from camera import CameraFOV  # noqa: E402
 from urdf_kin import Robot  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # 저장소 최상위
-DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "turtlebot3_manipulation_9fbf0c1.urdf")
+DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "turtlebot3_manipulation_wrist_d435.urdf")
 BASE = "base_footprint"
 
 
@@ -111,7 +111,7 @@ def main(argv=None) -> int:
 
     robot = Robot.from_file(args.urdf)
     arm = ArmModel(robot)
-    keepout = KeepOut(robot, ["base_link", "camera_link"], args.margin)
+    keepout = KeepOut(robot, ["base_link"], args.margin)
     xs = np.arange(args.x[0], args.x[1] + 1e-9, args.cell)
     ys = np.arange(args.y[0], args.y[1] + 1e-9, args.cell)
     X, Y = np.meshgrid(xs, ys)

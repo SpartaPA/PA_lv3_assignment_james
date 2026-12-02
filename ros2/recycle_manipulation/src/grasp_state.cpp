@@ -14,7 +14,7 @@ bool gripper_still_open(double grip, double open_position, double close_position
 
 double finger_face_offset(double depth)
 {
-  return depth >= 0.04 ? -0.024 : depth >= 0.02 ? -0.006 : 0.008;
+  return depth >= 0.055 ? -0.051 : depth >= 0.045 ? -0.0434 : -0.0376;
 }
 
 EmptyHandResult check_empty_hand(

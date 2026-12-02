@@ -126,7 +126,7 @@ public:
     require_heartbeat_ = declare_parameter("require_heartbeat", false);
     heartbeat_timeout_ = declare_parameter("heartbeat_timeout", 0.5);
     joint_state_timeout_ = declare_parameter("joint_state_timeout", 0.5);
-    keepout_links_ = declare_parameter("keepout.links", std::vector<std::string>{"base_link", "camera_link"});
+    keepout_links_ = declare_parameter("keepout.links", std::vector<std::string>{"base_link"});
     keepout_margin_ = declare_parameter("keepout.margin", 0.02);
 
     arm_.name = "arm";

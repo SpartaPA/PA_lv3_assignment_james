@@ -326,7 +326,7 @@ private:
     try {
       const auto model = recycle_kinematics::RobotModel::from_urdf_string(xml);
       const recycle_kinematics::ArmKinematics arm(model, p_.base_frame);
-      const recycle_kinematics::KeepOut keep(model, {"base_link", "camera_link"}, p_.keepout_margin_m, p_.base_frame);
+      const recycle_kinematics::KeepOut keep(model, {"base_link"}, p_.keepout_margin_m, p_.base_frame);
       j1x_ = model.fk(p_.base_frame, "link2").translation().x();  // joint1 회전축 위치
       GraspCheckParams gp;
       gp.floor_clearance = p_.floor_clearance_m;

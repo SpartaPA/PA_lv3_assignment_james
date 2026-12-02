@@ -22,13 +22,13 @@ RobotModel * Kinematics::model = nullptr;
 
 TEST_F(Kinematics, LimitsMatchPinnedMain)
 {
-  // 9fbf0c1 의 원래 한계 (미커밋 확장 아님)
+  // b2d407c + 팀 URDF(12-02). joint4 하한만 손목 D435 브라켓 때문에 -1.30 (이전 -pi*0.57)
   EXPECT_NEAR(*model->joint("joint1").lower, -M_PI * 0.9, 1e-9);
   EXPECT_NEAR(*model->joint("joint2").lower, -M_PI * 0.57, 1e-9);
   EXPECT_NEAR(*model->joint("joint2").upper, M_PI * 0.5, 1e-9);
   EXPECT_NEAR(*model->joint("joint3").lower, -M_PI * 0.3, 1e-9);
   EXPECT_NEAR(*model->joint("joint3").upper, M_PI * 0.44, 1e-9);
-  EXPECT_NEAR(*model->joint("joint4").lower, -M_PI * 0.57, 1e-9);
+  EXPECT_NEAR(*model->joint("joint4").lower, -1.30, 1e-9);
   EXPECT_NEAR(*model->joint("joint4").upper, M_PI * 0.65, 1e-9);
 }
 
@@ -37,7 +37,8 @@ TEST_F(Kinematics, LinkLengthsMatchSimTeacher)
   ArmKinematics arm(*model);
   EXPECT_TRUE(arm.a.isApprox(Eigen::Vector2d(0.024, 0.128)));
   EXPECT_TRUE(arm.b.isApprox(Eigen::Vector2d(0.124, 0.0)));
-  EXPECT_TRUE(arm.c.isApprox(Eigen::Vector2d(0.126, 0.0)));
+  // 팀 URDF end_effector (link5 기준 x 135.3 mm, z -1.6 mm, CAD 값). 이전 9fbf0c1 은 (0.126, 0)
+  EXPECT_TRUE(arm.c.isApprox(Eigen::Vector2d(0.135289393, -0.001558486)));
 }
 
 TEST_F(Kinematics, RoundTripRandom)
@@ -84,13 +85,14 @@ TEST_F(Kinematics, FarPointUnreachable)
 
 TEST_F(Kinematics, FingerGapFromUrdf)
 {
-  EXPECT_NEAR(recycle_kinematics::finger_gap(*model, -0.010), 0.022, 1e-9);
-  EXPECT_NEAR(recycle_kinematics::finger_gap(*model, 0.019), 0.080, 1e-9);
+  // 관절 프레임 간격 (손가락 원점 y +0.0283 / -0.0285). 안쪽 면은 finger_face_offset 으로 (grasp_state)
+  EXPECT_NEAR(recycle_kinematics::finger_gap(*model, -0.003), 0.050800506, 1e-9);
+  EXPECT_NEAR(recycle_kinematics::finger_gap(*model, 0.020), 0.096800506, 1e-9);
 }
 
 TEST_F(Kinematics, KeepOutContainsBase)
 {
-  recycle_kinematics::KeepOut keep(*model, {"base_link", "camera_link"}, 0.0);
+  recycle_kinematics::KeepOut keep(*model, {"base_link"}, 0.0);
   EXPECT_EQ(keep.hit({-0.05, 0.0, 0.05}), "base_link");
   EXPECT_EQ(keep.hit({0.5, 0.0, 0.05}), "");
 }
@@ -101,7 +103,9 @@ TEST_F(Kinematics, KeepOutRejectsMovingOrBoxlessLink)
   EXPECT_THROW(recycle_kinematics::KeepOut(*model, {"base_link", "link5"}, 0.0), std::runtime_error);
   // box 충돌형상이 없는 링크도 보호되지 않으므로 throw
   EXPECT_THROW(recycle_kinematics::KeepOut(*model, {"camera_bottom_screw_frame"}, 0.0), std::runtime_error);
-  EXPECT_NO_THROW(recycle_kinematics::KeepOut(*model, {"base_link", "camera_link"}, 0.02));
+  // 손목 D435 (팀 URDF 12-02): camera_link 는 joint1~4 를 따라 움직이므로 keepout 으로 쓸 수 없다
+  EXPECT_THROW(recycle_kinematics::KeepOut(*model, {"base_link", "camera_link"}, 0.02), std::runtime_error);
+  EXPECT_NO_THROW(recycle_kinematics::KeepOut(*model, {"base_link"}, 0.02));
 }
 
 // 충돌 근사 (Safety Gate · arm_planner 공용)
@@ -111,7 +115,7 @@ protected:
   void SetUp() override
   {
     arm = std::make_unique<ArmKinematics>(*model);
-    keep = std::make_unique<recycle_kinematics::KeepOut>(*model, std::vector<std::string>{"base_link", "camera_link"},
+    keep = std::make_unique<recycle_kinematics::KeepOut>(*model, std::vector<std::string>{"base_link"},
       0.02);
   }
   std::string at(const Eigen::Vector3d & target, double pitch_deg)
@@ -137,7 +141,8 @@ TEST_F(Collision, ExistingGraspPosesClear)
 {
   EXPECT_EQ(at({-0.06, 0.23, 0.028}, 90.0), "");  // 바닥 다시 집기 (sim FLOOR_GRASP 최저 높이)
   EXPECT_EQ(at({-0.06, 0.23, 0.033}, 90.0), "");  // mission.yaml 누운 캔
-  EXPECT_EQ(at({-0.03, 0.26, 0.145}, 0.0), "");   // stations 옆 파지
+  // stations 옆 파지 (수평). 팀 URDF joint4 하한 -1.30 (+여유 0.05) 때문에 y 0.26 은 IK 없음 → 수평 최소 y ≈ 0.27
+  EXPECT_EQ(at({-0.03, 0.27, 0.145}, 0.0), "");
   EXPECT_EQ(at({-0.03, 0.36, 0.145}, 0.0), "");
   EXPECT_EQ(at({0.0, 0.30, 0.25}, 0.0), "");      // place bin
   EXPECT_EQ(at({0.0, 0.24, 0.20}, 60.0), "");     // place drop
@@ -147,8 +152,16 @@ TEST_F(Collision, TipAndFingerFloorClearance)
 {
   // tip z=0.01 < tip_floor_clearance 0.02 → tip 이 걸린다
   EXPECT_NE(at({-0.06, 0.23, 0.01}, 90.0).find("end_effector_link"), std::string::npos);
-  // tip z=0.022 는 tip 여유는 지키지만, 위에서 내려갈 때 손끝(tip 보다 약 2 cm 아래)이 0.005 아래
-  EXPECT_NE(at({-0.06, 0.23, 0.022}, 90.0).find("손가락"), std::string::npos);
+  // 팀 URDF: 손끝이 tip 보다 약 1 cm 아래 (이전 2.1 cm). tip 여유 0.02 를 지키면 손끝은 0.01 이상 → tip 여유가 먼저 걸린다
+  EXPECT_EQ(at({-0.06, 0.23, 0.022}, 90.0), "");
+  // 손가락 바닥 여유를 키우면 손가락 판정이 걸린다 (윤곽 판정 자체는 살아 있음)
+  {
+    auto strict = cfg;
+    strict.finger_floor_clearance = 0.015;
+    const auto s = arm->solve({-0.06, 0.23, 0.022}, M_PI / 2, 0.05);
+    ASSERT_FALSE(s.empty());
+    EXPECT_NE(arm->collision(s.front().values(), keep.get(), strict).find("손가락"), std::string::npos);
+  }
   // 손끝 위치는 URDF + 메시 길이: 위에서 내려갈 때 tip 보다 (손가락 원점 x + finger_tip) - tip x 아래
   const auto sols = arm->solve({-0.06, 0.23, 0.05}, M_PI / 2, 0.05);
   ASSERT_FALSE(sols.empty());
@@ -158,14 +171,14 @@ TEST_F(Collision, TipAndFingerFloorClearance)
       lowest = std::min(lowest, p.z());
     }
   }
-  EXPECT_NEAR(lowest, 0.05 - (0.0817 + 0.065 - 0.126), 1e-6);
+  EXPECT_NEAR(lowest, 0.05 - (0.070595812 + 0.0747 - 0.135289393), 1e-6);
 }
 
 TEST_F(Collision, StationSideGraspPregraspClear)
 {
   // stations 옆 파지 y=0.26 의 pregrasp (EE y 0.20, 수평). 예전 link5→손가락 모서리 대각선 모델은 존재하지 않는
   // 선을 차체 상자에 넣어 거부했다. 실제 윤곽(뿌리 블록 아래 모서리는 차체 위 약 12 mm) 으로는 통과해야 한다.
-  recycle_kinematics::KeepOut planner_keep(*model, {"base_link", "camera_link"}, 0.025);
+  recycle_kinematics::KeepOut planner_keep(*model, {"base_link"}, 0.025);
   const auto sols = arm->solve({-0.03, 0.20, 0.145}, 0.0, 0.06);
   ASSERT_FALSE(sols.empty());
   EXPECT_EQ(arm->collision(sols.front().values(), &planner_keep, cfg), "");

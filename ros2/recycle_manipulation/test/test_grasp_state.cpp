@@ -12,8 +12,8 @@ using recycle_kinematics::finger_gap;
 namespace
 {
 // arm_task_server 기본값과 같게 (URDF gripper_left_joint 한계 −0.010 ~ 0.019)
-constexpr double kLower = -0.010;
-constexpr double kUpper = 0.019;
+constexpr double kLower = -0.003;  // 팀 URDF(12-02) gripper_left_joint 한계
+constexpr double kUpper = 0.020;
 constexpr double kOpen = kUpper - 0.001;
 constexpr double kClose = kLower + 0.001;
 const EmptyHandParams kParams{kLower, 0.004, 0.008};
@@ -37,11 +37,12 @@ TEST(GripperStillOpen, ThresholdEdge)
 
 TEST(FingerFace, DepthBands)
 {
-  EXPECT_DOUBLE_EQ(finger_face_offset(0.0), 0.008);
-  EXPECT_DOUBLE_EQ(finger_face_offset(0.0199), 0.008);
-  EXPECT_DOUBLE_EQ(finger_face_offset(0.02), -0.006);
-  EXPECT_DOUBLE_EQ(finger_face_offset(0.0399), -0.006);
-  EXPECT_DOUBLE_EQ(finger_face_offset(0.04), -0.024);
+  // 팀 URDF Onshape 손가락 (CAD): 패드 −37.6 mm, 4.5 cm 부터 −43.4 mm, 5.5 cm 부터(뿌리) −51 mm
+  EXPECT_DOUBLE_EQ(finger_face_offset(0.0), -0.0376);
+  EXPECT_DOUBLE_EQ(finger_face_offset(0.0449), -0.0376);
+  EXPECT_DOUBLE_EQ(finger_face_offset(0.045), -0.0434);
+  EXPECT_DOUBLE_EQ(finger_face_offset(0.0549), -0.0434);
+  EXPECT_DOUBLE_EQ(finger_face_offset(0.055), -0.051);
 }
 
 TEST(EmptyHand, UnknownWidthUsesClosedPosition)
@@ -61,17 +62,17 @@ TEST(EmptyHand, UnknownWidthUsesClosedPosition)
 
 TEST(EmptyHand, WidthEdge)
 {
-  // 깊이 0 → 손끝 패드 +8 mm. 안쪽 간격 = gap + 0.008, 빈손 = 안쪽 간격 < 폭 − 0.008
+  // 깊이 0 → 손끝 패드 −37.6 mm. 안쪽 간격 = gap − 0.0376, 빈손 = 안쪽 간격 < 폭 − 0.008
   const double width = 0.05;
-  const double edge_gap = width - 0.008 - 0.008;  // 안쪽 간격이 정확히 폭 − 허용치
+  const double edge_gap = width - 0.008 + 0.0376;  // 안쪽 간격이 정확히 폭 − 허용치
   auto r = check_empty_hand(0.0, width, 0.0, edge_gap, kParams);
   EXPECT_TRUE(r.by_width);
   EXPECT_NEAR(r.inner_gap, width - 0.008, 1e-12);
   EXPECT_FALSE(r.empty);  // 경계는 쥠 (엄격한 <)
   EXPECT_TRUE(check_empty_hand(0.0, width, 0.0, edge_gap - 1e-6, kParams).empty);
   EXPECT_FALSE(check_empty_hand(0.0, width, 0.0, edge_gap + 1e-6, kParams).empty);
-  // 깊이에 따라 안쪽 면이 바뀐다: 같은 간격이라도 뿌리 쪽(−24 mm)이면 빈손
-  EXPECT_TRUE(check_empty_hand(0.0, width, 0.05, edge_gap, kParams).empty);
+  // 깊이에 따라 안쪽 면이 바뀐다: 같은 간격이라도 뿌리 쪽(−51 mm)이면 빈손
+  EXPECT_TRUE(check_empty_hand(0.0, width, 0.06, edge_gap, kParams).empty);
 }
 
 class EmptyHandModel : public ::testing::Test

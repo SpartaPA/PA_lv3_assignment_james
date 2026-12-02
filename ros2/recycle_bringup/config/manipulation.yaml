@@ -13,7 +13,7 @@ arm_task_server:
     finger_floor_clearance: 0.005 # 손가락 윤곽 점 (근거는 safety_gate.yaml)
     finger_keepout_margin: 0.01   # 손가락 윤곽(표면)과 keepout 상자 원래 크기 사이
     segment_step: 0.01            # 링크 선분·손가락 윤곽 샘플 간격
-    keepout_links: [base_link, camera_link]
+    keepout_links: [base_link]   # 손목 D435: camera_link 는 팔에 달림 (safety_gate.yaml keepout.links 와 같게)
     keepout_margin: 0.025
     gripper:
       time: 1.5             # 0.029 m / 1.5 s ≈ 0.019 m/s (Gate 상한 0.03)

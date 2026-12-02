@@ -140,7 +140,7 @@ public:
   : Node("vla_adapter")
   {
     // ---- Gate 와 같은 검사 파라미터 (launch 가 safety_gate.yaml 의 같은 키를 그대로 넘긴다)
-    keepout_links_ = declare_parameter("keepout.links", std::vector<std::string>{"base_link", "camera_link"});
+    keepout_links_ = declare_parameter("keepout.links", std::vector<std::string>{"base_link"});
     keepout_margin_ = declare_parameter("keepout.margin", 0.02);
     arm_joints_ = declare_parameter("arm.joints", kArmJoints);
     arm_limits_.limit_margin = declare_parameter("arm.limit_margin", 0.05);

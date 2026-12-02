@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "analysis"))
 from grip_check import finger_gap, gripper_range  # noqa: E402
 from urdf_kin import Robot, rpy_matrix  # noqa: E402
 
-DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "turtlebot3_manipulation_9fbf0c1.urdf")
+DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "turtlebot3_manipulation_wrist_d435.urdf")
 MISSION_YAML = os.path.join(ROOT, "ros2", "recycle_mission", "config", "mission.yaml")
 MISSION_HPP = os.path.join(ROOT, "ros2", "recycle_mission", "include", "recycle_mission", "mission_params.hpp")
 PERCEPTION_YAML = os.path.join(ROOT, "ros2", "recycle_perception", "config", "perception.yaml")
@@ -240,6 +240,11 @@ def check_robot(m: dict, c: CodeValues, rows: list[Row]) -> None:
 def check_camera(m: dict, c: CodeValues, rows: list[Row]) -> None:
     """데크(차체 앞) D435. 발제(2026-12-02)는 손목 D435 → measurements.yaml 에 camera: 가 없으면 건너뜀."""
     if "camera" not in m:
+        return
+    if _urdf_has_wrist_camera(c.robot):
+        # 팀 URDF(12-02): camera_link 가 손목에 있으면 데크 카메라 실측과 비교할 URDF 값이 없다
+        rows.append(Row("D435", "데크 카메라", "-", "URDF 카메라는 손목", MISSING,
+                        "measurements.yaml camera: 는 wrist_d435:=false 일 때만 비교 (손목은 wrist_camera:)"))
         return
     cam = m.get("camera") or {}
     launch = f"{rel(ROBOT_LAUNCH)} camera_mount_xyz (지금 {' '.join(f'{v:g}' for v in c.camera_mount_xyz)})"

@@ -24,7 +24,7 @@ protected:
   {
     model = std::make_unique<RobotModel>(RobotModel::from_urdf_file(TEST_URDF));
     kin = std::make_unique<ArmKinematics>(*model);
-    keepout = std::make_unique<KeepOut>(*model, std::vector<std::string>{"base_link", "camera_link"}, 0.02);
+    keepout = std::make_unique<KeepOut>(*model, std::vector<std::string>{"base_link"}, 0.02);
     TrajectoryLimits arm_lim;  // safety_gate.yaml arm.* 와 같은 값
     arm_lim.limit_margin = 0.05;
     arm_lim.max_velocity = 0.6;
@@ -130,6 +130,7 @@ TEST_F(Decide, FloorTargetRejectedAtTargetCheck)
 
 TEST_F(Decide, KeepoutRejectedAtStepCheck)
 {
+  GTEST_SKIP() << "차체 앞 카메라 없음 (손목 D435, 팀 URDF 12-02) — 이 시나리오의 keepout 상자(camera_link)가 없다";
   // 카메라 상자 바로 위 자세(손끝 z 0.09 > 바닥)는 목표 검사(한계·바닥)를 통과한다.
   // 관절 공간 경로(keepout) 는 실제로 보낼 걸음에만 검사 → 상자 경계 근처에서 걸음이 상자로 들어가면 "step" 거부
   auto sols = kin->solve({0.12, 0.0, 0.09}, M_PI / 2, 0.0, true, 1e-4, 1e-3);
@@ -281,7 +282,7 @@ TEST_F(Decide, WindowClosedNeverSends)
 
 TEST_F(Decide, GraspRoleCommandsGripper)
 {
-  auto in = input({0.0, 0.0, 0.0, -1.0, 0.7, 0.3, -0.009}, true);
+  auto in = input({0.0, 0.0, 0.0, -1.0, 0.7, 0.3, -0.002}, true);  // 팀 URDF 그리퍼 하한 -0.003
   in.current["gripper_left_joint"] = 0.01;
   const auto d = run(in);
   ASSERT_EQ(d.verdict, "accept") << d.reason;

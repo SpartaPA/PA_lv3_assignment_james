@@ -58,8 +58,9 @@ class TestCheck(unittest.TestCase):
     def test_matching_values_agree(self):
         rows = self.rows(MATCHING)
         bad = [r.item for r in rows if r.verdict == cm.DIFF]
-        # d435.yaml min_z_m 0.28 과 perception.yaml min_depth_m 0.2 는 지금 설정끼리 어긋나 있다 (실측으로 정할 값)
-        self.assertEqual(bad, ["localizer min_depth_m"])
+        # 팀 URDF(12-02) 는 카메라가 손목 → 데크 카메라 항목(렌즈 x/y/z, localizer min_depth_m)은 비교하지 않는다
+        # (min_depth 비교는 손목 카메라 wrist_camera.depth_min_mm 로 한다)
+        self.assertEqual(bad, [])
         # 누운 물체가 LiDAR 높이 아래라는 경고는 지금 설계의 사실 (todo 9절) → 위험으로 나와야 함
         self.assertEqual(self.find(rows, "LiDAR", "누운 물체").verdict, cm.DANGER)
 
@@ -74,6 +75,8 @@ class TestCheck(unittest.TestCase):
         self.assertEqual(self.find(self.rows(m), "차체", "바퀴 반지름").verdict, cm.DIFF)
 
     def test_camera_mount_suggestion(self):
+        if cm._urdf_has_wrist_camera(self.code.robot):
+            self.skipTest("URDF 카메라가 손목 (팀 URDF 12-02) — 데크 카메라 마운트 제안은 wrist_d435:=false 에서만")
         m = copy.deepcopy(MATCHING)
         m["camera"]["lens_z_mm"] = 107.5  # 20 mm 높음 → mount z 0.065 + 0.020
         r = self.find(self.rows(m), "D435", "렌즈 z")
@@ -89,15 +92,15 @@ class TestCheck(unittest.TestCase):
 
     def test_gripper_offset_and_fit(self):
         robot = self.code.robot
-        off = 0.005
+        off = 0.0188  # 팀 URDF(12-02) Onshape 손가락: 패드 안쪽 면이 링크 원점에서 18.8 mm 안쪽 (CAD)
         m = copy.deepcopy(MATCHING)
         m["gripper"]["samples"] = [{"joint_m": q, "inner_gap_mm": (mr_gap(robot, q) - 2 * off) * 1000}
-                                   for q in (-0.01, 0.005, 0.019)]
+                                   for q in (-0.003, 0.005, 0.020)]
         mean, spread = cm.finger_offset(m["gripper"]["samples"], robot)
         self.assertAlmostEqual(mean, off, places=6)
         self.assertLess(spread, 1e-9)
         rows = self.rows(m)
-        # 최대 안쪽 간격 80 - 10 = 70 mm: 캔 66 + 여유 10 > 70 → 위험, 뚜껑 30 → 가능
+        # 최대 안쪽 간격 96.8 - 37.6 = 59.2 mm: 캔 66 + 여유 10 > 59 → 위험, 뚜껑 30 → 가능
         self.assertEqual(self.find(rows, "그리퍼", "can diameter").verdict, cm.DANGER)
         self.assertEqual(self.find(rows, "그리퍼", "pet cap_diameter").verdict, cm.OK)
 
@@ -175,7 +178,9 @@ class TestCheck(unittest.TestCase):
         self.assertTrue(np.allclose(cm.wrist_point(sample, mount, robot), truth, atol=1e-6))
         m = {"wrist_camera": dict(cam, depth_samples=[sample])}
         rows = self.rows(m)
-        self.assertEqual(self.find(rows, "손목 D435", "장착 위치").verdict, cm.NEW)
+        # 팀 URDF(12-02) 에는 손목 카메라가 있으므로 가상 장착(link5 x 0.05 z 0.04)과의 차이로 나온다
+        expect = cm.DIFF if cm._urdf_has_wrist_camera(robot) else cm.NEW
+        self.assertEqual(self.find(rows, "손목 D435", "장착 위치").verdict, expect)
         self.assertEqual(self.find(rows, "손목 D435", "위치 오차").verdict, cm.OK)
         # 렌즈 높이를 30 mm 틀리게 적으면 오차로 드러나야 함
         m["wrist_camera"]["lens_z_mm"] += 30

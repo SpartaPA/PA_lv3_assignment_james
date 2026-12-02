@@ -25,16 +25,17 @@ struct ArmCollisionConfig
   // 손가락 윤곽 점은 실제 표면이므로 링크 중심선용 keepout margin 대신 이 여유로 상자와 비교한다 [m]
   double finger_keepout_margin = 0.01;
   double segment_step = 0.01;            // [m] 링크 선분·손가락 윤곽 샘플 간격 (keepout 상자를 선분이 관통하는 경우)
-  // 손가락 형상 (gripper_left_link 기준, 가장 벌린 상태). 메시라 URDF 로 읽을 수 없어 gripper_left_palm.stl 에서 읽은
-  // 추정값 (실물 미측정). 두 단: 뿌리 블록 x -0.0231~0.03, z ±0.029, 바깥 y 0.0276 /
-  // 손가락 x 0.03~0.065, z ±0.013, 바깥 y 0.0122. 좌우는 URDF gripper_left_joint 상한 위치에 더한다.
-  double finger_root_back = -0.0231;
-  double finger_root_front = 0.03;
-  double finger_root_half_height = 0.029;
-  double finger_root_outer_y = 0.0276;
-  double finger_tip = 0.065;
-  double finger_tip_half_height = 0.013;
-  double finger_tip_outer_y = 0.0122;
+  // 손가락 형상 (gripper_left_link 기준, 가장 벌린 상태). 메시라 URDF 로 읽을 수 없어 팀 URDF(12-02) Onshape 손가락
+  // finger_a.obj 꼭짓점에서 읽은 값 (CAD, 실물 미측정). 두 단: 뿌리 블록 x -0.014~0.016, z ±0.0291, 바깥 y 0.010 /
+  // 손가락 x 0.016~0.0747, z ±0.0178, 바깥 y 0.0028. 좌우는 URDF gripper_left_joint 상한 위치에 더한다.
+  // (이전 9fbf0c1 gripper_left_palm.stl: 뿌리 -0.0231~0.03 z ±0.029 y 0.0276 / 손가락 ~0.065 z ±0.013 y 0.0122)
+  double finger_root_back = -0.014;
+  double finger_root_front = 0.016;
+  double finger_root_half_height = 0.0291;
+  double finger_root_outer_y = 0.010;
+  double finger_tip = 0.0747;
+  double finger_tip_half_height = 0.0178;
+  double finger_tip_outer_y = 0.0028;
 };
 
 struct IkSolution
