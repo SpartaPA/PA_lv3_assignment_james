@@ -7,7 +7,7 @@
 
 gripper:
   # 손가락 관절 프레임 간격은 URDF 에서 계산한다. 아래 값은 URDF 에 없는 실측 항목.
-  finger_inner_offset_m: null   # 관절 프레임 → 손가락 안쪽 면 (한쪽). null = 미실측
+  finger_inner_offset_m: 0.0180   # 관절 프레임 → 손가락 안쪽 면 (한쪽). 2026-12-03 실측 그리퍼 표본 3개로 check_measurements 가 계산
   required_margin_m: 0.010      # 물체 폭 + 여유 ≤ 최대 개구 폭
   payload_kg: 0.5               # ROBOTIS OpenManipulator-X 공개 사양 (권장 가반하중)
 
