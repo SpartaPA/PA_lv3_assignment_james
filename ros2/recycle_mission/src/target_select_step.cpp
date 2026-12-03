@@ -129,7 +129,7 @@ void TargetSelectStep::start(const std::vector<Cluster> & clusters, const RetryB
   filtered_ = FilterResult{};
   no_depth_req_ = no_depth_frames_;
   robot_in_arena_ = true;
-  robot_edge_ = kNoEdge;
+  robot_x_ = robot_y_ = robot_edge_ = kNoEdge;
   frame_ = odom_frame_;
   // 촬영 시각: 상자를 쓴 프레임, 상자가 한 번도 없었으면 마지막 프레임
   capture_ = boxes_.empty() ? last_stamp_ : boxes_stamp_;
@@ -152,9 +152,9 @@ void TargetSelectStep::start(const std::vector<Cluster> & clusters, const RetryB
     try {
       to_map = tf_.lookupTransform(map_frame_, odom_frame_, capture_);
       const auto robot = tf_.lookupTransform(map_frame_, base_frame_, capture_);
-      robot_edge_ = signed_edge_distance(arena_.polygon,
-          {robot.transform.translation.x, robot.transform.translation.y});
-      robot_in_arena_ = robot_edge_ >= 0.0;
+      robot_x_ = robot.transform.translation.x;
+      robot_y_ = robot.transform.translation.y;
+      robot_in_arena_ = robot_inside_arena(arena_, {robot_x_, robot_y_}, &robot_edge_);
       frame_ = map_frame_;
     } catch (const tf2::TransformException & e) {
       hold_now("vlm_error", std::string("반사 필터용 촬영 시각 TF 없음 (") + map_frame_ + "): " + e.what());
@@ -219,16 +219,12 @@ void TargetSelectStep::start(const std::vector<Cluster> & clusters, const RetryB
       c.cls.c_str(), c.x, c.y, c.z, frame_.c_str(), to_string(why), c.edge_dist_m);
   }
   // 보류 쪽 검사: 요청 종류가 벽 띠에서 빠졌거나, 깊이 없는 요청 종류 탐지가 여러 프레임 (투명 페트 등)
-  std::string conflict = filter_conflict(filtered_, req_.requested, arena_);
+  // (재계산 도구 vlm_recompute 도 같은 select_conflict 를 기록값으로 부른다)
   for (const auto & [cls, frames] : no_depth_req_) {
     RCLCPP_WARN(node_.get_logger(), "반사 필터: %s 3D 위치 없는 탐지 %u 프레임 — no_depth", cls.c_str(), frames);
-    const bool requested = req_.requested.empty() ||
-      std::find(req_.requested.begin(), req_.requested.end(), cls) != req_.requested.end();
-    if (conflict.empty() && requested && frames >= static_cast<unsigned>(no_depth_hold_frames_)) {
-      conflict = "요청 종류 " + cls + " 가 3D 위치 없이 " + std::to_string(frames) + " 프레임 탐지됨 (no_depth ≥ " +
-        std::to_string(no_depth_hold_frames_) + ")";
-    }
   }
+  const std::string conflict = select_conflict(filtered_, {no_depth_req_.begin(), no_depth_req_.end()},
+      req_.requested, arena_, static_cast<unsigned>(no_depth_hold_frames_));
   req_.ctx.filter_conflict = conflict;
   if (!conflict.empty()) {
     RCLCPP_WARN(node_.get_logger(), "반사 필터 충돌 → VLM 답과 관계없이 보류: %s", conflict.c_str());
@@ -296,15 +292,10 @@ std::optional<TargetSelectStep::Result> TargetSelectStep::poll()
   }
   const auto res = pending_->get();
   pending_.reset();
-  SelectDecision d = decide_select(res->verdict, res->selected_id, filtered_.kept, req_.requested, req_.ctx);
-  if (d.action == SelectAction::GO &&
-    std::find(res->marked_ids.begin(), res->marked_ids.end(), static_cast<uint32_t>(d.id)) == res->marked_ids.end())
-  {
-    // 영상에 그리지 못한 번호를 골랐다 = 모델이 본 적 없는 후보 → 보류
-    d = SelectDecision{};
-    d.hold_reason = "invalid_id";
-    d.detail = "VLM 이 고른 " + std::to_string(res->selected_id) + "번은 영상에 그리지 않은 후보";
-  }
+  // 영상에 그리지 못한 번호를 골랐다 = 모델이 본 적 없는 후보 → 보류 (require_marked)
+  SelectDecision d = require_marked(
+    decide_select(res->verdict, res->selected_id, filtered_.kept, req_.requested, req_.ctx),
+    res->selected_id, res->marked_ids);
   if (res->verdict == "error" && !res->reason.empty()) {
     d.detail += ": " + res->reason;
   }
@@ -325,10 +316,12 @@ TargetSelectStep::Result TargetSelectStep::make_result(const SelectTarget::Respo
   r.dropped = filtered_.dropped;
   r.no_depth_frames.assign(no_depth_req_.begin(), no_depth_req_.end());
   r.count = count_verdict(filtered_.kept, req_.requested);
-  r.margin_m = arena_.margin_m;
-  r.conflict_band_m = arena_.conflict_band_m;
+  r.arena = arena_;
+  r.no_depth_hold_frames = static_cast<unsigned>(no_depth_hold_frames_);
   r.polygon_sha256 = arena_.enabled ? polygon_sha256_ : "";
   r.robot_in_arena = robot_in_arena_;
+  r.robot_x = robot_x_;
+  r.robot_y = robot_y_;
   r.robot_edge_dist_m = robot_edge_;
   r.ctx = req_.ctx;
   if (res != nullptr) {

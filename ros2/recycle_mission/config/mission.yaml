@@ -164,24 +164,25 @@ mission_manager:
     can:
       grasp_cell: [-0.06, 0.23]
       approach_pitch_deg: 90.0     # 위에서 (누운 캔)
-      grasp_height_m: 0.033
-      grasp_width_m: 0.066
+      grasp_height_m: 0.025        # 누운 캔 중심 = 반지름 (실측 코카콜라 250 ml 지름 50, 이전 0.033)
+      grasp_width_m: 0.050         # 실측 지름 (이전 0.066, 355 ml 가정)
       grasp_inward_m: 0.0
-      object_length_m: 0.122
+      object_length_m: 0.130       # 실측 높이 (이전 0.122)
       place_pose: drop
     pet:
       grasp_cell: [-0.06, 0.27]
       approach_pitch_deg: 90.0     # 위에서 (누운 페트 몸통)
-      grasp_height_m: 0.033
-      grasp_width_m: 0.065
-      grasp_inward_m: 0.04         # 중심에서 4 cm 안쪽 (팔이 닿는 y ≈ 0.19~0.24)
-      object_length_m: 0.205
+      grasp_height_m: 0.024        # 누운 몸통 중심 = 반지름 (실측 몬스터볼 소다 220 ml 몸통 48, 이전 0.033)
+      grasp_width_m: 0.048         # 실측 몸통 지름 (이전 0.065, 500 ml 가정)
+      grasp_inward_m: 0.04         # 중심에서 4 cm 안쪽 (팔이 닿는 y ≈ 0.19~0.24). 500 ml(205) 기준 값, 실물(170) 로 재확인 필요
+      object_length_m: 0.170       # 실측 전체 높이 (이전 0.205)
       place_pose: drop
     carton:
       grasp_cell: [-0.06, 0.225]
       approach_pitch_deg: 90.0     # 위에서 (누운 우유팩)
-      grasp_height_m: 0.030
-      grasp_width_m: 0.060
+      grasp_height_m: 0.022        # 넓은 면(45)으로 누운 팩 (실측 초코에몽 190 ml 45x33x120, 이전 0.030). 중심(두께/2 = 16.5 mm) 은
+                                   # 손끝 바닥 여유(tip_floor_clearance 0.020) 아래라 못 집음 → 두께 33 mm 안의 22 mm 높이에서 잡음
+      grasp_width_m: 0.045         # 실측 폭 (이전 0.060, 200 ml 가정)
       grasp_inward_m: 0.0
-      object_length_m: 0.10
+      object_length_m: 0.120       # 실측 높이 (이전 0.10)
       place_pose: drop

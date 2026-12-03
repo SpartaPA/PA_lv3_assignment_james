@@ -118,6 +118,7 @@ private:
   FilterResult filtered_;
   std::map<std::string, unsigned> no_depth_req_;
   bool robot_in_arena_ = true;
+  double robot_x_ = kNoEdge, robot_y_ = kNoEdge;
   double robot_edge_ = kNoEdge;
 };
 

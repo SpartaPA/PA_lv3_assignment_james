@@ -271,7 +271,7 @@ def cmd_point(a) -> int:
     print("물체를 줄자로 잰 자리에 두고, 화면 해당 픽셀이 물체 앞면 가운데에 오게 하세요 (rqt_image_view 로 확인).")
     pts, cams, joints, last_stamp, frame, tf_err = [], [], [], None, "", None
     end = time.time() + 30
-    while len(pts) < a.frames and time.time() < end:
+    while len(cams) < a.frames and time.time() < end:  # TF 실패해도 원값 프레임 수로 끝낸다
         msg = r.get("depth")
         if msg is None or msg.header.stamp == last_stamp:
             time.sleep(0.05)
