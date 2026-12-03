@@ -146,10 +146,15 @@ class LinRig(Rig):
 
     def clearance(self, sgn: int, xy) -> float:
         """진행 방향(sgn) 몸 끝에서 가장 가까운 장애물까지 거리 (몸 폭 ±0.18 m 띠 안, m)."""
+        return self.clearance_scan(sgn, xy)[0]
+
+    def clearance_scan(self, sgn: int, xy):
+        """(clearance, 스캔 시각). 같은 스캔인지 구분해 연속 스캔 판정에 쓴다."""
         with self.r.lock:
             if not self.scans:
-                return 0.0
+                return 0.0, None
             _, r, m = self.scans[-1]
+        stamp = (m.header.stamp.sec, m.header.stamp.nanosec)
         a = m.angle_min + m.angle_increment * np.arange(len(r))
         ok = np.isfinite(r) & (r > max(m.range_min, 0.12)) & (r < 3.0)
         x = r[ok] * np.cos(a[ok]) + xy[0]
@@ -159,7 +164,7 @@ class LinRig(Rig):
             d = x[band & (x > 0)] - BODY_FRONT
         else:
             d = -x[band & (x < 0)] - BODY_REAR
-        return float(d.min()) if d.size else 3.0
+        return (float(d.min()) if d.size else 3.0), stamp
 
 
 def wait_still_v(rig: LinRig, t_limit: float):
@@ -188,6 +193,7 @@ def move(rig: LinRig, target: float, a, xy) -> dict:
     imu0, odo_yaw0, t0 = rig.get("imu_yaw"), rig.odom_total(), time.time()
     limit = t0 + abs(target) / max(a.speed * 0.5, 0.02) + 8
     peak, v_stop, d_stop, finish_n = 0.0, None, None, 0
+    close_n, close_stamp = 0, None           # 여유 부족이 연속 몇 스캔인지 (한 스캔 튐은 무시)
 
     def prog():
         with rig.r.lock:
@@ -199,9 +205,14 @@ def move(rig: LinRig, target: float, a, xy) -> dict:
         if time.time() > limit or rig.stale():
             rig.stop()
             raise RuntimeError(f"직진 중단: {rig.stale() or '시간 초과'}")
-        if rig.clearance(sgn, xy) < a.clear:
+        c, stamp = rig.clearance_scan(sgn, xy)
+        if c >= a.clear:
+            close_n = 0
+        elif stamp != close_stamp:
+            close_n, close_stamp = close_n + 1, stamp
+        if close_n >= 2:
             rig.stop()
-            raise RuntimeError(f"직진 중단: 진행 방향 장애물 {rig.clearance(sgn, xy) * 100:.0f} cm")
+            raise RuntimeError(f"직진 중단: 진행 방향 장애물 {c * 100:.0f} cm (연속 2 스캔)")
         d, v = prog()
         e = abs(target) - d                  # + = 아직 남음, − = 넘침
         go = 1 if e > 0 else -1              # 목표 쪽 (넘쳤으면 되돌아감)
