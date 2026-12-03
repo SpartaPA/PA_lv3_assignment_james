@@ -19,6 +19,7 @@ import math
 import os
 import subprocess
 import sys
+import threading
 import time
 import warnings
 
@@ -28,7 +29,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SCAN_XY_URDF = (-0.024, 0.0)   # models/robot/turtlebot3_manipulation_wrist_d435.urdf scan_joint (TF 없을 때만)
 FIELDS = ["k", "target_deg", "imu_deg", "lidar_deg", "odom_deg", "gyro_scale", "icp_tx_mm", "icp_ty_mm",
-          "icp_rmse_mm", "icp_pairs", "icr_x_mm", "icr_y_mm", "base_shift_mm", "turn_s", "peak_rate"]
+          "icp_rmse_mm", "icp_pairs", "icr_x_mm", "icr_y_mm", "base_shift_mm", "turn_s", "peak_rate",
+          "stop_err_deg", "fix_n", "fix_s"]
 
 
 # ---------------------------------------------------------------- ROS 없이 테스트하는 계산
@@ -200,6 +202,9 @@ class Rig:
         self.rates: list[float] = []
         self.scans: list = []
         self.ref_scan = None  # still_scan 기준 각도 격자 (첫 정지 스캔)
+        self.goal = None      # IMU 콜백 정지 판단 (arm_goal)
+        self.goal_lock = threading.Lock()
+        self.imu_dt = 1 / 26.0
         self.odom = None
         self.r.sub(Imu, a.imu_topic, "imu", self._on_imu)
         self.r.sub(LaserScan, a.scan_topic, "scan", self._on_scan)
@@ -215,9 +220,37 @@ class Rig:
         with self.r.lock:
             if self.imu_t is not None and 0 < t - self.imu_t < 0.2:
                 self.imu_yaw += 0.5 * (w + self.imu_rate) * (t - self.imu_t)
+                self.imu_dt += 0.05 * ((t - self.imu_t) - self.imu_dt)
             self.imu_t, self.imu_rate, self.imu_n = t, w, self.imu_n + 1
             self.rates.append(m.angular_velocity.z)
             del self.rates[:-2000]
+            yaw, dt_s = self.imu_yaw, self.imu_dt
+        self._check_goal(yaw, w, dt_s)
+
+    # ---- (a) 정지 판단을 IMU 샘플마다: 정지 명령 뒤 더 도는 각 ≈ 각속도 × brake_time 을 미리 뺀다
+    def arm_goal(self, y0: float, amount: float, sgn: int, brake_time: float):
+        with self.goal_lock:
+            self.goal = {"y0": y0, "amount": amount, "sgn": sgn, "bt": brake_time, "fired": False}
+
+    def goal_fired(self) -> bool:
+        with self.goal_lock:
+            return self.goal is None or self.goal["fired"]
+
+    def send_unless_fired(self, wz: float):
+        with self.goal_lock:   # 콜백이 0 을 보낸 뒤 이쪽이 속도를 다시 보내는 일이 없게
+            if self.goal is not None and not self.goal["fired"]:
+                self.send(wz)
+
+    def _check_goal(self, yaw: float, w: float, dt_s: float):
+        with self.goal_lock:
+            g = self.goal
+            if g is None or g["fired"]:
+                return
+            r = abs(w)
+            # 다음 샘플까지 반 주기만큼도 앞당겨 샘플 간격(≈ 38 ms)에 따른 늦음을 평균 0 으로
+            if g["sgn"] * (yaw - g["y0"]) + r * (g["bt"] + 0.5 * dt_s) >= g["amount"]:
+                g["fired"] = True
+                self.send(0.0)
 
     def _on_scan(self, m):
         with self.r.lock:
@@ -363,33 +396,76 @@ def git_commit() -> str:
         return "unknown"
 
 
-def turn(rig: Rig, target: float, a) -> dict:
-    """IMU 적분각이 target(rad) 에 닿을 때까지 회전 → 정지 확인."""
-    sgn = 1 if target > 0 else -1
-    lead = a.speed ** 2 / (2 * a.decel)
-    y0, o0, t0 = rig.get("imu_yaw"), rig.odom_total(), time.time()
-    limit = abs(target) / a.speed * 2 + 5
-    peak = 0.0
-    while abs(rig.get("imu_yaw") - y0) < abs(target) - lead:
-        why = rig.stale() or ("시간 초과" if time.time() - t0 > limit else None)
-        if why:
-            rig.stop()
-            raise RuntimeError(f"회전 중단: {why}")
-        rig.send(sgn * a.speed)
-        peak = max(peak, abs(rig.get("imu_rate")))
-        time.sleep(0.05)
-    t_cmd = time.time() - t0
+def wait_still(rig: Rig, t_limit: float):
+    """0 명령을 보내며 0.5 s 동안 |ω| < 0.02 rad/s 이면 정지로 본다."""
     still = None
-    while still is None or time.time() - still < 0.5:      # 0.5 s 동안 거의 안 돌면 정지
+    while still is None or time.time() - still < 0.5:
         rig.send(0.0)
         if abs(rig.get("imu_rate")) > 0.02:
             still = None
         elif still is None:
             still = time.time()
-        if time.time() - t0 > limit + 5:
+        if time.time() > t_limit:
             raise RuntimeError("정지 확인 실패")
         time.sleep(0.05)
-    return {"imu": rig.get("imu_yaw") - y0, "odom": rig.odom_total() - o0, "turn_s": t_cmd, "peak": peak}
+
+
+def drive_to(rig: Rig, amount: float, sgn: int, speed: float, brake_time: float, t_limit: float) -> float:
+    """(a) IMU 콜백 정지 판단으로 amount(rad) 회전. 최대 각속도를 돌려준다."""
+    rig.arm_goal(rig.get("imu_yaw"), amount, sgn, brake_time)
+    peak = 0.0
+    try:
+        while not rig.goal_fired():
+            why = rig.stale() or ("시간 초과" if time.time() > t_limit else None)
+            if why:
+                rig.stop()
+                raise RuntimeError(f"회전 중단: {why}")
+            rig.send_unless_fired(sgn * speed)
+            peak = max(peak, abs(rig.get("imu_rate")))
+            time.sleep(0.02)
+    finally:
+        with rig.goal_lock:
+            rig.goal = None
+    return peak
+
+
+def turn(rig: Rig, target: float, a) -> dict:
+    """IMU 적분각이 target(rad) 에 닿을 때까지 회전 → 정지 확인.
+
+    --brake-time 0: 50 ms 주기로 확인, 선행각 = speed²/(2·decel) (기존 방식)
+    --brake-time T: (a) IMU 샘플마다 확인, 선행각 = 현재 각속도 × T
+    --fix-tol D   : (c) 정지 후 IMU 오차가 D° 를 넘을 때만 저속(--fix-speed) 보정 회전 (최대 --fix-max 번)"""
+    sgn = 1 if target > 0 else -1
+    y0, o0, t0 = rig.get("imu_yaw"), rig.odom_total(), time.time()
+    limit = abs(target) / a.speed * 2 + 5
+    peak = 0.0
+    if a.brake_time > 0:
+        peak = drive_to(rig, abs(target), sgn, a.speed, a.brake_time, t0 + limit)
+    else:
+        lead = a.speed ** 2 / (2 * a.decel)
+        while abs(rig.get("imu_yaw") - y0) < abs(target) - lead:
+            why = rig.stale() or ("시간 초과" if time.time() - t0 > limit else None)
+            if why:
+                rig.stop()
+                raise RuntimeError(f"회전 중단: {why}")
+            rig.send(sgn * a.speed)
+            peak = max(peak, abs(rig.get("imu_rate")))
+            time.sleep(0.05)
+    t_cmd = time.time() - t0
+    wait_still(rig, t0 + limit + 5)
+    stop_err = sgn * (rig.get("imu_yaw") - y0) - abs(target)   # + = 넘침 (회전 방향 기준)
+    fix_n, t_fix = 0, time.time()
+    while a.fix_tol > 0 and fix_n < a.fix_max:
+        err = abs(target) - sgn * (rig.get("imu_yaw") - y0)      # + = 모자람
+        if abs(err) <= math.radians(a.fix_tol):
+            break
+        fix_n += 1
+        d = sgn * (1 if err > 0 else -1)
+        t_lim = time.time() + abs(err) / a.fix_speed * 3 + 3
+        drive_to(rig, abs(err), d, a.fix_speed, a.fix_brake_time, t_lim)
+        wait_still(rig, t_lim + 5)
+    return {"imu": rig.get("imu_yaw") - y0, "odom": rig.odom_total() - o0, "turn_s": t_cmd, "peak": peak,
+            "stop_err": stop_err, "fix_n": fix_n, "fix_s": time.time() - t_fix if fix_n else 0.0}
 
 
 def cmd_run(a) -> int:
@@ -432,11 +508,14 @@ def cmd_run(a) -> int:
                    "icr_x_mm": "" if icr is None else round(icr[0] * 1000, 1),
                    "icr_y_mm": "" if icr is None else round(icr[1] * 1000, 1),
                    "base_shift_mm": round(base_shift(th, t, xy) * 1000, 1),
-                   "turn_s": round(m["turn_s"], 2), "peak_rate": round(m["peak"], 3)}
+                   "turn_s": round(m["turn_s"], 2), "peak_rate": round(m["peak"], 3),
+                   "stop_err_deg": round(math.degrees(m["stop_err"]), 2), "fix_n": m["fix_n"],
+                   "fix_s": round(m["fix_s"], 2)}
             rows.append(row)
             icr_txt = "" if icr is None else f"  중심 x {row['icr_x_mm']:+.1f} y {row['icr_y_mm']:+.1f} mm"
             print(f"  #{k:02d} 목표 {row['target_deg']:+.0f}° | IMU {row['imu_deg']:+.2f}° LiDAR {row['lidar_deg']:+.2f}° "
-                  f"odom {row['odom_deg']:+.2f}° | 이동 {row['base_shift_mm']:.0f} mm{icr_txt}")
+                  f"odom {row['odom_deg']:+.2f}° | 이동 {row['base_shift_mm']:.0f} mm{icr_txt}"
+                  f" | 정지 오차 {row['stop_err_deg']:+.2f}° 보정 {row['fix_n']} 회 {row['fix_s']:.1f} s")
             prev_r, prev_m = cur_r, cur_m
             time.sleep(a.pause)
         status = "completed"
@@ -470,6 +549,8 @@ def save_run(out, a, rows, scans, meta, status, static, xy, xy_src):
         "outcome": "pass" if status == "completed" else "fail", "status": status,
         "interventions": [], "bag": a.bag or "", "video": a.video or "",
         "settings": {"plan": a.plan, "speed_rad_s": a.speed, "decel_rad_s2": a.decel,
+                     "brake_time_s": a.brake_time, "fix_tol_deg": a.fix_tol, "fix_speed_rad_s": a.fix_speed,
+                     "fix_brake_time_s": a.fix_brake_time, "fix_max": a.fix_max,
                      "gyro_scale_ccw": a.gyro_scale_ccw, "gyro_scale_cw": a.gyro_scale_cw,
                      "scan_xy_m": list(xy) if xy else None, "scan_xy_source": xy_src, "floor": a.floor},
         "measurements": {"static": static, "summary": summarize(rows) if rows else {}},
@@ -526,6 +607,12 @@ def main(argv=None) -> int:
     q.add_argument("--speed", type=float, default=0.30, help="rad/s")
     q.add_argument("--decel", type=float, default=2.0, help="Gate 각감속 [rad/s²] (drive_speed.yaml max_angular_accel)")
     q.add_argument("--pause", type=float, default=2.0, help="회차 사이 대기 [s]")
+    q.add_argument("--brake-time", type=float, default=0.0,
+                   help="(a) >0 이면 IMU 샘플마다 정지 판단, 선행각 = 각속도 × 이 값 [s]. 1.82 명령 실측 0.616 (12-03)")
+    q.add_argument("--fix-tol", type=float, default=0.0, help="(c) >0 이면 정지 오차가 이 값[°]을 넘을 때만 보정 회전")
+    q.add_argument("--fix-speed", type=float, default=0.3, help="보정 회전 속도 [rad/s]")
+    q.add_argument("--fix-brake-time", type=float, default=0.25, help="보정 회전 선행 시간 [s]")
+    q.add_argument("--fix-max", type=int, default=2, help="회전당 보정 최대 횟수")
     q.add_argument("--operator", default=os.environ.get("USER", ""))
     q.add_argument("--mission-version", default="v1")
     q.add_argument("--floor", default="", help="바닥 재질 (예: 카펫, 아레나 바닥)")
