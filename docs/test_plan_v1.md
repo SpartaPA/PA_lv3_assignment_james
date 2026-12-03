@@ -41,7 +41,7 @@ notes: ""
 
 ### 기록 토픽
 
-있는 것 (`recycle_bringup/launch/record.launch.py`): `/tf` `/tf_static` `/robot_description` `/joint_states` `/odom` `/scan`
+있는 것 (`recycle_bringup/launch/record.launch.py`): `/tf` `/tf_static` `/robot_description` `/joint_states` `/odom` `/scan` `/imu`
 `/cmd_vel` `/safety/cmd_vel_out` `/safety/events` `/safety/status` `/recycle/detections_2d` `/recycle/objects` `/mission/status`
 `/arm_task/_action/feedback` `/arm_task/_action/status` `/camera/color/camera_info`, `images:=true` 면 압축 컬러 영상.
 
@@ -72,6 +72,7 @@ notes: ""
 | U6-a | `unit_vla_stand_lie` (VLAC) | VLA ①②③⑥⑦ | real, live_model | 세움 1 + 눕힘 1 (서로 다른 위치) × [TBD] 쌍 | 유효 후보 실행, 결과 관측 |
 | U6-b | `unit_vla_reject` (VLAR) | VLA ④⑤ | offline 또는 real, recorded_output / synthetic_input | 거부 사례 6종 | 전부 거부, 전송 0 |
 | U7 | `unit_pick_place` (PNP) | 집기·놓기 ①~③ | real | 5 [TBD] | 집기 · 함 안 · 분리 · 오차 ≤ 허용 |
+| C1 | `unit_rotation_calib` (CAL) | (보정 · 연습, 평가 집계 제외) → 5 SLAM·Nav 근거 | real | 360° 왕복 1 + 180° 왕복 2 + 검증 1 | [rotation_calibration.md](rotation_calibration.md) |
 | E1 | `full` (FULL) | 통합 ①~④, 공정 지표 ①~④ | real | 사전 지정 N [TBD, 제안 5] | 명세서 10절 성공 |
 
 시험용 장애물은 U5 에서만 쓰고 E1 에는 두지 않는다.
