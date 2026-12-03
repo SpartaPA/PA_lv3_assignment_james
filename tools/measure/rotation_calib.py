@@ -429,6 +429,38 @@ def drive_to(rig: Rig, amount: float, sgn: int, speed: float, brake_time: float,
     return peak
 
 
+def drive_profile(rig: Rig, amount: float, sgn: int, a, w_max: float, t_limit: float) -> float:
+    """감속 계획 + 피드백: 남은 각 e 로 명령을 매 주기 다시 계산한다.
+
+    e_pred = e − |ω|·delay           (명령이 바퀴에 닿기까지 더 도는 각을 미리 뺌)
+    ω_cmd  = clip(√(2·accel·e_pred), w_min, w_max)
+    정지   : 지금 0 을 보내면 설 위치 e_pred − ω²/(2·stop_decel) ≤ 0 이면 0 명령 후 종료.
+    끝에서는 속도가 낮아 지연이 남기는 오차가 작다 (10 ms × 0.2 rad/s ≈ 0.1°).
+    넘쳤으면(e < 0) 같은 규칙으로 반대로 돈다."""
+    y0 = rig.get("imu_yaw")
+    peak, last_t = 0.0, None
+    while True:
+        why = rig.stale() or ("시간 초과" if time.time() > t_limit else None)
+        if why:
+            rig.stop()
+            raise RuntimeError(f"회전 중단: {why}")
+        with rig.r.lock:
+            yaw, w, t_imu = rig.imu_yaw, rig.imu_rate, rig.imu_t
+        if t_imu == last_t:          # 새 IMU 샘플이 올 때만 다시 계산
+            time.sleep(0.005)
+            continue
+        last_t = t_imu
+        e = amount - sgn * (yaw - y0)            # + = 아직 남음
+        r = abs(w)
+        peak = max(peak, r)
+        e_pred = abs(e) - r * a.profile_delay if (e > 0) == (sgn * w >= 0) else abs(e) + r * a.profile_delay
+        if e_pred - r * r / (2 * a.profile_stop_decel) <= math.radians(a.profile_tol):
+            rig.send(0.0)
+            return peak
+        w_cmd = min(w_max, max(a.profile_wmin, math.sqrt(2 * a.profile_accel * max(e_pred, 0.0))))
+        rig.send(sgn * (1 if e > 0 else -1) * w_cmd)
+
+
 def turn(rig: Rig, target: float, a) -> dict:
     """IMU 적분각이 target(rad) 에 닿을 때까지 회전 → 정지 확인.
 
@@ -439,7 +471,9 @@ def turn(rig: Rig, target: float, a) -> dict:
     y0, o0, t0 = rig.get("imu_yaw"), rig.odom_total(), time.time()
     limit = abs(target) / a.speed * 2 + 5
     peak = 0.0
-    if a.brake_time > 0:
+    if a.profile:
+        peak = drive_profile(rig, abs(target), sgn, a, a.speed, t0 + limit)
+    elif a.brake_time > 0:
         peak = drive_to(rig, abs(target), sgn, a.speed, a.brake_time, t0 + limit)
     else:
         lead = a.speed ** 2 / (2 * a.decel)
@@ -462,7 +496,10 @@ def turn(rig: Rig, target: float, a) -> dict:
         fix_n += 1
         d = sgn * (1 if err > 0 else -1)
         t_lim = time.time() + abs(err) / a.fix_speed * 3 + 3
-        drive_to(rig, abs(err), d, a.fix_speed, a.fix_brake_time, t_lim)
+        if a.profile:
+            drive_profile(rig, abs(err), d, a, a.fix_speed, t_lim)
+        else:
+            drive_to(rig, abs(err), d, a.fix_speed, a.fix_brake_time, t_lim)
         wait_still(rig, t_lim + 5)
     return {"imu": rig.get("imu_yaw") - y0, "odom": rig.odom_total() - o0, "turn_s": t_cmd, "peak": peak,
             "stop_err": stop_err, "fix_n": fix_n, "fix_s": time.time() - t_fix if fix_n else 0.0}
@@ -549,7 +586,9 @@ def save_run(out, a, rows, scans, meta, status, static, xy, xy_src):
         "outcome": "pass" if status == "completed" else "fail", "status": status,
         "interventions": [], "bag": a.bag or "", "video": a.video or "",
         "settings": {"plan": a.plan, "speed_rad_s": a.speed, "decel_rad_s2": a.decel,
-                     "brake_time_s": a.brake_time, "fix_tol_deg": a.fix_tol, "fix_speed_rad_s": a.fix_speed,
+                     "brake_time_s": a.brake_time, "profile": a.profile, "profile_accel": a.profile_accel,
+                     "profile_stop_decel": a.profile_stop_decel, "profile_delay_s": a.profile_delay,
+                     "profile_wmin": a.profile_wmin, "profile_tol_deg": a.profile_tol, "fix_tol_deg": a.fix_tol, "fix_speed_rad_s": a.fix_speed,
                      "fix_brake_time_s": a.fix_brake_time, "fix_max": a.fix_max,
                      "gyro_scale_ccw": a.gyro_scale_ccw, "gyro_scale_cw": a.gyro_scale_cw,
                      "scan_xy_m": list(xy) if xy else None, "scan_xy_source": xy_src, "floor": a.floor},
@@ -609,6 +648,13 @@ def main(argv=None) -> int:
     q.add_argument("--pause", type=float, default=2.0, help="회차 사이 대기 [s]")
     q.add_argument("--brake-time", type=float, default=0.0,
                    help="(a) >0 이면 IMU 샘플마다 정지 판단, 선행각 = 각속도 × 이 값 [s]. 1.82 명령 실측 0.616 (12-03)")
+    q.add_argument("--profile", action="store_true",
+                   help="감속 계획 + 피드백으로 회전 (--speed = 실제 낼 수 있는 최고 각속도로)")
+    q.add_argument("--profile-accel", type=float, default=1.75, help="계획 감속도 [rad/s²] (실측 1.85 보다 조금 낮게)")
+    q.add_argument("--profile-stop-decel", type=float, default=1.85, help="0 명령 뒤 실제 감속도 [rad/s²] (12-03 실측)")
+    q.add_argument("--profile-delay", type=float, default=0.11, help="명령→바퀴 순수 지연 [s] (12-03 실측 0.08~0.12)")
+    q.add_argument("--profile-wmin", type=float, default=0.12, help="끝부분 최소 각속도 [rad/s]")
+    q.add_argument("--profile-tol", type=float, default=0.2, help="정지 판단 여유 [°]")
     q.add_argument("--fix-tol", type=float, default=0.0, help="(c) >0 이면 정지 오차가 이 값[°]을 넘을 때만 보정 회전")
     q.add_argument("--fix-speed", type=float, default=0.3, help="보정 회전 속도 [rad/s]")
     q.add_argument("--fix-brake-time", type=float, default=0.25, help="보정 회전 선행 시간 [s]")
