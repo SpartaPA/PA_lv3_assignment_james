@@ -33,7 +33,7 @@ from launch_ros.actions import Node
 
 TOPICS = [
     # 좌표·로봇 상태
-    '/tf', '/tf_static', '/robot_description', '/joint_states', '/odom', '/scan',
+    '/tf', '/tf_static', '/robot_description', '/joint_states', '/odom', '/scan', '/imu',
     # 지도·위치·경로 (Nav2)
     '/map', '/amcl_pose', '/plan',
     # 명령과 Safety Gate
