@@ -36,12 +36,15 @@ def domain_11(monkeypatch):
 def test_shipped_config_refuses_until_filled():
     errs, _ = rn.validate(raw_cfg(), 'practice')
     assert any('start_pose' in e for e in errs) and any('goal_pose' in e for e in errs)
-    assert any('obstacle.center' in e for e in errs) and any('SLAM' in e for e in errs)
+    assert any('obstacle.center' in e for e in errs)
+    # 실물 SLAM 지도는 저장소에 있음 (ros2/recycle_navigation/config/real/map, 2026-12-02) → 지도 오류는 없어야 함
+    assert not any('SLAM' in e for e in errs)
 
 
 def test_real_requires_slam_map_even_for_practice(tmp_path):
     c = filled_cfg()
     assert c['env'] == 'real'
+    c['map'] = {'yaml_path': '', 'source': 'TBD'}  # 지도를 안 적은 경우
     errs, _ = rn.validate(c, 'practice')
     assert any('SLAM' in e for e in errs)
     errs, warns = rn.validate(c, 'practice', allow_synthetic=True)          # 연습만 넘길 수 있음 (경고)

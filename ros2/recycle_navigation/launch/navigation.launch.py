@@ -5,7 +5,8 @@ Nav2 실행: 저장한 지도(map)로 위치 추정(AMCL) + 경로 계획 + 주�
   Pi (로봇 드라이버: 라이다 /scan, 바퀴 /odom, IMU, TF, 안전 게이트):
     ros2 launch recycle_bringup robot.launch.py camera:=false
   노트북 (ROS_DOMAIN_ID = 로봇과 같은 값, 보통 30):
-    ros2 launch recycle_navigation navigation.launch.py map:=<지도.yaml> robot_ip:=<Pi IP> rviz:=true
+    ros2 launch recycle_navigation navigation.launch.py robot_ip:=<Pi IP> rviz:=true
+    (지도 기본값 = 실물 SLAM 지도 config/real/map/arena_slam.yaml, 다른 지도는 map:=<지도.yaml>)
 
 robot_ip를 주면 Wi-Fi 중계(wifi_relay.py)가 Pi와 통신하는 유일한 노드가 되고, Nav2·RViz는
 노트북 안 도메인 local_domain(31)에서 돈다. Nav2 노드들이 Pi 토픽을 각자 Wi-Fi 너머로 받았더니
@@ -162,8 +163,10 @@ def start(context):
 
 def generate_launch_description():
     config = Path(share('recycle_navigation')) / 'config/nav2_params.yaml'
+    real_map = Path(share('recycle_navigation')) / 'config/real/map/arena_slam.yaml'
     return LaunchDescription([
-        DeclareLaunchArgument('map', description='지도 yaml 경로 (config/real|sim/map)'),
+        DeclareLaunchArgument('map', default_value=str(real_map),
+                              description='지도 yaml (기본: 실물 SLAM 지도 config/real/map)'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('params_file', default_value=str(config)),
         DeclareLaunchArgument('max_speed', default_value='0.22', description='최고 직진 속도 (m/s)'),

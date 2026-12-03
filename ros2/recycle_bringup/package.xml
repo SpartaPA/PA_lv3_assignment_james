@@ -10,6 +10,7 @@
   <exec_depend>turtlebot3_manipulation_description</exec_depend>
   <exec_depend>turtlebot3_manipulation_hardware</exec_depend>
   <exec_depend>coin_d4_driver</exec_depend>
+  <exec_depend>recycle_navigation</exec_depend>  <!-- 실물 SLAM 지도 (navigation.launch.py 기본) -->
   <exec_depend>realsense2_camera</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>controller_manager</exec_depend>

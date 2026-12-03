@@ -15,6 +15,8 @@ setup(
         ('share/' + package_name + '/launch', glob('launch/*.py')),
         ('share/' + package_name + '/config',
             glob('config/*.yaml') + glob('config/*.xml') + glob('config/*.rviz')),
+        # 실물 SLAM 지도 (map 인자 기본값)
+        ('share/' + package_name + '/config/real/map', glob('config/real/map/*')),
     ],
     package_data={'': ['py.typed']},
     install_requires=['setuptools'],
