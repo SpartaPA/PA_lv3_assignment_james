@@ -1,95 +1,55 @@
-# 프로젝트 3 · 재활용품 분리수거 Isaac Sim 에셋
+## 공통 장비와 회차 준비
+물품은 표시 구역 안의 무작위 위치에 받침 없이 바닥에 놓습니다. 세운 자세와 누운 자세를 모두 사용합니다. 회차 생성기가 세 물품을 서로 다른 표시 구역에 배정하고, 구역 안 위치·세움 또는 눕힘·수평 방향을 무작위로 뽑습니다. 물품 전체가 205 × 205 mm 테이프 구역의 안쪽 경계 안에 들어오고 바닥에 닿도록 높이를 계산합니다. 로봇의 미션 입력에는 센서 관측을 사용하세요. 회차 JSON은 환경 설정과 사후 검증용입니다. 손목 D435와 R6 장착부·전용 URDF를 사용합니다. 기본 Pi 카메라는 선택이며 그 밖의 로봇 하드웨어 변경은 허용하지 않습니다. print/에 A1용 6개를 배치한 3MF 파일이 있습니다.
 
-발제의 공통 맵과 경기장에 놓이는 모든 물건을 USD로 만든 묶음입니다. Isaac Sim 6.1에서 바로 열 수 있고, [waffle-mpx-lyrical](https://github.com/SpartaPA/waffle-mpx-lyrical)의 로봇을 이 맵에 올려 ROS 2로 실행할 수 있습니다.
+# 프로젝트 3 · 바닥 수거와 손목 D435
+6개 팀과 튜터가 도면을 하나씩 제출하고, 7개 중 하나를 추첨합니다. 선정 도면으로 독립된 미로를 최소 2개 설치합니다. 미로마다 출발점·바닥 수거 구역·수거함을 갖춥니다. 배포 장면은 후보 도면 예시입니다. 2개 운영 시 A는 1·2·3팀, B는 4·5·6팀이 교대합니다. 추가 기둥 12개와 체결물을 확보해 3개를 독립 설치할 경우 A는 1·2팀, B는 3·4팀, C는 5·6팀이 교대합니다. 각 미로에서 한 팀씩 동시에 실험합니다.
 
-![Isaac Sim에서 연 공통 맵](previews/isaac_overview.png)
+| 한 경기장 | 긴 벽판 720 mm | 짧은 벽판 380 mm | 3030 기둥 |
+|---|---:|---:|---:|
+| 한 곳 | 10 | 4 | 14 |
+| 2개 합계 | 20 | 8 | 28 |
+| 3개 독립 설치 | 30 | 12 | 42 |
 
-## 들어 있는 파일
+2400 × 2000 mm 설치 구역 안에 외벽 네 면을 닫고 내부 칸막이 두 개를 설치합니다. 남·북쪽은 각각 긴 판 3장, 동·서쪽은 각각 긴 판 1장 + 짧은 판 1장 + 긴 판 1장입니다. 내부 칸막이는 짧은 판 한 장씩을 외벽 기둥에서 안쪽으로 연결합니다. 모서리와 분기점에서 기둥을 공유합니다. 두 미로의 설치 면적은 9.60 m²이고 운영 통로는 별도입니다. R5 체결물 수량과 분기점 3방향 조립 가능 여부를 실물로 확인하세요.
 
-| 경로 | 내용 |
-|---|---|
-| `usd/project3_world.usda` | 바로 여는 장면. 물리 장면, 조명, 아래 레이아웃을 포함합니다. |
-| `usd/project3_layout.usda` | 맵과 받침대·수거함·물품 배치만 담은 레이어. 로봇 장면에 참조할 때 씁니다. |
-| `usd/arena/common_map.usda` | 바닥, 외벽, 내부 벽 W1~W10(고정 배치), 시작 구역 표시 |
-| `usd/props/item_stand.usda` | 물품 받침대 205 × 205 × 70 mm. 변형(variant) `tagId`로 앞면 태그 21·22·23 선택 |
-| `usd/props/recycle_bin.usda` | 분리수거함. 변형 `binType`(can·pet·paper)으로 색과 안쪽 뒷벽 태그 30·31·32 선택 |
-| `usd/props/can_slim.usda` | 빈 슬림 캔: 지름 53 mm, 높이 134 mm, 약 11 g |
-| `usd/props/pet_bottle.usda` | 빈 500 mL 페트병: 몸통 지름 65 mm, 높이 210 mm, 병목 지름 28 mm, 약 15 g |
-| `usd/props/paper_pack.usda` | 빈 200 mL 종이팩: 55 × 55 × 95 mm, 약 10 g |
-| `usd/props/apriltag_60mm.usda` | 태그 판 하나(변형 `tagId`로 ID 선택). 시각용 |
-| `usd/props/obstacle_box.usda` | 장애물 상자 300 × 200 × 200 mm, 약 0.3 kg, 바닥에 고정하지 않은 강체 |
-| `usd/rounds/` | `draw_round.py`가 만드는 회차별 물품 배치(예: `round_001`) |
-| `textures/` | tag36h11 이미지 6장(ID 21·22·23·30·31·32). 인쇄에도 쓸 수 있습니다. |
-| `stl/` | 3D 프린팅용 `recycle_bin.stl`, `item_stand.stl`(mm) |
-| `sim/project3_scene.py` | 로봇을 이 맵에 올려 ROS 2 카메라·라이다·관절을 실행하는 스크립트 |
-| `tools/` | 위 파일을 다시 만드는 스크립트와 Isaac 확인 스크립트 |
-| `previews/` | Isaac 렌더 화면, 공통 맵 도면, STL 미리보기 |
-
-## 좌표와 단위
-
-- 단위는 m, kg이고 Z축이 위입니다(`metersPerUnit = 1`, `upAxis = Z`).
-- 원점은 왼쪽 아래 외벽 기둥 중심입니다. +X는 도면 오른쪽, +Y는 도면 위쪽입니다.
-- 외벽 중심선은 x = 0, 4.434 m와 y = 0, 6.334 m입니다(외곽 4464 × 6364 mm에서 기둥 30 mm를 뺀 값). 외벽에 닿는 내부 벽은 외벽 중심선에서 끝납니다.
-- 벽은 두께 30 mm 상자로 모델링했습니다. 높이는 내부 벽 380 mm, 외벽 390 mm입니다.
-- 받침대·수거함·물품의 원점은 모두 바닥면 가운데입니다.
-
-| 물체 | 위치 (x, y) m | 방향 |
-|---|---|---|
-| 공간 1·2·3 받침대 | (0.700, 5.650)·(3.730, 5.500)·(3.750, 0.750) | 태그 면이 +X·−Y·−X |
-| 캔·페트·종이 수거함 | (0.225, 2.900)·(0.225, 2.400)·(0.225, 1.900) | 앞 턱이 +X |
-| 로봇 시작 | (0.55, 0.55) | +X 방향 |
-| 장애물 · 우회 가능 | (2.000, 0.900) | 긴 변이 X. 아래쪽 통로, 위·아래 0.49 m·0.79 m 여유 |
-| 장애물 · 우회 불가 | (2.960, 1.150) | 긴 변이 Y. 공간 3 입구를 막아 양쪽 약 0.2 m만 남음 |
-
-## Isaac Sim에서 열기
-
-Isaac Sim에서 **File → Open**으로 `usd/project3_world.usda`를 엽니다. Play를 누르면 물품은 강체로 움직이고, 벽·받침대·수거함은 고정 충돌체입니다.
-
-받침대나 수거함의 태그·종류를 바꾸려면, 해당 프림을 선택한 뒤 Property 패널의 Variants에서 `tagId` 또는 `binType`을 고릅니다.
-
-장애물은 `/World/Project3/Obstacles` 프림의 변형 `obstacle`로 놓습니다. 기본값 `none`은 장애물이 없는 전체 공정 평가 회차용이고, `bypass`는 우회 가능 위치, `blocking`은 우회 불가 위치(안전 대기 시험)입니다.
-
-## 로봇과 함께 실행하기
-
-`sim/project3_scene.py`는 저장소의 `sim/scene.py`와 같고, 두 가지만 다릅니다. 연습용 상자 대신 이 맵을 불러오고, 로봇을 시작 위치에 둡니다.
-
-1. `sim/project3_scene.py`를 저장소의 `~/waffle_mpx/src/sim/`(`ros_io.py`가 있는 곳)에 복사합니다.
-2. 저장소 README의 시뮬레이션 실행 방법대로 환경을 준비한 뒤 실행합니다.
+## 설치와 실행
+지정 저장소 SpartaPA/waffle-mpx-lyrical에 robot-overlay 안의 파일을 같은 상대 경로로 적용합니다. 작업 중인 변경이 있다면 먼저 diff로 확인하세요. 아래는 압축을 푼 project3_isaac_assets 디렉터리에서 시작하는 예입니다.
 
 ```bash
-~/isaacsim6_venv/bin/python src/sim/project3_scene.py simulation/waffle.urdf --output simulation --world <이 폴더>/usd/project3_layout.usda
+ASSETS="$PWD"
+cd ~/waffle_mpx
+source src/tools/lyrical_env.bash
+colcon build --symlink-install --packages-select turtlebot3_manipulation_description turtlebot3_manipulation_bringup turtlebot3_manipulation_moveit_config
+source install/setup.bash
+mkdir -p simulation/project3
+python3 src/tools/export_urdf.py simulation/project3/waffle.urdf --project3-cameras
+PYTHONPATH="$PYTHONPATH:/usr/lib/python3/dist-packages" ~/isaacsim6_venv/bin/python "$ASSETS/sim/project3_scene.py" simulation/project3/waffle.urdf --output simulation/project3 --world "$ASSETS/usd/rounds/round_007.usda"
 ```
 
-`--start X Y YAW_DEG`로 시작 자세를 바꿀 수 있습니다(기본값 `0.55 0.55 0`). `--obstacle bypass` 또는 `--obstacle blocking`으로 장애물을 놓습니다(기본값 `none`). `--headless`, `--steps`, `--stereo`는 `scene.py`와 같습니다.
+### 새 회차 생성과 재현
 
-## 회차 추첨
+압축을 푼 project3_isaac_assets 디렉터리에서 usd-core가 설치된 Python으로 실행합니다.
 
 ```bash
-python tools/draw_round.py --seed 7
+python3 tools/draw_round.py
 ```
 
-물품 3개를 공간 1·2·3에 무작위로 나누고, 받침대 위 위치(가장자리에서 10 mm 안쪽)와 회전 방향을 정합니다. `usd/rounds/round_007.usda`(바로 열 수 있는 장면)와 `round_007.json`(실물 배치용 기록)이 생깁니다. 같은 seed는 같은 배치를 만듭니다.
+배치만 확인할 때는 터미널에 출력된 번호의 usd/rounds/round_번호.usda를 Isaac Sim에서 엽니다. 로봇과 함께 실행할 때는 위 실행 예의 --world 인자에 같은 파일을 지정합니다. JSON과 USDA는 함께 생성됩니다. JSON에는 시드, 구역, 물품 이름, 자세(pose), 물품 밑면 중심의 월드 좌표(x_m, y_m, z_m), 회전각(yaw_deg, pitch_deg)이 들어 있습니다. 눕힌 물품의 밑면 중심은 원래 세웠을 때 바닥에 닿던 면의 중심입니다.
 
-## 확인한 것 (Isaac Sim 6.1, RTX 5060)
-
-- **물리:** `project3_world.usda`를 3초 동안 실행했을 때 물품 3개는 받침대 위에서 0.5 mm(처음 띄워 둔 간격)만 내려앉고 쓰러지지 않았습니다.
-- **태그:** Isaac 렌더 화면을 OpenCV(tag36h11)로 읽어 받침대 태그 21·22와 수거함 태그 30이 맞는 ID로 인식됐습니다. 태그 이미지는 AprilRobotics `tag36h11.c`의 공식 코드표로 만들었습니다.
-- **로봇 장면:** `project3_scene.py`로 로봇을 시작 위치에 두고 300프레임을 오류 없이 실행했습니다. `/scan`에서 오른쪽 외벽 0.535 m(계산 0.535 m), 앞쪽 W6 2.40 m(계산 2.42 m), 왼쪽 W1 4.335 m(계산 4.335 m)를 확인했습니다.
-- **장애물:** 두 위치 모두 3초 동안 0.5 mm만 내려앉고 움직이지 않았습니다. `--obstacle bypass`로 로봇을 실행했을 때 `/scan`이 14.8° 방향에서 장애물을 1.348 m(계산 1.369 m)로 잡았습니다.
-- **확인하지 않은 것:** 실제 집기·놓기, Nav2 주행, 실물과의 마찰·질량 차이입니다.
-
-## 실물과 다를 수 있는 점
-
-- 물품 질량과 마찰 계수는 근사값입니다. 실제 물품을 재면 각 `props/*.usda`의 `physics:mass`를 고칩니다.
-- 페트병 충돌은 볼록 분해(convexDecomposition)로 계산해, 병목 근처 형상이 실제와 조금 다릅니다.
-- 실물 벽은 벽판(380·720 mm)과 기둥을 조합해 세우므로 길이가 도면과 몇십 mm 다를 수 있습니다. 설치 후 공지하는 실측 좌표가 우선합니다.
-
-## 다시 만들기
+번호를 다시 지정하면 같은 배치를 재현합니다. 기본 자료로 세운 회차(4), 누운 회차(7), 두 자세가 섞인 회차(1)를 넣었습니다. 무작위 회차에 두 자세가 반드시 함께 나오는 것은 아닙니다.
 
 ```bash
-pip install usd-core numpy pillow manifold3d
-python tools/make_tags.py      # textures/
-python tools/build_usd.py      # usd/
-python tools/make_stl.py       # stl/
-~/isaacsim6_venv/bin/python tools/check_in_isaac.py --headless   # previews/isaac_*.png, 물리·태그 확인
+python3 tools/draw_round.py --seed 4
+python3 tools/draw_round.py --seed 7
 ```
+
+장애물은 로봇을 실행하는 sim/project3_scene.py 명령에서 설정합니다. 위 실행 예의 --world 인자 뒤에 우회 시험은 --obstacle bypass, 접근로 차단 시험은 --obstacle blocking을 붙이세요. 전체 공정 평가는 장애물 옵션을 생략합니다.
+
+
+## 카메라와 파지
+- 차체 전방은 터틀봇 기본 Pi 카메라(선택), 손목은 D435(필수)입니다. 실물 robot.launch.py와 MoveIt move_group.launch.py 양쪽에서 project3_cameras:=true를 지정합니다. Pi 카메라를 장착하면 해당 보드의 카메라 드라이버를 별도로 실행해 아래 토픽과 프레임에 맞춥니다.
+- Pi RGB는 /pi_camera/image_raw, 손목 RGB는 /camera/color/image_raw, 손목 정렬 깊이는 /camera/aligned_depth_to_color/image_raw입니다. ROS에서 각 토픽의 header.frame_id와 camera_info를 확인하고 팔을 움직여 영상과 TF의 관계를 확인하세요.
+- 영상과 지시로 VLA가 미션 행동을 결정하고 그 출력으로 실물 로봇을 제어하면 단일 VLA, VLM과 VLA의 조합, 기존 제어기와의 조합을 모두 인정합니다. 손목 관측으로 파지 자세나 닫기 시점을 정하는 방식은 한 가지 예입니다. 같은 물품을 서로 다른 위치에 한 번은 세우고 한 번은 눕혀 두 회차의 영상·지시, 모델 원출력, 실제 명령, 집은 결과를 비교합니다. 완료는 수거함에 놓인 물품과 그리퍼 분리를 새 관측에서 확인해 판정합니다.
+- robot/project3.urdf는 패키지 URI를 사용하는 확장본입니다. 조립 설명은 robot-overlay/design/project3/README.md, 출력용 파일은 해당 폴더의 D435_wrist_print_mm.stl입니다.
+
+벽판 실물 규격은 긴 판 720 × 380 × 3 mm, 짧은 판 380 × 380 × 3 mm입니다. 3030 기둥은 30 × 30 × 380 mm입니다. 도면에서 기둥 중심 간격은 각각 750 mm와 410 mm로 잡았습니다. R5 체결 시 실제 간격을 확인하세요.

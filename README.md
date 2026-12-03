@@ -18,7 +18,7 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 | `learning/` | VLA 실행기(`ros_policy.py`)·정책·체크포인트 |
 | `docs/` | 팀 공유 문서(overview2.html), 실물 시험 절차, 구조 |
 | `tools/` | 보조: 실물 터미널 환경(`robot_env.bash`), URDF 펼치기, mock 시험, 오프라인 분석과 그 입력(카메라·물품 치수, `tools/analysis/`) |
-| `models/arena/` | 발제 경기장 에셋 (맵·받침대·수거함·물품·회차, project3_isaac_assets 원본 그대로) |
+| `models/arena/` | 발제 경기장 에셋 (미로·수거함·바닥 물품·회차, project3_isaac_assets 12-03 판의 미로 부분. 로봇 파일 제외) |
 | `models/robot/` | 로봇 URDF (`ros2/turtlebot3_manipulation_description` 을 펼친 한 벌, 테스트·분석용) |
 
 | 패키지 | 언어 | 역할 |

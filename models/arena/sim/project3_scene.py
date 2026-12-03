@@ -1,4 +1,4 @@
-"""Project 3: put the Waffle robot into the common map (stands, bins, items) and run the ROS camera, lidar and joint graphs.
+"""Project 3: put the Waffle robot into the common map (floor items and bins) and run the ROS camera, lidar and joint graphs.
 Based on sim/scene.py of waffle-mpx-lyrical; only the world and the robot start pose differ.
 Copy this file into src/sim/ (next to ros_io.py) and run it the same way as scene.py."""
 import argparse
@@ -16,7 +16,7 @@ parser.add_argument('--world', type=Path, required=True, help='project3_layout.u
 parser.add_argument('--start', type=float, nargs=3, default=[0.55, 0.55, 0.0], metavar=('X','Y','YAW_DEG'),
                     help='Robot start pose in the map frame (default: start zone, facing +X)')
 parser.add_argument('--obstacle', choices=['none', 'bypass', 'blocking'], default='none',
-                    help='Obstacle box for the Nav test: bypass (2.0, 0.9) or blocking (2.96, 1.15); none for full-process rounds')
+                    help='Obstacle box for the Nav test: bypass (1.63, 1.08) or blocking (1.92, 1.00); none for full-process rounds')
 args = parser.parse_args()
 
 from isaacsim import SimulationApp
@@ -31,13 +31,15 @@ from isaacsim.core.experimental.prims import Articulation
 from ros_io import RosIO
 
 
-def fixed_transform(frame):
+def fixed_transform(frame, stop=None):
     joints = {j.find('child').get('link'): j for j in ET.parse(args.urdf).findall('joint')}
     matrix = Gf.Matrix4d(1)
-    while frame in joints:
+    while frame in joints and frame != stop:
         joint = joints[frame]
         assert joint.get('type') == 'fixed'
         origin = joint.find('origin')
+        if origin is None:
+            origin = ET.Element('origin')
         xyz = [float(v) for v in origin.get('xyz','0 0 0').split()]
         r,p,y = [math.degrees(float(v)) for v in origin.get('rpy','0 0 0').split()]
         transform = Gf.Matrix4d(1)
@@ -79,16 +81,16 @@ def bind_contacts(stage, prims, base):
         UsdShade.MaterialBindingAPI.Apply(prim).Bind(material, UsdShade.Tokens.weakerThanDescendants, 'physics')
 
 
-def camera_reader(stage, base, stream):
-    frame = f'camera_{stream}_optical_frame'
+def camera_reader(stage, base, stream, stop=None):
+    frame = 'pi_camera_optical_frame' if stream == 'pi' else f'camera_{stream}_optical_frame'
     cam = UsdGeom.Camera.Define(stage, base+'/sensor_'+stream)
     # USD camera looks down -Z with +Y up. ROS optical convention is +Z forward and +Y down.
     flip = Gf.Matrix4d(1).SetRotate(Gf.Rotation(Gf.Vec3d.XAxis(),180))
-    cam.AddTransformOp().Set(flip*fixed_transform(frame))
+    cam.AddTransformOp().Set(flip*fixed_transform(frame, stop))
     cam.CreateClippingRangeAttr(Gf.Vec2f(.01, 100.0))
     cam.CreateHorizontalApertureAttr(20.0)
     cam.CreateVerticalApertureAttr(15.0)
-    cam.CreateFocalLengthAttr(14.3 if stream=='color' else 10.5)
+    cam.CreateFocalLengthAttr(14.3 if stream in ('pi','color') else 10.5)
     product = rep.create.render_product(str(cam.GetPath()), (640,480))
     annotator = rep.AnnotatorRegistry.get_annotator('distance_to_image_plane' if stream=='depth' else 'rgb')
     annotator.attach(product)
@@ -126,9 +128,25 @@ def build():
     bind_contacts(stage, prims, base)
     UsdLux.DomeLight.Define(stage,'/World/Light').CreateIntensityAttr(800)
     arena = stage.DefinePrim('/World/Project3','Xform')
-    arena.GetReferences().AddReference(str(args.world.resolve()))
+    source_path = str(args.world.resolve())
+    source = Usd.Stage.Open(source_path)
+    # A drawn round is a complete scene. Import only its arena into the robot scene.
+    layout = source.GetPrimAtPath('/World/Project3')
+    if not layout:
+        layout = source.GetDefaultPrim()
+    if not layout or not layout.GetChild('Items') or not layout.GetChild('Obstacles'):
+        raise ValueError(f'Expected a Project 3 layout or round: {source_path}')
+    arena.GetReferences().AddReference(source_path, layout.GetPath())
     stage.GetPrimAtPath('/World/Project3/Obstacles').GetVariantSets().GetVariantSet('obstacle').SetVariantSelection(args.obstacle)
-    cameras = {s: camera_reader(stage,base,s) for s in (['color','depth','infra1','infra2'] if args.stereo else ['color','depth'])}
+    streams = ['color','depth','infra1','infra2'] if args.stereo else ['color','depth']
+    dual = ET.parse(args.urdf).find("link[@name='pi_camera_optical_frame']") is not None
+    wrist = next((p for p in prims if p.GetName() == 'link5' and p.HasAPI(UsdPhysics.RigidBodyAPI)), None)
+    if dual and wrist is None:
+        raise RuntimeError('Cannot attach the D435: link5 rigid body is missing')
+    cameras = {s: camera_reader(stage, str(wrist.GetPath()) if dual else base, s,
+                                'link5' if dual else None) for s in streams}
+    if dual:
+        cameras['pi'] = camera_reader(stage, base, 'pi')
     color_product,_,f = cameras['color']
     aligned = rep.AnnotatorRegistry.get_annotator('distance_to_image_plane')
     aligned.attach(color_product)

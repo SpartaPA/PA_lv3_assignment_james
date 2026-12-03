@@ -1,6 +1,6 @@
 """Build the Project 3 (recycling sort) USD assets for Isaac Sim.
 
-Units: metres, Z up, kilograms. World origin = centre of the lower-left outer wall pillar,
+Units: metres, Z up, kilograms. World origin = lower-left corner of the taped field,
 +X right, +Y up on the common-map drawing (same as Project 2).
 Run with any Python that has `usd-core` (pip install usd-core):  python tools/build_usd.py
 """
@@ -13,22 +13,31 @@ USD = ROOT / 'usd'
 MM = 0.001
 
 # ---------------------------------------------------------------- common map (mm)
-OUTER = (4464, 6364)              # outside size of the outer frame
-OUTER_C = (OUTER[0] - 30, OUTER[1] - 30)  # outer wall centre lines run at x = 0 / 4434 and y = 0 / 6334
-INNER_WALLS = [  # name, x1, y1, x2, y2 (centre lines, mm). Ends that touch the frame stop at its centre line.
-    ('W1', 0, 4900, 1460, 4900), ('W2', 1460, 5650, 1460, 6334), ('W3', 3000, 4400, 3000, 6334),
-    ('W4', 3000, 4400, 3730, 4400), ('W5', 2960, 1500, 4434, 1500), ('W6', 2960, 0, 2960, 800),
-    ('W7', 750, 3200, 3000, 3200), ('W8', 2200, 3200, 2200, 4400), ('W9', 1460, 1500, 1460, 3200),
-    ('W10', 1460, 1500, 2300, 1500),
+OUTER_C = (2400, 2000)  # taped floor, closed panel perimeter inside tape
+WALL_SEGMENTS = [
+    ('S1', 75, 45, 825, 45),
+    ('S2', 825, 45, 1575, 45),
+    ('S3', 1575, 45, 2325, 45),
+    ('N1', 75, 1955, 825, 1955),
+    ('N2', 825, 1955, 1575, 1955),
+    ('N3', 1575, 1955, 2325, 1955),
+    ('W1', 75, 45, 75, 795),
+    ('W2', 75, 795, 75, 1205),
+    ('W3', 75, 1205, 75, 1955),
+    ('E1', 2325, 45, 2325, 795),
+    ('E2', 2325, 795, 2325, 1205),
+    ('E3', 2325, 1205, 2325, 1955),
+    ('I1', 1575, 45, 1575, 455),
+    ('I2', 825, 1545, 825, 1955),
 ]
-WALL_T, INNER_H, OUTER_H = 30, 380, 390
-STANDS = [('Space1', 21, 700, 5650, 0), ('Space2', 22, 3730, 5500, -90), ('Space3', 23, 3750, 750, 180)]
-BINS = [('BinCan', 'can', 225, 2900), ('BinPet', 'pet', 225, 2400), ('BinPaper', 'paper', 225, 1900)]
-BIN_TAG = {'can': 30, 'pet': 31, 'paper': 32}
-DEFAULT_ITEMS = [('Item1', 'can_slim', 'Space1'), ('Item2', 'pet_bottle', 'Space2'), ('Item3', 'paper_pack', 'Space3')]
-OBSTACLES = {'bypass': (2000, 900, 0), 'blocking': (2960, 1150, 90)}  # centre (mm) and yaw (deg); long side along local X
-START = (100, 100, 1000, 1000)
-ROBOT_START = (550, 550, 0)
+WALL_T, INNER_H = 30, 380
+FLOOR_SPOTS = {'Space1': (800,950), 'Space2': (1150,1430), 'Space3': (1350,790)}
+BINS = [('BinCan','can',2200,500), ('BinPet','pet',2200,1000), ('BinPaper','paper',2200,1500)]
+BIN_TAG = {'can':30, 'pet':31, 'paper':32}
+DEFAULT_ITEMS = [('Item1','can_slim','Space1'), ('Item2','pet_bottle','Space2'), ('Item3','paper_pack','Space3')]
+OBSTACLES = {'bypass': (1630,1080,0), 'blocking': (1920,1000,90)}
+START = (100,100,750,900)
+ROBOT_START = (550,550,0)
 
 COLORS = {'wall': (0.85, 0.85, 0.82), 'floor': (0.55, 0.55, 0.55), 'stand': (0.78, 0.74, 0.66),
           'can': (0.75, 0.77, 0.80), 'can_lid': (0.60, 0.62, 0.65), 'pet': (0.70, 0.85, 0.95),
@@ -225,7 +234,7 @@ def revolve(profile, n=48):
 def build_pet():
     stage, root = new_stage(USD / 'props/pet_bottle.usda', 'PetBottle')
     root.GetPrim().SetDocumentation('Empty 500 mL PET bottle: body diameter 65 mm, height 210 mm, neck diameter 28 mm '
-                                    '(grasp the neck), about 15 g. Origin: bottom centre.')
+                                    '(grasp at the 44 mm shoulder, 160 mm above the bottle base), about 15 g. Origin: bottom centre.')
     rigid_root(stage, root, 0.015)
     pm = physics_material(stage, '/PetBottle/Looks/PetPhysics', 0.5, 0.4)
     profile = [(0.0300, 0.0), (0.0325, 0.006), (0.0325, 0.140), (0.0220, 0.160), (0.0140, 0.175),
@@ -286,7 +295,7 @@ def build_tag():
 # ---------------------------------------------------------------- arena and layout
 def build_arena():
     stage, root = new_stage(USD / 'arena/common_map.usda', 'CommonMap')
-    root.GetPrim().SetDocumentation('Project 3 common map: floor, outer frame and fixed inner walls W1-W10 (static colliders).')
+    root.GetPrim().SetDocumentation('Project 3 common map: closed perimeter and two internal walls (static colliders).')
     wall_mat = material(stage, '/CommonMap/Looks', 'Wall', COLORS['wall'])
     floor_mat = material(stage, '/CommonMap/Looks', 'Floor', COLORS['floor'], roughness=0.9)
     wall_pm = physics_material(stage, '/CommonMap/Looks/WallPhysics', 0.5, 0.4)
@@ -294,17 +303,22 @@ def build_arena():
     fx, fy = OUTER_C[0] * MM, OUTER_C[1] * MM
     floor = box(stage, '/CommonMap/Floor', (fx / 2, fy / 2, -0.01), (fx + 1.0, fy + 1.0, 0.02), floor_mat)
     bind(floor.GetPrim(), floor_pm, 'physics')
-    UsdGeom.Scope.Define(stage, '/CommonMap/OuterWalls'); UsdGeom.Scope.Define(stage, '/CommonMap/InnerWalls')
-    t, ho = WALL_T * MM, OUTER_H * MM
-    outer = {'South': ((fx / 2, 0, ho / 2), (fx + t, t, ho)), 'North': ((fx / 2, fy, ho / 2), (fx + t, t, ho)),
-             'West': ((0, fy / 2, ho / 2), (t, fy + t, ho)), 'East': ((fx, fy / 2, ho / 2), (t, fy + t, ho))}
-    for name, (c, s) in outer.items():
-        bind(box(stage, f'/CommonMap/OuterWalls/{name}', c, s, wall_mat).GetPrim(), wall_pm, 'physics')
+    tape = material(stage, '/CommonMap/Looks', 'Tape', (0.98, 0.88, 0.15))
+    for name, x, y, w, h in [('South',fx/2,0.01,fx,0.02), ('North',fx/2,fy-0.01,fx,0.02),
+                             ('West',0.01,fy/2,0.02,fy), ('East',fx-0.01,fy/2,0.02,fy)]:
+        box(stage, '/CommonMap/Tape'+name, (x,y,0.0005), (w,h,0.001), tape, collide=False)
+    UsdGeom.Scope.Define(stage, '/CommonMap/Walls')
+    t = WALL_T * MM
     hi = INNER_H * MM
-    for name, x1, y1, x2, y2 in INNER_WALLS:
+    ends = {(x, y) for _, x1,y1,x2,y2 in WALL_SEGMENTS for x,y in [(x1,y1),(x2,y2)]}
+    for index,(x,y) in enumerate(sorted(ends),1):
+        post = box(stage, f'/CommonMap/Posts/P{index}', (x*MM,y*MM,hi/2), (t,t,hi), wall_mat)
+        bind(post.GetPrim(), wall_pm, 'physics')
+    for name, x1, y1, x2, y2 in WALL_SEGMENTS:
         cx, cy = (x1 + x2) / 2 * MM, (y1 + y2) / 2 * MM
-        lx, ly = abs(x2 - x1) * MM + t, abs(y2 - y1) * MM + t
-        b = box(stage, f'/CommonMap/InnerWalls/{name}', (cx, cy, hi / 2), (lx, ly, hi), wall_mat)
+        lx = abs(x2 - x1) * MM - t if x1 != x2 else 0.003
+        ly = abs(y2 - y1) * MM - t if y1 != y2 else 0.003
+        b = box(stage, f'/CommonMap/Walls/{name}', (cx, cy, hi / 2), (lx, ly, hi), wall_mat)
         b.GetPrim().SetDocumentation(f'{name}: ({x1}, {y1}) -> ({x2}, {y2}) mm centre line')
         bind(b.GetPrim(), wall_pm, 'physics')
     x0, y0, x1, y1 = (v * MM for v in START)
@@ -329,23 +343,17 @@ def build_layout():
     UsdGeom.SetStageMetersPerUnit(stage, 1.0); UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
     UsdPhysics.SetStageKilogramsPerUnit(stage, 1.0)
     root = UsdGeom.Xform.Define(stage, '/Project3'); stage.SetDefaultPrim(root.GetPrim())
-    root.GetPrim().SetDocumentation('Common map + stands + bins + items. No physics scene or lights: reference this '
+    root.GetPrim().SetDocumentation('Floor pickup field + bins + items. No physics scene or lights: reference this '
                                     'into a stage that already has them (see project3_world.usda and sim/project3_scene.py).')
     place(stage, '/Project3/CommonMap', './arena/common_map.usda', (0, 0, 0))
-    UsdGeom.Scope.Define(stage, '/Project3/Stands'); UsdGeom.Scope.Define(stage, '/Project3/Bins')
+    UsdGeom.Scope.Define(stage, '/Project3/Bins')
     UsdGeom.Scope.Define(stage, '/Project3/Items')
-    centres = {}
-    for name, tid, x, y, yaw in STANDS:
-        place(stage, f'/Project3/Stands/{name}', './props/item_stand.usda', (x, y, 0), yaw, {'tagId': f'id{tid}'})
-        centres[name] = (x, y)
     for name, kind, x, y in BINS:
-        place(stage, f'/Project3/Bins/{name}', './props/recycle_bin.usda', (x, y, 0), 0, {'binType': kind})
+        place(stage, f'/Project3/Bins/{name}', './props/recycle_bin.usda', (x, y, 0), 180, {'binType': kind})
     for name, asset, space in DEFAULT_ITEMS:
-        x, y = centres[space]
-        place(stage, f'/Project3/Items/{name}', f'./props/{asset}.usda', (x, y, 70.5))
+        x, y = FLOOR_SPOTS[space]
+        place(stage, f'/Project3/Items/{name}', f'./props/{asset}.usda', (x, y, 0.5))
     obs = UsdGeom.Xform.Define(stage, '/Project3/Obstacles')
-    obs.GetPrim().SetDocumentation("Variant 'obstacle': none (default, full-process rounds), bypass (2000, 900) mm, "
-                                   "blocking (2960, 1150) mm across the Space 3 entrance.")
     vs = obs.GetPrim().GetVariantSets().AddVariantSet('obstacle')
     vs.AddVariant('none')
     for name, (x, y, yaw) in OBSTACLES.items():
@@ -378,8 +386,6 @@ def build_world():
 if __name__ == '__main__':
     for sub in ('props', 'arena'):
         (USD / sub).mkdir(parents=True, exist_ok=True)
-    for f in list(USD.rglob('*.usda')):
-        f.unlink()
-    for step in (build_stand, build_bin, build_can, build_pet, build_paper, build_obstacle, build_tag, build_arena, build_layout, build_world):
+    for step in (build_bin, build_can, build_pet, build_paper, build_obstacle, build_tag, build_arena, build_layout, build_world):
         step()
         print('built', step.__name__)
