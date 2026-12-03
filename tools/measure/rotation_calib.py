@@ -394,8 +394,8 @@ def turn(rig: Rig, target: float, a) -> dict:
 
 def cmd_run(a) -> int:
     plan = [math.radians(d) for d in parse_plan(a.plan)]
-    if a.speed > 1.0 or a.speed <= 0:
-        print("--speed 는 0~1.0 rad/s", file=sys.stderr)
+    if a.speed > 1.82 or a.speed <= 0:  # diff_drive_controller angular.z 상한
+        print("--speed 는 0~1.82 rad/s", file=sys.stderr)
         return 2
     out = a.out or os.path.join(os.environ.get("LV3_RUN_DIR") or os.path.expanduser("~/lv3_runs"), a.run_id)
     os.makedirs(out, exist_ok=False)
