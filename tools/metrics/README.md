@@ -85,7 +85,7 @@ python3 tools/metrics/metrics.py <받은 뿌리> --expect-commit <시연 커밋>
 ## 3. bag 으로 재계산·대조 (컨테이너 또는 ROS 2 가 있는 PC)
 
 ```bash
-source /opt/ros/lyrical/setup.bash && source ~/lv3_ws/install/setup.bash   # recycle_interfaces·recycle_vla 필요
+source /opt/ros/lyrical/setup.bash && source ~/lv3_ws/install/setup.bash   # recycle_interfaces·recycle_vla·recycle_mission 필요
 ros2 bag info <bag>                                                         # 결과를 재현 기록에 붙인다
 python3 tools/metrics/replay_check.py <bag> <받은 뿌리> --by <재현자 이름> --out replay.md
 ```
@@ -99,7 +99,20 @@ python3 tools/metrics/replay_check.py <bag> <받은 뿌리> --by <재현자 이�
 | **무결성** | 회차 결과·자율 성공·개입 수·사이클 타임·사이클 수 | `/mission/run_log` ↔ `mission.jsonl` | 같은 결과가 두 곳에 같은지 (재계산 아님) |
 | **무결성** | 결과·회차 시간·개입 수 (독립 출처) | `/mission/status` ↔ `mission.jsonl` (시간 허용 차 `--tol`, 기본 1 s) | 〃 |
 | 무결성 (보조) | 보류 뒤 Gate 수락 (위와 같은 창) | `/safety/events` | 〃 |
-| 작성 예정 | VLM 선택·보류 | `/recycle/vlm_log` 원출력 | VLM 선택 브랜치 머지 뒤 `recompute_vlm.py` |
+| **재계산** | VLM 선택·보류 (vlm_verdict·final_action·hold_reason·dropped·filter_conflict) | bag `/mission/run_log` 의 `vlm_select` (원출력 `raw_output`·후보 위치·반사 필터 설정·ctx). bag 에 없으면 폴더 `mission.jsonl` | vlm_verifier 와 같은 `vlm_core.parse_select` + mission 과 같은 `reflection_check`·`select_conflict`·`decide_select`·`require_marked` — `ros2 run recycle_mission vlm_recompute` (`recompute_vlm.py`) |
+
+`recompute_vlm.py` 만 따로 (VLM 선택·보류):
+```bash
+python3 tools/metrics/recompute_vlm.py <bag>                         # bag /mission/run_log 의 vlm_select
+python3 tools/metrics/recompute_vlm.py <bag> --runs <받은 뿌리>        # bag 에 기록이 없으면 회차 폴더
+python3 tools/metrics/recompute_vlm.py <회차 폴더 | mission.jsonl> [--out vlm.md | --json]
+```
+모델은 다시 돌리지 않는다. 원출력 → `parse_select` (영상에 그린 번호 `marked_ids` 기준) → 기록된 후보 위치를 기록된 다각형·여유로
+다시 거르고 (`edge_dist_m` 허용 차 5e-4 m, 기록이 소수 4 자리) → 필터 충돌·로봇 경기장 밖 여부 → `decide_select`.
+`vlm_verdict: none` (VLM 에 묻지 못함: TF·서비스·시간 초과) 은 원인을 다시 계산할 수 없어 보류 사유가 `vlm_error`
+(로봇이 경기장 밖이면 `arena_map_mismatch`) 인지만 본다. 다각형·`floor_check`·`no_depth_hold_frames`·`robot_xy` 가 없는
+옛 기록은 `--params` mission.yaml (기본: 설치된 recycle_mission) 값을 넣고 **부분 재계산**으로 적는다 (다각형은
+`polygon_sha256` 이 같을 때만). 종료 코드 0 일치 · 1 불일치 (재계산 실패 포함) · 2 입력 없음 (기록·bag·`vlm_recompute` 없음).
 
 `vla_recompute` 만 따로: `ros2 run recycle_vla vla_recompute <run_id>/vla.jsonl --urdf <urdf> [--params vla_adapter.yaml] [--gate-params safety_gate.yaml] [--json]`
 (종료 코드 0 일치 · 1 불일치 · 2 입력 오류). 창(`window_open`)에 기록된 검사값(step_time·arm_max_step·tip_floor_clearance·
@@ -117,9 +130,10 @@ bag 에 토픽이 없으면 그 항목은 "확인 불가" (불일치로 세지 �
 
 ## 한계
 
-- VLM 선택·보류 재계산은 작성 예정. 지금은 `vlm_log.jsonl` 의 `vlm_verdict`
-  (select | ambiguous | absent | unmarked | error) 와 `vlm_hold_reason` 개수만 센다 (예전 이름 `verdict`·`hold_reason` 도 읽음).
-  채점은 mission run_log 의 `vlm_select` 기록 (`vlm_verdict`·`final_action`·`hold_reason`) 기준 — 시험 계획 U1.
+- VLM 선택·보류 재계산은 판정(parse_select·decide_select)까지다. 모델 재추론·번호 상자 그리기는 하지 않는다
+  (`image_sha256`·`prompt_sha256` 은 기록값). `metrics.py` 는 `vlm_log.jsonl` 의 `vlm_verdict` 와 `vlm_hold_reason` 개수만 센다
+  (예전 이름 `verdict`·`hold_reason` 도 읽음). 채점은 mission run_log 의 `vlm_select` 기록 (`vlm_verdict`·`final_action`·
+  `hold_reason`) 기준 — 시험 계획 U1.
 - VLA 재계산은 판정(decide)까지다. 모델 재추론은 하지 않고, Gate 응답(`gate_verdict`)은 무결성 대상이 아니다.
 - `joint_state` 를 남기기 전(이 변경 전)의 어댑터 기록은 부분 재계산이다.
 - 배치 허용 오차가 명세에서 TBD 라 초과 판정을 하지 않는다 (`metrics.yaml`).
