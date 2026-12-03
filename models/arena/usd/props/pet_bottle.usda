@@ -8,7 +8,7 @@
 
 def Xform "PetBottle" (
     prepend apiSchemas = ["PhysicsRigidBodyAPI", "PhysicsMassAPI"]
-    doc = "Empty 500 mL PET bottle: body diameter 65 mm, height 210 mm, neck diameter 28 mm (grasp the neck), about 15 g. Origin: bottom centre."
+    doc = "Empty 500 mL PET bottle: body diameter 65 mm, height 210 mm, neck diameter 28 mm (grasp at the 44 mm shoulder, 160 mm above the bottle base), about 15 g. Origin: bottom centre."
     kind = "component"
 )
 {

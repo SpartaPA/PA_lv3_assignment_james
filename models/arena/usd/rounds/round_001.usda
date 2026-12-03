@@ -11,31 +11,22 @@ over "World"
     {
         over "Items"
         {
-            over "Item1" (
-                prepend references = @../props/can_slim.usda@
-            )
+            over "Item1"
             {
-                float xformOp:rotateZ = -18.2
-                double3 xformOp:translate = (3.6977, 5.4994, 0.0705)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                matrix4d xformOp:transform = ( (-1.6383738389503109e-16, -1.4987033800837788e-16, -1, 0), (0.6749559984084209, -0.7378579810590189, 0, 0), (-0.7378579810590189, -0.6749559984084209, 2.220446049250313e-16, 0), (1.216230556541698, 1.4732945000681932, 0.0265, 1) )
+                uniform token[] xformOpOrder = ["xformOp:transform"]
             }
 
-            over "Item2" (
-                prepend references = @../props/pet_bottle.usda@
-            )
+            over "Item2"
             {
-                float xformOp:rotateZ = -146.2
-                double3 xformOp:translate = (3.7682, 0.7846, 0.0705)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                matrix4d xformOp:transform = ( (1.6300900660642332e-16, -1.507709200791064e-16, -1, 0), (0.6790118594865704, 0.7341273014107228, 0, 0), (0.7341273014107228, -0.6790118594865704, 2.220446049250313e-16, 0), (1.2727189626111353, 0.860619497875256, 0.0325, 1) )
+                uniform token[] xformOpOrder = ["xformOp:transform"]
             }
 
-            over "Item3" (
-                prepend references = @../props/paper_pack.usda@
-            )
+            over "Item3"
             {
-                float xformOp:rotateZ = -24.2
-                double3 xformOp:translate = (0.6495, 5.6859, 0.0705)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                matrix4d xformOp:transform = ( (0.9849691990298709, 0.1727300696533602, 0, 0), (-0.1727300696533602, 0.9849691990298709, 0, 0), (0, 0, 1, 0), (0.8356857433243543, 1.009430953254107, 0, 1) )
+                uniform token[] xformOpOrder = ["xformOp:transform"]
             }
         }
     }
