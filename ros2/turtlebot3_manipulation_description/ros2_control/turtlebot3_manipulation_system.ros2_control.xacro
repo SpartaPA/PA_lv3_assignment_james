@@ -18,6 +18,15 @@
             <param name="dxl_joints_profile_velocity">80</param>  <!-- about 1.9 rad/s; low acceleration keeps it smooth like the parking move -->
             <param name="dxl_gripper_profile_acceleration">20</param>
             <param name="dxl_gripper_profile_velocity">200</param>
+            <!-- 기동 복귀: 토크 OFF 휴식 자세(joint2/joint3 가 URDF 범위 밖)에서 켜면, 범위 밖 관절만 한계+여유까지 저속으로 옮김.
+                 ros2_control joint_limits 가 실제 위치가 범위 밖이면 arm_controller 를 꺼 버리기 때문 (turtlebot3_manipulation_hardware/startup_recover.hpp) -->
+            <param name="startup_recover">true</param>
+            <param name="startup_recover_margin_rad">0.10</param>         <!-- 한계 안쪽 여유: 팔이 판에서 살짝 뜨는 정도 -->
+            <param name="startup_recover_max_excursion_rad">0.5</param>   <!-- 이보다 크게 벗어나면 영점·센서 이상으로 보고 움직이지 않음 (12-02 실측 0.276 / 0.135) -->
+            <param name="startup_recover_profile_velocity">20</param>     <!-- 0.229 rpm 단위, 약 0.48 rad/s -->
+            <param name="startup_recover_profile_acceleration">5</param>
+            <param name="startup_recover_tolerance_rad">0.03</param>
+            <param name="startup_recover_timeout_s">8.0</param>          <!-- 관절 하나당 -->
           </xacro:unless>
         </hardware>
         <xacro:wheel_interfaces prefix="${prefix}"/>

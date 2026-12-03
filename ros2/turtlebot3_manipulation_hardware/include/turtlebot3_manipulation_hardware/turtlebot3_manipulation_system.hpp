@@ -33,6 +33,7 @@
 #include "rclcpp_lifecycle/state.hpp"
 
 #include "turtlebot3_manipulation_hardware/opencr.hpp"
+#include "turtlebot3_manipulation_hardware/startup_recover.hpp"
 #include "turtlebot3_manipulation_hardware/visibility_control.h"
 
 namespace robotis
@@ -75,6 +76,9 @@ public:
     const rclcpp::Time & time, const rclcpp::Duration & period) override;
 
 private:
+  // 범위 밖 관절을 한계 안으로 옮긴다 (startup_recover.hpp). 실패하면 false, 토크는 켠 채로 둔다.
+  bool recover_joints_into_limits();
+
   uint8_t id_;
   std::string usb_port_;
   uint32_t baud_rate_;
@@ -83,6 +87,15 @@ private:
 
   std::array<int32_t, 4> joints_acceleration_;
   std::array<int32_t, 4> joints_velocity_;
+
+  // 기동 복귀 (ros2_control 하드웨어 파라미터 startup_recover_*)
+  bool recover_enabled_{true};
+  RecoverParams recover_params_;
+  int32_t recover_profile_velocity_{20};      // 0.229 rpm 단위, 20 ≈ 0.48 rad/s
+  int32_t recover_profile_acceleration_{5};
+  double recover_tolerance_{0.03};            // [rad]
+  double recover_timeout_s_{8.0};             // 관절 하나당
+  std::array<JointBounds, 4> joint_bounds_{};
 
   int32_t gripper_acceleration_;
   int32_t gripper_velocity_;

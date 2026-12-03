@@ -51,6 +51,12 @@ install(TARGETS ${PROJECT_NAME}
   RUNTIME DESTINATION bin
 )
 
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_startup_recover test/test_startup_recover.cpp)
+  target_include_directories(test_startup_recover PRIVATE include)
+endif()
+
 ################################################################################
 # Macro for ament package
 ################################################################################
