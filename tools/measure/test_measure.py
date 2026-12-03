@@ -29,9 +29,10 @@ MATCHING = {
     "odometry": {"straight": [{"odom_mm": 1000, "tape_mm": 1000}],
                  "rotation": [{"odom_deg": 360, "actual_deg": 360}]},
     "objects": {
-        "can": {"diameter_mm": 66.0, "height_mm": 122.0, "mass_g": 15},
-        "pet": {"diameter_mm": 65.0, "height_mm": 205.0, "cap_diameter_mm": 30.0, "mass_g": 20},
-        "carton": {"width_mm": 60.0, "depth_mm": 60.0, "height_mm": 100.0, "mass_g": 12},
+        # 2026-12-03 실물 (코카콜라 250 ml, 몬스터볼 소다 220 ml, 초코에몽 190 ml) — 설정이 이 값으로 바뀜
+        "can": {"diameter_mm": 50.0, "height_mm": 130.0, "mass_g": 15},
+        "pet": {"diameter_mm": 48.0, "height_mm": 170.0, "cap_diameter_mm": 28.0, "mass_g": 20},
+        "carton": {"width_mm": 45.0, "depth_mm": 33.0, "height_mm": 120.0, "mass_g": 12},
     },
 }
 
