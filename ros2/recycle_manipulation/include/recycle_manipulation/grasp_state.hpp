@@ -24,7 +24,7 @@ double finger_face_offset(double depth);
 
 struct EmptyHandParams
 {
-  double gripper_lower = -0.003;   // gripper_left_joint 하한 (끝까지 닫힘, 팀 URDF 12-02)
+  double gripper_lower = -0.003;   // 빈손으로 끝까지 닫힌 위치 (arm_task_server: 실측 gripper.empty_closed_position, 없으면 URDF 하한)
   double empty_threshold = 0.004;  // 폭을 모를 때: 하한 + 이 값 이하면 빈손
   double width_tolerance = 0.008;  // 폭을 알 때: 안쪽 간격 < 폭 − 이 값 이면 빈손
 };

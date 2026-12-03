@@ -1,4 +1,5 @@
 // ArmTask 액션 서버. 궤적은 모두 Safety Gate 의 액션(/safety/arm, /safety/gripper)으로만 보낸다.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -58,6 +59,8 @@ public:
     close_position_ = declare_parameter("gripper.close_position", std::nan(""));
     gripper_time_ = declare_parameter("gripper.time", 1.5);
     empty_threshold_ = declare_parameter("gripper.empty_threshold", 0.004);
+    // 빈손으로 끝까지 닫았을 때 실제로 멈추는 위치 (실측). 없으면 URDF 하한 — 실물은 하한까지 못 닫혀 빈손을 못 알아볼 수 있다
+    empty_closed_position_ = declare_parameter("gripper.empty_closed_position", std::nan(""));
     width_tolerance_ = declare_parameter("gripper.width_tolerance", 0.008);  // 손가락 패드 두께 미실측 (todo #6)
     holding_ = HoldingTracker(static_cast<int>(declare_parameter("holding_debounce", 3)));
     joint_state_timeout_ = declare_parameter("holding_joint_state_timeout", 0.5);
@@ -128,7 +131,7 @@ private:
       const auto & g = model_->joint("gripper_left_joint");
       if (std::isnan(open_position_)) {open_position_ = *g.upper - 0.001;}
       if (std::isnan(close_position_)) {close_position_ = *g.lower + 0.001;}
-      gripper_lower_ = *g.lower;
+      gripper_lower_ = std::isnan(empty_closed_position_) ? *g.lower : std::max(*g.lower, empty_closed_position_);
       recycle_kinematics::JointValues carry;
       for (size_t i = 0; i < kArmJoints.size(); ++i) {
         carry[kArmJoints[i]] = config_.carry[i];
@@ -458,7 +461,7 @@ private:
 
   PlannerConfig config_;
   std::string base_frame_;
-  double open_position_, close_position_, gripper_time_, empty_threshold_, gripper_lower_ = -0.01;
+  double open_position_, close_position_, gripper_time_, empty_threshold_, empty_closed_position_, gripper_lower_ = -0.01;
   double width_tolerance_ = 0.008;
   double joint_state_timeout_ = 0.5;
   HoldingTracker holding_;  // mutex_ 로 보호

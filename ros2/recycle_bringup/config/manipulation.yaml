@@ -18,6 +18,9 @@ arm_task_server:
     gripper:
       time: 1.5             # 0.029 m / 1.5 s ≈ 0.019 m/s (Gate 상한 0.03)
       empty_threshold: 0.004
+      # 빈손으로 끝까지 닫으면 실제로 멈추는 관절값 (2026-12-03 실측: -0.010 에서 안쪽 간격 18 mm, URDF 하한 -0.015 까지 못 감).
+      # 폭을 모를 때의 빈손 판정 기준 = 이 값 + empty_threshold
+      empty_closed_position: -0.010
     # /manipulation/holding (std_msgs/Bool, transient_local): PICK 성공 → true, 그리퍼 열기·PICK 실패 → false
     holding_debounce: 3               # 운반 중 빈손 판정이 연속 이 횟수(10 Hz, ≈0.3 s)면 false
     holding_joint_state_timeout: 0.5  # s, 그리퍼 joint_states 가 이보다 오래되면 판정 보류 (마지막 값 유지)

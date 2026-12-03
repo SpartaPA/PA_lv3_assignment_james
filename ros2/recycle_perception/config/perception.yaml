@@ -60,7 +60,8 @@ object_localizer:
     max_depth_m: 3.0
     depth_unit_m: 0.001
     # 표면 → 중심 보정 (누운 원기둥·상자를 옆에서 볼 때 반지름·반폭). tools/analysis/objects.yaml 치수와 맞춘다.
-    center_offsets: ["can:0.033", "pet:0.0325", "carton:0.03"]        # 16UC1 한 단위 (realsense 기본 1 mm)
+    center_offsets: ["can:0.025", "pet:0.024", "carton:0.0165"]        # 16UC1 한 단위 (realsense 기본 1 mm)
+    # ↑ 2026-12-03 실측 반지름·두께/2 (이전 can 0.033, pet 0.0325, carton 0.03)
     tf_timeout_s: 0.1
     sync_queue_size: 30        # 깊이 30 Hz 기준 약 1 초
     sync_max_interval_s: 0.1
