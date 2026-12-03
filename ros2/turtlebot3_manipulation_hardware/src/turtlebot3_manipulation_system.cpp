@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
@@ -58,6 +59,25 @@ hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_init
 
   gripper_acceleration_ = stoi(info_.hardware_parameters["dxl_gripper_profile_acceleration"]);
   gripper_velocity_ = stoi(info_.hardware_parameters["dxl_gripper_profile_velocity"]);
+
+  // 기동 복귀 파라미터 (없으면 기본값). 한계는 URDF 에서 읽은 info_.limits (joints[2..5] = joint1..joint4)
+  const auto param = [this](const std::string & name, const std::string & fallback) {
+      const auto it = info_.hardware_parameters.find(name);
+      return it == info_.hardware_parameters.end() ? fallback : it->second;
+    };
+  recover_enabled_ = param("startup_recover", "true") == "true";
+  recover_params_.margin = stod(param("startup_recover_margin_rad", "0.10"));
+  recover_params_.max_excursion = stod(param("startup_recover_max_excursion_rad", "0.5"));
+  recover_profile_velocity_ = stoi(param("startup_recover_profile_velocity", "20"));
+  recover_profile_acceleration_ = stoi(param("startup_recover_profile_acceleration", "5"));
+  recover_tolerance_ = stod(param("startup_recover_tolerance_rad", "0.03"));
+  recover_timeout_s_ = stod(param("startup_recover_timeout_s", "8.0"));
+  for (std::size_t j = 0; j < 4; ++j) {
+    const auto it = info_.limits.find(info_.joints[j + 2].name);
+    if (it != info_.limits.end() && it->second.has_position_limits) {
+      joint_bounds_[j] = {true, it->second.min_position, it->second.max_position};
+    }
+  }
 
   opencr_ = std::make_unique<OpenCR>(id_);
   if (opencr_->open_port(usb_port_)) {
@@ -197,6 +217,11 @@ hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_acti
     opencr_->joints_torque(opencr::OFF);
     return hardware_interface::CallbackReturn::ERROR;
   }
+  if (recover_enabled_ && !recover_joints_into_limits()) {
+    // active_ 는 false 로 남겨 on_error → on_deactivate 가 토크를 끄지 않게 한다 (끄면 팔이 떨어짐)
+    RCLCPP_FATAL(logger, "Startup recovery failed: joint torque kept ON, check the arm and restart");
+    return hardware_interface::CallbackReturn::ERROR;
+  }
   active_ = true;
 
   opencr_->send_heartbeat(heartbeat_++);
@@ -215,6 +240,74 @@ hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_acti
   opencr_->play_sound(opencr::SOUND::ASCENDING);
 
   return hardware_interface::CallbackReturn::SUCCESS;
+}
+
+bool TurtleBot3ManipulationSystemHardware::recover_joints_into_limits()
+{
+  const auto q = opencr_->get_joint_positions();
+  const RecoverPlan plan = plan_startup_recover(q, joint_bounds_, recover_params_);
+  if (!plan.error.empty()) {
+    RCLCPP_FATAL(logger, "Startup recovery refused: %s", plan.error.c_str());
+    return false;
+  }
+  if (plan.steps.empty()) {
+    return true;
+  }
+
+  // 전원 직후 모터 profile 은 0 (= 제한 없음) 일 수 있으므로 저속 profile 을 먼저 쓴다
+  std::array<int32_t, 4> acc, vel;
+  acc.fill(recover_profile_acceleration_);
+  vel.fill(recover_profile_velocity_);
+  if (!opencr_->set_joint_profile_acceleration(acc) || !opencr_->set_joint_profile_velocity(vel)) {
+    RCLCPP_FATAL(logger, "Startup recovery: failed to set slow joint profile");
+    return false;
+  }
+
+  std::vector<double> cmd(q.begin(), q.end());
+  for (const RecoverStep & step : plan.steps) {
+    RCLCPP_WARN(
+      logger, "Startup recovery: joint%zu %.3f -> %.3f rad (out of URDF limits)",
+      step.joint + 1, step.from, step.target);
+    cmd[step.joint] = step.target;
+    if (!opencr_->set_joint_positions(cmd)) {
+      RCLCPP_FATAL(logger, "Startup recovery: failed to write joint goal");
+      return false;
+    }
+    const auto deadline = std::chrono::steady_clock::now() +
+      std::chrono::duration<double>(recover_timeout_s_);
+    while (true) {
+      rclcpp::sleep_for(std::chrono::milliseconds(20));
+      opencr_->send_heartbeat(heartbeat_++);
+      if (!opencr_->read_all()) {
+        RCLCPP_FATAL(logger, "Startup recovery: OpenCR feedback lost");
+        return false;
+      }
+      const auto now_q = opencr_->get_joint_positions();
+      if (std::fabs(now_q[step.joint] - step.target) <= recover_tolerance_) {
+        break;
+      }
+      if (std::chrono::steady_clock::now() > deadline) {
+        // 그 자리에서 멈춤 (현재 위치를 목표로)
+        std::copy(now_q.begin(), now_q.end(), cmd.begin());
+        opencr_->set_joint_positions(cmd);
+        RCLCPP_FATAL(
+          logger, "Startup recovery: joint%zu timed out at %.3f rad (target %.3f)",
+          step.joint + 1, now_q[step.joint], step.target);
+        return false;
+      }
+    }
+  }
+
+  const auto final_q = opencr_->get_joint_positions();
+  for (std::size_t j = 0; j < 4; ++j) {
+    if (!within(final_q[j], joint_bounds_[j])) {
+      RCLCPP_FATAL(logger, "Startup recovery: joint%zu still out of limits (%.3f)", j + 1, final_q[j]);
+      return false;
+    }
+  }
+  std::copy(cmd.begin(), cmd.end(), dxl_joint_commands_.begin());
+  RCLCPP_INFO(logger, "Startup recovery done");
+  return true;
 }
 
 hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_deactivate(
