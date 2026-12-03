@@ -251,7 +251,7 @@ VLA 는 '접근' 담당, 수량 1·수거함 고정.
 
 ### 19-1. 코드
 - VLM 판정 재계산 도구 → PR #31, VLA 어댑터 시험 간헐 실패 → PR #29 (완료 항목 19, 머지 대기)
-- Safety Gate 손목 카메라 충돌 판정 → PR #33 (완료 항목 19, 머지 대기)
+- Safety Gate 손목 카메라 충돌 판정 → PR #33, SLAM 지도 연결 → PR #35 (완료 항목 19, 머지 대기)
 - 빌드: 컨테이너 isaacRosDocker. 저장소 안에 로봇 패키지가 들어온 뒤(#15) 공용 `/root/lv3_ws/src/waffle-mpx-lyrical` 과 패키지 이름이 겹치므로
   저장소만 복사한 별도 작업 공간(`/root/ws_<이름>`)에서 `colcon build/test --packages-up-to recycle_bringup recycle_mission recycle_perception_py recycle_vla`.
   알려진 실패: `Collision.StationSideGraspPregraspClear`·`PlannerVsGate.StationSideGraspFullSequence` (#15 손끝 길이, 받침대 측면 파지 — 20절).
@@ -290,23 +290,20 @@ VLA 는 '접근' 담당, 수량 1·수거함 고정.
 | 순위 | 할 일 | 종류 | 왜 | 관련 |
 |---|---|---|---|---|
 | 1 | **집을 물품 1종 결정** → 실물 파지 시험 | 결정·실물 | 파지 위치·VLA 허용 오차·시험 장면이 모두 여기에 달림. 그리퍼 여유: 캔 9, 페트 11, 종이팩 좁은 면 26 mm | 19-2 |
-| 2 | **SLAM 지도 연결**: 지도는 있음 (`models/arena/maps/auto_slam-20261202-*.pgm`, #18). `recycle_bringup` navigation 기본 지도는 아직 에셋으로 그린 `maps/project3.yaml`(발제 불인정) → SLAM 지도로, 경기장 경계(반사 필터)·수거함 위치를 SLAM 지도 좌표로, 실측 거리 비교 기록 | 코드·실물 | 발제 필수. 지도 외벽 2.28 × 1.93 m ≈ 기둥 중심 2.25 × 1.91 m, 벽 선명 → LiDAR 옮기기 전(12-02) 지도지만 다시 만들 필요 없어 보임 | 5·19-3 |
+| 2 | **수거함·바닥 수거 구역 좌표를 SLAM 지도 좌표로**, 지도와 실측 거리 비교 기록 (SLAM 지도 연결은 #35 완료) | 실물 | 발제 필수 (지도 실측 비교). 경기장 배치가 정해져야 함. `project3_arena.yaml` 은 옛 미로 | 5·19-3 |
 | 3 | **실물 전 필수 안전** (물리 E-stop, `require_heartbeat:=true`, `/cmd_vel` 중재, 바퀴↔팔 인터록) | 실물·코드 | 팔·주행을 사람 옆에서 돌리기 전 | 12 |
 | 4 | **VLA 실물 접근 시험** + 접근 허용 오차 결정 (A 15 mm / B 30~50 mm + 계산 보정) | 실물·결정 | 발제 필수 (안 쓰면 15점 0). 지금 체크포인트 Isaac 집기 0/8 | 7·19-2 |
 | 5 | **VLM 정상·모호·부재 실물 장면** 각 1개 이상 (qwen3-vl 이 unmarked 를 제대로 답하는지 포함) | 실물 | 발제 필수 | 3·19-3 |
 | 6 | **Nav 장애물 정지 → 재계획 → 우회** 실물 단위 시험 | 실물 | 발제 필수. 새 미로 기준 좌표로 | 19-3 |
-| 7 | **새 미로(#20) 기준 정리**: Isaac 시나리오·`p3_assets.py`·`tools/nav_test` 좌표·경기장 경계 | 코드 | 지금은 옛 맵(받침대) 기준 | 18 |
-| 8 | **#29~#31·#33 머지 뒤 통합 시험** (#30 물품 치수·종이팩 22 mm 높이 + #33 손목 카메라 충돌을 같이 돌려 `Config.GraspCellsReachable` 등 확인), #33 `wrist_*` 설정값을 yaml·노드 파라미터에 연결 | 코드 | 두 PR 을 따로 시험함 | 19-1 |
-| 8-1 | **받침대 측면 파지 시험 2개 실패 처리** (바닥 기준으로 바꾸거나 정리) | 코드·결정 | #15 이후 develop 시험이 계속 빨간불 | 19-1 |
-| 9 | **전체 공정 회차 기록 + bag 재현** (`recompute_vlm.py`·`vla_recompute` 로 다른 팀원 재계산) | 실물 | 발제 필수 (자율 성공률·사이클 타임·처리량) | 19 |
-| 10 | 결정: 배치 허용 오차(`metrics.yaml`), `success_allowed_retries` | 결정 | 지표 판정 기준 | 19-2 |
-| 11 | **joint1 축 x 재측정** (실측 −94 vs URDF −80 mm, J 점 불확실) | 실측 | 맞으면 집기 목표가 14 mm 앞뒤로 빗나감 | 완료 6 |
-| 12 | 주행 중 팔 운반 자세 유지 확인 (그리퍼·카메라 선이 LiDAR 높이로 내려오면 가짜 장애물) | 코드 확인 | 12-03 실측에서 선이 LiDAR 를 가림 | 완료 6 |
-| 13 | 페트 `grasp_inward_m` 0.04 재확인 (500 ml 기준 값, 실물 170 mm) | 실물 | 물품 치수 실측 반영(#30) 때 그대로 둠 | 완료 6 |
-| 14 | VLM 과 VLA 가 8 GB GPU 에 같이 올라가는지 | 실행 | Isaac 때 VLA CUDA OOM 기록 | 3·7 |
-| 15 | 아크릴 벽 반사가 D435 깊이에서 어떻게 나오는지 | 실물 | 반사 필터 근거 | 19-3 |
-| 16 | 바퀴 반지름 32 vs 33 mm (거리 약 3 %), footprint 앞 끝 125 vs 실측 75 mm, LiDAR 높이 145 vs URDF 132 mm | 결정 | 오도메트리는 측정 안 하기로 함 | 완료 6 |
-| 17 | 마감: `contributions.md`, 코드를 `project3/` 로, `docs/overview2.html`·팀 공유 페이지 갱신 | 문서 | 12/12~13 | 19-4 |
+| 7 | **새 미로(#20) 기준 Isaac 정리**: `sim/make_mission_params.py`·`p3_assets.py`·시나리오가 받침대(`STANDS`) 전제라 #20 뒤 실행 안 됨 (`KeyError: STANDS`), 바닥 물품 배치(round JSON pose·z·pitch)로 다시 | 코드 (설계 변경) | Isaac 회귀 시험을 못 돌림 | 18 |
+| 8 | **전체 공정 회차 기록 + bag 재현** (`recompute_vlm.py`·`vla_recompute` 로 다른 팀원 재계산) | 실물 | 발제 필수 (자율 성공률·사이클 타임·처리량) | 19 |
+| 9 | 결정: 배치 허용 오차(`metrics.yaml`), `success_allowed_retries` | 결정 | 지표 판정 기준 | 19-2 |
+| 10 | **joint1 축 x 재측정** (실측 −94 vs URDF −80 mm, J 점 불확실) | 실측 | 맞으면 집기 목표가 14 mm 앞뒤로 빗나감 | 완료 6 |
+| 11 | 페트 `grasp_inward_m` 0.04 재확인 (500 ml 기준 값, 실물 170 mm) | 실물 | 물품 치수 실측 반영(#30) 때 그대로 둠 | 완료 6 |
+| 12 | VLM 과 VLA 가 8 GB GPU 에 같이 올라가는지 | 실행 | Isaac 때 VLA CUDA OOM 기록 | 3·7 |
+| 13 | 아크릴 벽 반사가 D435 깊이에서 어떻게 나오는지 | 실물 | 반사 필터 근거 | 19-3 |
+| 14 | 바퀴 반지름 32 vs 33 mm (거리 약 3 %), footprint 앞 끝 125 vs 실측 75 mm, LiDAR 높이 145 vs URDF 132 mm | 결정 | 오도메트리는 측정 안 하기로 함 | 완료 6 |
+| 15 | 마감: `contributions.md`, 코드를 `project3/` 로, `docs/overview2.html`·팀 공유 페이지 갱신 | 문서 | 12/12~13 | 19-4 |
 | — | 받침대 전제 Isaac 튜닝·마스터 노드 재구성 (10·11·13~17절) | 보류 | 발제가 바닥 수거로 바뀌어 최소 미션 범위 밖 | 18 |
 
 # 완료 항목
@@ -500,4 +497,10 @@ VLA 는 '접근' 담당, 수량 1·수거함 고정.
 - **#29** VLA 어댑터 시험 간헐 실패 (그래프 탐색 대기, 이름 미확정 발행자 거부 명시) — 3회 통과
 - **#30** 그리퍼 빈손 판정 실측 반영, 물품 치수 실측, `measure_ros.py point` 30 s 대기 버그, 측정·분석 시험을 #21 한계에 맞춤
 - **#31** VLM 선택·보류 재계산 도구 (`recompute_vlm.py` + C++ `vlm_recompute`, 기록 필드 추가, `replay_check.py --vlm-recompute`)
-- **#33** Safety Gate 충돌 판정에 손목 D435·브라켓 몸체 추가 (URDF box·브라켓 STL 경계 상자, 새 시험 6개)
+- **#33** Safety Gate 충돌 판정에 손목 D435·브라켓 몸체 추가 (URDF box·브라켓 STL 경계 상자, 새 시험 6개),
+  `wrist_floor_clearance`·`wrist_keepout_margin` 을 Gate·arm_task_server·mission yaml 에 연결,
+  받침대 옆 파지 시험 2개 건너뜀 (받침대 없어짐). develop(#30) 과 통합 시험 245 tests 0 failures
+- **#35** 실물 SLAM 지도를 기본으로: `recycle_navigation config/real/map/arena_slam` 설치·기본 지도, `recycle_bringup` 실물 기본 지도·초기 자세,
+  미션 반사 필터 경기장 다각형을 SLAM 지도 외벽(2.28 × 1.93 m)으로, `tools/nav_test` 지도 경로. Isaac 은 에셋 지도 유지
+- 확인 (코드): 미션은 주행 전 팔을 HOME/CARRY 로 보내고 PICK·PLACE 는 정지 상태, VLA 접근은 바퀴 출력 거부 →
+  팔이 내려간 채 주행하는 경로 없음 (손목 카메라 선이 LiDAR 를 가리는 문제는 선 정리로 해결, 실물에서 확인)
