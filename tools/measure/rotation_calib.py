@@ -20,6 +20,7 @@ import os
 import subprocess
 import sys
 import time
+import warnings
 
 import numpy as np
 
@@ -44,11 +45,49 @@ def scan_points(ranges, angle_min: float, inc: float, rmin: float, rmax: float) 
     return np.c_[r * np.cos(a), r * np.sin(a)][ok]
 
 
-def median_ranges(scans: list) -> np.ndarray:
-    """같은 길이 스캔 여러 장의 거리 중앙값 (정지 상태 잡음 감소)."""
-    a = np.array([np.where(np.isfinite(s), s, np.nan) for s in scans], float)
-    with np.errstate(all="ignore"):
-        return np.nanmedian(a, axis=0)
+def resample_ranges(ranges, angle_min: float, inc: float, ref_min: float, ref_inc: float, ref_n: int) -> np.ndarray:
+    """스캔을 기준 각도 격자(ref)로 옮긴다: 각 기준 각에 가장 가까운 빔, 반 칸보다 멀면 NaN.
+
+    LDS-03 은 스캔마다 점 개수(따라서 angle_increment)가 달라 인덱스끼리 맞출 수 없다.
+    보간하지 않는 이유: 물체 경계에서 앞·뒤 거리를 섞으면 허공에 가짜 점이 생긴다."""
+    r = np.asarray(ranges, float)
+    r = np.where(np.isfinite(r), r, np.nan)
+    if r.size == ref_n and math.isclose(angle_min, ref_min, abs_tol=1e-9) and math.isclose(inc, ref_inc, rel_tol=1e-9):
+        return r
+    out = np.full(ref_n, np.nan)
+    if r.size == 0 or inc == 0:
+        return out
+    a_ref = ref_min + ref_inc * np.arange(ref_n)
+    full = abs(inc) * r.size >= 2 * math.pi - abs(inc) * 1.5  # 한 바퀴 스캔이면 끝과 처음이 이웃
+    rel = a_ref - angle_min
+    if full:
+        rel = np.mod(rel, 2 * math.pi) if inc > 0 else -np.mod(-rel, 2 * math.pi)
+    idx = np.rint(rel / inc).astype(int)
+    if full:
+        idx %= r.size
+    ok = (idx >= 0) & (idx < r.size)
+    beam = angle_min + inc * idx
+    err = np.abs(np.angle(np.exp(1j * (beam - a_ref))))
+    ok &= err <= 0.5 * max(abs(inc), abs(ref_inc)) + 1e-9
+    out[ok] = r[idx[ok]]
+    return out
+
+
+def median_ranges(scans: list, ref: tuple | None = None) -> np.ndarray:
+    """스캔 여러 장의 거리 중앙값 (정지 상태 잡음 감소).
+
+    scans 는 거리 배열 목록(모두 같은 격자) 또는 (거리, angle_min, inc) 목록.
+    ref=(angle_min, inc, n) 이면 그 격자로, 없으면 첫 스캔 격자로 맞춘 뒤 중앙값을 낸다."""
+    items = [s if isinstance(s, tuple) else (s, None, None) for s in scans]
+    if ref is None and items[0][1] is not None:
+        ref = (items[0][1], items[0][2], len(items[0][0]))
+    if ref is None:
+        rows = [np.where(np.isfinite(r), np.asarray(r, float), np.nan) for r, _, _ in items]
+    else:
+        rows = [resample_ranges(r, am, inc, *ref) for r, am, inc in items]
+    with np.errstate(all="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # 모든 장에서 NaN 인 빔
+        return np.nanmedian(np.array(rows, float), axis=0)
 
 
 def line_normals(p: np.ndarray, gap: float = 0.08) -> tuple[np.ndarray, np.ndarray]:
@@ -160,6 +199,7 @@ class Rig:
         self.imu_yaw, self.imu_rate, self.imu_t, self.imu_n = 0.0, 0.0, None, 0
         self.rates: list[float] = []
         self.scans: list = []
+        self.ref_scan = None  # still_scan 기준 각도 격자 (첫 정지 스캔)
         self.odom = None
         self.r.sub(Imu, a.imu_topic, "imu", self._on_imu)
         self.r.sub(LaserScan, a.scan_topic, "scan", self._on_scan)
@@ -231,7 +271,12 @@ class Rig:
             with self.r.lock:
                 new = [s for s in self.scans if s[0] > t0]
             if len(new) >= n:
-                return median_ranges([s[1] for s in new[:n]]), new[0][2]
+                # 기준 격자는 처음 받은 정지 스캔으로 고정: 이후 모든 정지 스캔·저장 파일이 같은 각도 격자를 쓴다
+                if self.ref_scan is None:
+                    self.ref_scan = new[0][2]
+                m = self.ref_scan
+                ref = (m.angle_min, m.angle_increment, len(m.ranges))
+                return median_ranges([(s[1], s[2].angle_min, s[2].angle_increment) for s in new[:n]], ref), m
             time.sleep(0.05)
         raise RuntimeError("정지 스캔을 모으지 못함")
 

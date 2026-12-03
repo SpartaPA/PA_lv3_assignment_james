@@ -100,5 +100,42 @@ class Geometry(unittest.TestCase):
         self.assertEqual(s["cw"]["icr_mm"], [-5.0, 8.0])
 
 
+class MedianScans(unittest.TestCase):
+    """LDS-03 처럼 스캔마다 점 개수가 달라도 중앙값을 낸다 (12-03 실물 check 에서 길이 불일치로 멈춤)."""
+
+    def test_variable_length_scans(self):
+        pose = (0.3, 0.1, 0.4)
+        scans = [(cast(pose, n, 0.004, seed=n), 0.0, 2 * math.pi / n) for n in (720, 718, 723, 719, 721)]
+        med = rc.median_ranges(scans)  # 첫 스캔(720) 격자
+        self.assertEqual(med.size, 720)
+        ref = cast(pose, 720)
+        ok = np.isfinite(med) & np.isfinite(ref)
+        self.assertGreater(ok.mean(), 0.97)
+        # 모서리 빔 몇 개를 빼면 잡음 수준: 중앙값 오차 2 cm 이내가 99 % 이상
+        self.assertGreater((np.abs(med[ok] - ref[ok]) < 0.02).mean(), 0.99)
+
+    def test_wraps_across_start(self):
+        # angle_min 이 -π 인 스캔을 0 기준 격자로 옮겨도 한 바퀴 이음매에 구멍이 없다
+        r = np.arange(360, dtype=float)
+        out = rc.resample_ranges(r, -math.pi, 2 * math.pi / 360, 0.0, 2 * math.pi / 360, 360)
+        self.assertTrue(np.isfinite(out).all())
+        self.assertEqual(out[0], 180.0)
+        self.assertEqual(out[180], 0.0)
+
+    def test_same_grid_unchanged(self):
+        r = np.array([1.0, np.inf, 2.0, 3.0])
+        out = rc.median_ranges([r, r.copy()])
+        self.assertEqual(out[0], 1.0)
+        self.assertTrue(np.isnan(out[1]))
+
+    def test_icp_on_resampled(self):
+        n0, n1 = 720, 711
+        a = rc.median_ranges([(cast((0, 0, 0), n0, 0.003, 1), 0.0, 2 * math.pi / n0)])
+        b = rc.median_ranges([(cast((0, 0, math.radians(30)), n1, 0.003, 2), 0.0, 2 * math.pi / n1)],
+                             ref=(0.0, 2 * math.pi / n0, n0))
+        icp = rc.icp2d(pts(b), pts(a), init=(math.radians(28), 0.0, 0.0))
+        self.assertAlmostEqual(math.degrees(icp["theta"]), 30.0, delta=0.3)
+
+
 if __name__ == "__main__":
     unittest.main()
