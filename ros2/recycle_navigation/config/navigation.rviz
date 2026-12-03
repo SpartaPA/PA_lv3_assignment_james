@@ -431,16 +431,44 @@ Visualization Manager:
         Value: transformed_global_plan
       Value: true
     - Class: rviz_default_plugins/MarkerArray
-      Enabled: false
-      Name: Trajectories
+      Enabled: true
+      Name: MPPI Candidates
       Namespaces: {}
       Topic:
         Depth: 5
         Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: marker
-      Value: false
+        Value: /controller_server/candidate_trajectories
+      Value: true
+    - Alpha: 1
+      Buffer Length: 1
+      Class: rviz_default_plugins/Path
+      Color: 0; 255; 0
+      Enabled: true
+      Head Diameter: 0.019999999552965164
+      Head Length: 0.019999999552965164
+      Length: 0.10000000149011612
+      Line Style: Billboards
+      Line Width: 0.019999999552965164
+      Name: MPPI Optimal
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0.009999999776482582
+      Pose Color: 0; 255; 0
+      Pose Style: Arrows
+      Radius: 0.009999999776482582
+      Shaft Diameter: 0.009999999776482582
+      Shaft Length: 0.10000000149011612
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /controller_server/optimal_path
+      Value: true
     - Alpha: 1
       Class: rviz_default_plugins/Polygon
       Color: 25; 255; 0

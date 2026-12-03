@@ -1,13 +1,24 @@
 """
 Nav2 실행: 저장한 지도(map)로 위치 추정(AMCL) + 경로 계획 + 주행.
 
-실물: Pi에서 먼저 로봇 드라이버를 띄운다 (라이다 /scan, 바퀴 /odom, TF).
-  export ROS_STATIC_PEERS=<노트북 IP>
-  ros2 launch turtlebot3_manipulation_bringup robot.launch.py project3_cameras:=true
-노트북 (ROS_DOMAIN_ID, ROS_STATIC_PEERS=<Pi IP> 맞춘 터미널):
-  ros2 launch recycle_navigation navigation.launch.py map:=<지도.yaml> rviz:=true
-로봇을 SLAM 출발 자리·방향에 두면 초기 위치 (0, 0, 0) 그대로 맞다.
-다른 곳에 두었으면 x/y/yaw 인자를 주거나 RViz의 '2D Pose Estimate'로 알려 준다.
+실물
+  Pi (로봇 드라이버: 라이다 /scan, 바퀴 /odom, IMU, TF, 안전 게이트):
+    ros2 launch recycle_bringup robot.launch.py camera:=false
+  노트북 (ROS_DOMAIN_ID = 로봇과 같은 값, 보통 30):
+    ros2 launch recycle_navigation navigation.launch.py map:=<지도.yaml> robot_ip:=<Pi IP> rviz:=true
+
+robot_ip를 주면 Wi-Fi 중계(wifi_relay.py)가 Pi와 통신하는 유일한 노드가 되고, Nav2·RViz는
+노트북 안 도메인 local_domain(31)에서 돈다. Nav2 노드들이 Pi 토픽을 각자 Wi-Fi 너머로 받았더니
+Pi 송신이 8.7 MB/s까지 늘어 Wi-Fi가 막혔다 (ping 600 ms, 센서 1 s 지연 → collision_monitor가
+계속 정지, 2026-12-03). 중계를 쓰면 116 kB/s.
+robot_ip 없이 띄우면 예전처럼 ROS_STATIC_PEERS=<Pi IP>로 노드마다 직접 통신한다.
+
+로봇을 어디에 두든 auto_localize가 스캔을 지도에 맞춰 위치를 찾는다 (경기장이 대칭이라 후보가
+둘이면 지난번 위치, 처음이면 x/y/yaw 인자에 가까운 쪽). RViz에서 스캔이 벽에 맞는지 보고,
+틀리면 '2D Pose Estimate'로 알려 준다. 목표는 '2D Goal Pose'.
+RViz를 따로 띄울 때도 QT_SCALE_FACTOR_ROUNDING_POLICY=Floor (이 노트북 글자 배율 1.5에서 깜박임)와
+ROS_DOMAIN_ID(중계 쓰면 31)·ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST·
+FASTDDS_DEFAULT_PROFILES_FILE(config/fastdds_slam.xml)을 Nav2와 같게 맞춘다.
 """
 import os
 from pathlib import Path
@@ -89,6 +100,16 @@ def start(context):
         SetEnvironmentVariable('FASTDDS_DEFAULT_PROFILES_FILE', str(profile)),
         SetEnvironmentVariable('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST'),
     ]
+    robot_ip = arg('robot_ip').strip()
+    if robot_ip:
+        # Wi-Fi 중계: 중계만 로봇 도메인에서 Pi와 통신, 나머지(Nav2·RViz)는 노트북 안 도메인
+        actions += [
+            SetEnvironmentVariable('ROS_DOMAIN_ID', arg('local_domain')),
+            SetEnvironmentVariable('ROS_STATIC_PEERS', ''),
+            Node(package='recycle_navigation', executable='wifi_relay', output='screen',
+                 arguments=[arg('robot_domain'), arg('local_domain')],
+                 additional_env={'ROS_STATIC_PEERS': robot_ip}),
+        ]
 
     padding = float(arg('footprint_padding'))
     params, footprint = navigation_params(
@@ -107,6 +128,17 @@ def start(context):
     actions.append(Node(package='recycle_navigation', executable='scan_filter', output='screen',
                         parameters=[{'use_sim_time': sim}]))
 
+    # 브링업 때 스캔을 지도 전체에 맞춰 위치를 찾아 AMCL에 알린다 (auto_localize.py).
+    # 경기장이 대칭이라 후보가 둘이면 지도별로 저장한 마지막 위치(없으면 x/y/yaw)에 가까운 쪽
+    if arg('auto_localize').lower() == 'true':
+        pose_file = (Path.home() / '.ros/recycle_navigation'
+                     / f'last_pose_{Path(arg("map")).stem}{"_sim" if sim else ""}.yaml')
+        actions.append(Node(package='recycle_navigation', executable='auto_localize',
+                            output='screen',
+                            parameters=[{'use_sim_time': sim, 'pose_file': str(pose_file),
+                                         'x': float(arg('x')), 'y': float(arg('y')),
+                                         'yaw': float(arg('yaw'))}]))
+
     # RViz용 로봇 크기·padding 표시 (/robot_footprint, footprint_marker.py)
     actions.append(Node(package='recycle_navigation', executable='footprint_marker',
                         output='screen',
@@ -116,12 +148,15 @@ def start(context):
     if arg('rviz').lower() == 'true':
         # nav2_default_view.rviz에서 TF를 끄고 로봇 footprint 표시를 켜고 costmap을 연하게 한 설정
         # 이 노트북은 기본 GL이 Intel Mesa라 RViz가 깨진다 → NVIDIA로 돌린다
+        # GNOME 글자 배율 1.5(Xft.dpi 144)면 Qt 배율이 소수(1.5)가 되어 3D 화면이 검게 깜박인다
+        # (ros2/rviz#1052) → 배율을 내림해 정수로 쓴다
         actions.append(Node(
             package='rviz2', executable='rviz2', output='screen',
             arguments=['-d', str(Path(share('recycle_navigation')) / 'config/navigation.rviz')],
             parameters=[{'use_sim_time': sim}],
             additional_env={'__NV_PRIME_RENDER_OFFLOAD': '1',
-                            '__GLX_VENDOR_LIBRARY_NAME': 'nvidia'}))
+                            '__GLX_VENDOR_LIBRARY_NAME': 'nvidia',
+                            'QT_SCALE_FACTOR_ROUNDING_POLICY': 'Floor'}))
     return actions
 
 
@@ -142,6 +177,15 @@ def generate_launch_description():
                                           '클수록 장애물에서 멀리 돈다 (2 → 0.15 m, 4 → 0.30 m, 8 → 0.31 m)'),
         DeclareLaunchArgument('footprint_padding', default_value='0.03',
                               description='footprint 여유 (m). costmap 하늘색 띠 = 0.125 m + 이 값'),
+        DeclareLaunchArgument('auto_localize', default_value='true',
+                              description='브링업 때 라이다로 지도 위 위치 자동 찾기. '
+                                          '대칭 후보는 마지막 위치(없으면 x/y/yaw)에 가까운 쪽'),
+        DeclareLaunchArgument('robot_ip', default_value='',
+                              description='Pi IP. 주면 Wi-Fi 중계를 띄우고 Nav2는 local_domain에서 돈다'),
+        DeclareLaunchArgument('robot_domain', default_value=os.environ.get('ROS_DOMAIN_ID', '30'),
+                              description='로봇(Pi) ROS_DOMAIN_ID'),
+        DeclareLaunchArgument('local_domain', default_value='31',
+                              description='중계를 쓸 때 노트북 안 Nav2·RViz 도메인'),
         DeclareLaunchArgument('rviz', default_value='false'),
         OpaqueFunction(function=start),
     ])
