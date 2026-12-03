@@ -108,6 +108,8 @@ std::optional<std::string> TrajectoryChecker::collision(const recycle_kinematics
   c.tip_floor_clearance = limits_.tip_floor_clearance;
   c.finger_floor_clearance = limits_.finger_floor_clearance;
   c.finger_keepout_margin = limits_.finger_keepout_margin;
+  c.wrist_floor_clearance = limits_.wrist_floor_clearance;
+  c.wrist_keepout_margin = limits_.wrist_keepout_margin;
   c.segment_step = limits_.segment_step;
   std::string why = arm_->collision(q, keepout_, c);
   if (why.empty()) {

@@ -151,6 +151,8 @@ struct MissionParams
   double tip_floor_clearance_m = 0.02;      // 아래 넷은 safety_gate.yaml arm.* 과 같게
   double finger_floor_clearance_m = 0.005;
   double finger_keepout_margin_m = 0.01;
+  double wrist_floor_clearance_m = 0.01;
+  double wrist_keepout_margin_m = 0.01;
   double segment_step_m = 0.01;
   double ik_limit_margin_rad = 0.02;
   double grasp_check_tolerance_m = 0.01;

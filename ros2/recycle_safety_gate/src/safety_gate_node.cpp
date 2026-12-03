@@ -140,6 +140,8 @@ public:
     arm_.limits.tip_floor_clearance = declare_parameter("arm.tip_floor_clearance", 0.02);
     arm_.limits.finger_floor_clearance = declare_parameter("arm.finger_floor_clearance", 0.005);
     arm_.limits.finger_keepout_margin = declare_parameter("arm.finger_keepout_margin", 0.01);
+    arm_.limits.wrist_floor_clearance = declare_parameter("arm.wrist_floor_clearance", 0.01);
+    arm_.limits.wrist_keepout_margin = declare_parameter("arm.wrist_keepout_margin", 0.01);
     arm_.limits.segment_step = declare_parameter("arm.segment_step", 0.01);
     arm_.limits.sample_step = declare_parameter("arm.sample_step", 0.02);
     gripper_.name = "gripper";

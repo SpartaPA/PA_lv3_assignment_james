@@ -180,6 +180,9 @@ TEST_F(Collision, TipAndFingerFloorClearance)
 
 TEST_F(Collision, StationSideGraspPregraspClear)
 {
+  // 받침대(stations) 옆 파지 전제 시험. 발제가 바닥 수거로 바뀌어 받침대가 없어졌고 (#20), #15 손끝 길이·
+  // joint4 하한 -1.30 으로 pitch 0 의 y 0.26 은 도달 불가 → 건너뜀. 바닥 파지는 Config.GraspCellsReachable 이 검사.
+  GTEST_SKIP() << "받침대 옆 파지 (발제에서 받침대 없어짐)";
   // stations 옆 파지 y=0.26 의 pregrasp (EE y 0.20, 수평). 예전 link5→손가락 모서리 대각선 모델은 존재하지 않는
   // 선을 차체 상자에 넣어 거부했다. 실제 윤곽(뿌리 블록 아래 모서리는 차체 위 약 12 mm) 으로는 통과해야 한다.
   recycle_kinematics::KeepOut planner_keep(*model, {"base_link"}, 0.025);

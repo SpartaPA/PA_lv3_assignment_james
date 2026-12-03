@@ -12,6 +12,8 @@ arm_task_server:
     tip_floor_clearance: 0.02     # end_effector_link (grasp_depth 로 내린 목표가 이보다 낮으면 IK 해 없음 처리)
     finger_floor_clearance: 0.005 # 손가락 윤곽 점 (근거는 safety_gate.yaml)
     finger_keepout_margin: 0.01   # 손가락 윤곽(표면)과 keepout 상자 원래 크기 사이
+    wrist_floor_clearance: 0.01   # 손목 D435·브라켓 윤곽 점 (근거는 safety_gate.yaml)
+    wrist_keepout_margin: 0.01
     segment_step: 0.01            # 링크 선분·손가락 윤곽 샘플 간격
     keepout_links: [base_link]   # 손목 D435: camera_link 는 팔에 달림 (safety_gate.yaml keepout.links 와 같게)
     keepout_margin: 0.025
