@@ -3,6 +3,9 @@
 코드는 아래 항목마다 **임시 기본값**으로 동작하게 만들어 두었습니다. 결정되면 설정이나 코드를 바꿉니다.
 끝난 항목은 지우지 않고 맨 아래 **[완료 항목](#완료-항목)** 으로 옮깁니다 (절 번호는 그대로 — 다른 문서가 "todo.md 15절" 처럼 참조).
 
+> **지금 우선순위 (2026-12-02 발제 공개 뒤): [19절 프로젝트 3 발제 대응](#19-프로젝트-3-발제-대응--남은-일-2026-12-02).**
+> 마감: 12/13 23:59 까지 main 에 반영한 커밋으로 12/14 시연. 1~18절은 받침대·전방 D435 전제로 쌓은 기록이라 발제 기준으로 다시 볼 것.
+
 ## 1. 카메라가 팔이 집는 영역을 못 봄 — 파지 방식
 - 사실: 현재 D435 장착(데크 앞, 수평)에서 시야는 x ≥ 약 0.40 m, 팔이 바닥 물체를 집는 곳은 차체 옆 |y| ≈ 0.19~0.24 m 등 (`tools/analysis/reach_fov.py`). 겹침 0.
 - **현재 구현 (임시)**: 보고 → 접근 → 보지 않고 집기 (`recycle_mission`).
@@ -15,6 +18,8 @@
   - 달 때 할 일: 장착 위치·해상도 결정 → URDF/Isaac 장면에 카메라 추가 → 최종 정렬(파지 직전 보정) →
     VLA 입력을 손목 영상으로 (7절: 전방 D435 로는 파지 영역이 안 보여 VLA 가 물체를 못 봄)
   - VLA 시연 녹화·추가 학습은 손목 카메라를 단 뒤에 하는 것이 맞음 (입력 영상이 바뀌면 다시 녹화해야 함)
+- **발제 (2026-12-02): 손목 D435 가 정해짐** — 3D 위치는 손목 D435 관측을 촬영 시각 TF 로 로봇 좌표로. 위 "추후" 결정을 대신함.
+  남은 일 (URDF·Gate 에 손목 카메라 반영) 은 19절.
 - 결정할 것: 허용 파지 오차.
 
 ## 2. 2D 탐지기 (YOLO 는 보류 — 필요할 때 다시 도입)
@@ -52,7 +57,8 @@
     두 모델이 번갈아 올라감 (각 3.6 GB) → Isaac 과 함께면 Ollama 가 하나를 내렸다 다시 올림 (약 3~7 s). 물체 판단 비교 뒤 하나로 합칠지 결정
   - `sim/say.py interpret()` 가 JSON 이 아닌 답에 예외로 죽던 것 → 되묻기(clear=false)로 고침
 - 시뮬레이션의 단순 도형은 VLM 이 `other` 로 답한다 → 시뮬레이션 기본은 기록만 (`--vlm-enforce` 로 적용).
-- 결정할 것: 실물에서 VLM 판단을 적용(거부 시 제외)할지, 모델 크기, 노트북 VRAM 배분.
+- ~~실물에서 VLM 판단을 적용할지~~ → 발제가 정함: 모호·부재는 보류 + 이동·집기 차단 (19절, `feat/vlm-select-hold`).
+- 결정할 것: 모델 크기, 노트북 VRAM 배분 (VLM·VLA 가 8 GB 에 같이 올라가는지 — 19절).
 
 ## 3-1. 깊이 ROI
 - ROI(bbox 중앙 50%) 깊이 중앙값을 쓴다. 작은 물체는 배경이 섞여 배경 깊이가 나올 수 있다.
@@ -97,8 +103,8 @@
   - 실행 방법 (작성자 PC, docker): Isaac Lab venv 의 torch 를 isaacRosDocker:/root/vla_py 로 복사 + ~/git/mpx/.learning-deps,
     HF 캐시 SmolVLM2-500M-Video-Instruct (rev 4cde9d2) 를 /root/.cache/huggingface 로 복사 (다운로드 없음), HF_HUB_OFFLINE=1
   - 결론: 지금 체크포인트로는 어댑터를 붙여도 늘 계산 기반 파지로 되돌아감 → 손목 카메라(추후 장착 결정, 1절) 뒤 시연 녹화·추가 학습
-- **없는 것 = VLA 어댑터:** 미션 ↔ VLA 연결 (마지막 파지 구간만 켜고 끄기), VLA 모델을 붙인 Gate 경유 시험
-  (SmolVLM2-500M 백본 다운로드 필요 — 사용자 허락 후), 우리 물품 시연 녹화·추가 학습.
+- ~~없는 것 = VLA 어댑터~~ → 어댑터는 PR #9 로 들어감 (완료 항목 19). 미션 연결은 `feat/mission-vla-approach` (19절).
+- **남은 것:** 우리 물품 시연 녹화·추가 학습 (손목 D435 영상으로), 접근 허용 오차 결정 (19절).
 - ~~vla.sh: Gate 가 스트림을 거부해도 `stream.enabled` 파라미터는 true 로 보임~~ → 고침 (2026-12-02, 완료 항목 12)
 - 참고: `feature/open-instruction-vla` 브랜치 (KNOWN_ISSUES 5) 는 여기에 LLM 지시 루프·강의 자료를 더한 것으로 별개.
 
@@ -142,7 +148,8 @@ ground truth 로 잰 원인 중 아직 남은 것 (조치한 것은 완료 항�
 - **VLA 어댑터 (공식 요구사항)**: upstream `learning/` VLA(SmolVLM2-500M) 를 미션에 연결 — 7절 참고.
 
 ## 12. 코드 검증 팀 지적 (2026-12-01) — 남은 것
-- **실물 전 필수 (미해결):** 물리 E-stop, `/cmd_vel` 출처 중재(mux), 미션 후진·VLA 바퀴가 collision_monitor 를 안 거침
+- **실물 전 필수 (미해결):** 물리 E-stop, `/cmd_vel` 출처 중재(mux), 미션 후진이 collision_monitor 를 안 거침
+  (VLA 바퀴 출력은 어댑터가 성분별로 거부 — PR #9, 완료 항목 19)
   (후진 검사 각도는 `reverse_half_angle_deg` 로 분리, 기본 ±15° 그대로 — 실물에서 조정), 바퀴↔팔 인터록,
   JTC path/goal tolerance 없음, 같은 DOMAIN 에서 /safety/internal/* 직접 발행 가능, `require_heartbeat` 기본 false (실물은 true 로)
 - **다음 (미해결):** 미션 tick 로직 테스트(대기열·abort·떨어뜨림 흐름 — 받침대 전제라 18절 발제 뒤),
@@ -236,22 +243,58 @@ footprint·/speed_limit·Nav2 파라미터(az_max), /odom, /scan, /recycle/objec
 - 이전 run.sh 로 띄운 docker 프로세스는 pgid 파일이 없어 새 정리 코드가 못 끔 (한 번 수동 정리)
 - ~~console.sh 창을 닫았는데 run.sh 가 남은 경우~~ → 감시자로 고침 (2026-12-02, 완료 항목 17)
 
-## 18. 경기장(미로)·URDF 확정 대기 — 발제 나온 뒤 (2026-12-02)
-- 사실: 발제가 아직 나오지 않아 URDF 와 미로 환경이 확정되지 않았다. 지금 미로 파일은 집을 물체 아래에 항상 받침대(상자)가 있지만,
-  발제에서는 받침대가 없어질 수 있다.
-- 발제가 나오면 확인할 것:
-  - 받침대 유무 (없으면 물체가 바닥에 놓임)
-  - 물체가 서 있는지 / 누워 있는지 (파지 방식 — 9절)
-  - 수거함 위치·높이 (5절), 경기장 크기·통로 폭 (Space3 입구 0.7 m 같은 좁은 곳 — 11절)
-  - URDF 변경 여부 (카메라·LiDAR 위치, 팔 장착 위치 → 파지 영역·시야, 1절)
-- 그때까지 미루는 작업 (환경에 묶여 있어 지금 하면 다시 짜야 할 수 있음):
-  - 받침대 전제 코드: 받침대 면 선택·파지 자세, 받침대 관측 기억, 미션 tick 테스트, 사이클 집계 (17절), 16절 마스터 노드 재구성
-  - URDF·지도 의존: floor_grasp_* IK·바퀴 간섭 검사, 벽 쪽 자세만 남을 때 정지, 관측 자리 시야 검사 (17절)
-  - 파지·운반 물리 튜닝 (10·13·15절)
-- 받침대가 없어지면: 지금 보조 경로인 바닥 탐지·바닥 집기(17절 `region_item_detector` floor 영역, `floor_grasp_*`)가 주 경로가 된다
-  → 설계 변경이라 계획부터 보고 후 진행.
-- 환경과 무관해 지금 진행 가능한 것: 전부 수거 모드 vlm_allows (12절, 결정 보류), 물체 확인 모델 비교 (3절, Isaac 필요).
-  (Gate 스트림 파라미터 표시 · console.sh 잔류 · Gate 노드 테스트는 2026-12-02 완료)
+## 18. 경기장(미로)·URDF 확정 대기 — 발제 확인 결과 (2026-12-02)
+(발제가 답한 항목은 완료 항목 18 로 옮김)
+- 아직 모르는 것: 경기장 배치 (7개 후보 중 1일차 추첨), 수거함 높이, 통로 폭.
+- 받침대가 없어져 바닥 탐지·바닥 집기(17절 `region_item_detector` floor 영역, `floor_grasp_*`)가 주 경로가 됨.
+  받침대 전제 코드 (받침대 면 선택·관측 기억, 16절 마스터 노드 재구성, 사이클 집계) 는 손대지 않음 — 최소 미션 범위 밖.
+- 파지·운반 물리 튜닝 (10·13·15절) 은 실물 파지 시험 뒤 다시 판단.
+
+## 19. 프로젝트 3 발제 대응 — 남은 일 (2026-12-02)
+근거: `project3overview.md` (발제), `docs/mission_spec_v1.md` (명세 v1), `docs/test_plan_v1.md`.
+최소 미션 결정 (2026-12-02): 집는 물품 1종·세움만 전체 공정, 나머지 종류는 VLM 장면용 방해물, 눕힘은 VLA 비교 시험만,
+VLA 는 '접근' 담당, 수량 1·수거함 고정.
+
+### 19-1. 코드 (진행 중)
+- **다음 세션 시작점 (2026-12-03):** 브랜치 `feat/vlm-recompute` (develop 4075dbd 기준, 아직 변경 없음·push 안 함) 에서 아래 두 가지 →
+  PR. 그다음 `docs/overview2.html` 갱신·팀 공유 페이지 재게시 (발제 대응 상태 반영).
+- **VLM 판정 재계산 도구** (`tools/metrics/recompute_vlm.py`, 지금은 빈 틀). 발제: 다른 팀원이 bag 원출력으로 재계산 (최종 메시지 재생은 불인정).
+  - 입력: bag `/mission/run_log` (없으면 회차 폴더 `mission.jsonl`) 의 `vlm_select` 기록 (raw 출력·후보·dropped·arena·ctx).
+  - 같은 코드로: Python `vlm_core.parse_select` 를 import (복사 금지) + C++ `decide_select`·`reflection_check`·`filter_conflict` 를
+    부르는 작은 실행 파일 (recycle_mission, mission_logic 링크 — `recycle_vla` 의 `vla_recompute` 와 같은 방식).
+  - 기록된 `vlm_verdict`·`final_action`·`hold_reason`·`dropped` 와 대조. 기록에 없는 입력이 있으면 기록부터 추가.
+  - 종료 코드 0 일치 / 1 불일치 / 2 입력 없음. pytest: 일치, 판정 조작 감지, filter_conflict, 부재 → 보류.
+  - `tools/metrics/README.md` 재계산 표에 행 추가, 시험 계획 U1 의 "작성 예정" 을 도구로.
+- **간헐 실패 테스트:** `recycle_vla` test_adapter_node `test_refuse_when_policy_publishes_commands` — 발행자 노드 이름이
+  `_NODE_NAME_UNKNOWN_` 으로 보이는 그래프 탐색 타이밍, 빌드 3번 중 2번 실패. 먼저 **어댑터의 실제 시작 거부 검사도 같은 경쟁이 있는지**
+  확인 (이름을 모르면 거부 쪽으로), 그다음 시험은 고정 대기 대신 기한까지 탐색 대기. 전체 빌드 3회 통과 확인.
+- 빌드: 컨테이너 isaacRosDocker `/root/lv3_ws`, 다른 브랜치 결과가 섞이지 않게 `build/<pkg>/test_results` 를 지우고
+  `colcon build/test --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py recycle_vla`
+  (`--packages-select` 금지 — 공유 install 이 깨짐). 외부 `topic_based_ros2_control` launch 시험 실패는 무관한 간헐 실패.
+- **문서:** 이 파일·`docs/overview2.html`·팀 공유 페이지 갱신 (`docs/status-1202`).
+
+### 19-2. 결정 필요 (지금은 막아 두는 기본값)
+- 배치 허용 오차 (`tools/metrics/metrics.yaml` 비어 있음)
+- 성공으로 인정할 재시도 횟수 (`success_allowed_retries`)
+- VLA 접근 허용 오차: (A) 15 mm 유지 + 재학습 / (B) 30~50 mm 로 넓히고 남은 거리는 계산으로 보정
+  (지금 체크포인트는 Isaac 집기 0/8 이라 15 mm 면 평가 회차가 모두 실패할 가능성 — 검토 팀 지적)
+- 집을 물품 1종 (실물 파지 시험 뒤)
+
+### 19-3. 실물·실행 환경에서만 할 수 있는 것
+- 실제 qwen3-vl 이 `unmarked` 를 제대로 답하는지·seed 재현성, Ollama `/api/tags` digest 형식 (#12)
+- VLA 접근 sim 전체 공정 (`VLA_APPROACH=1 sim/console.sh` + `sim/vla.sh --serve`), 실물 관절 속도 잡음·멈춤 기준(0.05 rad/s, 0.3 s), 정렬 상한 0.25 rad 실측 (#14)
+- 실측 반영 (`tools/measure/measurements.yaml` → `check_measurements.py`). 바퀴 중심 간격 다시 측정 (URDF 288 mm vs 기입 282 mm).
+  base_footprint = 두 구동 바퀴 축 중심의 가운데 아래 바닥 점 (URDF: 바퀴 중심 (0, ±0.144, 0.033), LiDAR x −0.024·z 0.132)
+- 실물 SLAM 지도 생성·저장 + 실측 거리 비교, 경기장 경계 (`arena_real.yaml`) → 반사 필터의 임시 경계를 대체
+- 아크릴 벽에 비친 물체가 D435 깊이에서 어떻게 나오는지 (벽 너머 깊이 / 깊이 없음)
+- 손목 D435 를 URDF·Safety Gate 충돌 모델에 반영. 손가락 윤곽은 STL 추정값이라 실측 확인
+- Isaac 에서 Nav 가 장애물 앞에서 실제로 멈추는지 (MPPI), Nav 시험 러너·임시 기준값 실물 확인
+- VLM 과 VLA 가 8 GB GPU 에 같이 올라가는지
+- 12절 실물 전 필수 항목 (물리 E-stop, `require_heartbeat:=true` 등)
+
+### 19-4. 마감 직전
+- `contributions.md` 작성
+- 코드를 `project3/` 로 옮기기 (마지막 날)
 
 ---
 
@@ -367,3 +410,27 @@ footprint·/speed_limit·Nav2 파라미터(az_max), /odom, /scan, /recycle/objec
   (시작 때 현재 값을 빈손 값으로 읽어 되돌림)
 - sim: `TRUTH_HZ` (명령줄 값 우선), docker 모드도 setsid + pgid 파일로 자기 프로세스만 정리, `CONTAINER_WS`
 - 리뷰 팀 (Tester 2 · Safety Reviewer 2 · Devil's Advocate) 지적 약 25건 중 결함은 반영, 나머지는 17절 남은 일
+
+### 18. 경기장·URDF — 발제가 답한 것 (2026-12-02)
+- 받침대 없음: 물품은 **바닥**에, 같은 물품을 **세움·눕힘** 둘 다
+- 카메라: **손목 D435** (1절)
+- 경기장: 7개 후보 중 1일차 추첨, 지도는 **실물 SLAM** 으로 만든 것만 인정 (도면·에셋 좌표 지도 불인정)
+- 수거함: 고정 위치 (최소 미션 결정)
+
+### 19. 프로젝트 3 발제 대응 — 머지된 것 (2026-12-02)
+- **#5** 발제 원문 (`project3overview.md`)
+- **#6** 미션 명세 v1 · 시험 계획 v1 · `contributions.md` 틀
+- **#7** Safety Gate: 바닥 여유 검사 (링크 원점 0.01 · 손끝 0.02 · 손가락 윤곽 0.005 m), 손가락 두 단 윤곽 + keepout 여유 0.01 m,
+  플래너와 Gate 가 같은 충돌 검사 공유, 요청 추적 이벤트 (seq·source_stamp)
+- **#8** 회차 기록: `/mission/collect` 한 번 = 회차 하나, 회차 폴더 하나 (`<root>/<run_id>/`), 결과 success·fail·cycle_limit·no_target·unconfirmed·hold·aborted,
+  개입 서비스, 설정 지문, bag 녹화 정리, console.sh `:평가` / `:연습`
+- **#9** VLA 어댑터 (`recycle_vla`): 접근 단계 판정 (FK 15 mm, 20 s), 범위 밖 값은 자르지 않고 거부, 바퀴·그리퍼 닫기 출력 성분별 거부,
+  연속 10회 거부면 창 닫음, 실물은 접근 역할만 (ros_policy 발행자가 있으면 시작 거부), 원출력·변환값·거부 기록 (7·12절)- **#10** Nav 장애물 단위 시험 러너·판정 (`tools/nav_test`, 정지 → 재계획 → 우회·재개, 실물 속도 상한 0.15 m/s·SLAM 지도 필수, 사람 체크리스트가 주 판정)
+- **#11** 지표·bag 재현 (`tools/metrics`): 자율 성공률·사이클 타임·처리량·배치 오차, VLA 판정을 원출력으로 다시 계산해 대조,
+  보류 뒤 바퀴·Nav·팔 무동작을 원시 토픽으로 확인
+- **#12** VLM 대상 선택·보류 + 아크릴 반사 필터: 번호 상자 영상으로 VLM 이 select/ambiguous/absent/unmarked, 반사 필터는 바깥쪽 여유,
+  로봇이 경기장 밖이면 보류(지도 불일치), 벽 띠·깊이 없음·unmarked → filter_conflict 보류, 부재 기본 보류, 평가 회차 필터 끄기 거부,
+  run_log 에 vlm_verdict/final_action 분리·번호 그린 영상 bag 기록. Safety·DA 검토 반영
+- **#14** 미션의 VLA 접근 연결: pre-grasp 까지 VLA → 멈춤 확인 → start_from_pregrasp PICK, 평가 회차 VLA 강제
+- (docs/status-1202) #12 병합 때 시험 계획 test_type 이 run_record 가 거부하는 이름(`vlm_normal`·`full_process` 등)으로 들어간 것 → `unit_*`·`full` 로,
+  지표 도구 VLM 기록 필드명 `vlm_verdict`·`vlm_hold_reason` (예전 이름도 읽음)

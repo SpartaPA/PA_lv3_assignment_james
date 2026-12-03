@@ -68,8 +68,8 @@ def root(tmp_path):
     write_run(tmp_path, 'P1', [start('P1', kind='practice', t=600.0), end('P1', 'success', 600, 610, kind='practice')])
     write_run(tmp_path, 'U1', [start('U1', t=700.0, test_type='unit_vlm'),
                                end('U1', 'hold', 700, 705, stage='VLM_SELECT', test_type='unit_vlm')],
-              extra={'vlm_log.jsonl': [{'answer': 'can', 'accepted': True, 'verdict': 'ambiguous',
-                                        'hold_reason': '캔이 두 개'}]})
+              extra={'vlm_log.jsonl': [{'answer': 'can', 'accepted': True, 'vlm_verdict': 'ambiguous',
+                                        'vlm_hold_reason': '캔이 두 개'}]})
     write_run(tmp_path, 'E1', [start('E1', t=100.0, received=98.0), cycle('E1', 105, 160),
                                end('E1', 'success', 100, 160)],
               extra={'vla.jsonl': [{'type': 'window_open', 'run_id': 'v1'},
