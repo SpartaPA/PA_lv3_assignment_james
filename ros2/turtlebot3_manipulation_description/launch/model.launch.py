@@ -97,7 +97,9 @@ def generate_launch_description():
             package='rviz2',
             executable='rviz2',
             arguments=['-d', rviz_config_file],
-            output='screen'),
+            output='screen',
+            # GNOME 글자 배율 1.5 에서 Qt 배율이 소수가 되어 RViz 가 깜박인다 (ros2/rviz#1052)
+            additional_env={'QT_SCALE_FACTOR_ROUNDING_POLICY': 'Floor'}),
 
         Node(
             package='joint_state_publisher_gui',

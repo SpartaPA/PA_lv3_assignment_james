@@ -228,6 +228,9 @@ class AutoLocalize(Node):
         return t.transform.translation.x, t.transform.translation.y, yaw_of(r)
 
     def step(self):
+        if self.done:              # 찾았거나 포기했으면 다시 하지 않는다
+            self.timer.cancel()
+            return
         if self.sent is not None:
             self.resend()
             return
