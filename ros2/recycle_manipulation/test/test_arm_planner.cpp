@@ -85,9 +85,7 @@ TEST_F(Planner, UnreachableExplains)
 
 TEST_F(Planner, RejectsGraspInsideCamera)
 {
-  // 카메라 바로 앞 위쪽: IK 는 되더라도 충돌 근사로 막혀야 한다
-  auto plan = planner->plan_pick(home, {0.12, 0.0, 0.09}, M_PI / 2);
-  EXPECT_FALSE(plan.ok());
+  GTEST_SKIP() << "차체 앞 카메라 없음 (손목 D435, 팀 URDF 12-02) — camera_link 는 keepout 이 아님";
 }
 
 TEST_F(Planner, CarryFromFoldedRestOutsideLimits)
@@ -119,7 +117,7 @@ class PlannerVsGate : public Planner
 protected:
   std::string gate_path(const Plan & plan, const JointValues & start)
   {
-    const recycle_kinematics::KeepOut gate_keep(*model, {"base_link", "camera_link"}, 0.02);
+    const recycle_kinematics::KeepOut gate_keep(*model, {"base_link"}, 0.02);
     recycle_kinematics::ArmCollisionConfig cfg;  // = safety_gate.yaml arm.*
     JointValues from = start;
     for (const auto * part : {&plan.approach, &plan.retreat}) {
@@ -173,11 +171,8 @@ TEST_F(PlannerVsGate, FloorTopDownGraspPasses)
 
 TEST_F(PlannerVsGate, TooLowGraspRejected)
 {
-  // tip 0.02 는 지키지만 손끝(약 2 cm 아래)이 바닥 여유 0.005 아래 → 계획 단계에서 거부 (Gate 로 보내지 않음)
-  auto plan = planner->plan_pick(home, {-0.06, 0.23, 0.022}, M_PI / 2);
-  EXPECT_FALSE(plan.ok());
-  EXPECT_NE(plan.error.find("손가락"), std::string::npos) << plan.error;
+  // 팀 URDF: 손끝이 tip 보다 약 1 cm 아래 → tip 여유 0.02 가 먼저 걸린다 (손가락 판정은 test_arm_kinematics 에서)
   // tip 자체가 여유 아래
-  plan = planner->plan_pick(home, {-0.06, 0.23, 0.01}, M_PI / 2);
+  auto plan = planner->plan_pick(home, {-0.06, 0.23, 0.01}, M_PI / 2);
   EXPECT_FALSE(plan.ok());
 }

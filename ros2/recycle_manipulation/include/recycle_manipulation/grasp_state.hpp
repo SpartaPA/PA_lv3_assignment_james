@@ -16,13 +16,15 @@ namespace recycle_manipulation
 // 닫으라고 했는데 아직 거의 열린 위치인가 (열기·닫기 거리의 10 % 안)
 bool gripper_still_open(double grip, double open_position, double close_position);
 
-// 손가락 부위별 안쪽 면 (관절 프레임 간격 대비, gripper_left_palm.stl 측정) [m]:
-//   손끝 패드 +8 mm, 중간(파지 깊이 ≈3 cm) −6 mm, 뿌리 블록(≈4.4 cm) −24 mm
+// 손가락 부위별 안쪽 면 (관절 프레임 간격 대비, 양쪽 합) [m]. 팀 URDF(12-02) Onshape 손가락 메시에서 계산 (CAD, 실물 미측정):
+//   손끝~깊이 4.5 cm 패드 −37.6 mm (한쪽 18.8 mm 안쪽), 4.5~5.5 cm −43.4 mm, 5.5 cm 이상(뿌리) −51 mm.
+//   → 손끝 안쪽 간격 ≈ 2·q + 19.2 mm (q −0.003 → 13 mm, 0.020 → 59 mm)
+//   (이전 9fbf0c1 gripper_left_palm.stl: 손끝 +8, 중간 −6, 뿌리 −24 mm)
 double finger_face_offset(double depth);
 
 struct EmptyHandParams
 {
-  double gripper_lower = -0.01;    // gripper_left_joint 하한 (끝까지 닫힘)
+  double gripper_lower = -0.003;   // gripper_left_joint 하한 (끝까지 닫힘, 팀 URDF 12-02)
   double empty_threshold = 0.004;  // 폭을 모를 때: 하한 + 이 값 이하면 빈손
   double width_tolerance = 0.008;  // 폭을 알 때: 안쪽 간격 < 폭 − 이 값 이면 빈손
 };

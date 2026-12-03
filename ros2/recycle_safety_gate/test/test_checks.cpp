@@ -90,7 +90,7 @@ protected:
   {
     model = std::make_unique<RobotModel>(RobotModel::from_urdf_file(TEST_URDF));
     arm = std::make_unique<ArmKinematics>(*model);
-    keep = std::make_unique<KeepOut>(*model, std::vector<std::string>{"base_link", "camera_link"}, 0.02);
+    keep = std::make_unique<KeepOut>(*model, std::vector<std::string>{"base_link"}, 0.02);
     checker = std::make_unique<TrajectoryChecker>(*model, joints, TrajectoryLimits{}, keep.get(), arm.get());
   }
   Trajectory traj(std::vector<std::vector<double>> pts, std::vector<double> times)
@@ -171,14 +171,7 @@ TEST_F(Arm, RejectsFloorCollision)
 
 TEST_F(Arm, RejectsCameraCollisionAlongPath)
 {
-  // 카메라 상자 바로 위로 손끝을 내리는 자세
-  auto sols = arm->solve({0.12, 0.0, 0.09}, M_PI / 2, 0.0, true, 1e-4, 1e-3);
-  if (sols.empty()) {
-    GTEST_SKIP() << "이 URDF 에서 해당 자세가 IK 불가";
-  }
-  const auto & q = sols.front().q;
-  auto d = checker->check(traj({{q[0], q[1], q[2], q[3]}}, {30.0}), home);
-  EXPECT_FALSE(d.ok) << "카메라 근처 파지 자세가 허용됨";
+  GTEST_SKIP() << "차체 앞 카메라 없음 (손목 D435, 팀 URDF 12-02) — camera_link 는 keepout 이 아님";
 }
 
 TEST_F(Arm, GripperChannelUsesOwnLimits)
@@ -189,9 +182,9 @@ TEST_F(Arm, GripperChannelUsesOwnLimits)
   TrajectoryChecker g(*model, {"gripper_left_joint"}, lim);
   Trajectory t;
   t.joint_names = {"gripper_left_joint"};
-  t.points.push_back({{-0.010}, {}, 1.5});
+  t.points.push_back({{-0.003}, {}, 1.5});  // 팀 URDF 하한 -0.003 (0.022 m / 1.5 s ≈ 0.015 m/s)
   EXPECT_TRUE(g.check(t, {{"gripper_left_joint", 0.019}}).ok);
-  t.points[0].time_from_start = 0.3;  // 0.097 m/s
+  t.points[0].time_from_start = 0.3;  // 0.073 m/s
   EXPECT_FALSE(g.check(t, {{"gripper_left_joint", 0.019}}).ok);
   t.points[0] = {{0.05}, {}, 5.0};
   EXPECT_FALSE(g.check(t, {{"gripper_left_joint", 0.019}}).ok);
@@ -343,5 +336,7 @@ TEST_F(Arm, RejectsLinkSegmentThroughKeepOut)
   ASSERT_NE(arm->collision(q, keep.get(), cfg).find("선분"), std::string::npos);
   auto d = checker->check(traj({{-1.18, 1.44, -0.29, -1.28}}, {5.0}), near);
   EXPECT_FALSE(d.ok);
-  EXPECT_NE(d.reason.find("충돌"), std::string::npos) << d.reason;
+  // 팀 URDF: joint4 하한 -1.30 (+여유 0.05) 이라 이 자세는 충돌 판정 전에 관절 한계로 거부된다
+  // (한계 안에서는 link4→link5 선분이 차체 상자를 지나는 자세를 찾지 못함, tools/analysis 로 확인)
+  EXPECT_NE(d.reason.find("한계"), std::string::npos) << d.reason;
 }

@@ -31,7 +31,7 @@ VLA가 맡는 동작은 **접근**(관측 자세 → pre-grasp)뿐입니다.
 
 ```bash
 # 1) VLA 실행기 (GPU 가 있는 PC). learning/ 폴더에서
-cd ~/lv3_ws/src/waffle-mpx-lyrical/learning
+cd ~/lv3_ws/PA_lv3_assignment_james/learning
 python3 ros_policy.py --policy checkpoints/waffle-hf-vla.pt --instruction pick_and_place --hz 5 \
   --trace /tmp/vla_trace.jsonl \
   --ros-args -r cmd_vel:=/vla/blocked/cmd_vel \

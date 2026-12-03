@@ -36,11 +36,11 @@ if(BUILD_TESTING)
   ament_add_gtest(test_arm_planner test/test_arm_planner.cpp)
   target_link_libraries(test_arm_planner arm_planner)
   target_compile_definitions(test_arm_planner PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_9fbf0c1.urdf")
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_wrist_d435.urdf")
   ament_add_gtest(test_grasp_state test/test_grasp_state.cpp)
   target_link_libraries(test_grasp_state arm_planner)
   target_compile_definitions(test_grasp_state PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_9fbf0c1.urdf")
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_wrist_d435.urdf")
 endif()
 
 ament_package()

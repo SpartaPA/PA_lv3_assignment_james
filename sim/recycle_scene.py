@@ -1,10 +1,10 @@
 """Isaac Sim 6.x 분리수거 장면: upstream waffle 장면(로봇·방·센서) + 시나리오의 물체·수거함.
 
 /isaac-sim/python.sh 로 실행한다 (sim/run.sh 가 컨테이너 안에서 호출).
-upstream waffle-mpx-lyrical/sim/scene.py (9fbf0c1) 의 build() 를 따르고, 센서·명령 브리지는 upstream
-sim/ros_io.py 의 RosIO 를 그대로 import 한다. upstream 파일은 수정하지 않는다.
+upstream waffle-mpx-lyrical/sim/scene.py (9fbf0c1) 의 build() 를 따르고, 센서·명령 브리지는
+sim/isaac_bridge/ros_io.py 의 RosIO 를 import 한다.
 
-  /isaac-sim/python.sh sim/recycle_scene.py robot.urdf --waffle-sim /waffle/sim \\
+  /isaac-sim/python.sh sim/recycle_scene.py robot.urdf --isaac-bridge sim/isaac_bridge \\
       --scenario sim/scenarios/basic.json --output /out [--headless]
 """
 import argparse
@@ -17,7 +17,8 @@ import xml.etree.ElementTree as ET
 parser = argparse.ArgumentParser()
 parser.add_argument('urdf', type=Path)
 parser.add_argument('--output', type=Path, required=True)
-parser.add_argument('--waffle-sim', type=Path, required=True, help='waffle-mpx-lyrical/sim (ros_io.py 위치)')
+parser.add_argument('--isaac-bridge', type=Path, default=Path(__file__).resolve().parent / 'isaac_bridge',
+                    help='Isaac 센서·명령 브리지 폴더 (ros_io.py 위치)')
 parser.add_argument('--scenario', type=Path, required=True)
 parser.add_argument('--objects', type=Path, default=Path(__file__).with_name('objects.json'))
 parser.add_argument('--headless', action='store_true')
@@ -40,8 +41,8 @@ from pxr import Gf, PhysxSchema, Sdf, Usd, UsdGeom, UsdLux, UsdPhysics, UsdShade
 from isaacsim.asset.importer.urdf import URDFImporter, URDFImporterConfig  # noqa: E402
 from isaacsim.core.experimental.prims import Articulation  # noqa: E402
 
-sys.path.insert(0, str(args.waffle_sim.resolve()))
-from ros_io import RosIO  # noqa: E402  (upstream)
+sys.path.insert(0, str(args.isaac_bridge.resolve()))
+from ros_io import RosIO  # noqa: E402  (sim/isaac_bridge)
 
 SCENARIO = json.loads(args.scenario.read_text())
 SHAPES = json.loads(args.objects.read_text())

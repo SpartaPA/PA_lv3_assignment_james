@@ -49,7 +49,7 @@ TEST_F(Config, GraspCellsReachable)
   const MissionParams p = load();
   const auto model = rk::RobotModel::from_urdf_file(TEST_URDF);
   const rk::ArmKinematics arm(model);
-  const rk::KeepOut keep(model, {"base_link", "camera_link"}, p.keepout_margin_m);
+  const rk::KeepOut keep(model, {"base_link"}, p.keepout_margin_m);
   GraspCheckParams gp;
   gp.floor_clearance = p.floor_clearance_m;
   gp.tip_floor_clearance = p.tip_floor_clearance_m;
@@ -68,7 +68,7 @@ TEST_F(Config, GraspCheckRejectsBadCells)
 {
   const auto model = rk::RobotModel::from_urdf_file(TEST_URDF);
   const rk::ArmKinematics arm(model);
-  const rk::KeepOut keep(model, {"base_link", "camera_link"}, 0.02);
+  const rk::KeepOut keep(model, {"base_link"}, 0.02);
   GraspCheckParams gp;
   // 차체 안
   EXPECT_NE(check_grasp_cell(arm, keep, {-0.05, 0.0, 0.033}, M_PI / 2, 0.066, gp).find("base_link"), std::string::npos);
@@ -83,7 +83,7 @@ TEST_F(Config, ObjectEndMustClearBody)
   // 시뮬레이션에서 확인된 문제: 중심을 y=0.215 에 두면 페트(0.205 m) 로봇 쪽 끝이 차체·바퀴와 겹친다
   const auto model = rk::RobotModel::from_urdf_file(TEST_URDF);
   const rk::ArmKinematics arm(model);
-  const rk::KeepOut keep(model, {"base_link", "camera_link"}, 0.025);
+  const rk::KeepOut keep(model, {"base_link"}, 0.025);
   GraspCheckParams gp;
   ClassParams pet;
   pet.grasp_cell = {-0.06, 0.215};

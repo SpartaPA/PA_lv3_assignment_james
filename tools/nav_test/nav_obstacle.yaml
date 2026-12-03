@@ -6,7 +6,7 @@
 #   {value: X, source: "..."}             설정 파일에서 찾은 값 또는 팀 리뷰에서 정한 값 (출처 표시)
 #   {value: TBD, proposed: X, ...}        팀이 정할 값. 판정은 proposed 로 계산하고 결과에 provisional 표시
 # 출처 약어:
-#   nav2.yaml  = waffle-mpx-lyrical@9fbf0c1 turtlebot3_manipulation_bringup/config/nav2.yaml (waffle.repos 고정)
+#   nav2.yaml  = ros2/turtlebot3_manipulation_bringup/config/nav2.yaml (저장소 안)
 #   nav.launch = ros2/recycle_bringup/launch/navigation.launch.py
 #   리뷰       = 2026-12-02 팀 리뷰 (Safety Reviewer · Devil's Advocate) 결정
 
@@ -50,7 +50,7 @@ footprint:
   source: "nav2.yaml local_costmap/global_costmap footprint (팔 접은 상태)"
 
 # ── LiDAR 위치 (base_link → base_scan). 스캔 점을 base_link 로 옮길 때
-lidar_offset: {x: -0.024, y: 0.0, yaw: 0.0, source: "models/robot/turtlebot3_manipulation_9fbf0c1.urdf scan_joint"}
+lidar_offset: {x: -0.024, y: 0.0, yaw: 0.0, source: "models/robot/turtlebot3_manipulation_wrist_d435.urdf scan_joint"}
 
 # ── 기록 토픽. 바퀴 명령 단계: controller/behavior → /cmd_vel_nav → velocity_smoother → /cmd_vel_smoothed
 #    → collision_monitor → /cmd_vel → Safety Gate → /safety/cmd_vel_out

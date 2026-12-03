@@ -1,6 +1,6 @@
 // 클래스별 grasp_cell 이 팔로 집을 수 있는 곳인지 시작 시 검사한다.
 // tools/analysis/reach_fov.py 의 reachable() 과 같은 조건: IK 해가 있고, 목표점(물체 반지름 포함)이
-// KeepOut(base_link, camera_link) 밖이고, ArmKinematics::collision (Safety Gate·arm_planner 와 같은 판정:
+// KeepOut(base_link) 밖이고, ArmKinematics::collision (Safety Gate·arm_planner 와 같은 판정:
 // 링크 원점·tip·손가락 끝 바닥 여유, link3→tip·손가락 선분이 KeepOut 밖) 을 통과하는 해가 있는가.
 #pragma once
 

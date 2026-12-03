@@ -3,7 +3,7 @@
 #
 #   ROS_DOMAIN_ID   기본 11 (이 저장소 관리자 기준). 같은 네트워크에서 다른 사람 로봇과
 #                   섞이지 않게 각자 다른 값을 쓰세요. 예: export ROS_DOMAIN_ID=23
-#   WAFFLE_WS       waffle-mpx-lyrical 를 빌드한 colcon 워크스페이스 (install/ 가 있는 곳)
+#   WAFFLE_WS       이 저장소를 빌드한 colcon 워크스페이스 (install/ 가 있는 곳)
 
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-11}"
 export ROS_AUTOMATIC_DISCOVERY_RANGE="${ROS_AUTOMATIC_DISCOVERY_RANGE:-SUBNET}"

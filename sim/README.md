@@ -21,7 +21,7 @@ Isaac Sim 파이썬은 Lyrical rclpy 로 바로 통신합니다 (upstream README
 
 ## 처음 한 번
 
-설치는 저장소 README 의 "설치" 대로 (`~/lv3_ws` 에 clone · `vcs import` · `colcon build` · `ollama pull`).
+설치는 저장소 README 의 "설치" 대로 (`~/lv3_ws` 에 clone · `colcon build` · `ollama pull`). 로봇 모델·드라이버·Isaac 브리지·VLA 실행기도 저장소 안에 있다.
 경로가 다르면 `sim/sim.env` 를 고칩니다. 개인 값만 바꾸려면 같은 변수를 `sim/sim.local.env` 에 적습니다 (git 에 안 올라감).
 
 | 변수 | 기본값 | 뜻 |

@@ -44,7 +44,7 @@ if(BUILD_TESTING)
   ament_add_gtest(test_checks test/test_checks.cpp)
   target_link_libraries(test_checks safety_checks)
   target_compile_definitions(test_checks PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_9fbf0c1.urdf")
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_wrist_d435.urdf")
 
   # 노드 수준: 실제 safety_gate 실행 파일 + 가짜 컨트롤러 (ROS_DOMAIN_ID 격리)
   find_package(ament_cmake_ros REQUIRED)
@@ -52,7 +52,7 @@ if(BUILD_TESTING)
     TIMEOUT 180
     ENV
       "GATE_EXE=$<TARGET_FILE:safety_gate>"
-      "TEST_URDF=${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_9fbf0c1.urdf")
+      "TEST_URDF=${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_wrist_d435.urdf")
 endif()
 
 ament_package()

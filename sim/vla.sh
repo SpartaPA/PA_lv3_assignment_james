@@ -27,7 +27,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/common.sh"   # 실행 방식, ros_sh, ROS_WS·ROS_WORK, VLM_MODEL
 LAB="${ISAAC_CONTAINER:-isaac-lab-base}"
 OLLAMA="$OLLAMA_URL"
-UPSTREAM="$ROS_WS/src/waffle-mpx-lyrical/learning"
+UPSTREAM="$(dirname "$HERE")/learning"   # 저장소 안 VLA 실행기·체크포인트
 LEARNING_DEPS="${LEARNING_DEPS:-$ROS_WS/.learning-deps}"   # native: upstream 이 추가 패키지를 두는 곳
 HF_MODEL=models--HuggingFaceTB--SmolVLM2-500M-Video-Instruct   # upstream policy.py MODEL (rev 4cde9d2)
 
@@ -77,7 +77,7 @@ if [ "$SETUP" = 1 ] && [ "$SIM_MODE" = native ]; then
   echo "  1) Isaac Lab venv(sim.env 의 VLA_PYTHON=$VLA_PYTHON)에: \$VLA_PYTHON -m pip install -r $UPSTREAM/requirements.txt"
   echo "     (또는 upstream 처럼 $LEARNING_DEPS 에 설치하고 PYTHONPATH 로)"
   echo "  2) SmolVLM2-500M-Video-Instruct (rev 4cde9d2, 약 2 GB) 를 Hugging Face 캐시에 — 첫 실행 때 자동으로 받거나 미리 받기"
-  echo "  3) 체크포인트는 upstream 에 들어 있음: $UPSTREAM/checkpoints/waffle-hf-vla.pt"
+  echo "  3) 체크포인트는 저장소에 들어 있음: $UPSTREAM/checkpoints/waffle-hf-vla.pt"
   exit 0
 fi
 if [ "$SETUP" = 1 ]; then
@@ -103,7 +103,7 @@ if [ "$SIM_MODE" = native ]; then
   PYTHONPATH="$LEARNING_DEPS:${PYTHONPATH:-}" "$VLA_PYTHON" -c "import torch, transformers" 2>/dev/null \
     || { echo "$VLA_PYTHON 에서 torch·transformers 를 못 읽음 — sim/vla.sh --setup 안내 참고" >&2; exit 1; }
   [ -f "$UPSTREAM/checkpoints/waffle-hf-vla.pt" ] \
-    || { echo "체크포인트 없음: $UPSTREAM/checkpoints/waffle-hf-vla.pt (vcs import 로 upstream 을 받았나?)" >&2; exit 1; }
+    || { echo "체크포인트 없음: $UPSTREAM/checkpoints/waffle-hf-vla.pt (저장소 learning/checkpoints)" >&2; exit 1; }
   OFFLINE=0; [ -d "${HF_HUB_CACHE:-$HOME/.cache/huggingface/hub}/$HF_MODEL" ] && OFFLINE=1
 else
   docker exec "$ROSC" test -d /root/vla_py/torch -a -d "/root/.cache/huggingface/hub/$HF_MODEL" \
