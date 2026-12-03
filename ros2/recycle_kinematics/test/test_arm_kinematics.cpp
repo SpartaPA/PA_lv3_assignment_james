@@ -22,12 +22,13 @@ RobotModel * Kinematics::model = nullptr;
 
 TEST_F(Kinematics, LimitsMatchPinnedMain)
 {
-  // b2d407c + 팀 URDF(12-02). joint4 하한만 손목 D435 브라켓 때문에 -1.30 (이전 -pi*0.57)
+  // b2d407c + 팀 URDF(12-02). joint4 하한은 손목 D435 브라켓 때문에 -1.30 (이전 -pi*0.57)
+  // joint2 하한·joint3 상한은 12-03 토크 OFF 휴식 자세(-2.085, 1.517)까지 넓힘 (KNOWN_ISSUES #4)
   EXPECT_NEAR(*model->joint("joint1").lower, -M_PI * 0.9, 1e-9);
-  EXPECT_NEAR(*model->joint("joint2").lower, -M_PI * 0.57, 1e-9);
+  EXPECT_NEAR(*model->joint("joint2").lower, -2.15, 1e-9);
   EXPECT_NEAR(*model->joint("joint2").upper, M_PI * 0.5, 1e-9);
   EXPECT_NEAR(*model->joint("joint3").lower, -M_PI * 0.3, 1e-9);
-  EXPECT_NEAR(*model->joint("joint3").upper, M_PI * 0.44, 1e-9);
+  EXPECT_NEAR(*model->joint("joint3").upper, 1.65, 1e-9);
   EXPECT_NEAR(*model->joint("joint4").lower, -1.30, 1e-9);
   EXPECT_NEAR(*model->joint("joint4").upper, M_PI * 0.65, 1e-9);
 }
