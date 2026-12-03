@@ -28,6 +28,32 @@ Eigen::Vector2d planar(const std::vector<const Joint *> & joints)
   return {sum.x(), sum.z()};
 }
 
+// center 기준 크기 size 상자의 여섯 면을 step 이하 간격 격자로 샘플 (모서리·꼭짓점 포함, 중복 점은 허용)
+std::vector<Eigen::Vector3d> box_surface(const Eigen::Isometry3d & center, const Eigen::Vector3d & size, double step)
+{
+  std::array<int, 3> n{};
+  for (int i = 0; i < 3; ++i) {
+    n[i] = std::max(1, static_cast<int>(std::ceil(size[i] / step)));
+  }
+  const Eigen::Vector3d half = size / 2.0;
+  std::vector<Eigen::Vector3d> out;
+  for (int axis = 0; axis < 3; ++axis) {
+    const int u = (axis + 1) % 3, v = (axis + 2) % 3;
+    for (double sign : {-1.0, 1.0}) {
+      for (int i = 0; i <= n[u]; ++i) {
+        for (int k = 0; k <= n[v]; ++k) {
+          Eigen::Vector3d p;
+          p[axis] = sign * half[axis];
+          p[u] = -half[u] + size[u] * i / n[u];
+          p[v] = -half[v] + size[v] * k / n[v];
+          out.push_back(center * p);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 JointValues IkSolution::values() const
@@ -88,6 +114,24 @@ ArmKinematics::ArmKinematics(const RobotModel & model, std::string base, std::st
     const Joint & g = model_.joint("gripper_left_joint");
     has_fingers_ = true;
     finger_origin_ = model_.fk("link5", g.child, {{g.name, g.upper.value_or(0.0)}}).translation();
+  }
+  // 손목 카메라·브라켓: link5 에 고정 관절로만 이어진 링크만 (차체에 단 카메라나 손가락처럼 움직이는 링크는 제외)
+  auto rigid_on_link5 = [this](const std::string & link) {
+      try {
+        const auto ch = model_.chain("link5", link);  // link5 의 자손이 아니면 throw
+        return std::none_of(ch.begin(), ch.end(), [](const Joint * j) {return j->movable();});
+      } catch (const std::runtime_error &) {
+        return false;
+      }
+    };
+  for (const Box & box : model_.boxes()) {
+    if (box.link != "link5" && rigid_on_link5(box.link)) {
+      wrist_boxes_.push_back({box.link, model_.fk("link5", box.link) * box.origin, box.size});
+    }
+  }
+  if (rigid_on_link5("wrist_bracket")) {
+    has_bracket_ = true;
+    bracket_frame_ = model_.fk("link5", "wrist_bracket");
   }
 }
 
@@ -187,6 +231,26 @@ std::vector<std::vector<Eigen::Vector3d>> ArmKinematics::finger_outline(
   return out;
 }
 
+std::vector<std::pair<std::string, std::vector<Eigen::Vector3d>>> ArmKinematics::wrist_outline(
+  const JointValues & q, const ArmCollisionConfig & c) const
+{
+  std::vector<std::pair<std::string, std::vector<Eigen::Vector3d>>> out;
+  if (wrist_boxes_.empty() && !has_bracket_) {
+    return out;
+  }
+  const Eigen::Isometry3d t = model_.fk(base_, "link5", q);
+  const double step = c.segment_step > 1e-4 ? c.segment_step : 1e-4;
+  for (const auto & b : wrist_boxes_) {
+    out.emplace_back(b.name, box_surface(t * b.center, b.size, step));
+  }
+  if (has_bracket_) {
+    Eigen::Isometry3d center = bracket_frame_;
+    center.translate((c.wrist_bracket_lo + c.wrist_bracket_hi) / 2.0);
+    out.emplace_back("wrist_bracket", box_surface(t * center, c.wrist_bracket_hi - c.wrist_bracket_lo, step));
+  }
+  return out;
+}
+
 std::string ArmKinematics::collision(const JointValues & q, const KeepOut * keepout, const ArmCollisionConfig & c) const
 {
   auto fmt = [](double v) {
@@ -196,6 +260,7 @@ std::string ArmKinematics::collision(const JointValues & q, const KeepOut * keep
     };
   const auto pts = link_points(q);  // link2, link3, link4, link5, tip
   const auto fingers = finger_outline(q, c);
+  const auto wrist = wrist_outline(q, c);
   for (const auto & [link, p] : pts) {
     const double clearance = link == tip_ ? c.tip_floor_clearance : c.floor_clearance;
     if (p.z() < clearance) {
@@ -206,6 +271,13 @@ std::string ArmKinematics::collision(const JointValues & q, const KeepOut * keep
     for (const auto & p : line) {
       if (p.z() < c.finger_floor_clearance) {
         return "손가락이 바닥 여유 " + fmt(c.finger_floor_clearance) + " m 아래 (z=" + fmt(p.z()) + ")";
+      }
+    }
+  }
+  for (const auto & [name, surface] : wrist) {
+    for (const auto & p : surface) {
+      if (p.z() < c.wrist_floor_clearance) {
+        return "손목 " + name + " 이(가) 바닥 여유 " + fmt(c.wrist_floor_clearance) + " m 아래 (z=" + fmt(p.z()) + ")";
       }
     }
   }
@@ -232,6 +304,17 @@ std::string ArmKinematics::collision(const JointValues & q, const KeepOut * keep
       const std::string hit = keepout->hit(p, s.radius);
       if (!hit.empty()) {
         return s.name + " 선분이 " + hit + " 상자와 충돌 (" + fmt(p.x()) + ", " + fmt(p.y()) + ", " + fmt(p.z()) + ")";
+      }
+    }
+  }
+  // 손목 윤곽도 표면 점: 손가락과 같은 방식으로 margin 을 wrist_keepout_margin 으로 바꿔 비교
+  const double wrist_radius = c.wrist_keepout_margin - keepout->margin();
+  for (const auto & [name, surface] : wrist) {
+    for (const auto & p : surface) {
+      const std::string hit = keepout->hit(p, wrist_radius);
+      if (!hit.empty()) {
+        return "손목 " + name + " 윤곽이 " + hit + " 상자와 충돌 (" + fmt(p.x()) + ", " + fmt(p.y()) + ", " +
+               fmt(p.z()) + ")";
       }
     }
   }

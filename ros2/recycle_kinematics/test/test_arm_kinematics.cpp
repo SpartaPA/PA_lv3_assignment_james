@@ -2,7 +2,10 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdint>
+#include <fstream>
 #include <random>
+#include <sstream>
 
 #include "recycle_kinematics/arm_kinematics.hpp"
 
@@ -209,4 +212,118 @@ TEST_F(Collision, LinkSegmentThroughKeepOut)
   EXPECT_NE(why.find("base_link"), std::string::npos) << why;
   // keepout 없이 보면 바닥은 통과
   EXPECT_EQ(arm->collision(q, nullptr, cfg), "");
+}
+
+// 손목 D435 + 브라켓 (팀 URDF 12-02). 링크 중심선·손가락 윤곽만 보던 판정은 link5 위 약 6 cm 의 카메라를 몰랐다.
+class WristCollision : public Collision
+{
+protected:
+  // 손목 윤곽 검사만 끈 설정 (바닥 여유 음수, keepout radius 를 크게 음수) — 다른 판정은 그대로
+  recycle_kinematics::ArmCollisionConfig no_wrist() const
+  {
+    auto off = cfg;
+    off.wrist_floor_clearance = -1.0;
+    off.wrist_keepout_margin = -1.0;
+    return off;
+  }
+  static JointValues pose(double q1, double q2, double q3, double q4)
+  {
+    return {{"joint1", q1}, {"joint2", q2}, {"joint3", q3}, {"joint4", q4}};
+  }
+};
+
+TEST_F(WristCollision, OutlineFromUrdf)
+{
+  // camera_link 의 box 충돌형상 (URDF) 과 wrist_bracket 경계 상자, 두 개
+  const auto wrist = arm->wrist_outline(pose(0, -1.0, 0.7, 0.3), cfg);
+  ASSERT_EQ(wrist.size(), 2u);
+  EXPECT_EQ(wrist[0].first, "camera_link");
+  EXPECT_EQ(wrist[1].first, "wrist_bracket");
+  // 카메라 상자 표면 점 사이 최대 거리 = 상자 대각선 (d435.urdf.xacro 25.05 x 90 x 25 mm)
+  double diag = 0.0;
+  for (const auto & p : wrist[0].second) {
+    for (const auto & r : wrist[0].second) {
+      diag = std::max(diag, (p - r).norm());
+    }
+  }
+  EXPECT_NEAR(diag, Eigen::Vector3d(0.02505, 0.09, 0.025).norm(), 1e-9);
+}
+
+TEST_F(WristCollision, BracketBoxMatchesStl)
+{
+  // ArmCollisionConfig 의 브라켓 경계 상자는 URDF 충돌 메시 project3_wrist.stl (이진 STL, mm) 꼭짓점 min/max
+  std::ifstream in(TEST_WRIST_STL, std::ios::binary);
+  ASSERT_TRUE(in.good()) << TEST_WRIST_STL;
+  char header[80];
+  uint32_t n = 0;
+  in.read(header, 80);
+  in.read(reinterpret_cast<char *>(&n), 4);
+  ASSERT_GT(n, 0u);
+  Eigen::Vector3d lo = Eigen::Vector3d::Constant(1e9), hi = Eigen::Vector3d::Constant(-1e9);
+  for (uint32_t t = 0; t < n; ++t) {
+    float f[12];
+    uint16_t attr = 0;
+    in.read(reinterpret_cast<char *>(f), sizeof(f));
+    in.read(reinterpret_cast<char *>(&attr), 2);
+    ASSERT_TRUE(in.good());
+    for (int v = 1; v <= 3; ++v) {  // f[0..2] 은 법선
+      const Eigen::Vector3d p(f[3 * v], f[3 * v + 1], f[3 * v + 2]);
+      lo = lo.cwiseMin(p * 0.001);
+      hi = hi.cwiseMax(p * 0.001);
+    }
+  }
+  EXPECT_TRUE(lo.isApprox(cfg.wrist_bracket_lo, 1e-6)) << lo.transpose();
+  EXPECT_TRUE(hi.isApprox(cfg.wrist_bracket_hi, 1e-6)) << hi.transpose();
+}
+
+TEST_F(WristCollision, NormalPosesClear)
+{
+  // 운반 자세·바닥 보기 자세: 손목은 차체·바닥과 멀다 (손목 판정을 켜도 통과)
+  for (double yaw : {0.0, 1.57, -1.57}) {
+    EXPECT_EQ(arm->collision(pose(yaw, -1.0, 0.7, 0.3), keep.get(), cfg), "") << yaw;
+    EXPECT_EQ(arm->collision(pose(yaw, -0.6, 0.3, 0.8), keep.get(), cfg), "") << yaw;
+  }
+}
+
+TEST_F(WristCollision, CameraIntoBodyRejected)
+{
+  // 손목을 안쪽으로 꺾어 (joint4 1.6~2.0) 손끝이 차체 쪽을 보는 자세: 링크 선분·손가락은 keepout 밖인데
+  // link5 위 카메라가 차체 상자 안으로 들어간다 (전에는 통과). planner 여유(0.025)로도 손목 외 판정은 통과
+  recycle_kinematics::KeepOut planner_keep(*model, {"base_link"}, 0.025);
+  for (const auto & q : {pose(0, 0.5, 0.96, 1.6), pose(0, -0.7, 1.56, 2.0)}) {
+    EXPECT_EQ(arm->collision(q, keep.get(), no_wrist()), "");
+    EXPECT_EQ(arm->collision(q, &planner_keep, no_wrist()), "");
+    const std::string why = arm->collision(q, keep.get(), cfg);
+    EXPECT_NE(why.find("손목 camera_link"), std::string::npos) << why;
+    EXPECT_NE(why.find("base_link"), std::string::npos) << why;
+  }
+}
+
+TEST_F(WristCollision, CameraBelowFloorRejected)
+{
+  // 앞으로 숙이고 손목을 꺾은 자세: link2~tip·손가락은 바닥 위인데 카메라 아래 모서리가 바닥 밑 (z < 0).
+  // (이 자세는 link4→link5 가 차체 상자에도 걸려, keepout 을 켜면 그쪽이 먼저 걸린다 — 바닥 판정만 보려고 keepout 없이)
+  const auto q = pose(0, 1.3, 0.06, 1.5);
+  EXPECT_EQ(arm->collision(q, nullptr, no_wrist()), "");
+  const std::string why = arm->collision(q, nullptr, cfg);
+  EXPECT_NE(why.find("손목 camera_link"), std::string::npos) << why;
+  EXPECT_NE(why.find("바닥"), std::string::npos) << why;
+}
+
+TEST_F(WristCollision, NoWristCameraNoExtraPoints)
+{
+  // 손목 카메라가 팔에 없으면 (wrist_d435:=false 처럼 차체에 단 경우) 추가 점 없이 기존 동작
+  std::ifstream in(TEST_URDF);
+  std::stringstream ss;
+  ss << in.rdbuf();
+  std::string xml = ss.str();
+  const std::string from = "<parent link=\"link5\"/>\n    <child link=\"wrist_bracket\"/>";
+  const auto at = xml.find(from);
+  ASSERT_NE(at, std::string::npos);
+  xml.replace(at, from.size(), "<parent link=\"base_link\"/>\n    <child link=\"wrist_bracket\"/>");
+  const RobotModel body_cam = RobotModel::from_urdf_string(xml);
+  ArmKinematics plain(body_cam);
+  const auto q = pose(0, 0.5, 0.96, 1.6);
+  EXPECT_TRUE(plain.wrist_outline(q, cfg).empty());
+  EXPECT_EQ(plain.collision(q, keep.get(), cfg), "");
 }
