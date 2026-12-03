@@ -32,6 +32,7 @@ setup(
         'console_scripts': [
             'scan_filter = recycle_navigation.scan_filter:main',
             'footprint_marker = recycle_navigation.footprint_marker:main',
+            'auto_localize = recycle_navigation.auto_localize:main',
         ],
     },
 )

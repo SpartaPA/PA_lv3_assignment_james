@@ -6,8 +6,8 @@ Nav2 실행: 저장한 지도(map)로 위치 추정(AMCL) + 경로 계획 + 주�
   ros2 launch turtlebot3_manipulation_bringup robot.launch.py project3_cameras:=true
 노트북 (ROS_DOMAIN_ID, ROS_STATIC_PEERS=<Pi IP> 맞춘 터미널):
   ros2 launch recycle_navigation navigation.launch.py map:=<지도.yaml> rviz:=true
-로봇을 SLAM 출발 자리·방향에 두면 초기 위치 (0, 0, 0) 그대로 맞다.
-다른 곳에 두었으면 x/y/yaw 인자를 주거나 RViz의 '2D Pose Estimate'로 알려 준다.
+로봇을 어디에 두든 auto_localize가 스캔을 지도에 맞춰 위치를 찾는다 (경기장이 대칭이라 후보가
+둘이면 지난번 위치, 처음이면 x/y/yaw 인자에 가까운 쪽). 못 찾으면 RViz '2D Pose Estimate'로 알려 준다.
 """
 import os
 from pathlib import Path
@@ -107,6 +107,17 @@ def start(context):
     actions.append(Node(package='recycle_navigation', executable='scan_filter', output='screen',
                         parameters=[{'use_sim_time': sim}]))
 
+    # 브링업 때 스캔을 지도 전체에 맞춰 위치를 찾아 AMCL에 알린다 (auto_localize.py).
+    # 경기장이 대칭이라 후보가 둘이면 지도별로 저장한 마지막 위치(없으면 x/y/yaw)에 가까운 쪽
+    if arg('auto_localize').lower() == 'true':
+        pose_file = (Path.home() / '.ros/recycle_navigation'
+                     / f'last_pose_{Path(arg("map")).stem}{"_sim" if sim else ""}.yaml')
+        actions.append(Node(package='recycle_navigation', executable='auto_localize',
+                            output='screen',
+                            parameters=[{'use_sim_time': sim, 'pose_file': str(pose_file),
+                                         'x': float(arg('x')), 'y': float(arg('y')),
+                                         'yaw': float(arg('yaw'))}]))
+
     # RViz용 로봇 크기·padding 표시 (/robot_footprint, footprint_marker.py)
     actions.append(Node(package='recycle_navigation', executable='footprint_marker',
                         output='screen',
@@ -142,6 +153,9 @@ def generate_launch_description():
                                           '클수록 장애물에서 멀리 돈다 (2 → 0.15 m, 4 → 0.30 m, 8 → 0.31 m)'),
         DeclareLaunchArgument('footprint_padding', default_value='0.03',
                               description='footprint 여유 (m). costmap 하늘색 띠 = 0.125 m + 이 값'),
+        DeclareLaunchArgument('auto_localize', default_value='true',
+                              description='브링업 때 라이다로 지도 위 위치 자동 찾기. '
+                                          '대칭 후보는 마지막 위치(없으면 x/y/yaw)에 가까운 쪽'),
         DeclareLaunchArgument('rviz', default_value='false'),
         OpaqueFunction(function=start),
     ])
