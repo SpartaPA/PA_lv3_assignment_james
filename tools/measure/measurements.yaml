@@ -39,7 +39,7 @@ robot:
   wheel_diameter_mm: 64
   # 바퀴(타이어 포함)의 실제 바깥지름. 64 mm가 실측값이 아니라면 다시 측정한다.
 
-  wheel_center_distance_mm: 282
+  wheel_center_distance_mm: 289   # 2026-12-03 재측정: 바퀴 바깥면 사이 305 − 바퀴 폭 16 (이전 기입 282). 바닥 점 방식 285·286·290 과도 일치
   # 왼쪽 구동 바퀴 회전축 중심부터 오른쪽 구동 바퀴 회전축 중심까지 거리.
   # 바깥면 간격으로 계산한다면 양쪽 바퀴 두께의 합을 뺀다.
 
@@ -63,6 +63,12 @@ robot:
 
   robot_mass_g: 2550
   # 배터리·센서·매니퓰레이터를 포함한 로봇 전체 무게. 참고 기록이다.
+
+  # 부품 무게 (2026-12-03 실측, 참고 기록 — 검증 프로그램은 읽지 않음)
+  #   D435 카메라 단독                     71 g
+  #   D435 + 나사 + 손목 브라켓             84 g   (URDF wrist_bracket 은 PLA 100 % 가정 28 g → 실제 브라켓+나사 약 13 g)
+  #   매니퓰레이터 단독                     650 g
+  #   매니퓰레이터 + 카메라 + 나사 + 브라켓  750 g
 
 
 # ------------------------------------------------------------
@@ -90,10 +96,16 @@ wrist_camera:
   pitch_down_deg: null
   # [직접 측정] 카메라가 수평 기준 아래로 기울어진 각도. 수평 0°, 아래 30°면 +30°.
 
-  depth_min_mm: null
+  depth_min_mm: 154   # 2026-12-03 실측 (640x480, 무늬 판, 세 번 접근 모두 157~163 mm 에서 유효 0 %)
   # [ROS 측정] measure_ros.py depth로 확인한 D435 최소 깊이 측정 거리(mm).
 
-  depth_samples: []
+  depth_samples:
+  # 2026-12-03 실측. 바닥 보는 자세, 물체 = 초코에몽 팩 (45 x 33 mm, 넓은 면이 로봇 정면).
+  # 줄자: 바퀴 중심 아래 L·R (w 285) 과 팩 밑면 가운데의 거리 → x·y 계산 후 앞면으로 x −16.5 mm 보정.
+  # 원자료 (C–로봇왼쪽바퀴, C–로봇오른쪽바퀴): C1 295·315, C2 270·425, C3 360·270 mm
+    - {tape_x_mm: 252, tape_y_mm: 21, cam_mm: [-1.3, -2.9, 360.0], frame: camera_color_optical_frame, joints: [0.0000, -0.5952, 0.3344, 0.8023]}
+    - {tape_x_mm: 249, tape_y_mm: 189, cam_mm: [-137.6, -3.0, 376.0], frame: camera_color_optical_frame, joints: [0.0000, -0.5952, 0.3344, 0.8023]}
+    - {tape_x_mm: 250, tape_y_mm: -99, cam_mm: [121.2, -2.7, 338.0], frame: camera_color_optical_frame, joints: [-0.0015, -0.5952, 0.3344, 0.8023]}
   # [ROS 측정 + 직접 측정] 카메라 위치 측정 정확도 확인. 최소 3곳 권장(약 0.5, 0.7, 1.0 m).
   # 1) 바닥에 물체 위치를 표시한다.
   # 2) base_footprint 원점 기준 실제 물체 X/Y를 줄자로 측정한다.
@@ -119,13 +131,13 @@ wrist_camera:
 # LiDAR 회전 중심은 외장 케이스 모서리가 아니라 실제 회전 중심이다.
 
 lidar:
-  center_x_mm: null
+  center_x_mm: -30   # 2026-12-03 재측정 (LiDAR 를 URDF 위치로 옮긴 뒤): 덮개 중심 → L–R 선 직각 30 mm 뒤, 좌우 약 -3 mm. URDF -24
   # [직접 측정] base_footprint 원점에서 LiDAR 회전 중심까지 앞뒤 거리. 뒤쪽이면 -.
 
-  center_z_mm: null
+  center_z_mm: 145   # 2026-12-03 실측: 레이저 창 플라스틱 아래 끝 135, LiDAR 맨 위 155 → 가운데 약 145 (±5). URDF 132
   # [직접 측정] 바닥에서 LiDAR 레이저가 나오는 창의 높이 중앙까지.
 
-  yaw_offset_deg: null
+  yaw_offset_deg: 1.9   # 2026-12-03 실측 (생수병을 차체 앞 양 모서리에서 같은 거리로 맞춤, LiDAR 에서 547 mm). 이전 -5.1·-9.4 는 물체가 중심선에서 벗어난 값
   # [ROS 측정] 로봇 정면에 물체를 놓았을 때 scan 데이터에서 보이는 각도.
   # measure_ros.py scan으로 확인하고 부호까지 그대로 기록한다.
   # 센서 케이스 각도를 재는 것이 아니라 정면 물체가 scan에서 나타나는 각도다.
@@ -138,10 +150,10 @@ lidar:
 # 외장 케이스 모서리가 아니라 실제 회전축 중심을 기준으로 잰다.
 
 arm:
-  joint1_x_mm: null
+  joint1_x_mm: -94   # 2026-12-03 실측 (바닥 점: L–R 286, J–왼쪽바퀴 153, J–오른쪽바퀴 190 mm). URDF -92
   # base_footprint 원점에서 첫 번째 관절 회전축 중심까지 앞뒤 거리. 뒤쪽이면 -.
 
-  joint1_y_mm: null
+  joint1_y_mm: 0   # 2026-12-03 실측: 모터 양옆 상판 여백 왼쪽 116 / 오른쪽 116 mm (모터 폭 약 26 mm) → 중심. (바닥 점 방식 +22 는 J 점 불확실로 버림)
   # 로봇 중앙선에서 첫 번째 관절 회전축 중심까지 좌우 거리. 왼쪽 +, 오른쪽 -.
 
 
@@ -153,7 +165,13 @@ arm:
 # 모든 상태에서 손가락 끝부분의 같은 위치를 측정한다.
 
 gripper:
-  samples: []
+  samples:
+  # 2026-12-03 실측 (Gate 로 0.019 / 0.010 / 0.000 명령 후 measure_ros.py gripper, 손끝 쪽 안쪽 간격 캘리퍼스).
+  # 첫 입력 68 mm 는 그리퍼가 열리기 전 값(-0.0130)과 짝지어져 제외. -0.010 (끝까지 닫힘) 간격은 미입력.
+    - {joint_m: 0.0191, inner_gap_mm: 59}
+    - {joint_m: 0.0101, inner_gap_mm: 40}
+    - {joint_m: 0.0000, inner_gap_mm: 22}
+    - {joint_m: -0.0100, inner_gap_mm: 18}   # 끝까지 닫힘: 0.000 → -0.010 에서 4 mm 만 좁아짐 (손가락이 더 안 닫힘, 확인 필요)
   # [ROS 측정 + 직접 측정]
   # joint_m = measure_ros.py gripper에서 읽은 관절값
   # inner_gap_mm = 양쪽 손가락 안쪽 면 사이 실제 간격(mm)
@@ -163,7 +181,7 @@ gripper:
   # - {joint_m: 0.010, inner_gap_mm: 50.0}
   # - {joint_m: 0.002, inner_gap_mm: 30.0}
 
-  finger_width_mm: null
+  finger_width_mm: 7.5   # 2026-12-03 실측 (안쪽 접촉면 → 바깥면)
   # [직접 측정 / 참고] 손가락 한쪽의 두께(안쪽 접촉면부터 바깥면까지).
   # 현재 검증 프로그램의 판정 계산에는 사용하지 않고 참고용으로 기록한다.
 
@@ -205,31 +223,31 @@ odometry:
 
 objects:
   can:
-    diameter_mm: null
+    diameter_mm: 50   # 코카콜라 250 ml 캔, 2026-12-03 실측 (발제 에셋 can_slim 53)
     # 캔 몸통에서 가장 넓은 부분의 지름.
-    height_mm: null
+    height_mm: 130
     # 캔 바닥부터 윗면까지 높이.
-    mass_g: null
+    mass_g: null   # 남은 내용물에 따라 달라져 미측정
     # 캔 전체 무게.
 
   pet:
-    diameter_mm: null
+    diameter_mm: 48   # 포켓몬 몬스터볼 소다 220 ml 몸통 (집는 곳), 2026-12-03 실측. 몸통만 높이 약 120, 오목한 흰 링 지름 25, 맨 위 투명 뚜껑 지름 20
     # 페트병 몸통에서 가장 넓은 부분의 지름.
-    height_mm: null
+    height_mm: 170   # 전체 높이 (투명 뚜껑 포함)
     # 빈 페트병 바닥부터 뚜껑 윗면까지 전체 높이(뚜껑 닫힘).
-    cap_diameter_mm: null
+    cap_diameter_mm: 28   # 빨간 뚜껑
     # 페트병 뚜껑의 바깥지름.
-    mass_g: null
+    mass_g: null   # 남은 내용물에 따라 달라져 미측정
     # 빈 페트병에 뚜껑을 닫은 상태의 무게.
 
   carton:
-    width_mm: null
+    width_mm: 45   # 남양 초코에몽 190 ml, 2026-12-03 실측 (발제 에셋 paper_pack 55x55x95)
     # 상자의 긴 변 길이.
-    depth_mm: null
+    depth_mm: 33
     # 상자의 짧은 변 길이.
-    height_mm: null
+    height_mm: 120
     # 상자 바닥에서 가장 높은 부분까지 높이.
-    mass_g: null
+    mass_g: null   # 남은 내용물에 따라 달라져 미측정
     # 상자 전체 무게.
 
 
