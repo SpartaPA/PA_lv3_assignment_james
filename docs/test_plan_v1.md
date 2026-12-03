@@ -109,8 +109,13 @@ VLM 장면 유형(정상·모호·부재)은 `test_type` 뒤에 붙여 기록한
   (a) VLM 판단 정확도 (유형별), (b) 보류가 필요한 회차에서 이동·팔 차단이 지켜진 비율.
   정상 장면에서 `detector_disagree` 가 나온 비율도 함께 보고한다 (탐지기 쪽 문제 지표).
 - 재계산에 필요한 값은 `vlm_select` 기록에 있다: 후보·제외 후보(`dropped`, `edge_dist_m`)·`vlm_verdict`·`raw_output`·`prompt_sha256`·
-  `request_options`·`model_digest`·`image_sha256`·`capture_stamp`·`final_action`·`hold_reason`. 모델에 보낸 영상은
-  `<run>/vlm/*_select_*.jpg` 와 `/recycle/vlm_select_image/compressed`. 재계산 도구는 tools/metrics 에 [작성 예정].
+  `request_options`·`model_digest`·`image_sha256`·`capture_stamp`·`final_action`·`hold_reason`, 반사 필터 설정
+  (`arena.polygon`·`margin_m`·`conflict_band_m`·`floor_check`·`robot_xy`, `no_depth_hold_frames`). 모델에 보낸 영상은
+  `<run>/vlm/*_select_*.jpg` 와 `/recycle/vlm_select_image/compressed`.
+  재계산: `python3 tools/metrics/recompute_vlm.py <bag> [--runs <회차 뿌리>]` — bag `/mission/run_log` (없으면 회차 폴더
+  `mission.jsonl`) 의 원출력을 vlm_verifier 와 같은 `vlm_core.parse_select`, mission 과 같은 반사 필터·`filter_conflict`·
+  `decide_select` (`ros2 run recycle_mission vlm_recompute`) 에 다시 넣어 `vlm_verdict`·`final_action`·`hold_reason`·`dropped` 와
+  대조한다 (종료 코드 0 일치 · 1 불일치 · 2 입력 없음). `replay_check.py` 도 같은 행을 낸다.
 - 지표: 유형별 정확도 = 최초 판단 정답 회차 수 ÷ 해당 유형 평가용 단위 시험 회차 수 (재관측해도 같은 회차 ID 는 1회).
   유형별 점수 = 유형 배점 × 정답 수 ÷ max(3, 해당 유형 유효 회차 수).
 
@@ -260,7 +265,7 @@ ros2 bag play <bag> --clock                  # use_sim_time:=true 로 판정 코
 
 | 재계산 항목 | 입력 (bag 에 저장된 것) | 사용 코드 | 원 회차와 대조 |
 |---|---|---|---|
-| 대상 선택·보류 | `/recycle/vlm_log` (`vlm_log.jsonl` 원출력) | 미션과 **같은** 판단 규칙 함수 — **작성 예정 (VLM 선택 브랜치 머지 뒤)**: `tools/metrics/recompute_vlm.py` 자리만 있음 | verdict (select/ambiguous/absent), hold_reason |
+| 대상 선택·보류 | `/mission/run_log` `vlm_select` 의 원출력 `raw_output`·후보 위치·반사 필터 설정·ctx (bag 에 없으면 회차 폴더 `mission.jsonl`) | vlm_verifier 와 같은 `vlm_core.parse_select` + 미션과 **같은** `reflection_check`·`select_conflict`·`decide_select`·`require_marked` (`ros2 run recycle_mission vlm_recompute`): `tools/metrics/recompute_vlm.py <bag>` (replay_check 도 부름). 반사 필터 설정이 없는 옛 기록은 mission.yaml 값으로 부분 재계산 | vlm_verdict·vlm_id, final_action·selected_id·hold_reason, 통과·제외 후보(dropped 사유·edge_dist_m), filter_conflict |
 | 명령 전송·거부와 전송값 | `/vla/decision` (bag) 의 `window_open`(역할·관절·pre-grasp·검사값) 과 step 원출력 (현재 관절 상태 `joint_state`·나이·받은 시각 포함), URDF 는 bag `/robot_description` | 어댑터와 **같은** `recycle_vla::decide()`: `ros2 run recycle_vla vla_recompute` (replay_check 가 부름). bag 만으로 완전 재계산. `joint_state` 없는 옛 기록만 부분 재계산 | verdict, check, 성분, sent, 전송값 (허용 차 1e-6) |
 | 완료 판정 | VERIFY 관측 (영상·깊이 또는 기록된 3D 결과), 그리퍼 상태 | VERIFY 판정 함수 [작성 예정] | 성공/실패/미확인, 배치 오차 |
 | 보류 뒤 후속 동작 차단 | `/cmd_vel`, `/navigate_to_pose`·`/arm_task` 액션 status·feedback, `/arm_controller`·`/gripper_controller` 명령, `/joint_states` | `tools/metrics/replay_check.py` (창 = 보류 판정 `run_end.end` ~ min(다음 회차 시작, +`after_s` 초), 보류 전 동작은 정상. 기준값 `tools/metrics/metrics.yaml hold_check`) — 재계산 | 0 아닌 바퀴 명령 0, Nav 목표 수락 0, 팔 명령 0, 관절 움직임 ≤ 기준 |

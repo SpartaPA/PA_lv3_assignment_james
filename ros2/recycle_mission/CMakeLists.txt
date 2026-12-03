@@ -44,6 +44,17 @@ target_link_libraries(mission_manager mission_params target_select_step
 
 install(TARGETS mission_logic mission_params target_select_step ARCHIVE DESTINATION lib LIBRARY DESTINATION lib)
 install(TARGETS mission_manager DESTINATION lib/${PROJECT_NAME})
+
+# VLM 선택 기록 재계산 (run_log vlm_select → 같은 판단 함수 → 재계산값, tools/metrics/recompute_vlm.py 가 대조).
+# recycle_vla 의 vla_recompute 와 같이 JSON 라이브러리가 없으면 이것만 건너뛴다
+find_package(nlohmann_json QUIET)
+if(nlohmann_json_FOUND)
+  add_executable(vlm_recompute src/vlm_recompute_main.cpp)
+  target_link_libraries(vlm_recompute mission_logic nlohmann_json::nlohmann_json)
+  install(TARGETS vlm_recompute DESTINATION lib/${PROJECT_NAME})
+else()
+  message(WARNING "nlohmann_json 없음 → vlm_recompute (VLM 선택 재계산 도구) 를 빌드하지 않음")
+endif()
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)

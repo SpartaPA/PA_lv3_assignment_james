@@ -9,13 +9,15 @@
   재계산    저장된 원출력·원 토픽을 판정 코드에 다시 넣어 판정을 새로 만든 것
             - VLA 후보 판정: vla.jsonl / bag /vla/decision 의 원출력 → 어댑터와 같은 decide() (ros2 run recycle_vla
               vla_recompute) → 기록된 verdict·check·성분·sent·전송값과 대조. 실행 파일이 없으면 건너뜀
+            - VLM 선택·보류: run_log vlm_select 의 원출력 → vlm_core.parse_select + mission 과 같은 판단 함수
+              (ros2 run recycle_mission vlm_recompute, tools/metrics/recompute_vlm.py) → 기록된 vlm_verdict·final_action·
+              hold_reason·dropped 와 대조. 실행 파일이 없으면 건너뜀
             - 보류 뒤 후속 동작 차단: 보류(hold) 회차가 끝난 뒤 after_s 초 안의 원 토픽 /cmd_vel (0 아닌 명령),
               /navigate_to_pose·/arm_task 액션 상태·피드백 (수락된 목표), /arm_controller·/gripper_controller 명령,
               /joint_states 의 관절 움직임 (> metrics.yaml hold_check 값)
   무결성    같은 판정 결과가 두 곳에 똑같이 남았는지 (재계산이 아님): /mission/run_log ↔ mission.jsonl,
             /mission/status ↔ mission.jsonl, /safety/events (Gate 판단, 보조)
   단순 재생  (이 도구는 쓰지 않음 — ros2 bag play 로 본 것은 재현 결과표에 따로 적는다)
-VLM 선택·보류 재계산은 작성 예정 (VLM 선택 브랜치 머지 뒤, tools/metrics/recompute_vlm.py).
 
 rosbag2_py 가 없으면 (노트북) 건너뛴다고 알리고 종료 코드 2.
 종료 코드: 0 = 불일치 없음, 1 = 불일치 있음, 2 = bag 을 읽을 수 없음.
@@ -32,6 +34,7 @@ import tempfile
 import warnings as _warnings
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import recompute_vlm  # noqa: E402
 import runrec  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -383,7 +386,8 @@ def render_md(rows, bag_dir, run_root, info, warnings, by=''):
          f"- 회차 {s['runs']} · 비교 {s['compared']} 항목 (방식별 {s['by_method']}) · **불일치 {s['mismatch']}**",
          f'- **{RECOMPUTE}**: 저장된 원출력·원 토픽을 판정 코드에 다시 넣어 새로 판정 (VLA 후보 판정, 보류 뒤 동작 차단).',
          f'- **{INTEGRITY}**: 같은 판정 결과가 bag 과 회차 폴더에 똑같이 남았는지 확인 (재계산 아님 — 회차 결과·사이클 타임).',
-         '- VLM 선택·보류 재계산: 작성 예정 (VLM 선택 브랜치 머지 뒤). 모델 재추론은 하지 않는다.', '',
+         '- VLM 선택·보류 재계산: run_log vlm_select 원출력 → parse_select·같은 판단 함수 (vlm_recompute). '
+         '모델 재추론은 하지 않는다.', '',
          '| 회차 | 항목 | 회차 폴더 | bag 재계산·대조 | 출처 | 방식 | 일치 | 재현자 | 비고 |',
          '|---|---|---|---|---|---|---|---|---|']
     for r in rows:
@@ -436,7 +440,22 @@ def read_bag(bag_dir, topics=TOPICS):
                  'skipped_topics': skipped}
 
 
-def check(msgs, info, run_root, cfg, tol=1.0, exe=None, urdf=None):
+def vlm_rows(results, source):
+    """recompute_vlm 결과 → 행 (vlm_select 기록 하나에 한 행)."""
+    rows = []
+    for r in results:
+        lg, rc = r['logged'], r['recomputed']
+        f = f"{lg.get('vlm_verdict')} → {lg.get('final_action')} / {lg.get('hold_reason') or '-'}"
+        b = f"{rc.get('vlm_verdict')} → {rc.get('final_action')} / {rc.get('hold_reason') or '-'}" if rc else '-'
+        t = r.get('t')
+        item = 'VLM 선택·보류' + (f' (t={t:.3f})' if isinstance(t, (int, float)) else '')
+        match = {'match': True, 'mismatch': False}.get(r['status'])
+        rows.append(_row(r['run_id'], item, f, b, 'vlm_recompute', r['method'], match,
+                         '; '.join([f'출처 {source}'] + r['diffs'] + r['notes'])))
+    return rows
+
+
+def check(msgs, info, run_root, cfg, tol=1.0, exe=None, urdf=None, vlm_exe=None):
     """bag 메시지 + 회차 폴더 → (행, 경고). main 과 시험이 같이 쓴다."""
     warnings = [f'bag 에 토픽 없음: {t}' for t in info.get('missing_topics', [])]
     warnings += [f'토픽 타입을 불러오지 못해 건너뜀: {t} ({why})' for t, why in info.get('skipped_topics', {}).items()]
@@ -481,6 +500,25 @@ def check(msgs, info, run_root, cfg, tol=1.0, exe=None, urdf=None):
             rows += vla_rows(rid, res, source)
         if tmp_urdf:
             os.unlink(tmp_urdf)
+    # VLM 선택·보류: bag /mission/run_log 의 vlm_select (없으면 회차 폴더 mission.jsonl)
+    vlm_recs, vlm_src = [], ''
+    if msgs.get('/mission/run_log'):
+        bag_recs = []
+        for m in msgs['/mission/run_log']:
+            try:
+                bag_recs.append(json.loads(m.get('data', '')))
+            except ValueError:
+                continue  # 깨진 줄은 무결성 대조에서 이미 경고
+        vlm_recs, vlm_src = recompute_vlm.select_records(bag_recs), 'bag /mission/run_log'
+    if not vlm_recs:
+        vlm_recs, vlm_src = recompute_vlm.select_records(runrec.load_records(run_root)), '폴더 mission.jsonl'
+    vlm_exe = vlm_exe if vlm_exe is not None else recompute_vlm.find_vlm_recompute()
+    if vlm_recs and not vlm_exe:
+        warnings.append('vlm_recompute 실행 파일 없음 → VLM 선택 재계산 건너뜀 (recycle_mission 빌드·source 후 다시)')
+    elif vlm_recs:
+        res, vw = recompute_vlm.recompute(vlm_recs, vlm_exe)
+        warnings += [f'VLM: {w}' for w in vw]
+        rows += vlm_rows(res, vlm_src)
     return rows, warnings
 
 
@@ -493,6 +531,7 @@ def main(argv=None):
     ap.add_argument('--config', help='판정 값 yaml (기본 tools/metrics/metrics.yaml)')
     ap.add_argument('--urdf', help='VLA 재계산 URDF (기본: bag 의 /robot_description)')
     ap.add_argument('--vla-recompute', help='vla_recompute 실행 파일 경로 (기본: 설치된 recycle_vla)')
+    ap.add_argument('--vlm-recompute', help='vlm_recompute 실행 파일 경로 (기본: 설치된 recycle_mission)')
     ap.add_argument('--out', help='결과 파일 (.json 이면 JSON, 그 밖은 Markdown)')
     a = ap.parse_args(argv)
     try:
@@ -507,7 +546,8 @@ def main(argv=None):
         return 2
     cfg = runrec.load_config(a.config)
     rows, warnings = check(msgs, info, os.path.expanduser(a.run_root), cfg, a.tol,
-                           find_vla_recompute(a.vla_recompute), a.urdf)
+                           find_vla_recompute(a.vla_recompute), a.urdf,
+                           recompute_vlm.find_vlm_recompute(a.vlm_recompute))
     md = render_md(rows, a.bag_dir, a.run_root, info, warnings, a.by)
     if a.out:
         with open(a.out, 'w', encoding='utf-8') as f:
