@@ -316,6 +316,9 @@ private:
   }
 
   // 위험한 명령 토픽에 알려진 안전 노드 밖의 발행자가 있으면 그 목록 (특히 --execute 로 뜬 ros_policy)
+  // 그래프 탐색 직후에는 발행자(endpoint)는 보이는데 노드 이름이 아직 도착하지 않아 rmw 가
+  // _NODE_NAME_UNKNOWN_ 을 줄 수 있다 → 누구인지 모르면 안전 노드로 볼 수 없으므로 거부 (safe_publishers 설정과 무관).
+  // 이름이 확정되면 다음 /vla/enable 호출에서 다시 검사된다
   std::string unsafe_publishers()
   {
     std::string found;
@@ -323,12 +326,15 @@ private:
       for (const auto & info : get_publishers_info_by_topic(topic)) {
         const std::string & name = info.node_name();
         const std::string full = (info.node_namespace() == "/" ? "/" : info.node_namespace() + "/") + name;
+        const bool unknown = name.empty() || name == "_NODE_NAME_UNKNOWN_";
         const bool vla_runner = name.find("learning") != std::string::npos ||
           name.find("policy") != std::string::npos;
-        const bool known = std::find(safe_publishers_.begin(), safe_publishers_.end(), name) != safe_publishers_.end();
+        const bool known = !unknown &&
+          std::find(safe_publishers_.begin(), safe_publishers_.end(), name) != safe_publishers_.end();
         if (vla_runner || !known) {
           found += (found.empty() ? "" : "; ") + topic + " ← " + full +
-            (vla_runner ? " (VLA 실행기가 명령 토픽에 연결됨: --execute 없이, /vla/blocked remap 으로 띄울 것)" :
+            (unknown ? " (발행 노드 이름 미확정: 그래프 탐색 중 — 잠시 후 다시)" :
+            vla_runner ? " (VLA 실행기가 명령 토픽에 연결됨: --execute 없이, /vla/blocked remap 으로 띄울 것)" :
             " (safe_publishers 에 없는 노드)");
         }
       }

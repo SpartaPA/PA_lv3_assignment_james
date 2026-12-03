@@ -464,12 +464,30 @@ def test_instruction(env):
 def test_refuse_when_policy_publishes_commands(env):
     """ros_policy 가 --execute (또는 remap 없이) 로 떠서 명령 토픽에 발행자로 있으면 창을 열지 않는다."""
     h, _ = env
+    topic = '/arm_controller/joint_trajectory'
     policy = Node('waffle_learning')
-    policy.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 1)
+    policy.create_publisher(JointTrajectory, topic, 1)
     try:
+        # 그래프 탐색은 비동기: 발행자는 먼저 보이고 노드 이름은 늦게 올 수 있다 (_NODE_NAME_UNKNOWN_).
+        # 고정 대기 대신 기한까지 하네스 쪽 그래프에 이름이 보일 때까지 기다린다
+        assert wait_for(lambda: any(i.node_name == 'waffle_learning'
+                                    for i in h.get_publishers_info_by_topic(topic)), 10.0, 0.1), \
+            '하네스 그래프에 waffle_learning 발행자가 보이지 않음'
+        # 어댑터 그래프도 따로 늦을 수 있다. 이름 미확정 동안은 거부(이름 미확정 사유)여야 하고, 확정되면 이름으로 거부.
+        # 탐색이 아예 늦어 창이 열리면 닫고 다시 (최종 판정은 이름이 담긴 거부)
         last = []
-        assert wait_for(lambda: last.append(h.enable(run_id='policy_on')) or not last[-1].success, 5.0, 0.3)
-        assert 'waffle_learning' in last[-1].message, last[-1].message
+
+        def refused_by_name():
+            r = h.enable(run_id='policy_on')
+            last.append(r)
+            if r.success:
+                h.enable(on=False)
+                return False
+            return 'waffle_learning' in r.message
+
+        assert wait_for(refused_by_name, 10.0, 0.3), last[-1].message
+        for r in last:
+            assert r.success or '허용되지 않은 발행자' in r.message, r.message
     finally:
         policy.destroy_node()
         h.enable(on=False)
