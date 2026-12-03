@@ -51,7 +51,9 @@ def speed_lines():
             '    max_angular_rps: %.3f  # drive_speed.precise_angular' % s['precise_angular'],
             '    carry_speed_scale: %.3f  # drive_speed.carry_scale' % s['carry_scale'],
             '    carry_angular_accel_rps2: %.3f  # drive_speed.carry_angular_accel' % s['carry_angular_accel'],
-            '    nav_angular_accel_rps2: %.3f  # drive_speed.nav_angular_accel (운반 뒤 Nav2 az_max 복원)' % s['nav_angular_accel']]
+            '    nav_angular_accel_rps2: %.3f  # drive_speed.nav_angular_accel (운반 뒤 Nav2 az_max 복원)' % s['nav_angular_accel'],
+            '    carry_linear_accel_mps2: %.3f  # drive_speed.carry_linear_accel' % s['carry_linear_accel'],
+            '    nav_linear_accel_mps2: %.3f  # drive_speed.max_linear_accel (운반 뒤 Nav2 ax_max 복원)' % s['max_linear_accel']]
 
 
 def project3(sc, use_vlm, path):

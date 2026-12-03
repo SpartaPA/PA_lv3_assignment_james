@@ -21,8 +21,8 @@ TurtleBot3 Waffle Pi + OpenMANIPULATOR-X + 손목 D435, 펌웨어 V261126F3, ROS
 | 자이로 스케일 (회전 판단) | 1.0 | **1.0015** | CAL-006·008 (§2) | 회전 도구 인자 (`--gyro-scale-*`) |
 | 제자리 회전 정지 | 고정 선행 | **감속 계획** (감속 1.75 rad/s², 지연 0.11 s) | CAL-016 정지 오차 ±1° 안 | `rotation_calib.py --profile` |
 | 직진 정지 | 고정 선행 | **감속 계획** (감속 0.45, 정지 감속 0.5, 지연 0.11 s) | LIN-006·008 odom 기준 ±5 mm | `linear_calib.py --profile` |
-| Gate 직진 가속 상한 | 0.5 m/s² | **1.5 m/s²** (시험 중, 빈손) | 정지 거리 93 → 47 mm, Nav2 같은 코스 −12 % (§4, §5-4) | Pi `~/lv3_ws/drive_speed_accel15.yaml` (저장소 미반영) |
-| Nav2 MPPI·smoother 직진 가속 | 3.0 m/s² | **1.5 m/s²** (Gate 와 같게) | §5-4 | PC `~/lv3_ws/navtest/nav2_params_test_accel15.yaml` (저장소 미반영) |
+| 직진 가속 상한 (빈손, Gate·Nav2) | 0.5 m/s² (Nav2 MPPI 3.0) | **1.5 m/s²** | 정지 거리 93 → 47 mm, Nav2 같은 코스 −12 % (§4, §5-4) | `drive_speed.yaml max_linear_accel` (Gate·`recycle_bringup` Nav2), `recycle_navigation` `max_accel:=1.5` (MPPI ax·smoother) |
+| 직진 가속 (물품을 든 동안) | — | **0.5 m/s²** | 이전 0.5 는 "물품이 빠지지 않게" 정한 값 | `drive_speed.yaml carry_linear_accel` → mission_manager 가 Nav2 `FollowPath.ax_max/ax_min` 을 바꾸고 odom 직진 출발 가속을 제한 |
 
 속도 상한은 그대로 (직진 0.26 m/s, 회전 1.82 rad/s) — 하드웨어 한계라 더 올릴 수 없다 (§4).
 
@@ -179,7 +179,7 @@ TurtleBot3 Waffle Pi + OpenMANIPULATOR-X + 손목 D435, 펌웨어 V261126F3, ROS
 | 일 | 이유 |
 |---|---|
 | 끌림 원인 제거 (케이블 정리) 후 LIN 0.10 m/s 한 번 더 | 배율이 0.89 ~ 0.97 로 흔들리는 원인 |
-| 가속 1.5 저장소 반영 + 운반 중 가속 분리 (`carry_linear_accel`) | 빈손은 1.5 로 −12 %, 운반 중은 물품을 든 시험 필요 |
+| 운반 중 가속 0.5 실물 확인 (물품을 든 채 Nav2·odom 이동) | 저장소에는 반영 (빈손 1.5 / 운반 0.5), 물품 든 실물 시험은 아직 |
 | Pi `restart_driver.sh` 준비 확인을 로그 기반으로 | 12-03 21:28 드라이버를 끈 직후 다시 띄우자 이전 드라이버가 다 정리되기 전(40 s)이라 `ros2 control list_controllers` 가 150 s 동안 답을 못 받음 → 시간 초과로 ssh 세션이 끊기며 새 드라이버도 같이 종료. 바로 다시 띄우면 14 s 에 정상 |
 | 지도 다시 만들기 (SLAM) | 지도와 경기장 불일치 → 경로 무효·구석 실패 |
 | `linear_calib.py corrections` 출력 키 | 이 diff_drive 판엔 `wheel_radius_multiplier` 가 없음 → left/right 로 내도록 |

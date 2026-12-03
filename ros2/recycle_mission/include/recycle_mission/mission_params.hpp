@@ -76,6 +76,11 @@ struct MissionParams
   double nav_angular_accel_rps2 = 0.0;  // 빈손일 때 되돌릴 Nav2 az_max (0 = 건드리지 않음)
   std::string nav_controller_node = "/controller_server";
   std::string nav_az_param = "FollowPath.az_max";
+  // 든 동안 직진 가속 [m/s²]: 미션 odom 직진 명령 증가율 + Nav2 MPPI (nav_ax_param, nav_ax_min_param = −값). 0 = 끔
+  double carry_linear_accel_mps2 = 0.0;
+  double nav_linear_accel_mps2 = 0.0;  // 빈손일 때 되돌릴 Nav2 ax_max (controller_server 에서 못 읽을 때만 씀)
+  std::string nav_ax_param = "FollowPath.ax_max";
+  std::string nav_ax_min_param = "FollowPath.ax_min";
   // 운반 중 떨어뜨림: arm_task_server 의 holding 이 false 가 되면 멈추고, stations 모드에서는 손끝이 있던 곳 주변
   // 바닥을 region_item_detector 의 임시 floor 영역으로 찾아 위에서 다시 집는다
   bool drop_recover = true;

@@ -7,12 +7,13 @@ navigation.launch.py(저장 지도 주행)와 auto_slam.launch.py(탐사)가 같
 """
 
 
-def tune_driving(params, speed, turn, clearance_weight, allow_unknown):
+def tune_driving(params, speed, turn, clearance_weight, allow_unknown, accel=None):
     """
     주행 관련 Nav2 설정을 params(dict)에 바로 고쳐 넣는다.
 
     speed: 최고 직진 속도 (m/s), turn: 최고 회전 속도 (rad/s),
-    clearance_weight: 장애물 근처 경로 비용 배수, allow_unknown: 미탐색 칸을 지나는 경로 허용.
+    clearance_weight: 장애물 근처 경로 비용 배수, allow_unknown: 미탐색 칸을 지나는 경로 허용,
+    accel: 직진 가감속 상한 (m/s², None 이면 yaml 그대로). Safety Gate 의 base.max_linear_accel 과 같게.
     """
     # 전역 costmap도 라이다 장애물을 봐야 새로 놓인 장애물을 돌아가는 경로가 나온다
     # (지도만 쓰게 했더니 같은 경로만 다시 내고 장애물 앞에서 멈췄다, 2026-12-02).
@@ -66,6 +67,13 @@ def tune_driving(params, speed, turn, clearance_weight, allow_unknown):
     smoother = params['velocity_smoother']['ros__parameters']
     smoother['max_velocity'] = [speed, 0.0, turn]
     smoother['min_velocity'] = [-min(speed, 0.1), 0.0, -turn]
+    # 직진 가속: MPPI 가 Gate 보다 크게 계획하면 Gate 가 잘라 계획과 실제가 어긋난다 (yaml 3.0 vs Gate 0.5).
+    # 운반 중에는 mission_manager 가 FollowPath.ax_max/ax_min 을 drive_speed.carry_linear_accel 로 낮춘다
+    if accel is not None:
+        mppi['ax_max'] = accel
+        mppi['ax_min'] = -accel
+        smoother['max_accel'] = [accel] + list(smoother['max_accel'][1:])
+        smoother['max_decel'] = [-accel] + list(smoother['max_decel'][1:])
 
     # PC가 바쁘면 bt_navigator가 planner 서비스를 1 s(기본) 안에 못 찾아 bringup이 취소된다
     params['bt_navigator']['ros__parameters']['wait_for_service_timeout'] = 10000
