@@ -438,7 +438,7 @@ def drive_profile(rig: Rig, amount: float, sgn: int, a, w_max: float, t_limit: f
     끝에서는 속도가 낮아 지연이 남기는 오차가 작다 (10 ms × 0.2 rad/s ≈ 0.1°).
     넘쳤으면(e < 0) 같은 규칙으로 반대로 돈다."""
     y0 = rig.get("imu_yaw")
-    peak, last_t = 0.0, None
+    peak, last_t, tries = 0.0, None, 0
     while True:
         why = rig.stale() or ("시간 초과" if time.time() > t_limit else None)
         if why:
@@ -455,8 +455,18 @@ def drive_profile(rig: Rig, amount: float, sgn: int, a, w_max: float, t_limit: f
         peak = max(peak, r)
         e_pred = abs(e) - r * a.profile_delay if (e > 0) == (sgn * w >= 0) else abs(e) + r * a.profile_delay
         if e_pred - r * r / (2 * a.profile_stop_decel) <= math.radians(a.profile_tol):
+            # 0 을 보내 세운 뒤 실제 남은 각을 다시 본다: 덜 돌았거나 넘쳤으면 저속으로 이어서 맞춘다
             rig.send(0.0)
-            return peak
+            settle_end = time.time() + 2.0
+            while abs(rig.get("imu_rate")) > 0.02 and time.time() < settle_end:
+                rig.send(0.0)
+                time.sleep(0.02)
+            e = amount - sgn * (rig.get("imu_yaw") - y0)
+            tries += 1
+            if abs(e) <= math.radians(a.profile_done) or tries > 3:
+                return peak
+            last_t = None
+            continue
         w_cmd = min(w_max, max(a.profile_wmin, math.sqrt(2 * a.profile_accel * max(e_pred, 0.0))))
         rig.send(sgn * (1 if e > 0 else -1) * w_cmd)
 
@@ -588,7 +598,8 @@ def save_run(out, a, rows, scans, meta, status, static, xy, xy_src):
         "settings": {"plan": a.plan, "speed_rad_s": a.speed, "decel_rad_s2": a.decel,
                      "brake_time_s": a.brake_time, "profile": a.profile, "profile_accel": a.profile_accel,
                      "profile_stop_decel": a.profile_stop_decel, "profile_delay_s": a.profile_delay,
-                     "profile_wmin": a.profile_wmin, "profile_tol_deg": a.profile_tol, "fix_tol_deg": a.fix_tol, "fix_speed_rad_s": a.fix_speed,
+                     "profile_wmin": a.profile_wmin, "profile_tol_deg": a.profile_tol,
+                     "profile_done_deg": a.profile_done, "fix_tol_deg": a.fix_tol, "fix_speed_rad_s": a.fix_speed,
                      "fix_brake_time_s": a.fix_brake_time, "fix_max": a.fix_max,
                      "gyro_scale_ccw": a.gyro_scale_ccw, "gyro_scale_cw": a.gyro_scale_cw,
                      "scan_xy_m": list(xy) if xy else None, "scan_xy_source": xy_src, "floor": a.floor},
@@ -655,6 +666,7 @@ def main(argv=None) -> int:
     q.add_argument("--profile-delay", type=float, default=0.11, help="명령→바퀴 순수 지연 [s] (12-03 실측 0.08~0.12)")
     q.add_argument("--profile-wmin", type=float, default=0.12, help="끝부분 최소 각속도 [rad/s]")
     q.add_argument("--profile-tol", type=float, default=0.2, help="정지 판단 여유 [°]")
+    q.add_argument("--profile-done", type=float, default=0.5, help="섰을 때 남은 각이 이보다 크면 저속으로 이어서 맞춤 [°]")
     q.add_argument("--fix-tol", type=float, default=0.0, help="(c) >0 이면 정지 오차가 이 값[°]을 넘을 때만 보정 회전")
     q.add_argument("--fix-speed", type=float, default=0.3, help="보정 회전 속도 [rad/s]")
     q.add_argument("--fix-brake-time", type=float, default=0.25, help="보정 회전 선행 시간 [s]")
