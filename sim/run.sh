@@ -405,6 +405,11 @@ ros_bg perception "ros2 launch recycle_perception perception.launch.py use_sim_t
 # 실제 위치 기록 (차체·AMCL·물품, TRUTH_HZ — 기본 1 Hz) → truth.jsonl. summarize.py 가 AMCL 오차·물품이 움직인 시각을 뽑는다
 ros_bg truth "python3 $ROS_WORK/truth_log.py $ROS_WORK/truth.jsonl --hz ${TRUTH_HZ:-1}"
 [ "$RECORD" = 1 ] && ros_bg record "ros2 launch recycle_bringup record.launch.py output:=$ROS_WORK/bag images:=false depth:=false"
+# 3 Master 1단계: perception_master (관측·대상 선택·확인 action 서버) 를 mission_manager 보다 먼저. 같은 파라미터 파일
+# (노드 이름 구역 perception_master:). mission_manager 는 시작 검사에서 perception_master 서버·설정을 기다린다
+ros_bg perception_master "ros2 run recycle_mission perception_master --ros-args \
+  --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
+  --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true"
 ros_bg mission "ros2 run recycle_mission mission_manager --ros-args \
   --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
   --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true -p log_dir:=$ROS_WORK \

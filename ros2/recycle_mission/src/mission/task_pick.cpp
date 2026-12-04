@@ -1,5 +1,6 @@
 // Task Pick (MissionManager 멤버, 선언은 mission_manager.hpp). Action 을 위에서 아래로:
-//   CONFIRM_TARGET        재관측 (위치 흔들림) + VLM 종류 확인 (use_vlm). 다음 PR 에서 Perception 쪽으로 옮김
+//   CONFIRM_TARGET        perception_master ObserveCheck(TARGET): 재관측 (위치 흔들림) + VLM 종류 확인 (use_vlm).
+//                         결과의 refined 로 목표 위치를 갱신. VLM 거부면 이번 회차에서 제외 (대상 지정 수거면 정지)
 //   ALIGN_BASE            물체가 grasp_cell 에 오도록 차체 정렬 (pre-pose → 진행 방향 직진), cell 오차 검사.
 //                         다음 PR 에서 Control 쪽으로 옮김
 //   MOVE_ARM_TO_PREGRASP  팔 pre-grasp 까지: VLA 접근 창 (spec §7 6단계·§8-1, 클라이언트는 vla_approach.cpp).
@@ -22,10 +23,15 @@ namespace recycle_mission
 
 void MissionManager::enter_pick()
 {
-  reobs_.clear();
-  vlm_pending_.reset();
   request_stop();
   set_action(Action::CONFIRM_TARGET);
+  ObserveCheck::Goal g;
+  fill_master_goal(g);
+  g.mode = ObserveCheck::Goal::TARGET;
+  g.target = object_target();
+  g.requested = only_;
+  check_client_->send(g, p_.master_lease_s, p_.perception_goal_timeout_s,
+    [this](const ObserveCheck::Feedback & fb) {on_perception_feedback(fb.step, fb.detail);});
 }
 
 void MissionManager::tick_pick()
@@ -57,97 +63,50 @@ void MissionManager::tick_pick()
   }
 }
 
-// ---------------- CONFIRM_TARGET (재관측 + VLM) ----------------
+// ---------------- CONFIRM_TARGET (perception_master ObserveCheck TARGET) ----------------
+// 재관측 평균으로 목표 위치를 갱신하고, VLM 이 거부하면 이번 회차에서 제외한다.
 void MissionManager::tick_confirm_target()
 {
-  if (!observing_) {
-    start_observing();
-  }
-  if (static_cast<int>(reobs_.size()) >= p_.reobserve_frames) {
-    const auto ms = mean_std(reobs_);
-    char buf[160];
-    std::snprintf(buf, sizeof(buf), "평균 (%.3f, %.3f) std %.3f m (%d/%d 프레임)", ms->mean.x, ms->mean.y, ms->std,
-      static_cast<int>(reobs_.size()), frames_seen_);
-    if (ms->std > p_.max_position_std_m) {
-      finish(false, std::string("위치 흔들림 큼: ") + buf);
-      return;
-    }
-    target_.p = ms->mean;
-    target_.z = ms->z;
-    if (!p_.use_vlm) {
-      begin_align_base(buf);
-      return;
-    }
-    tick_vlm(buf);
+  using Code = recycle_interfaces::msg::FailureCode;
+  const auto r = check_client_->poll();
+  if (!r) {
     return;
   }
-  if (in_action() > p_.reobserve_timeout_s) {
-    finish(false, "재관측 프레임 부족 " + std::to_string(reobs_.size()) + "/" + std::to_string(p_.reobserve_frames) +
-      " (받은 메시지 " + std::to_string(frames_seen_) + ")");
+  if (r->refined_valid) {
+    const auto & p = r->refined.pose.pose.position;
+    target_.p = Vec2{p.x, p.y};
+    target_.z = p.z;
   }
-}
-
-// VLM 작업 대상 판단: 재관측으로 위치가 확정된 뒤 1회. 거부되면 이번 미션에서 제외한다.
-void MissionManager::tick_vlm(const std::string & position_note)
-{
-  using CheckObject = recycle_interfaces::srv::CheckObject;
-  if (!vlm_pending_) {
-    if (!vlm_client_->service_is_ready()) {
-      finish(false, "VLM 서비스 없음 (" + p_.vlm_service + ")");
-      return;
+  if (r->success) {
+    if (!r->vlm_answer.empty()) {
+      RCLCPP_INFO(get_logger(), "VLM 판단 통과: 요청 %s, 답 %s", target_.cls.c_str(), r->vlm_answer.c_str());
     }
-    auto req = std::make_shared<CheckObject::Request>();
-    req->class_name = target_.cls;
-    req->position.header.frame_id = p_.odom_frame;
-    req->position.point.x = target_.p.x;
-    req->position.point.y = target_.p.y;
-    req->position.point.z = target_.z;
-    auto sent = vlm_client_->async_send_request(req);
-    vlm_request_id_ = sent.request_id;
-    vlm_pending_ = sent.future.share();
-    vlm_since_ = steady_.now();
-    message_ = "VLM 판단 중";
+    begin_align_base(r->reason);
     return;
   }
-  if (vlm_pending_->wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-    if ((steady_.now() - vlm_since_).seconds() > p_.vlm_timeout_s) {
-      vlm_client_->remove_pending_request(vlm_request_id_);
-      vlm_pending_.reset();
-      finish(false, "VLM 응답 시간 초과");
+  if (r->code != Code::VLM_REJECTED) {
+    if (r->code == Code::VLM_ERROR && !r->vlm_answer.empty()) {
+      RCLCPP_INFO(get_logger(), "VLM 판단 거부: 요청 %s, 답 %s", target_.cls.c_str(), r->vlm_answer.c_str());
     }
+    finish(false, r->reason);  // 위치 흔들림·프레임 부족·VLM 판단 불가 (재시도 가능)
     return;
   }
-  const auto res = vlm_pending_->get();
-  vlm_pending_.reset();
-  char note[160];
-  std::snprintf(note, sizeof(note), " / VLM: %s (%.1f s)", res->answer.c_str(), res->latency_s);
-  // 대상 지정 수거에서는 VLM 답이 요청 종류와 같아야 집는다 (vlm_verifier enforce 설정과 무관)
-  const bool allowed = vlm_allows(res->accepted, res->answer, target_.cls, only_);
-  RCLCPP_INFO(get_logger(), "VLM 판단 %s: 요청 %s, 답 %s, 원출력 %s", allowed ? "통과" : "거부",
-    target_.cls.c_str(), res->answer.c_str(), res->raw_output.c_str());
-  if (!allowed) {
-    if (res->answer == "error") {  // 판단을 못 함 (영상·TF·Ollama 문제) → 일반 실패, 재시도 가능
-      finish(false, "VLM 판단 불가: " + res->message);
-      return;
-    }
-    retries_.exclude(target_.cls, target_.p);
-    if (!only_.empty()) {
-      // 대상 지정 수거: 요청한 물건이라는 확인이 안 되면 집지 않고 멈춰 다시 묻는다
-      const std::string ask = "확인 실패: 요청 " + target_.cls + ", VLM 답 " + res->answer +
-        " — 집지 않고 정지. 다시 지시해 주세요";
-      RCLCPP_WARN(get_logger(), "%s", ask.c_str());
-      // 재관측 뒤 VLM 확인 불일치 = 자율 확인 실패 → 회차 결과 fail (원인은 reason·fail_stage=Pick/CONFIRM_TARGET).
-      // hold 는 VLM 이 대상 선택 단계에서 보류한 경우용 (Search/SELECT_TARGET)
-      abort_mission(ask, RunEnd::FAILED);
-      message_ = ask;
-      publish_status();
-      return;
-    }
-    vlm_rejected_ = true;
-    finish(false, "VLM 판단 거부 (" + res->message + ")" + note);
+  RCLCPP_INFO(get_logger(), "VLM 판단 거부: 요청 %s, 답 %s", target_.cls.c_str(), r->vlm_answer.c_str());
+  retries_.exclude(target_.cls, target_.p);
+  if (!only_.empty()) {
+    // 대상 지정 수거: 요청한 물건이라는 확인이 안 되면 집지 않고 멈춰 다시 묻는다
+    const std::string ask = "확인 실패: 요청 " + target_.cls + ", VLM 답 " + r->vlm_answer +
+      " — 집지 않고 정지. 다시 지시해 주세요";
+    RCLCPP_WARN(get_logger(), "%s", ask.c_str());
+    // 재관측 뒤 VLM 확인 불일치 = 자율 확인 실패 → 회차 결과 fail (원인은 reason·fail_stage=Pick/CONFIRM_TARGET).
+    // hold 는 VLM 이 대상 선택 단계에서 보류한 경우용 (Search/SELECT_TARGET)
+    abort_mission(ask, RunEnd::FAILED);
+    message_ = ask;
+    publish_status();
     return;
   }
-  begin_align_base(position_note + note);
+  vlm_rejected_ = true;
+  finish(false, r->reason);
 }
 
 // ---------------- ALIGN_BASE (차체 정렬) ----------------

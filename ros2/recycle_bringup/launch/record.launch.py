@@ -51,8 +51,9 @@ TOPICS = [
 ]
 # 액션은 목표·결과·피드백·상태를 모두 (ros2 bag record --actions)
 # 보류 뒤 Nav 목표·팔 동작이 없었는지 (tools/metrics/replay_check.py) 는 이 액션들의 status·feedback 으로 재계산한다
+# Master 간 action (3 Master 분리): perception_master 의 SearchObject·ObserveCheck (1단계)
 ACTIONS = ['/navigate_to_pose', '/arm_task', '/safety/arm/follow_joint_trajectory',
-           '/safety/gripper/follow_joint_trajectory']
+           '/safety/gripper/follow_joint_trajectory', '/perception/search_object', '/perception/observe_check']
 # (원본, 솎은 토픽)
 IMAGES = [('/camera/color/image_raw/compressed', '/camera/color/image_throttled/compressed'),
           ('/recycle/debug_image/compressed', '/recycle/debug_image_throttled/compressed')]

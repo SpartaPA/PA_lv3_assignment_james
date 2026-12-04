@@ -145,19 +145,9 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.search_step_deg = d("search_step_deg", p.search_step_deg);
   p.search_max_deg = d("search_max_deg", p.search_max_deg);
   p.search_dwell_s = d("search_dwell_s", p.search_dwell_s);
-  p.observe_settle_s = d("observe_settle_s", p.observe_settle_s);
-  p.merge_radius_m = d("merge_radius_m", p.merge_radius_m);
-  p.select.min_score = d("min_score", p.select.min_score);
-  p.select.min_observations = static_cast<std::size_t>(
-    d("min_observations", static_cast<int64_t>(p.select.min_observations)));
-  p.select.max_distance = d("max_target_distance_m", p.select.max_distance);
   p.select.max_retries = static_cast<int>(d("max_retries", static_cast<int64_t>(p.select.max_retries)));
 
   p.standoff_m = d("standoff_m", p.standoff_m);
-  p.reobserve_frames = static_cast<int>(d("reobserve_frames", static_cast<int64_t>(p.reobserve_frames)));
-  p.reobserve_match_radius_m = d("reobserve_match_radius_m", p.reobserve_match_radius_m);
-  p.max_position_std_m = d("max_position_std_m", p.max_position_std_m);
-  p.reobserve_timeout_s = d("reobserve_timeout_s", p.reobserve_timeout_s);
   p.final_pre_m = d("final_pre_m", p.final_pre_m);
   p.carry_speed_scale = d("carry_speed_scale", p.carry_speed_scale);
   p.carry_angular_accel_rps2 = d("carry_angular_accel_rps2", p.carry_angular_accel_rps2);
@@ -191,12 +181,8 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.relocalize_service = d("relocalize_service", p.relocalize_service);
 
   p.verify_method = d("verify_method", p.verify_method);
-  p.verify_frames = static_cast<int>(d("verify_frames", static_cast<int64_t>(p.verify_frames)));
-  p.verify_min_hits = static_cast<int>(d("verify_min_hits", static_cast<int64_t>(p.verify_min_hits)));
-  p.verify_radius_m = d("verify_radius_m", p.verify_radius_m);
   p.verify_min_distance_m = d("verify_min_distance_m", p.verify_min_distance_m);
   p.verify_max_distance_m = d("verify_max_distance_m", p.verify_max_distance_m);
-  p.verify_timeout_s = d("verify_timeout_s", p.verify_timeout_s);
 
   p.retry_match_radius_m = d("retry_match_radius_m", p.retry_match_radius_m);
   p.max_cycles = static_cast<int>(d("max_cycles", static_cast<int64_t>(p.max_cycles)));
@@ -209,9 +195,10 @@ MissionParams declare_and_load(rclcpp::Node & n)
   d("env", std::string());           // "" = use_sim_time 으로 정함
   d("mission_version", rm.mission_version);
   d("input_source", std::string());  // "" = env 로 정함
-  p.use_vlm = d("use_vlm", p.use_vlm);
-  p.vlm_service = d("vlm_service", p.vlm_service);
-  p.vlm_timeout_s = d("vlm_timeout_s", p.vlm_timeout_s);
+  p.perception_node = d("perception_node", p.perception_node);
+  p.master_lease_s = d("master_lease_s", p.master_lease_s);
+  p.perception_goal_timeout_s = d("perception_goal_timeout_s", p.perception_goal_timeout_s);
+  p.params_files = d("params_files", p.params_files);
 
   p.check_grasp_ik = d("check_grasp_ik", p.check_grasp_ik);
   p.keepout_margin_m = d("keepout_margin_m", p.keepout_margin_m);
@@ -277,10 +264,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(p.front_half_angle_deg > 0.0 && p.final_front_half_angle_deg > 0.0, "전방 섹터 각도 > 0");
   require(p.search_step_deg > 0.0 && p.search_step_deg <= 90.0, "search_step_deg 는 (0, 90]");
   require(p.search_max_deg >= 0.0 && p.search_max_deg <= 360.0, "search_max_deg 는 [0, 360]");
-  require(p.merge_radius_m > 0.0, "merge_radius_m > 0");
   require(p.standoff_m >= 0.40, "standoff_m >= 0.40 (D435 는 x >= 0.40 m 부터 봄)");
-  require(p.reobserve_frames >= 1 && p.verify_frames >= 1, "프레임 수 >= 1");
-  require(p.verify_min_hits >= 1 && p.verify_min_hits <= p.verify_frames, "verify_min_hits 는 [1, verify_frames]");
   require(p.verify_min_distance_m >= 0.40, "verify_min_distance_m >= 0.40");
   require(p.verify_max_distance_m > p.verify_min_distance_m, "verify_max_distance_m > verify_min_distance_m");
   require(p.final_pre_m >= 0.0, "final_pre_m >= 0");
@@ -301,8 +285,43 @@ MissionParams declare_and_load(rclcpp::Node & n)
   }
   require(p.select.max_retries >= 0 && p.max_cycles >= 0, "max_retries, max_cycles >= 0");
   require(p.success_allowed_retries >= 0, "success_allowed_retries >= 0");
+  require(p.master_lease_s > 1.0, "master_lease_s > 1 (mission 이 /mission/status 를 1 Hz 로 낸다)");
+  require(p.perception_goal_timeout_s > 0.0, "perception_goal_timeout_s > 0");
   const std::string run_err = check_run_meta(read_run_meta(n));
   require(run_err.empty(), run_err);
+  return p;
+}
+
+PerceptionParams declare_perception_params(rclcpp::Node & n)
+{
+  PerceptionParams p;
+  auto d = [&n](const std::string & name, auto def) {return n.declare_parameter(name, def);};
+  p.odom_frame = d("odom_frame", p.odom_frame);
+  p.base_frame = d("base_frame", p.base_frame);
+  p.map_frame = d("map_frame", p.map_frame);
+  p.observe_settle_s = d("observe_settle_s", p.observe_settle_s);
+  p.merge_radius_m = d("merge_radius_m", p.merge_radius_m);
+  p.select.min_score = d("min_score", p.select.min_score);
+  p.select.min_observations = static_cast<std::size_t>(
+    d("min_observations", static_cast<int64_t>(p.select.min_observations)));
+  p.select.max_distance = d("max_target_distance_m", p.select.max_distance);
+  p.reobserve_frames = static_cast<int>(d("reobserve_frames", static_cast<int64_t>(p.reobserve_frames)));
+  p.reobserve_match_radius_m = d("reobserve_match_radius_m", p.reobserve_match_radius_m);
+  p.max_position_std_m = d("max_position_std_m", p.max_position_std_m);
+  p.reobserve_timeout_s = d("reobserve_timeout_s", p.reobserve_timeout_s);
+  p.use_vlm = d("use_vlm", p.use_vlm);
+  p.vlm_service = d("vlm_service", p.vlm_service);
+  p.vlm_timeout_s = d("vlm_timeout_s", p.vlm_timeout_s);
+  p.verify_frames = static_cast<int>(d("verify_frames", static_cast<int64_t>(p.verify_frames)));
+  p.verify_min_hits = static_cast<int>(d("verify_min_hits", static_cast<int64_t>(p.verify_min_hits)));
+  p.verify_radius_m = d("verify_radius_m", p.verify_radius_m);
+  p.verify_timeout_s = d("verify_timeout_s", p.verify_timeout_s);
+
+  require(p.observe_settle_s >= 0.0, "observe_settle_s >= 0");
+  require(p.merge_radius_m > 0.0, "merge_radius_m > 0");
+  require(p.reobserve_frames >= 1 && p.verify_frames >= 1, "프레임 수 >= 1");
+  require(p.verify_min_hits >= 1 && p.verify_min_hits <= p.verify_frames, "verify_min_hits 는 [1, verify_frames]");
+  require(p.reobserve_timeout_s > 0.0 && p.verify_timeout_s > 0.0 && p.vlm_timeout_s > 0.0, "시간 제한 > 0");
   return p;
 }
 

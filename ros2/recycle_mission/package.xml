@@ -2,12 +2,13 @@
 <package format="3">
   <name>recycle_mission</name>
   <version>0.1.0</version>
-  <description>분리수거 미션 상태기계 (탐색·접근·집기·수거함·확인). 바퀴는 /cmd_vel, 팔은 /arm_task 만 쓴다</description>
+  <description>분리수거 미션 상태기계 (mission_manager) 와 perception_master (관측·대상 선택·확인 action 서버), 공통 라이브러리 recycle_mission_core. 바퀴는 /cmd_vel, 팔은 /arm_task 만 쓴다</description>
   <maintainer email="developlcy@gmail.com">James</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
   <depend>rclcpp</depend>
   <depend>rclcpp_action</depend>
+  <depend>rclcpp_components</depend>
   <depend>geometry_msgs</depend>
   <depend>nav_msgs</depend>
   <depend>nav2_msgs</depend>

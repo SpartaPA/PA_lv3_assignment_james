@@ -21,49 +21,57 @@ find_package(recycle_interfaces REQUIRED)
 find_package(recycle_kinematics REQUIRED)
 find_package(recycle_manipulation REQUIRED)  # ArmPlanner: VLA 접근 pre-grasp 목표를 arm_task_server 와 같은 계산으로
 
-# 순수 로직 (ROS 의존 없음)
-add_library(mission_logic src/mission_logic.cpp src/cycle_log.cpp src/run_record.cpp src/grasp_check.cpp
-  src/target_select.cpp src/vla_approach_logic.cpp)
-target_include_directories(mission_logic PUBLIC
+find_package(rclcpp_components REQUIRED)
+
+# 공통 라이브러리 recycle_mission_core: 세 Master (mission·perception·control) 가 같이 링크한다 (공유 라이브러리).
+#   순수 로직 (mission_logic·cycle_log·run_record·grasp_check·target_select·vla_approach_logic, ROS 없음) +
+#   파라미터 선언·검사 (mission_params) + VLM 대상 선택 단계 (target_select_step, SelectTarget 서비스·반사 필터·보류)
+add_library(recycle_mission_core SHARED src/mission_logic.cpp src/cycle_log.cpp src/run_record.cpp src/grasp_check.cpp
+  src/target_select.cpp src/vla_approach_logic.cpp src/mission_params.cpp src/target_select_step.cpp)
+target_include_directories(recycle_mission_core PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
-target_link_libraries(mission_logic PUBLIC recycle_kinematics::recycle_kinematics recycle_manipulation::arm_planner)
+target_link_libraries(recycle_mission_core PUBLIC recycle_kinematics::recycle_kinematics
+  recycle_manipulation::arm_planner rclcpp::rclcpp tf2_ros::tf2_ros tf2_geometry_msgs::tf2_geometry_msgs
+  ${geometry_msgs_TARGETS} ${recycle_interfaces_TARGETS})
 
-# 파라미터 선언·검사 (노드와 테스트가 같이 씀)
-add_library(mission_params src/mission_params.cpp)
-target_link_libraries(mission_params PUBLIC mission_logic rclcpp::rclcpp)
+# VLA 접근 클라이언트 (control 쪽, 1단계는 mission_manager 가 쓴다. test_vla_approach_node 도)
+add_library(mission_vla STATIC src/control/vla_approach.cpp)
+set_target_properties(mission_vla PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(mission_vla PUBLIC recycle_mission_core ${sensor_msgs_TARGETS})
 
-# VLM 대상 선택 단계 (SelectTarget 서비스 호출·반사 필터·보류 판단)
-add_library(target_select_step src/target_select_step.cpp)
-target_link_libraries(target_select_step PUBLIC mission_logic rclcpp::rclcpp tf2_ros::tf2_ros
-  tf2_geometry_msgs::tf2_geometry_msgs ${geometry_msgs_TARGETS} ${recycle_interfaces_TARGETS})
+# mission_manager (MissionMaster 1단계, src/mission): 컴포넌트 recycle_mission::MissionManager + 실행 파일 mission_manager.
+# 클래스 하나를 Task 별 파일로 나눔 (선언 src/mission/mission_manager.hpp). test_mission_hold 도 링크
+add_library(mission_master_component SHARED src/mission/mission_manager.cpp src/mission/task_search.cpp
+  src/mission/task_drive.cpp src/mission/task_pick.cpp src/mission/task_place.cpp src/mission/task_fail_retry.cpp)
+target_include_directories(mission_master_component PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/mission>)
+target_link_libraries(mission_master_component PUBLIC recycle_mission_core mission_vla rclcpp_action::rclcpp_action
+  rclcpp_components::component tf2::tf2 ${nav_msgs_TARGETS} ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS}
+  ${std_msgs_TARGETS} ${std_srvs_TARGETS})
+rclcpp_components_register_nodes(mission_master_component "recycle_mission::MissionManager")
+add_executable(mission_manager src/mission/mission_manager_main.cpp)
+target_link_libraries(mission_manager mission_master_component)
 
-# VLA 접근 클라이언트 (노드와 test_vla_approach_node 가 같이 씀)
-add_library(mission_vla STATIC src/vla_approach.cpp)
-target_link_libraries(mission_vla PUBLIC mission_logic rclcpp::rclcpp tf2_ros::tf2_ros
-  tf2_geometry_msgs::tf2_geometry_msgs ${geometry_msgs_TARGETS} ${sensor_msgs_TARGETS} ${recycle_interfaces_TARGETS})
+# perception_master (src/perception): SearchObject · ObserveCheck action 서버. 바퀴·팔 명령 없음
+add_library(perception_master_component SHARED src/perception/perception_master.cpp
+  src/perception/search_server.cpp src/perception/observe_check_server.cpp)
+target_include_directories(perception_master_component PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/perception>)
+target_link_libraries(perception_master_component PUBLIC recycle_mission_core rclcpp_action::rclcpp_action
+  rclcpp_components::component tf2::tf2)
+rclcpp_components_register_nodes(perception_master_component "recycle_mission::PerceptionMaster")
+add_executable(perception_master src/perception/perception_master_main.cpp)
+target_link_libraries(perception_master perception_master_component)
 
-# mission_manager 노드 (클래스 하나를 Task 별 파일로 나눔, 선언 src/mission_manager.hpp).
-# 실행 파일과 test_mission_hold 가 같이 쓴다
-add_library(mission_node STATIC src/mission_manager.cpp src/task_search.cpp src/task_drive.cpp src/task_pick.cpp
-  src/task_place.cpp src/task_fail_retry.cpp)
-target_include_directories(mission_node PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
-target_link_libraries(mission_node PUBLIC mission_params target_select_step mission_vla
-  rclcpp_action::rclcpp_action tf2::tf2 tf2_ros::tf2_ros tf2_geometry_msgs::tf2_geometry_msgs
-  ${geometry_msgs_TARGETS} ${nav_msgs_TARGETS} ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS}
-  ${std_msgs_TARGETS} ${std_srvs_TARGETS} ${recycle_interfaces_TARGETS})
-
-add_executable(mission_manager src/mission_manager_main.cpp)
-target_link_libraries(mission_manager mission_node)
-
-install(TARGETS mission_logic mission_params target_select_step ARCHIVE DESTINATION lib LIBRARY DESTINATION lib)
-install(TARGETS mission_manager DESTINATION lib/${PROJECT_NAME})
+install(TARGETS recycle_mission_core mission_master_component perception_master_component
+  ARCHIVE DESTINATION lib LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
+install(TARGETS mission_manager perception_master DESTINATION lib/${PROJECT_NAME})
 
 # VLM 선택 기록 재계산 (run_log vlm_select → 같은 판단 함수 → 재계산값, tools/metrics/recompute_vlm.py 가 대조).
 # recycle_vla 의 vla_recompute 와 같이 JSON 라이브러리가 없으면 이것만 건너뛴다
 find_package(nlohmann_json QUIET)
 if(nlohmann_json_FOUND)
   add_executable(vlm_recompute src/vlm_recompute_main.cpp)
-  target_link_libraries(vlm_recompute mission_logic nlohmann_json::nlohmann_json)
+  target_link_libraries(vlm_recompute recycle_mission_core nlohmann_json::nlohmann_json)
   install(TARGETS vlm_recompute DESTINATION lib/${PROJECT_NAME})
 else()
   message(WARNING "nlohmann_json 없음 → vlm_recompute (VLM 선택 재계산 도구) 를 빌드하지 않음")
@@ -73,24 +81,30 @@ install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_mission_logic test/test_mission_logic.cpp)
-  target_link_libraries(test_mission_logic mission_logic)
+  target_link_libraries(test_mission_logic recycle_mission_core)
   ament_add_gtest(test_run_record test/test_run_record.cpp)
-  target_link_libraries(test_run_record mission_logic)
+  target_link_libraries(test_run_record recycle_mission_core)
   # VLM 대상 선택: 반사 필터·판정 수 세기·보류 규칙 (ROS 없음)
   ament_add_gtest(test_target_select test/test_target_select.cpp)
-  target_link_libraries(test_target_select mission_logic)
+  target_link_libraries(test_target_select recycle_mission_core)
   # VLM 대상 선택 단계 (가짜 SelectTarget 서비스로 보류·시간 초과·서비스 없음)
   ament_add_gtest(test_target_select_step test/test_target_select_step.cpp TIMEOUT 60)
-  target_link_libraries(test_target_select_step target_select_step)
-  # mission_manager 노드 (같은 프로세스, 가짜 서비스·액션): VLM 보류 → COMPLETE(hold) 뒤 Nav·팔·바퀴 명령이 없는지,
-  # 상태 메시지 3계층 (state·task·action), eval 필터 거부
+  target_link_libraries(test_target_select_step recycle_mission_core)
+  # mission_manager + perception_master (같은 프로세스 = container 모드, 가짜 서비스·액션): VLM 보류 → COMPLETE(hold) 뒤
+  # Nav·팔·바퀴 명령이 없는지, 상태 메시지 3계층 (state·task·action), eval 필터 거부, 정지 때 perception goal 취소
   ament_add_gtest(test_mission_hold test/test_mission_hold.cpp TIMEOUT 120)
-  target_link_libraries(test_mission_hold mission_node)
+  target_link_libraries(test_mission_hold mission_master_component perception_master_component)
   target_compile_definitions(test_mission_hold PRIVATE
+    MISSION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/mission.yaml")
+  # perception_master 서버 단위 (가짜 /recycle/objects·/mission/status·TF): SearchObject OBSERVE/SELECT,
+  # ObserveCheck TARGET·SPOT_EMPTY·IN_BIN, lease 만료, 바퀴 명령 없음
+  ament_add_gtest(test_perception_master test/test_perception_master.cpp TIMEOUT 120)
+  target_link_libraries(test_perception_master perception_master_component)
+  target_compile_definitions(test_perception_master PRIVATE
     MISSION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/mission.yaml")
   # VLA 접근: pre-grasp 목표 = arm_task_server pregrasp, outcome → 사이클 처리 (평가/연습), 평가 회차 시작 거부
   ament_add_gtest(test_vla_approach test/test_vla_approach.cpp)
-  target_link_libraries(test_vla_approach mission_logic)
+  target_link_libraries(test_vla_approach recycle_mission_core)
   target_compile_definitions(test_vla_approach PRIVATE
     TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf"
     MANIPULATION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../recycle_bringup/config/manipulation.yaml")
@@ -102,7 +116,7 @@ if(BUILD_TESTING)
 
   # config/mission.yaml 의 grasp_cell 이 고정 커밋 URDF 에서 IK·KeepOut 검사를 통과하는지
   ament_add_gtest(test_mission_config test/test_mission_config.cpp)
-  target_link_libraries(test_mission_config mission_params)
+  target_link_libraries(test_mission_config recycle_mission_core)
   target_compile_definitions(test_mission_config PRIVATE
     TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf"
     MISSION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/mission.yaml")

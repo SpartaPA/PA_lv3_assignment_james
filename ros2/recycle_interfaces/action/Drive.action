@@ -1,0 +1,32 @@
+# Control master: 베이스 이동 (/cmd_vel 유일 발행자). 2단계에서 서버 구현 (1단계는 정의만, mission_manager 가 직접 이동).
+#   OBJECT   물체 앞 standoff_m 대기점 (현재 위치→물체 방향)
+#   BIN      수거함 bin_pose (target, bin_frame). final_pose 가 있으면 Nav2 로 target(수거함 앞) → AMCL 재보정 → odom 직선 final_pose
+#   HEADING  제자리 회전 (target.pose 의 yaw) — Search 방향 바꾸기
+#   VIEW     원위치·수거함을 보는 자세 (target 을 바라보며 거리 [view_min_m, view_max_m], 또는 bin_verify_pose)
+uint8 OBJECT = 0
+uint8 BIN = 1
+uint8 HEADING = 2
+uint8 VIEW = 3
+string run_id
+uint32 cycle
+uint32 seq
+float64 lease_s
+uint8 drive_target
+geometry_msgs/PoseStamped target     # 목표 (OBJECT·VIEW 는 물체 위치, BIN 은 수거함 자세, HEADING 은 yaw)
+geometry_msgs/PoseStamped final_pose # BIN nav2_approach 의 마지막 odom 직선 목표 (frame_id 비면 없음)
+float64 standoff_m                   # OBJECT
+float64 view_min_m                   # VIEW (물체를 바라보는 거리 범위)
+float64 view_max_m
+bool carrying                        # 물품을 든 채 이동 (운반 속도 비율·가속·footprint). /manipulation/holding 과 다르면 REJECT
+---
+bool success
+uint16 code
+string reason
+string failed_step
+StepTrace[] steps
+geometry_msgs/PoseStamped final_pose_reached   # 끝난 차체 자세 (odom)
+string route                         # ODOM | NAV2 | NAV2_APPROACH
+---
+string step                          # SET_DRIVE_GOAL | PLAN_PATH | PATH_CHECK | FOLLOW_PATH | RELOCALIZE | ARRIVE_CHECK
+string detail
+bool blocked                         # 전방 장애물로 멈춰 기다리는 중

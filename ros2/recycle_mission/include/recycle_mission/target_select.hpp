@@ -77,6 +77,9 @@ bool robot_inside_arena(const ArenaFilterParams & p, const Vec2 & robot, double 
 
 // [x0, y0, x1, y1, ...] → 꼭짓점. 개수가 홀수거나 3점 미만이면 why 에 사유, 빈 벡터.
 std::vector<Vec2> polygon_from_flat(const std::vector<double> & flat, std::string * why = nullptr);
+// vlm_select.arena.polygon 파라미터 값의 지문 (run_start 설정 지문·vlm_select 기록 polygon_sha256).
+// 값을 17 자리로 "v," 이어 붙인 문자열의 SHA-256. perception_master (TargetSelectStep) 와 mission 이 같은 함수로 만든다
+std::string arena_polygon_sha256(const std::vector<double> & flat);
 
 // ---------- 판정 ----------
 // UNMARKED = 지시에 맞는 진짜 물품이 보이지만 번호 상자가 없음 (필터·탐지가 놓침) → 보류

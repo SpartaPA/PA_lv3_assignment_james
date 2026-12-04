@@ -172,7 +172,6 @@ int RetryBook::failures(const std::string & cls, const Vec2 & p) const
 
 void RetryBook::exclude(const std::string & cls, const Vec2 & p)
 {
-  constexpr int kExcluded = 1 << 20;
   for (auto & e : entries_) {
     if (e.cls == cls && distance(e.p, p) <= radius_) {
       e.count = kExcluded;

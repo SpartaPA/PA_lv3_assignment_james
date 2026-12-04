@@ -1,10 +1,12 @@
-// mission_manager: 노드 생성·입력·서비스·회차 기록·Task 전이·tick·팔 공용 (클래스 선언은 mission_manager.hpp).
+// mission_manager: 노드 생성·입력·서비스·회차 기록·Task 전이·tick·팔 공용·perception_master 클라이언트
+// (클래스 선언은 mission_manager.hpp).
 // 회차 흐름: IDLE →(지시·시작 검사·수거함 위치 준비) RUN: Search → Drive(OBJECT) → Pick → Drive(BIN) → Place
 //   → (한도 ? COMPLETE : Search). 실패 → Fail → Retry → (Search | ERROR) (mission_logic next_task).
 #include "mission_manager.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <ctime>
 #include <filesystem>
 #include <sstream>
@@ -19,7 +21,7 @@ namespace recycle_mission
 {
 
 MissionManager::MissionManager(const rclcpp::NodeOptions & options)
-: Node("mission_manager", options), steady_(RCL_STEADY_TIME), retries_(0.15), merger_(0.1)
+: Node("mission_manager", options), steady_(RCL_STEADY_TIME), retries_(0.15)
 {
   try {
     p_ = declare_and_load(*this);
@@ -29,7 +31,6 @@ MissionManager::MissionManager(const rclcpp::NodeOptions & options)
   }
   retries_ = RetryBook(p_.retry_match_radius_m);
   take_param_snapshot();
-  merger_ = ObservationMerger(p_.merge_radius_m);
   for (const auto & c : p_.classes) {
     if (c.bin_pose.empty()) {
       RCLCPP_WARN(get_logger(), "%s.bin_pose 가 비어 있음 — 이 클래스는 수거함 위치를 측정해 넣기 전까지 매번 실패한다",
@@ -39,12 +40,10 @@ MissionManager::MissionManager(const rclcpp::NodeOptions & options)
 
   tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
   tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_buffer_);
-  try {  // VLM 대상 선택 (vlm_select.*, target_select_step)
-    select_step_ = std::make_unique<TargetSelectStep>(*this, *tf_buffer_, p_.odom_frame, p_.map_frame, p_.base_frame);
-  } catch (const std::exception & e) {
-    RCLCPP_FATAL(get_logger(), "파라미터 오류: %s", e.what());
-    throw;
-  }
+  // perception_master: Search 관측·대상 선택 (SearchObject), Pick 재관측·VLM 확인·수거 확인 (ObserveCheck)
+  search_client_ = std::make_unique<MasterClient<SearchObject>>(*this, kSearchObjectAction);
+  check_client_ = std::make_unique<MasterClient<ObserveCheck>>(*this, kObserveCheckAction);
+  perception_param_client_ = std::make_shared<rclcpp::AsyncParametersClient>(this, p_.perception_node);
   vla_ = std::make_unique<VlaApproach>(*this, *tf_buffer_, declare_vla_approach(*this));  // Pick/MOVE_ARM_TO_PREGRASP
 
   cmd_pub_ = create_publisher<geometry_msgs::msg::TwistStamped>("/cmd_vel", 10);
@@ -68,12 +67,6 @@ MissionManager::MissionManager(const rclcpp::NodeOptions & options)
       gate_heartbeat_required_ = m->heartbeat_required;
       gate_status_time_ = now();
     });
-  objects_sub_ = create_subscription<recycle_interfaces::msg::DetectedObjectArray>(
-    "/recycle/objects", 10,
-    [this](recycle_interfaces::msg::DetectedObjectArray::ConstSharedPtr m) {on_objects(*m);});
-  bin_sub_ = create_subscription<recycle_interfaces::msg::DetectedObjectArray>(  // verify_method bin_region
-    "/recycle/bin_objects", 10,
-    [this](recycle_interfaces::msg::DetectedObjectArray::ConstSharedPtr m) {on_bin_objects(*m);});
   desc_sub_ = create_subscription<std_msgs::msg::String>(
     "/robot_description", rclcpp::QoS(1).transient_local().reliable(),
     [this](std_msgs::msg::String::ConstSharedPtr m) {on_robot_description(m->data);});
@@ -119,13 +112,14 @@ MissionManager::MissionManager(const rclcpp::NodeOptions & options)
     });
 
   arm_client_ = rclcpp_action::create_client<ArmTask>(this, "/arm_task");
-  vlm_client_ = create_client<recycle_interfaces::srv::CheckObject>(p_.vlm_service);
   nav_client_ = rclcpp_action::create_client<NavigateToPose>(this, p_.nav2_action);
   reloc_client_ = create_client<std_srvs::srv::Empty>(p_.relocalize_service);
 
   using std::chrono::duration;
   control_timer_ = create_wall_timer(duration<double>(1.0 / p_.control_rate_hz), [this] {tick();});
+  // 1 Hz: 사람이 보는 상태 + 하위 Master goal 의 lease 생존 신호 (R6, master_lease_s > 1 s)
   status_timer_ = create_wall_timer(std::chrono::seconds(1), [this] {publish_status();});
+  perception_cfg_timer_ = create_wall_timer(std::chrono::seconds(1), [this] {fetch_perception_config();});
   for (const auto & t : p_.footprint_topics) {
     footprint_pubs_.push_back(create_publisher<geometry_msgs::msg::Polygon>(t, rclcpp::QoS(1).reliable()));
   }
@@ -186,73 +180,6 @@ std::string MissionManager::odom_lost() const
   char buf[64];
   std::snprintf(buf, sizeof(buf), "odom 끊김 (마지막 수신 %.2f s 전)", (steady_.now() - odom_rx_).seconds());
   return buf;
-}
-
-void MissionManager::on_objects(const recycle_interfaces::msg::DetectedObjectArray & m)
-{
-  std::vector<Observation> frame;
-  const std::string src = m.header.frame_id.empty() ? p_.odom_frame : m.header.frame_id;
-  std::optional<geometry_msgs::msg::TransformStamped> tf;
-  const bool run = mission_ == Mission::RUN;
-  const bool searching = run && task_ == Task::SEARCH;
-  const bool select_obs = searching && observing_ &&
-    (now() - observe_since_).seconds() >= p_.observe_settle_s;  // VLM 대상 선택용 관측 프레임
-  if (src != p_.odom_frame) {
-    try {  // 촬영 시각의 TF (VLM 선택 영상과 같은 시각의 위치)
-      tf = tf_buffer_->lookupTransform(p_.odom_frame, src, rclcpp::Time(m.header.stamp));
-    } catch (const tf2::TransformException & e) {
-      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "물체 좌표 변환 실패 (%s→%s): %s",
-        src.c_str(), p_.odom_frame.c_str(), e.what());
-      if (select_obs) {
-        select_step_->note_tf_fail();  // VLM 선택은 이 관측을 믿지 않는다 (보류)
-      }
-      return;
-    }
-  }
-  const double tf_yaw = tf ? tf2::getYaw(tf->transform.rotation) : 0.0;
-  std::vector<TargetSelectStep::Box> boxes;  // VLM 대상 선택 후보의 영상 상자
-  std::vector<std::string> no_depth;          // 3D 위치 없는 탐지의 종류 (반사 필터 no_depth)
-  for (const auto & o : m.objects) {
-    geometry_msgs::msg::Point pt = o.position;
-    if (tf) {
-      tf2::doTransform(o.position, pt, *tf);
-    }
-    if (!std::isfinite(pt.x) || !std::isfinite(pt.y)) {
-      no_depth.push_back(o.class_name);
-      continue;
-    }
-    frame.push_back({o.class_name, pt.x, pt.y, pt.z, o.score, wrap_angle(o.axis_yaw_rad + tf_yaw), o.length_m});
-    boxes.push_back({o.class_name, pt.x, pt.y, o.u_min, o.v_min, o.u_max, o.v_max});
-  }
-  if (select_obs) {
-    select_step_->note_frame(rclcpp::Time(m.header.stamp), std::move(boxes), no_depth);
-  }
-  const bool settled = (now() - observe_since_).seconds() >= p_.observe_settle_s;
-  if (!run || !observing_ || !settled) {
-    return;
-  }
-  if (searching) {  // Search/DETECT_ITEMS
-    for (const auto & o : frame) {
-      merger_.add(o);
-    }
-  } else if (task_ == Task::PICK && action_ == Action::CONFIRM_TARGET) {
-    ++frames_seen_;
-    if (auto hit = nearest_match(frame, target_.cls, target_.p, p_.reobserve_match_radius_m)) {
-      reobs_.push_back(*hit);
-    }
-  } else if (task_ == Task::PLACE && action_ == Action::CONFIRM_IN_BIN) {  // verify_method spot_empty
-    ++frames_seen_;
-    if (nearest_match(frame, target_.cls, target_.p, p_.verify_radius_m)) {
-      ++verify_hits_;
-    }
-  }
-}
-
-void MissionManager::start_observing()
-{
-  observing_ = true;
-  observe_since_ = now();
-  frames_seen_ = 0;
 }
 
 void MissionManager::on_robot_description(const std::string & xml)
@@ -370,11 +297,16 @@ bool MissionManager::start_mission(const Job & job, std::string & msg)
       if (!can_start(mission_, config_error_)) {return "이미 실행 중: " + where();}
       if (!odom_fresh()) {return "/odom 없음";}
       if (!arm_client_->action_server_is_ready()) {return "/arm_task 액션 서버 없음";}
+      if (!search_client_->ready() || !check_client_->ready()) {
+        return "perception_master 액션 서버 없음 (" + search_client_->name() + ", " + check_client_->name() + ")";
+      }
+      if (!perception_cfg_) {return "perception_master 설정 (vlm_select.*) 을 아직 읽지 못함 (" + p_.perception_node + ")";}
       if (p_.require_scan && !scan_fresh()) {return "/scan 없음 (require_scan=true)";}
       {  // 설정 위반(평가 회차의 반사 필터·detector_guard 끄기)을 실행 준비(VLA 서비스) 보다 먼저 알린다
         const RunMeta m = read_run_meta(*this);
         if (check_run_meta(m).empty()) {
-          const std::string e = eval_select_violation(m.run_kind, select_step_->arena_enabled(), select_step_->detector_guard());
+          const std::string e = eval_select_violation(m.run_kind, perception_cfg_->arena_enabled,
+              perception_cfg_->detector_guard);
           if (!e.empty()) {return "회차 조건 파라미터 오류: " + e;}
         }
       }
@@ -385,7 +317,7 @@ bool MissionManager::start_mission(const Job & job, std::string & msg)
   const RunMeta meta = read_run_meta(*this);
   std::string meta_err = why.empty() ? check_run_meta(meta) : "";
   if (why.empty() && meta_err.empty()) {  // 평가 회차는 반사 필터·detector_guard 를 끌 수 없다
-    meta_err = eval_select_violation(meta.run_kind, select_step_->arena_enabled(), select_step_->detector_guard());
+    meta_err = eval_select_violation(meta.run_kind, perception_cfg_->arena_enabled, perception_cfg_->detector_guard);
   }
   const bool sim = get_parameter("use_sim_time").as_bool();
   const bool gate_seen = gate_status_time_.nanoseconds() > 0 && (now() - gate_status_time_).seconds() < 2.0;
@@ -402,8 +334,8 @@ bool MissionManager::start_mission(const Job & job, std::string & msg)
   }
   begin_run(job, meta);
   // 평가 회차는 VLM 대상 선택을 끌 수 없다 (vlm_select.enabled=false 여도 켬)
-  select_on_ = vlm_select_required(select_step_->enabled_param(), meta.run_kind);
-  if (select_on_ && !select_step_->enabled_param()) {
+  select_on_ = vlm_select_required(perception_cfg_->select_enabled, meta.run_kind);
+  if (select_on_ && !perception_cfg_->select_enabled) {
     RCLCPP_WARN(get_logger(), "run_kind=eval: vlm_select.enabled=false 지만 VLM 대상 선택을 켬");
   }
   clear_pending();
@@ -447,7 +379,11 @@ void MissionManager::take_param_snapshot()
 {
   try {
     std::string git_dir;
-    for (const auto & f : param_files(*this)) {
+    auto files = param_files(*this);
+    if (files.empty()) {  // 컴포넌트 (container 모드): launch 가 준 경로
+      files = p_.params_files;
+    }
+    for (const auto & f : files) {
       param_snapshot_.files.push_back(ParamFile{f, sha256_file(f)});
       std::error_code ec;
       const auto real = std::filesystem::canonical(f, ec);
@@ -471,7 +407,7 @@ void MissionManager::begin_run(const Job & job, const RunMeta & meta)
   Instruction ins{job.text, job.interpretation, job.source, job.classes, job.stations, job.received};
   ParamSnapshot snap = param_snapshot_;
   snap.effective_sha256 = effective_params_sha256(*this);
-  snap.arena_polygon_sha256 = select_step_->polygon_sha256();
+  snap.arena_polygon_sha256 = perception_cfg_->polygon_sha256;  // perception_master vlm_select.arena.polygon
   run_.begin(meta, ins, now().seconds(), std::time(nullptr), snap);
   remaining_ = 0;
   unconfirmed_ = 0;
@@ -506,6 +442,9 @@ std::string MissionManager::run_root() const
 void MissionManager::log_line(const std::string & line, JsonlWriter * to)
 {
   (to ? *to : log_).write_line(line);
+  if (ros_down_) {
+    return;
+  }
   try {  // 종료 중(컨텍스트가 내려간 뒤)에는 발행이 실패할 수 있다. 파일 기록은 이미 했다
     std_msgs::msg::String m;
     m.data = line;
@@ -520,6 +459,9 @@ void MissionManager::end_run_on_shutdown()
     if (!run_.active()) {
       return;
     }
+    // 컴포넌트 (launch masters:=container) 는 컨테이너가 끝날 때 소멸자에서 온다 — 그때는 ROS 로그·발행이 이미 내려가
+    // RCLCPP 로그가 예외를 던져 회차 끝 줄을 못 남겼다. 파일 기록만 하고 알림은 stderr 로
+    ros_down_ = !rclcpp::ok(get_node_base_interface()->get_context());
     const std::string at = where();
     if (cycle_open_) {
       finish_cycle(false, "node_shutdown");
@@ -527,7 +469,7 @@ void MissionManager::end_run_on_shutdown()
     const std::string j = run_.close_on_shutdown(at, now().seconds(), std::time(nullptr), cycle_, succeeded_,
         failed_);
     log_line(j);
-    RCLCPP_WARN(get_logger(), "노드 종료 — 회차 %s 를 aborted (node_shutdown) 로 닫음 (%s 에서)",
+    std::fprintf(stderr, "[mission_manager] 노드 종료 — 회차 %s 를 aborted (node_shutdown) 로 닫음 (%s 에서)\n",
       run_.run_id().c_str(), at.c_str());
   } catch (...) {
     // 종료 중에는 아무것도 던지지 않는다
@@ -581,7 +523,7 @@ void MissionManager::clear_pending()
 // how = 회차 결과 판정용. HELD (VLM 보류) → COMPLETE(hold), 그 밖 (사람 정지·자율 확인 실패) → IDLE
 void MissionManager::abort_mission(const std::string & why, RunEnd how)
 {
-  select_step_->cancel();
+  cancel_perception();
   motion_.clear();
   request_stop();
   cancel_arm();
@@ -675,7 +617,6 @@ void MissionManager::set_action(Action a, const std::string & why)
     to_string(a), why.empty() ? "" : " — ", why.c_str());
   action_ = a;
   action_since_ = now();
-  observing_ = false;
   if (!why.empty()) {
     message_ = why;
   }
@@ -690,7 +631,6 @@ void MissionManager::enter_task(Task next, DriveTarget target, const std::string
   drive_target_ = next == Task::DRIVE ? target : DriveTarget::NONE;
   action_ = Action::NONE;
   action_since_ = now();
-  observing_ = false;
   pending_fail_.clear();
   message_ = why;
   RCLCPP_INFO(get_logger(), "%s → %s%s%s%s (%s)", prev.c_str(), to_string(next),
@@ -735,6 +675,7 @@ void MissionManager::finish(bool ok, const std::string & reason, bool target_fou
   }
   motion_.clear();
   request_stop();
+  cancel_perception();  // 이 Task 의 관측 goal 이 남아 있으면 (odom 끊김 등으로 먼저 끝남) 취소
   const Task cur = task_;
   const std::string at = where();
   close_stage(ok ? "ok" : "fail", reason);
@@ -819,17 +760,18 @@ void MissionManager::error_mission(const std::string & why)
   publish_status();
 }
 
-void MissionManager::begin_cycle(const Cluster & c)
+void MissionManager::begin_cycle(const recycle_interfaces::msg::ObjectTarget & t)
 {
   ++cycle_;
-  target_ = Target{c.cls, c.mean(), c.mean_z()};
+  const auto & p = t.pose.pose.position;
+  target_ = Target{t.class_name, Vec2{p.x, p.y}, p.z};
   target_valid_ = true;
   cycle_open_ = true;
   // Search 단계 기록은 record_ 에 이미 쌓여 있다 (enter_search 에서 초기화)
   record_.cycle = cycle_;
-  record_.cls = c.cls;
+  record_.cls = t.class_name;
   record_.frame = p_.odom_frame;
-  record_.attempt = retries_.failures(c.cls, c.mean()) + 1;
+  record_.attempt = retries_.failures(t.class_name, target_.p) + 1;
 }
 
 void MissionManager::finish_cycle(bool success, const std::string & reason)
@@ -844,6 +786,9 @@ void MissionManager::finish_cycle(bool success, const std::string & reason)
   log_line(to_json(record_));
   success ? ++succeeded_ : ++failed_;
   cycle_open_ = false;
+  if (ros_down_) {
+    return;
+  }
   RCLCPP_INFO(get_logger(), "사이클 %u %s (%s) %.1f s %s", cycle_, success ? "성공" : "실패", record_.cls.c_str(),
     record_.end - record_.start, reason.c_str());
 }
@@ -940,6 +885,74 @@ void MissionManager::tick_queue()
   publish_status();
 }
 
+// ---------------- perception_master ----------------
+// vlm_select.* 설정을 perception_master 파라미터 서비스로 읽는다 (회차 시작 검사·run_start 설정 지문).
+// 받을 때까지 1 s 마다 다시 묻는다. 이 값들은 perception_master 시작 때 한 번 읽히므로 한 번 받으면 끝
+void MissionManager::fetch_perception_config()
+{
+  if (perception_cfg_ || perception_cfg_pending_ || !perception_param_client_->service_is_ready()) {
+    return;
+  }
+  perception_cfg_pending_ = true;
+  perception_param_client_->get_parameters(
+    {"vlm_select.enabled", "vlm_select.arena.enabled", "vlm_select.detector_guard", "vlm_select.arena.polygon"},
+    [this](std::shared_future<std::vector<rclcpp::Parameter>> f) {
+      perception_cfg_pending_ = false;
+      try {
+        const auto v = f.get();
+        if (v.size() != 4 || v[0].get_type() != rclcpp::ParameterType::PARAMETER_BOOL ||
+        v[1].get_type() != rclcpp::ParameterType::PARAMETER_BOOL ||
+        v[2].get_type() != rclcpp::ParameterType::PARAMETER_BOOL)
+        {
+          RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 10000, "%s 의 vlm_select.* 파라미터가 아직 없음",
+          p_.perception_node.c_str());
+          return;
+        }
+        PerceptionConfig c;
+        c.select_enabled = v[0].as_bool();
+        c.arena_enabled = v[1].as_bool();
+        c.detector_guard = v[2].as_bool();
+        c.polygon_sha256 = arena_polygon_sha256(
+          v[3].get_type() == rclcpp::ParameterType::PARAMETER_DOUBLE_ARRAY ? v[3].as_double_array() :
+          std::vector<double>{});
+        perception_cfg_ = c;
+        RCLCPP_INFO(get_logger(), "perception_master 설정: VLM 대상 선택 %s, 반사 필터 %s, detector_guard %s",
+        c.select_enabled ? "켬" : "끔", c.arena_enabled ? "켬" : "끔", c.detector_guard ? "켬" : "끔");
+      } catch (const std::exception & e) {
+        RCLCPP_WARN(get_logger(), "%s 설정 읽기 실패: %s", p_.perception_node.c_str(), e.what());
+      }
+    });
+}
+
+void MissionManager::cancel_perception()
+{
+  search_client_->cancel();
+  check_client_->cancel();
+}
+
+recycle_interfaces::msg::ObjectTarget MissionManager::object_target() const
+{
+  recycle_interfaces::msg::ObjectTarget t;
+  t.class_name = target_.cls;
+  t.pose.header.frame_id = p_.odom_frame;
+  t.pose.header.stamp = now();
+  t.pose.pose.position.x = target_.p.x;
+  t.pose.pose.position.y = target_.p.y;
+  t.pose.pose.position.z = target_.z;
+  t.pose.pose.orientation.w = 1.0;
+  return t;
+}
+
+// 하위 Master feedback → 상태 메시지 (MissionStatus.action 은 mission 의 Action 그대로)
+void MissionManager::on_perception_feedback(const std::string & step, const std::string & detail)
+{
+  const std::string m = detail.empty() ? step : detail;
+  if (m != message_) {
+    message_ = m;
+    publish_status();
+  }
+}
+
 // ---------------- 팔 (Pick·Place·Retry 공용) ----------------
 void MissionManager::send_arm(const ArmTask::Goal & goal)
 {
@@ -1021,3 +1034,6 @@ bool MissionManager::poll_arm(const char * what, bool & ok, std::string & msg)
 }
 
 }  // namespace recycle_mission
+
+#include <rclcpp_components/register_node_macro.hpp>
+RCLCPP_COMPONENTS_REGISTER_NODE(recycle_mission::MissionManager)

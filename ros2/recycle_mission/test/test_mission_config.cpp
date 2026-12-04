@@ -8,6 +8,7 @@
 
 #include "recycle_mission/grasp_check.hpp"
 #include "recycle_mission/mission_params.hpp"
+#include "recycle_mission/target_select_step.hpp"
 
 using namespace recycle_mission;
 namespace rk = recycle_kinematics;
@@ -37,11 +38,47 @@ TEST_F(Config, YamlLoadsWithConservativeSpeeds)
   EXPECT_LE(p.go.max_angular, 0.5);
   EXPECT_LE(p.control_rate_hz, 50.0);
   EXPECT_NEAR(p.standoff_m, 0.55, 1e-9);
-  EXPECT_NEAR(p.merge_radius_m, 0.10, 1e-9);
   for (const auto & c : p.classes) {
     EXPECT_TRUE(c.bin_pose.empty()) << c.name << ": bin_pose 는 측정 전이라 비워 둔다";
     EXPECT_EQ(c.place_pose, "drop");
   }
+}
+
+// perception_master 구역: 관측·재관측·확인·VLM 키가 mission_manager 에서 옮겨 와 같은 이름으로 읽힌다
+TEST_F(Config, PerceptionSectionLoads)
+{
+  rclcpp::Node node("perception_master",
+    rclcpp::NodeOptions().arguments({"--ros-args", "--params-file", MISSION_YAML}));
+  const PerceptionParams p = declare_perception_params(node);
+  EXPECT_NEAR(p.merge_radius_m, 0.10, 1e-9);
+  EXPECT_NEAR(p.observe_settle_s, 0.3, 1e-9);
+  EXPECT_EQ(p.select.min_observations, 3u);
+  EXPECT_EQ(p.reobserve_frames, 10);
+  EXPECT_EQ(p.verify_frames, 10);
+  EXPECT_EQ(p.verify_min_hits, 2);
+  EXPECT_FALSE(p.use_vlm);
+  tf2_ros::Buffer tf(node.get_clock());
+  const TargetSelectStep step(node, tf, p.odom_frame, p.map_frame, p.base_frame);
+  EXPECT_TRUE(step.enabled_param());
+  EXPECT_TRUE(step.arena_enabled());  // 다각형이 perception_master 구역에 있다
+  EXPECT_TRUE(step.detector_guard());
+  EXPECT_EQ(step.polygon_sha256(),
+    arena_polygon_sha256(node.get_parameter("vlm_select.arena.polygon").as_double_array()));
+  // mission_manager 구역에는 옮긴 키가 남지 않는다 (같은 키가 두 구역에 있으면 어느 값을 쓰는지 헷갈림)
+  rclcpp::Node mission("mission_manager", rclcpp::NodeOptions()
+    .arguments({"--ros-args", "--params-file", MISSION_YAML}).allow_undeclared_parameters(true)
+    .automatically_declare_parameters_from_overrides(true));
+  for (const char * k : {"merge_radius_m", "observe_settle_s", "min_score", "reobserve_frames", "verify_frames",
+      "use_vlm", "vlm_select.enabled", "vlm_select.arena.polygon"})
+  {
+    EXPECT_FALSE(mission.has_parameter(k)) << k;
+  }
+  EXPECT_TRUE(mission.has_parameter("search_dwell_s"));
+  EXPECT_THROW({
+    rclcpp::Node bad("perception_master", rclcpp::NodeOptions().arguments(
+      {"--ros-args", "--params-file", MISSION_YAML, "-p", "verify_min_hits:=20"}));
+    declare_perception_params(bad);
+  }, std::invalid_argument);
 }
 
 TEST_F(Config, GraspCellsReachable)

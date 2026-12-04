@@ -1,0 +1,21 @@
+# Control master: Retry 복구 (SAFE_ARM: 팔 HOME, 든 채면 CARRY → 목표가 standoff 보다 가까우면 물러나기).
+# 2단계에서 서버 구현 (1단계는 정의만).
+uint8 HOME = 0
+uint8 CARRY_IF_HOLDING = 1
+string run_id
+uint32 cycle
+uint32 seq
+float64 lease_s
+uint8 arm_pose
+geometry_msgs/PointStamped backoff_target   # 물러날 때 바라볼 목표 (frame_id 비면 물러나지 않음)
+float64 standoff_m
+---
+bool success
+uint16 code
+string reason
+string failed_step
+StepTrace[] steps
+bool holding
+---
+string step                          # SAFE_ARM | SELECT_RETRY
+string detail

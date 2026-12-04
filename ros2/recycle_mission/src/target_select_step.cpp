@@ -52,12 +52,7 @@ TargetSelectStep::TargetSelectStep(rclcpp::Node & node, tf2_ros::Buffer & tf, st
   if (arena_.floor_check && !(arena_.min_z_m < arena_.max_z_m)) {
     throw std::invalid_argument("vlm_select.floor_check.min_z_m < max_z_m 이어야 함");
   }
-  std::ostringstream poly;
-  poly.precision(17);
-  for (const double v : flat) {
-    poly << v << ",";
-  }
-  polygon_sha256_ = sha256_hex(poly.str());  // run_start 설정 지문·vlm_select 기록에 남긴다
+  polygon_sha256_ = arena_polygon_sha256(flat);  // run_start 설정 지문·vlm_select 기록에 남긴다
   if (arena_.enabled) {
     std::string why;
     arena_.polygon = polygon_from_flat(flat, &why);

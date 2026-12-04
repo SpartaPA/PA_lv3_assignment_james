@@ -97,6 +97,14 @@ std::optional<Observation> nearest_match(
 class RetryBook
 {
 public:
+  struct Entry
+  {
+    std::string cls;
+    Vec2 p;
+    int count;
+  };
+  static constexpr int kExcluded = 1 << 20;  // exclude() 가 넣는 횟수
+
   explicit RetryBook(double match_radius) : radius_(match_radius) {}
   // 실패 1회 기록, 누적 횟수 반환
   int record_failure(const std::string & cls, const Vec2 & p);
@@ -104,14 +112,13 @@ public:
   // 재시도 없이 이번 미션에서 제외 (예: VLM 이 대상이 아니라고 판단)
   void exclude(const std::string & cls, const Vec2 & p);
   void clear() { entries_.clear(); }
+  // 기록 그대로 (Master 사이 goal 로 옮길 때: mission → perception SearchObject.retry_*)
+  const std::vector<Entry> & entries() const { return entries_; }
+  double radius() const { return radius_; }
+  // 옮겨 받은 기록을 순서대로 다시 넣는다 (같은 종류·가까운 항목과 합치지 않음 — failures() 의 첫 일치 순서 유지)
+  void append(const std::string & cls, const Vec2 & p, int count) { entries_.push_back({cls, p, count}); }
 
 private:
-  struct Entry
-  {
-    std::string cls;
-    Vec2 p;
-    int count;
-  };
   double radius_;
   std::vector<Entry> entries_;
 };

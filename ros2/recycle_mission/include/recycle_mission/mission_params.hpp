@@ -1,4 +1,5 @@
-// mission_manager 파라미터 선언·검사. 노드와 gtest(config/mission.yaml 검사)가 같이 쓴다.
+// mission_manager · perception_master 파라미터 선언·검사. 노드와 gtest(config/mission.yaml 검사)가 같이 쓴다.
+// config/mission.yaml 은 노드 이름별 구역 (mission_manager: · perception_master:). 키 이름은 나누기 전과 같다.
 #pragma once
 
 #include <string>
@@ -36,20 +37,16 @@ struct MissionParams
   double final_front_half_angle_deg = 15.0;
   double obstacle_wait_s = 5.0;
 
-  // 탐색
+  // 탐색 (회전·방향마다 관측 시간. 관측 병합·대상 선택은 perception_master)
   double search_step_deg = 30.0;
   double search_max_deg = 360.0;
   double search_dwell_s = 1.5;
-  double observe_settle_s = 0.3;
-  double merge_radius_m = 0.10;
+  // classes (이번 회차 고를 수 있는 종류) · max_retries (RetryBook 제외 기준) 만 쓴다.
+  // min_score · min_observations · max_target_distance_m 은 perception_master (PerceptionParams)
   SelectParams select;
 
-  // 접근·재관측
+  // 접근 (재관측 reobserve_* 는 perception_master)
   double standoff_m = 0.55;
-  int reobserve_frames = 10;
-  double reobserve_match_radius_m = 0.15;
-  double max_position_std_m = 0.02;
-  double reobserve_timeout_s = 5.0;
   double final_pre_m = 0.40;
   // 물품을 든 동안 속도 비율 (odom 이동 max_linear·max_angular, Nav2 /speed_limit). 감속·회전 때 물품이 빠지지 않게
   double carry_speed_scale = 0.5;
@@ -99,13 +96,11 @@ struct MissionParams
 
   // 확인 (Place/CONFIRM_IN_BIN). spot_empty = 놓은 뒤 원위치를 다시 봐서 물체가 없어졌는지 (기본),
   // bin_region = 클래스 bin_verify_pose (map) 로 가서 /recycle/bin_objects 의 수거함 영역(bin_region) 안에 보이는지
+  // 보는 자세로 가기는 mission (verify_min/max_distance_m, 클래스 bin_verify_pose), 관측 판정 verify_frames·
+  // verify_min_hits·verify_radius_m·verify_timeout_s 는 perception_master (ObserveCheck SPOT_EMPTY · IN_BIN)
   std::string verify_method = "spot_empty";
-  int verify_frames = 10;
-  int verify_min_hits = 2;  // spot_empty: 이만큼 이상 보이면 "아직 있음". bin_region: 이만큼 이상 + 과반이면 "들어감"
-  double verify_radius_m = 0.12;
   double verify_min_distance_m = 0.5;
   double verify_max_distance_m = 2.0;
-  double verify_timeout_s = 5.0;
 
   // 재시도·기록
   double retry_match_radius_m = 0.15;
@@ -115,10 +110,13 @@ struct MissionParams
   // 성공으로 인정하는 실패 사이클 수 (미션 명세서의 허용 재시도). 0 = 실패가 한 번이라도 있으면 성공 아님
   int success_allowed_retries = 0;
 
-  // VLM 작업 대상 판단 (Pick/CONFIRM_TARGET 재관측 끝에서 1회, recycle_perception_py/vlm_verifier)
-  bool use_vlm = false;
-  std::string vlm_service = "/recycle/vlm_check";
-  double vlm_timeout_s = 60.0;
+  // perception_master action (SearchObject · ObserveCheck) 클라이언트
+  std::string perception_node = "perception_master";   // vlm_select.* 설정을 읽어 올 노드 (회차 시작 검사·설정 지문)
+  double master_lease_s = 3.0;            // goal lease: 서버는 /mission/status (1 Hz) 가 이만큼 없으면 abort
+  double perception_goal_timeout_s = 150.0;  // 결과가 이만큼 안 오면 취소하고 실패 (서버가 죽은 경우. VLM 60 s + 여유)
+  // 설정 지문용 파라미터 파일 경로. --params-file 로 받으면 그것을 쓰고 (실행 파일), 컴포넌트 (launch masters:=container) 는
+  // --params-file 을 받지 못하므로 launch 가 이 값으로 넣는다
+  std::vector<std::string> params_files;
 
   // 시작 시 grasp_cell IK 검사
   bool check_grasp_ik = true;
@@ -136,6 +134,40 @@ struct MissionParams
   std::vector<ClassParams> classes;
   const ClassParams * find(const std::string & cls) const;
 };
+
+// perception_master action 이름 (서버·클라이언트 공용. 바꾸려면 ROS remap)
+constexpr const char * kSearchObjectAction = "/perception/search_object";
+constexpr const char * kObserveCheckAction = "/perception/observe_check";
+
+// perception_master 파라미터 (config/mission.yaml perception_master: 구역, 키 이름은 나누기 전 mission_manager 와 같음).
+// vlm_select.* 는 TargetSelectStep 이 따로 선언한다.
+struct PerceptionParams
+{
+  std::string odom_frame = "odom";
+  std::string base_frame = "base_footprint";
+  std::string map_frame = "map";
+  // Search 관측 (SearchObject)
+  double observe_settle_s = 0.3;     // goal 을 받은 뒤 이 시간이 지난 프레임부터 쓴다 (회전 직후 흔들림)
+  double merge_radius_m = 0.10;
+  SelectParams select;               // min_score · min_observations · max_distance (classes 는 goal, 재시도 제외는 goal)
+  // Pick 첫 단계 재관측 (ObserveCheck TARGET)
+  int reobserve_frames = 10;
+  double reobserve_match_radius_m = 0.15;
+  double max_position_std_m = 0.02;
+  double reobserve_timeout_s = 5.0;
+  // VLM 작업 대상 판단 (재관측 끝에서 1회, recycle_perception_py/vlm_verifier)
+  bool use_vlm = false;
+  std::string vlm_service = "/recycle/vlm_check";
+  double vlm_timeout_s = 60.0;
+  // 수거 확인 관측 (ObserveCheck SPOT_EMPTY · IN_BIN)
+  int verify_frames = 10;
+  int verify_min_hits = 2;  // spot_empty: 이만큼 이상 보이면 "아직 있음". bin_region: 이만큼 이상 + 과반이면 "들어감"
+  double verify_radius_m = 0.12;
+  double verify_timeout_s = 5.0;
+};
+
+// perception_master 파라미터 선언·검사. 값이 잘못되면 std::invalid_argument.
+PerceptionParams declare_perception_params(rclcpp::Node & node);
 
 // 회차 조건 파라미터 (run_kind, test_type, env, mission_version, input_source) 의 현재 값.
 // declare_and_load 가 선언한 뒤, 회차를 시작할 때마다 다시 읽는다 (회차 사이에 ros2 param set 으로 바꿀 수 있음).

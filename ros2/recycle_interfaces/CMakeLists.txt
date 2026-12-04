@@ -13,7 +13,16 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   msg/MissionStatus.msg
   msg/VlaResult.msg
   msg/TargetCandidate.msg
+  msg/FailureCode.msg
+  msg/StepTrace.msg
+  msg/ObjectTarget.msg
   action/ArmTask.action
+  action/SearchObject.action
+  action/ObserveCheck.action
+  action/Drive.action
+  action/Pick.action
+  action/Place.action
+  action/Recover.action
   srv/CheckObject.srv
   srv/Collect.srv
   srv/Intervention.srv

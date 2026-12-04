@@ -3,7 +3,9 @@
 //   CHECK_RELEASE_SUCCESS  팔 PLACE 결과 확인 (arm_task_server "놓음") → 빈손 상태 (footprint·속도).
 //                          팔 결과는 거두기까지 끝난 뒤 오므로 설계 문서 순서(OPEN_GRIPPER 다음)와 달리 RETRACT_ARM 다음
 //   CONFIRM_IN_BIN  수거 확인 (verify_method): spot_empty = 원위치를 다시 봐서 없어졌는지 (기본),
-//                   bin_region = bin_verify_pose (map) 에서 수거함 영역 탐지 (/recycle/bin_objects)
+//                   bin_region = bin_verify_pose (map) 에서 수거함 영역 탐지 (/recycle/bin_objects).
+//                   보는 자세로 가기는 이 노드 (2단계: control_master Drive(VIEW)), 관측 판정은 perception_master
+//                   ObserveCheck(SPOT_EMPTY | IN_BIN)
 // 성공 → 사이클 성공 → (한도 ? COMPLETE : Search). 실패 → Fail → Retry (fail_stage "Place/<ACTION>").
 #include "mission_manager.hpp"
 
@@ -72,7 +74,6 @@ void MissionManager::tick_place()
 void MissionManager::begin_confirm_in_bin(const std::string & note)
 {
   set_action(Action::CONFIRM_IN_BIN, note);
-  verify_hits_ = 0;
   verify_phase_ = VerifyPhase::MOVE;
   if (!odom_fresh()) {
     pending_fail_ = odom_lost();
@@ -87,7 +88,6 @@ void MissionManager::begin_confirm_in_bin(const std::string & note)
       pending_fail_ = cp.name + ".bin_verify_pose 없음 또는 " + p_.map_frame + "→" + p_.odom_frame + " TF 없음";
       return;
     }
-    bin_hits_ = bin_frames_ = 0;
     start_motion({Segment{*g, false, p_.front_half_angle_deg * kDeg}});
     return;
   }
@@ -108,10 +108,7 @@ void MissionManager::tick_confirm_in_bin()
           start_relocalize();
           break;
         }
-        verify_phase_ = VerifyPhase::OBSERVE;
-        verify_hits_ = 0;
-        start_observing();
-        verify_since_ = now();
+        send_confirm_in_bin();
         break;
       case MoveResult::FAILED: finish(false, why); break;
       default: break;
@@ -120,62 +117,34 @@ void MissionManager::tick_confirm_in_bin()
   }
   if (verify_phase_ == VerifyPhase::RELOCALIZE) {
     if (tick_relocalize()) {
-      verify_phase_ = VerifyPhase::OBSERVE;
-      bin_hits_ = bin_frames_ = 0;
-      start_observing();
-      verify_since_ = now();
+      send_confirm_in_bin();
     }
     return;
   }
-  if (bin_region) {
-    if (bin_frames_ >= p_.verify_frames) {
-      const std::string r = std::to_string(bin_hits_) + "/" + std::to_string(bin_frames_) + " 프레임에서 수거함 안에 보임";
-      // 잡음으로 통과하지 않게 과반 프레임에서 보여야 성공
-      if (bin_hits_ >= p_.verify_min_hits && 2 * bin_hits_ > bin_frames_) {
-        finish(true, r);
-      } else {
-        finish(false, "수거함 안에 물체가 안 보임 (" + r + ")");
-      }
-    } else if ((now() - verify_since_).seconds() > p_.verify_timeout_s) {
-      verify_unobserved_ = true;
-      finish(false, "수거함 확인 프레임 부족 " + std::to_string(bin_frames_) + "/" + std::to_string(p_.verify_frames));
-    }
+  const auto r = check_client_->poll();
+  if (!r) {
     return;
   }
-  if (frames_seen_ >= p_.verify_frames) {
-    const std::string r = std::to_string(verify_hits_) + "/" + std::to_string(frames_seen_) + " 프레임에서 원위치에 보임";
-    if (verify_hits_ >= p_.verify_min_hits) {
-      finish(false, "물체가 아직 원위치에 있음 (" + r + ")");
-    } else {
-      finish(true, r);
-    }
-    return;
+  if (r->code == recycle_interfaces::msg::FailureCode::UNOBSERVED) {
+    verify_unobserved_ = true;  // 관측을 못 해 완료를 판단할 수 없음 (미확인)
   }
-  if ((now() - verify_since_).seconds() > p_.verify_timeout_s) {
-    verify_unobserved_ = true;
-    finish(false, "확인 프레임 부족 " + std::to_string(frames_seen_) + "/" + std::to_string(p_.verify_frames));
-  }
+  finish(r->success, r->reason);
 }
 
-// verify_method bin_region: 관측 중 수거함 영역 이름(클래스 bin_region) 이 나온 프레임 수
-void MissionManager::on_bin_objects(const recycle_interfaces::msg::DetectedObjectArray & m)
+// 보는 자세에서 관측 판정 (perception_master ObserveCheck): spot_empty = 원위치, bin_region = 수거함 영역
+void MissionManager::send_confirm_in_bin()
 {
-  if (p_.verify_method != "bin_region" || mission_ != Mission::RUN || task_ != Task::PLACE ||
-    action_ != Action::CONFIRM_IN_BIN || verify_phase_ != VerifyPhase::OBSERVE || !target_valid_)
-  {
-    return;
+  verify_phase_ = VerifyPhase::OBSERVE;
+  ObserveCheck::Goal g;
+  fill_master_goal(g);
+  if (p_.verify_method == "bin_region") {
+    g.mode = ObserveCheck::Goal::IN_BIN;
+    g.bin_region = p_.find(target_.cls)->bin_region;
+  } else {
+    g.mode = ObserveCheck::Goal::SPOT_EMPTY;
   }
-  if ((now() - observe_since_).seconds() < p_.observe_settle_s) {
-    return;
-  }
-  const ClassParams & cp = *p_.find(target_.cls);
-  ++bin_frames_;
-  for (const auto & o : m.objects) {
-    if (o.source_label == cp.bin_region) {
-      ++bin_hits_;
-      break;
-    }
-  }
+  g.target = object_target();
+  check_client_->send(g, p_.master_lease_s, p_.perception_goal_timeout_s);
 }
 
 }  // namespace recycle_mission

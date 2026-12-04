@@ -1,4 +1,4 @@
-// mission_manager 실행 파일 (노드 구현은 mission_manager.cpp · task_*.cpp, 라이브러리 mission_node)
+// mission_manager 실행 파일 (process 모드). 노드 구현은 mission_manager.cpp · task_*.cpp (컴포넌트 라이브러리 mission_master_component)
 #include <cstdio>
 #include <memory>
 

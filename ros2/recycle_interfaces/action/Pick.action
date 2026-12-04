@@ -1,0 +1,25 @@
+# Control master: 집기. 2단계에서 서버 구현 (1단계는 정의만).
+#   ALIGN_BASE (물체가 grasp_cell 에 오도록 차체 정렬) → MOVE_ARM_TO_PREGRASP (VLA 접근 창 또는 계산 접근)
+#   → APPROACH_OBJECT → CLOSE_GRIPPER → LIFT_OBJECT → CHECK_GRASP_SUCCESS (arm_task_server 빈손 판정)
+string run_id
+uint32 cycle
+uint32 seq
+float64 lease_s
+ObjectTarget target                  # ObserveCheck(TARGET) 의 refined (odom)
+bool use_vla                         # 이 회차에서 VLA 접근을 쓰나 (eval 은 항상)
+bool vla_fallback                    # VLA 실패 때 계산 접근으로 대신 (연습 회차만)
+string instruction                   # 회차 지시 원문 (VLA 창)
+---
+bool success
+uint16 code
+string reason
+string failed_step                   # Pick/<ACTION>
+StepTrace[] steps
+float64 gripper_position
+bool holding
+bool used_vla
+string vla_outcome                   # reached | timeout | rejected | ... (vla_approach_logic), 안 썼으면 ""
+string[] record_lines                # mission 회차 기록에 그대로 남길 줄 (vla_result·vla_settle·intervention)
+---
+string step                          # Pick 의 Action 이름 (MissionStatus.action 에 그대로)
+string detail

@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "recycle_mission/cycle_log.hpp"
+#include "recycle_mission/run_record.hpp"  // sha256_hex
 
 namespace recycle_mission
 {
@@ -93,6 +94,16 @@ FilterResult filter_candidates(const std::vector<SelectCandidate> & in, const Ar
     }
   }
   return r;
+}
+
+std::string arena_polygon_sha256(const std::vector<double> & flat)
+{
+  std::ostringstream poly;
+  poly.precision(17);
+  for (const double v : flat) {
+    poly << v << ",";
+  }
+  return sha256_hex(poly.str());
 }
 
 std::vector<Vec2> polygon_from_flat(const std::vector<double> & flat, std::string * why)

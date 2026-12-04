@@ -1,4 +1,6 @@
-# mission_manager 기본 파라미터. 속도는 보수적 값 (Safety Gate 가 최종 제한).
+# mission_manager · perception_master 기본 파라미터. 속도는 보수적 값 (Safety Gate 가 최종 제한).
+# 노드 이름별 구역: mission_manager (Mission·Task 상태기계, 지금은 주행·팔·VLA 도) · perception_master (관측·대상 선택·확인).
+# 키 이름은 나누기 전 그대로 (한 키는 한 구역에만). launch 는 같은 파일을 두 노드에 준다.
 # 좌표: 물체·수거함은 odom (bin_frame), grasp_cell 은 base_footprint (x 앞, y 왼쪽) [m].
 mission_manager:
   ros__parameters:
@@ -29,25 +31,16 @@ mission_manager:
     final_front_half_angle_deg: 15.0  # Pick/ALIGN_BASE 마지막 직진 (물체가 옆으로 지나감)
     obstacle_wait_s: 5.0
 
-    # 탐색
+    # 탐색 (회전·방향마다 관측 시간. 관측 병합·대상 선택 키는 아래 perception_master 구역)
     search_step_deg: 30.0
     search_max_deg: 360.0
-    search_dwell_s: 1.5            # 각 방향에서 멈춰서 관측하는 시간
-    observe_settle_s: 0.3
-    merge_radius_m: 0.10
-    min_score: 0.5
-    min_observations: 3
-    max_target_distance_m: 3.0
+    search_dwell_s: 1.5            # 각 방향에서 멈춰서 관측하는 시간 (SearchObject OBSERVE observe_s)
     max_retries: 2                 # 같은 목표 실패가 이 횟수를 넘으면 제외
     retry_match_radius_m: 0.15
     max_cycles: 0                  # 0 = 무제한
 
-    # 접근·재관측 (D435 는 차체 x ≥ 약 0.40 m 부터 봄)
+    # 접근 (D435 는 차체 x ≥ 약 0.40 m 부터 봄). 재관측 키는 perception_master 구역
     standoff_m: 0.55
-    reobserve_frames: 10
-    reobserve_match_radius_m: 0.15
-    max_position_std_m: 0.02
-    reobserve_timeout_s: 5.0
     final_pre_m: 0.40              # 최종 pose 뒤 이 거리에서 진행 방향으로 직진 진입
     speed_limit_topic: /speed_limit
     final_tolerance_m: 0.03        # 도착 후 물체의 base 좌표와 grasp_cell 차이 허용
@@ -76,14 +69,17 @@ mission_manager:
     drop_recover: true
 
     # 확인 (Place/CONFIRM_IN_BIN). spot_empty = 원위치를 다시 봐서 물체가 없어졌는지.
-    # bin_region = 클래스 bin_verify_pose (map) 에서 /recycle/bin_objects 의 수거함 영역(bin_region) 안에 보이는지
+    # bin_region = 클래스 bin_verify_pose (map) 에서 /recycle/bin_objects 의 수거함 영역(bin_region) 안에 보이는지.
+    # 보는 자세로 가기는 여기, 관측 판정 (verify_frames·verify_min_hits·verify_radius_m·verify_timeout_s) 은 perception_master
     verify_method: spot_empty
-    verify_frames: 10
-    verify_min_hits: 2
-    verify_radius_m: 0.12
     verify_min_distance_m: 0.5
     verify_max_distance_m: 2.0
-    verify_timeout_s: 5.0
+
+    # perception_master action (/perception/search_object · /perception/observe_check) 클라이언트. goal 마다 lease_s = master_lease_s:
+    # 서버는 /mission/status (1 Hz) 가 이만큼 없으면 스스로 abort (LEASE_EXPIRED)
+    perception_node: perception_master   # vlm_select.* 설정을 읽어 올 노드 (회차 시작 검사·설정 지문)
+    master_lease_s: 3.0
+    perception_goal_timeout_s: 150.0     # 결과가 이만큼 안 오면 취소하고 실패 (서버가 죽은 경우. VLM 60 s + 여유)
 
     # 회차 기록 뿌리 폴더: <log_dir>/<run_id>/ 에 mission.jsonl · vlm/ (VLM 입력 JPEG) · vlm_log.jsonl · say_log.jsonl.
     # "" = $LV3_RUN_DIR, 없으면 ~/lv3_runs (vlm_verifier·say.py 와 같은 규칙). 회차 밖 개입은 <log_dir>/no_run/
@@ -99,41 +95,6 @@ mission_manager:
     mission_version: v1       # 미션 명세서 버전. 조건(허용 오차·재시도 등)을 바꾸면 올린다
     input_source: ""          # live_camera | sim_camera | recorded | test_input. "" = env 로 정함
 
-    # VLM 작업 대상 판단 (Pick/CONFIRM_TARGET 재관측 후 1회, 거부되면 이 목표 제외). vlm_verifier 노드 필요.
-    use_vlm: false
-    vlm_service: /recycle/vlm_check
-    vlm_timeout_s: 60.0
-
-    # VLM 대상 선택 (Nav 로 물품에 가기 전, 관측 끝에서 1회). vlm_verifier 의 /recycle/vlm_select 필요.
-    # 후보에 번호 상자를 그려 VLM 이 지시에 맞는 번호를 고르거나 모호·부재로 보류한다 (docs/mission_spec_v1.md 9절).
-    # 판단은 VLM 이 한다. 반사 필터는 번호 상자 후보만 줄이고, 탐지기 수는 보류 쪽으로만 쓴다.
-    # 모호·부재·VLM 오류·시간 초과·필터 충돌 → COMPLETE(hold): 이동·팔 명령 없이 멈추고 새 지시 또는 /mission/stop 대기 (결과 hold).
-    # run_kind: eval 이면 enabled 와 관계없이 켜고, arena.enabled=false 나 detector_guard=false 면 회차 시작을 거부한다.
-    vlm_select:
-      enabled: true
-      service: /recycle/vlm_select
-      timeout_s: 60.0            # vlm_verifier request_timeout_s (45) 보다 길게
-      # VLM 이 select 해도 탐지기 기준 요청 종류 후보가 1 개가 아니면 보류 (보류로만 바뀐다, 이동으로는 안 바뀜)
-      detector_guard: true
-      box_match_radius_m: 0.10   # 후보 묶음과 촬영 프레임 탐지 상자를 같은 물체로 볼 거리 (merge_radius_m 과 별도)
-      no_depth_hold_frames: 3    # 요청 종류가 3D 위치 없이 이 프레임 수 이상 탐지되면 보류 (투명 페트 등, filter_conflict)
-      tf_fail_hold_frames: 1     # 촬영 시각 TF 를 못 구해 버린 관측 프레임이 이만큼이면 보류 (vlm_error)
-      # 아크릴 벽 반사 필터 (VLM 에 묻기 전). 후보의 map 위치가 다각형 밖으로 margin_m 보다 멀면 뺀다 (여유는 바깥쪽).
-      # 로봇(base_footprint) 이 다각형 밖이면 좌표계가 지도와 안 맞는 것으로 보고 보류 (arena_map_mismatch).
-      arena:
-        enabled: true
-        # 경기장 경계 [x0, y0, x1, y1, ...] (map, m) = 실물 SLAM 지도 (recycle_navigation config/real/map/arena_slam.yaml)
-        # 외벽 점들을 감싸는 최소 회전 사각형 (2.28 × 1.93 m, 2.8° 기울어짐). 지도를 다시 만들면 같이 바꾼다.
-        # 이전 [임시값]: 시뮬레이션 에셋 OUTER_C [0,0, 4.434,0, 4.434,6.334, 0,6.334] — Isaac 은 sim/make_mission_params.py 가 덮어씀
-        polygon: [-2.186, -0.755, 0.093, -0.644, -0.001, 1.282, -2.280, 1.170]
-        margin_m: 0.05           # [임시값] 경계 밖으로 이 거리까지는 남긴다 (벽 두께·위치 오차)
-        # [임시값] 요청 종류 후보가 경계 밖 margin_m ~ conflict_band_m 에서 빠지면 진짜일 수 있어 보류 (filter_conflict)
-        conflict_band_m: 0.15
-      # 바닥 높이 검사 (선택). 물체 중심 z (map) 가 범위 밖이면 뺀다. 받침대 위 물품을 쓰는 동안은 끈다.
-      floor_check:
-        enabled: false
-        min_z_m: -0.05
-        max_z_m: 0.20            # [임시값] 세운 페트 0.21 m 의 중심 ≈ 0.105 m + 여유
 
     # VLA 접근 (docs/mission_spec_v1.md §7 6단계·§8-1, Pick/MOVE_ARM_TO_PREGRASP). 팔 PICK 직전에 /vla/enable 로 접근 창을 열고 /vla/result 를 기다린다.
     # reached → (팔이 멈춘 뒤) PICK 은 pre-grasp 에서 바로 내려감 (ArmTask start_from_pregrasp). pre-grasp 목표는
@@ -216,3 +177,60 @@ mission_manager:
       grasp_inward_m: 0.0
       object_length_m: 0.120       # 실측 높이 (이전 0.10)
       place_pose: drop
+
+perception_master:
+  ros__parameters:
+    # Search 관측 (SearchObject). 차체 위치는 TF (odom → base_footprint)
+    observe_settle_s: 0.3          # goal 을 받은 뒤 이 시간이 지난 프레임부터 (회전 직후 흔들림)
+    merge_radius_m: 0.10
+    min_score: 0.5
+    min_observations: 3
+    max_target_distance_m: 3.0
+
+    # Pick 첫 단계 재관측 (ObserveCheck TARGET)
+    reobserve_frames: 10
+    reobserve_match_radius_m: 0.15
+    max_position_std_m: 0.02
+    reobserve_timeout_s: 5.0
+
+    # 수거 확인 관측 (ObserveCheck SPOT_EMPTY · IN_BIN)
+    verify_frames: 10
+    verify_min_hits: 2
+    verify_radius_m: 0.12
+    verify_timeout_s: 5.0
+
+    # VLM 작업 대상 판단 (Pick/CONFIRM_TARGET 재관측 후 1회, 거부되면 이 목표 제외). vlm_verifier 노드 필요.
+    use_vlm: false
+    vlm_service: /recycle/vlm_check
+    vlm_timeout_s: 60.0
+
+    # VLM 대상 선택 (Nav 로 물품에 가기 전, 관측 끝에서 1회). vlm_verifier 의 /recycle/vlm_select 필요.
+    # 후보에 번호 상자를 그려 VLM 이 지시에 맞는 번호를 고르거나 모호·부재로 보류한다 (docs/mission_spec_v1.md 9절).
+    # 판단은 VLM 이 한다. 반사 필터는 번호 상자 후보만 줄이고, 탐지기 수는 보류 쪽으로만 쓴다.
+    # 모호·부재·VLM 오류·시간 초과·필터 충돌 → COMPLETE(hold): 이동·팔 명령 없이 멈추고 새 지시 또는 /mission/stop 대기 (결과 hold).
+    # run_kind: eval 이면 enabled 와 관계없이 켜고, arena.enabled=false 나 detector_guard=false 면 회차 시작을 거부한다.
+    vlm_select:
+      enabled: true
+      service: /recycle/vlm_select
+      timeout_s: 60.0            # vlm_verifier request_timeout_s (45) 보다 길게
+      # VLM 이 select 해도 탐지기 기준 요청 종류 후보가 1 개가 아니면 보류 (보류로만 바뀐다, 이동으로는 안 바뀜)
+      detector_guard: true
+      box_match_radius_m: 0.10   # 후보 묶음과 촬영 프레임 탐지 상자를 같은 물체로 볼 거리 (merge_radius_m 과 별도)
+      no_depth_hold_frames: 3    # 요청 종류가 3D 위치 없이 이 프레임 수 이상 탐지되면 보류 (투명 페트 등, filter_conflict)
+      tf_fail_hold_frames: 1     # 촬영 시각 TF 를 못 구해 버린 관측 프레임이 이만큼이면 보류 (vlm_error)
+      # 아크릴 벽 반사 필터 (VLM 에 묻기 전). 후보의 map 위치가 다각형 밖으로 margin_m 보다 멀면 뺀다 (여유는 바깥쪽).
+      # 로봇(base_footprint) 이 다각형 밖이면 좌표계가 지도와 안 맞는 것으로 보고 보류 (arena_map_mismatch).
+      arena:
+        enabled: true
+        # 경기장 경계 [x0, y0, x1, y1, ...] (map, m) = 실물 SLAM 지도 (recycle_navigation config/real/map/arena_slam.yaml)
+        # 외벽 점들을 감싸는 최소 회전 사각형 (2.28 × 1.93 m, 2.8° 기울어짐). 지도를 다시 만들면 같이 바꾼다.
+        # 이전 [임시값]: 시뮬레이션 에셋 OUTER_C [0,0, 4.434,0, 4.434,6.334, 0,6.334] — Isaac 은 sim/make_mission_params.py 가 덮어씀
+        polygon: [-2.186, -0.755, 0.093, -0.644, -0.001, 1.282, -2.280, 1.170]
+        margin_m: 0.05           # [임시값] 경계 밖으로 이 거리까지는 남긴다 (벽 두께·위치 오차)
+        # [임시값] 요청 종류 후보가 경계 밖 margin_m ~ conflict_band_m 에서 빠지면 진짜일 수 있어 보류 (filter_conflict)
+        conflict_band_m: 0.15
+      # 바닥 높이 검사 (선택). 물체 중심 z (map) 가 범위 밖이면 뺀다. 받침대 위 물품을 쓰는 동안은 끈다.
+      floor_check:
+        enabled: false
+        min_z_m: -0.05
+        max_z_m: 0.20            # [임시값] 세운 페트 0.21 m 의 중심 ≈ 0.105 m + 여유

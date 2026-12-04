@@ -1,15 +1,17 @@
-// mission_manager: 분리수거 회차 하나를 돌리는 3계층 상태기계 (ROS 노드 하나).
+// mission_manager: 분리수거 회차 하나를 돌리는 3계층 상태기계 (3 Master 중 mission 쪽, 1단계).
 //   상위 Mission (IDLE · RUN · COMPLETE · ERROR) → 중위 Task (Search · Drive · Pick · Place · Fail · Retry)
 //   → 하위 Action. 전이 규칙은 mission_logic next_task (순수 함수, gtest). 이름은 팀 설계 문서 4절·13절.
+// 관측·대상 선택·확인은 perception_master 의 action 으로 맡긴다 (SearchObject · ObserveCheck, master_client.hpp).
+// 1단계: 주행·팔·VLA (/cmd_vel · /arm_task · Nav2 · /vla/enable) 는 아직 이 노드 안 — 2단계에서 control_master 로.
 // 모터에 직접 명령하지 않는다. 바퀴는 /cmd_vel (Safety Gate 가 검사), 팔은 /arm_task 액션만 쓴다.
 // 타이머 + 비동기 콜백 (단일 스레드 executor). 블로킹 호출 없음.
 //
 // 클래스 하나를 파일로만 나눴다 (노드는 하나):
 //   mission_manager.cpp    노드 생성·입력·서비스·회차 시작 검사 (수거함 위치 준비)·회차 기록·Task 전이·tick·팔 공용
-//   task_search.cpp        Search (관측·VLM 대상 선택·보류)
+//   task_search.cpp        Search (방향 바꾸기 회전 + SearchObject OBSERVE/SELECT, 보류)
 //   task_drive.cpp         Drive (목표·경로 방식·odom 이동·Nav2·footprint·운반 중 가속 제한·낙하 감시)
-//   task_pick.cpp          Pick (재관측·VLM 확인·차체 정렬·VLA 접근·집기)
-//   task_place.cpp         Place (놓기·수거 확인)
+//   task_pick.cpp          Pick (ObserveCheck TARGET → 차체 정렬·VLA 접근·집기)
+//   task_place.cpp         Place (놓기 → 보는 자세 → ObserveCheck SPOT_EMPTY|IN_BIN)
 //   task_fail_retry.cpp    Fail (실패 분류) · Retry (팔 안전 자세·물러나기)
 #pragma once
 
@@ -40,18 +42,19 @@
 #include <tf2_ros/transform_listener.hpp>
 
 #include "recycle_interfaces/action/arm_task.hpp"
-#include "recycle_interfaces/msg/detected_object_array.hpp"
+#include "recycle_interfaces/action/observe_check.hpp"
+#include "recycle_interfaces/action/search_object.hpp"
 #include "recycle_interfaces/msg/mission_status.hpp"
 #include "recycle_interfaces/msg/safety_status.hpp"
-#include "recycle_interfaces/srv/check_object.hpp"
 #include "recycle_interfaces/srv/collect.hpp"
 #include "recycle_interfaces/srv/intervention.hpp"
 #include "recycle_mission/cycle_log.hpp"
 #include "recycle_mission/mission_logic.hpp"
 #include "recycle_mission/mission_params.hpp"
 #include "recycle_mission/run_record.hpp"
-#include "recycle_mission/target_select_step.hpp"
+#include "recycle_mission/target_select.hpp"
 #include "recycle_mission/vla_approach.hpp"
+#include "master_client.hpp"
 
 namespace recycle_mission
 {
@@ -62,6 +65,8 @@ public:
   using ArmTask = recycle_interfaces::action::ArmTask;
   using NavigateToPose = nav2_msgs::action::NavigateToPose;
   using Trigger = std_srvs::srv::Trigger;
+  using SearchObject = recycle_interfaces::action::SearchObject;
+  using ObserveCheck = recycle_interfaces::action::ObserveCheck;
 
   explicit MissionManager(const rclcpp::NodeOptions & options = rclcpp::NodeOptions());
   ~MissionManager() override;
@@ -127,7 +132,7 @@ private:
     Pose2d final;  // NAV2_APPROACH 마지막 목표 (bin_frame)
   };
   enum class TrackPhase { MOVE, RELOCALIZE, FINAL };
-  // Place/CONFIRM_IN_BIN 안 단계
+  // Place/CONFIRM_IN_BIN 안 단계 (OBSERVE = perception_master ObserveCheck 결과 대기)
   enum class VerifyPhase { MOVE, RELOCALIZE, OBSERVE };
   // Pick/MOVE_ARM_TO_PREGRASP (VLA): 창 → 멈춤 확인 → (재시도: 관측 자세)
   enum class VlaPhase { OFF, WINDOW, SETTLE, RESET };
@@ -137,8 +142,6 @@ private:
   void on_odom(const nav_msgs::msg::Odometry & m);
   bool odom_fresh() const;
   std::string odom_lost() const;
-  void on_objects(const recycle_interfaces::msg::DetectedObjectArray & m);
-  void start_observing();
   void on_robot_description(const std::string & xml);
   // 서비스·회차 기록
   bool request_task(const Job & t, std::string & msg);
@@ -148,6 +151,17 @@ private:
   SelectParams select_params() const;
   void take_param_snapshot();
   void begin_run(const Job & job, const RunMeta & meta);
+  // perception_master
+  void fetch_perception_config();
+  void cancel_perception();
+  template<class GoalT>
+  void fill_master_goal(GoalT & g) const
+  {
+    g.run_id = run_.run_id();
+    g.cycle = cycle_;
+  }
+  recycle_interfaces::msg::ObjectTarget object_target() const;
+  void on_perception_feedback(const std::string & step, const std::string & detail);
   std::string run_root() const;
   void log_line(const std::string & line, JsonlWriter * to = nullptr);
   void on_intervention(const recycle_interfaces::srv::Intervention::Request & q,
@@ -166,7 +180,7 @@ private:
   void finish(bool ok, const std::string & reason, bool target_found = true);
   void complete_mission(MissionResult r, const std::string & why);
   void error_mission(const std::string & why);
-  void begin_cycle(const Cluster & c);
+  void begin_cycle(const recycle_interfaces::msg::ObjectTarget & t);
   void finish_cycle(bool success, const std::string & reason);
   void write_mission_end(const std::string & why, RunEnd how, const std::string & stage);
   bool footprint_active() const;
@@ -182,10 +196,11 @@ private:
   // ================ task_search.cpp ================
   void enter_search();
   void tick_search();
+  void send_observe(bool reset);
   void begin_select();
-  void tick_select();
+  void on_select_result(const SearchObject::Result & r);
   void hold_mission(const std::string & reason, const std::string & detail);
-  void select_and_finish(std::optional<size_t> chosen = std::nullopt);
+  void select_and_finish(const SearchObject::Result & r);
 
   // ================ task_drive.cpp ================
   void start_motion(std::vector<Segment> segs);
@@ -217,7 +232,6 @@ private:
   void enter_pick();
   void tick_pick();
   void tick_confirm_target();
-  void tick_vlm(const std::string & position_note);
   void begin_align_base(const std::string & note);
   void tick_align_base();
   void begin_grasp(const std::string & note);
@@ -232,7 +246,7 @@ private:
   void on_arm_stage(const std::string & stage);  // Pick·Place 의 팔 feedback → Action 표시
   void begin_confirm_in_bin(const std::string & note);
   void tick_confirm_in_bin();
-  void on_bin_objects(const recycle_interfaces::msg::DetectedObjectArray & m);
+  void send_confirm_in_bin();
 
   // ================ task_fail_retry.cpp ================
   void enter_fail();
@@ -261,22 +275,15 @@ private:
   sensor_msgs::msg::LaserScan::ConstSharedPtr scan_;
   rclcpp::Time scan_rx_{0, 0, RCL_STEADY_TIME};
 
-  bool observing_ = false;
-  rclcpp::Time observe_since_{0, 0, RCL_ROS_TIME};  // 동작 시간은 ROS 시계 (시뮬레이션 시간 기준)
-  int frames_seen_ = 0;
-  std::vector<Observation> reobs_;
-  int verify_hits_ = 0;
-  rclcpp::Time verify_since_{0, 0, RCL_ROS_TIME};  // 동작 시간은 ROS 시계 (시뮬레이션 시간 기준)
   VerifyPhase verify_phase_ = VerifyPhase::MOVE;
-  int bin_hits_ = 0, bin_frames_ = 0;  // verify_method bin_region
   int search_index_ = 0;
   int search_positions_ = 1;
-  bool search_turning_ = false;  // Search/DETECT_ITEMS: false = 멈춰서 관측, true = 다음 방향으로 회전
+  bool search_turning_ = false;  // Search/DETECT_ITEMS: false = 멈춰서 관측 (SearchObject OBSERVE), true = 다음 방향으로 회전
+  unsigned search_clusters_ = 0;  // 마지막 OBSERVE 결과의 관측 묶음 수
 
   Target target_;
   bool target_valid_ = false;
   RetryBook retries_;
-  ObservationMerger merger_;
 
   unsigned cycle_ = 0, succeeded_ = 0, failed_ = 0;
   bool cycle_open_ = false;
@@ -298,11 +305,25 @@ private:
   bool verify_unobserved_ = false;  // 다음 finish(false) 가 CONFIRM_IN_BIN 관측 불가
   JsonlWriter orphan_log_;      // 회차 밖 개입 (log_dir/no_run/interventions.jsonl)
   bool vlm_rejected_ = false;   // 다음 finish(false) 가 VLM 의 "대상 아님" 거부 (올바른 제외, 포기로 세지 않음)
-  std::unique_ptr<TargetSelectStep> select_step_;
   bool select_on_ = false;     // 이 회차에서 VLM 대상 선택을 쓰나 (eval 은 항상)
+  // perception_master 의 vlm_select.* 설정 (회차 시작 검사·설정 지문). 노드 파라미터 서비스로 한 번 읽는다
+  struct PerceptionConfig
+  {
+    bool select_enabled = false;
+    bool arena_enabled = false;
+    bool detector_guard = true;
+    std::string polygon_sha256;
+  };
+  std::optional<PerceptionConfig> perception_cfg_;
+  std::shared_ptr<rclcpp::AsyncParametersClient> perception_param_client_;
+  bool perception_cfg_pending_ = false;
+  rclcpp::TimerBase::SharedPtr perception_cfg_timer_;
+  std::unique_ptr<MasterClient<SearchObject>> search_client_;
+  std::unique_ptr<MasterClient<ObserveCheck>> check_client_;
   ParamSnapshot param_snapshot_;  // 시작 때 읽은 파라미터 파일 sha256·git commit (effective 는 회차마다)
   RunRecorder run_;
   JsonlWriter log_;
+  bool ros_down_ = false;  // 종료 처리 중 ROS 컨텍스트가 이미 내려감 → 파일 기록만 (end_run_on_shutdown)
 
   Motion motion_;
   PathPlan plan_;
@@ -344,8 +365,6 @@ private:
   rclcpp::Publisher<recycle_interfaces::msg::MissionStatus>::SharedPtr status_pub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
-  rclcpp::Subscription<recycle_interfaces::msg::DetectedObjectArray>::SharedPtr objects_sub_;
-  rclcpp::Subscription<recycle_interfaces::msg::DetectedObjectArray>::SharedPtr bin_sub_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr desc_sub_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr estop_sub_;
   rclcpp::Service<Trigger>::SharedPtr start_srv_, stop_srv_;
@@ -361,10 +380,6 @@ private:
   rclcpp::TimerBase::SharedPtr footprint_timer_;
   rclcpp_action::Client<ArmTask>::SharedPtr arm_client_;
   rclcpp_action::Client<NavigateToPose>::SharedPtr nav_client_;
-  rclcpp::Client<recycle_interfaces::srv::CheckObject>::SharedPtr vlm_client_;
-  std::optional<rclcpp::Client<recycle_interfaces::srv::CheckObject>::SharedFuture> vlm_pending_;
-  rclcpp::Time vlm_since_{0, 0, RCL_STEADY_TIME};
-  int64_t vlm_request_id_ = 0;
   double j1x_ = -0.08;  // base_footprint 기준 joint1 축 x (robot_description 에서 갱신)
   // 작업 대기열 (/mission/collect, /mission/start)
   Job job_;

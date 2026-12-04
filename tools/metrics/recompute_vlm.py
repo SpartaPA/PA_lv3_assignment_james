@@ -67,14 +67,19 @@ def default_params():
 
 
 def load_select_params(path):
-    """mission.yaml 의 mission_manager.ros__parameters.vlm_select (없거나 못 읽으면 None)."""
+    """mission.yaml 의 perception_master.ros__parameters.vlm_select (3 Master 분리 뒤).
+    옛 파일 (mission_manager 구역에 있던 때) 도 읽는다. 없거나 못 읽으면 None."""
     try:
         import yaml
         with open(path, encoding='utf-8') as f:
             got = yaml.safe_load(f) or {}
     except (OSError, ImportError, ValueError):
         return None
-    return (((got.get('mission_manager') or {}).get('ros__parameters') or {}).get('vlm_select')) or None
+    for node in ('perception_master', 'mission_manager'):
+        sel = ((got.get(node) or {}).get('ros__parameters') or {}).get('vlm_select')
+        if sel:
+            return sel
+    return None
 
 
 def polygon_sha256(flat):
