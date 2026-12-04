@@ -55,6 +55,9 @@ if(BUILD_TESTING)
   ament_add_gtest(test_depth_projection test/test_depth_projection.cpp)
   ament_add_gtest(test_region_items test/test_region_items.cpp)
   target_link_libraries(test_region_items region_items)
+  # 실물 경기장 영역 파일을 그대로 읽어 높이 클래스·바닥 영역을 확인 (recycle_bringup 소스)
+  target_compile_definitions(test_region_items PRIVATE
+    REAL_ARENA_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../recycle_bringup/config/project3_arena_real.yaml")
   target_link_libraries(test_depth_projection depth_projection)
 endif()
 
