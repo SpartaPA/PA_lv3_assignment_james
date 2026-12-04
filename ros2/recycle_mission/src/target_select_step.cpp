@@ -135,7 +135,7 @@ void TargetSelectStep::start(const std::vector<Cluster> & clusters, const RetryB
   capture_ = boxes_.empty() ? last_stamp_ : boxes_stamp_;
   const unsigned tf_fail = tf_fail_;
   const auto boxes = boxes_;
-  reset_observation();  // 다음 관측은 처음부터 (stations 는 받침대마다)
+  reset_observation();  // 다음 관측은 처음부터 (Search 마다)
 
   if (capture_.nanoseconds() == 0) {
     hold_now("vlm_error", "관측 프레임 없음 (/recycle/objects 를 받지 못함) — 촬영 시각을 모름");

@@ -1,5 +1,5 @@
 // VLM 대상 선택 단계 (ROS 쪽). mission_manager 는 이 클래스에 관측 묶음을 넘기고 poll() 결과대로
-// 진행(GO) · 보류(HOLD) · 다른 받침대(NEXT_PLACE) · 끝(DONE) 만 한다. 판단 규칙은 target_select.hpp (순수 로직).
+// 진행(GO) · 보류(HOLD) · 끝(DONE) 만 한다. 판단 규칙은 target_select.hpp (순수 로직).
 //
 // 파라미터 (mission.yaml, 접두사 vlm_select.):
 //   enabled, service, timeout_s, detector_guard, box_match_radius_m, no_depth_hold_frames, tf_fail_hold_frames,
@@ -73,7 +73,7 @@ public:
   // 기다리는 요청과 이번 관측 기록을 버린다 (정지·상태 변경)
   void cancel();
 
-  // 관측 한 프레임 (SEARCH 관측 중에만 부른다). boxes 가 비면 앞 프레임 상자를 그대로 둔다.
+  // 관측 한 프레임 (Search 관측 중에만 부른다). boxes 가 비면 앞 프레임 상자를 그대로 둔다.
   // no_depth_classes = 이 프레임에서 3D 위치가 없던 탐지의 종류 (중복 가능)
   void note_frame(const rclcpp::Time & stamp, std::vector<Box> boxes, const std::vector<std::string> & no_depth_classes);
   // 촬영 시각 TF 를 못 구해 버린 프레임

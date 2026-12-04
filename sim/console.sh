@@ -17,13 +17,13 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/common.sh"   # 설정·실행 방식·ros_sh·ros_cat
 
-# 내부용: 미션이 IDLE·DONE 이 되면 이유를 띄운다 (VLM 확인 실패로 멈춰 다시 지시를 기다릴 때 등). 떨어뜨림·바닥 탐색도
+# 내부용: 미션이 IDLE·COMPLETE·ERROR 가 되면 이유를 띄운다 (VLM 확인 실패·보류로 멈춰 다시 지시를 기다릴 때 등). 떨어뜨림도
 if [ "${1:-}" = --watch-status ]; then
   ros_sh "export PYTHONUNBUFFERED=1; ros2 topic echo /mission/status" 2>/dev/null \
     | awk '/^state:/ {st=$2} /^message:/ {sub(/^message: /, ""); msg=$0}
            /^run_id:/ {rid=$2; gsub(/\x27/, "", rid)} /^run_outcome:/ {out=$2; gsub(/\x27/, "", out)}
            /^---/ { key=st "|" msg "|" out
-             if (key != last) { if (last != "" && (st == "IDLE" || st == "DONE" || msg ~ /떨어뜨|바닥/)) { gsub(/^\x27|\x27$/, "", msg)
+             if (key != last) { if (last != "" && (st == "IDLE" || st == "COMPLETE" || st == "ERROR" || msg ~ /떨어뜨/)) { gsub(/^\x27|\x27$/, "", msg)
                  kind = rid ~ /-eval-[0-9]+$/ ? "eval" : (rid ~ /-practice-[0-9]+$/ ? "practice" : "회차 없음")
                  run = rid == "" ? "" : " (회차 " rid (out == "" ? "" : ", 결과 " out) ")"
                  printf "\n[미션][%s] %s: %s%s\n명령> ", kind, st, msg, run; fflush() }
@@ -125,8 +125,8 @@ while true; do
     :상태|:status)
       echo "다음 회차 종류: [$RUN_KIND]"
       ros "timeout 5 ros2 topic echo /mission/status --once" \
-        | grep -E '^(state|message|run_id|run_active|run_outcome|interventions):'
-      ros_cat mission.log | grep -E '→|다음 받침대|대기|집을' | tail -5 \
+        | grep -E '^(state|task|action|drive_target|message|run_id|run_active|run_outcome|interventions):'
+      ros_cat mission.log | grep -E '→|대기|집을' | tail -5 \
         | sed -E 's/^\[[A-Z]+\] \[[0-9.]+\] \[mission_manager\]: /  /' ;;
     :로그|:log)
       ros_cat mission.log | tail -20 | sed -E 's/^\[([A-Z]+)\] \[[0-9.]+\] \[mission_manager\]: /  [\1] /' ;;

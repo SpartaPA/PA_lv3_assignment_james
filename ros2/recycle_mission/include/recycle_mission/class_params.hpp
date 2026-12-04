@@ -20,23 +20,13 @@ struct ClassParams
   double grasp_inward_m = 0.0;   // 파지점을 중심에서 로봇 쪽(팔 방향 안쪽)으로 옮기는 거리 (긴 물체)
   double object_length_m = 0.0;  // 축 방향 길이. >0 이면 로봇 쪽 끝이 차체와 겹치지 않는지 검사
   std::vector<double> bin_pose;  // [x, y, yaw] (bin_frame). 비어 있으면 미측정
-  // stations 모드 (발제 경기장)
-  double grasp_depth_m = 0.0;           // 물체를 손가락 안쪽 깊이 (ArmTask.grasp_depth_m)
-  double grasp_reach_y_m = 0.0;         // >0 이면 이 클래스의 EE 도달 y 한계 (파지 높이마다 다름)
+  // verify_method: bin_region (Place/CONFIRM_IN_BIN 을 수거함 영역 탐지로)
   std::string bin_region;               // region_item_detector 의 수거함 영역 이름 (예: BinCan)
   std::vector<double> bin_verify_pose;  // [x, y, yaw] (map) 수거함 안을 볼 자세
-  // [x, y, yaw] (map) stations: Nav2 로 갈 수거함 앞 자세 (비면 bin_pose 뒤 final_pre_m). 이웃 수거함 옆이면
-  // 왼쪽 footprint 가 걸려 Nav2 목표가 충돌 상태가 되므로 수거함에서 옆으로 떨어진 곳을 준다. 마지막은 odom 직선
+  // bin_path_method: nav2_approach — [x, y, yaw] (bin_frame) Nav2 로 갈 수거함 앞 자세 (비면 bin_pose 뒤 final_pre_m).
+  // 이웃 수거함 옆이면 왼쪽 footprint 가 걸려 Nav2 목표가 충돌 상태가 되므로 수거함에서 옆으로 떨어진 곳을 준다. 마지막은 odom 직선
   std::vector<double> bin_approach_pose;
   std::string place_pose = "drop";
-  // 운반 중 떨어뜨린 물체를 바닥에서 다시 집을 때 (위에서, 누운 물체). 안 주면 위 grasp_* 값 (search 모드는 원래 바닥 파지)
-  Vec2 floor_grasp_cell;
-  double floor_grasp_height_m = 0.0;
-  double floor_approach_pitch_deg = 90.0;
-  double floor_grasp_width_m = 0.0;
-  double floor_grasp_inward_m = 0.0;
-  double floor_upright_height_m = 0.0;  // 서 있을 때 높이 (0 = 서 있는 바닥 물체는 후보에서 뺌)
-  double floor_length_m = 0.0;          // 누웠을 때 축 방향 길이 (0 = 길이 검사 안 함)
 };
 
 }  // namespace recycle_mission

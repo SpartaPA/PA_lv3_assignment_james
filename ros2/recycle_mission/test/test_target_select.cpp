@@ -223,16 +223,10 @@ TEST(DecideSelect, DetectorGuard)
 TEST(DecideSelect, AbsentHoldsByDefault)
 {
   const std::vector<SelectCandidate> none;
-  SelectContext ctx;  // 기본: 최초 판단, 다른 곳으로 가기 허용 안 됨 (test_type 없음·모름과 같음)
-  ctx.more_places = true;
+  SelectContext ctx;  // 기본: 최초 판단 → 부재는 그 자리에서 보류
   const auto d = decide_select("absent", -1, none, {"can"}, ctx);
   EXPECT_EQ(d.action, SelectAction::HOLD);
   EXPECT_EQ(d.hold_reason, "absent");
-  ctx.allow_next_place = true;  // test_type=full + stations 일 때만
-  EXPECT_EQ(decide_select("absent", -1, none, {"can"}, ctx).action, SelectAction::NEXT_PLACE);
-  ctx.more_places = false;  // 남은 받침대 없음 → 최초 판단이면 보류
-  EXPECT_EQ(decide_select("absent", -1, none, {"can"}, ctx).hold_reason, "absent");
-  ctx = SelectContext{};
   ctx.first_selection = false;  // 이미 하나를 수거한 뒤의 부재 = 남은 대상 없음
   EXPECT_EQ(decide_select("absent", -1, none, {"can"}, ctx).action, SelectAction::DONE);
 }

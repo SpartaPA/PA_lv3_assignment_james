@@ -21,7 +21,7 @@ import shutil
 DEFAULT_URDF = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'models', 'robot',
                             'recycle_bot.urdf')
 WALL = '2026-12-05T10:00:00+0900'
-IV = {'t': 250.0, 'wall': WALL, 'kind': 'reposition_object', 'reason': '넘어진 캔 세움', 'state': 'NAV_TO_OBJECT'}
+IV = {'t': 250.0, 'wall': WALL, 'kind': 'reposition_object', 'reason': '넘어진 캔 세움', 'state': 'Drive/FOLLOW_PATH'}
 
 
 def _start(rid, t, test_type='full'):
@@ -49,7 +49,7 @@ def scenario():
         'A': [_start('A', 100.0), _cycle('A', 101.0, 150.0), _end('A', 'success', 100.0, 160.0)],
         'I': [_start('I', 200.0), dict(IV, type='intervention', run_id='I'), _cycle('I', 201.0, 255.0),
               _end('I', 'success', 200.0, 260.0, ivs=[IV])],
-        'H': [_start('H', 300.0), _end('H', 'hold', 300.0, 305.0, stage='VLM_SELECT')],
+        'H': [_start('H', 300.0), _end('H', 'hold', 300.0, 305.0, stage='Search/SELECT_TARGET')],
     }
     events = []
     for rid, recs in lines.items():
@@ -61,12 +61,13 @@ def scenario():
         s0, s1 = recs[0]['start'], recs[-1]['end']
         iv = 1 if rid == 'I' else 0
         events.append((s0 + 0.1, 'status', dict(run_id=rid, run_active=True, run_outcome='', interventions=0,
-                                                 state='OBSERVE')))
+                                                 state='RUN', task='Search', action='DETECT_ITEMS')))
         if iv:
             events.append((IV['t'] + 0.05, 'status', dict(run_id=rid, run_active=True, run_outcome='',
-                                                            interventions=1, state='NAV_TO_OBJECT')))
+                                                            interventions=1, state='RUN', task='Drive',
+                                                            action='FOLLOW_PATH', drive_target='OBJECT')))
         events.append((s1 + 0.1, 'status', dict(run_id=rid, run_active=False, run_outcome=recs[-1]['outcome'],
-                                                 interventions=iv, state='IDLE')))
+                                                 interventions=iv, state='COMPLETE')))
     events += [(120.0, 'safety', dict(channel='arm', verdict='accept')),
                (130.0, 'safety', dict(channel='base', verdict='clip')),
                (302.0, 'safety', dict(channel='base', verdict='reject'))]
@@ -141,7 +142,7 @@ def write_bag(uri, events, storage='mcap', mismatch=False, mismatch_hold=False, 
     for t, kind, d in events:
         if kind == 'run_log':
             if mismatch and d['type'] == 'run_end' and d['run_id'] == 'A':
-                d = dict(d, outcome='fail', fail_stage='PLACE', autonomous_success=False)
+                d = dict(d, outcome='fail', fail_stage='Place/CONFIRM_IN_BIN', autonomous_success=False)
             out.append((t, '/mission/run_log', String(data=json.dumps(d, ensure_ascii=False))))
         elif kind == 'status':
             msg = MissionStatus(**d)

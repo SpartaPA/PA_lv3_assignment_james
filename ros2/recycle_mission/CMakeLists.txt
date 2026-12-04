@@ -42,11 +42,18 @@ add_library(mission_vla STATIC src/vla_approach.cpp)
 target_link_libraries(mission_vla PUBLIC mission_logic rclcpp::rclcpp tf2_ros::tf2_ros
   tf2_geometry_msgs::tf2_geometry_msgs ${geometry_msgs_TARGETS} ${sensor_msgs_TARGETS} ${recycle_interfaces_TARGETS})
 
-add_executable(mission_manager src/mission_manager.cpp)
-target_link_libraries(mission_manager mission_params target_select_step mission_vla
+# mission_manager 노드 (클래스 하나를 Task 별 파일로 나눔, 선언 src/mission_manager.hpp).
+# 실행 파일과 test_mission_hold 가 같이 쓴다
+add_library(mission_node STATIC src/mission_manager.cpp src/task_search.cpp src/task_drive.cpp src/task_pick.cpp
+  src/task_place.cpp src/task_fail_retry.cpp)
+target_include_directories(mission_node PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
+target_link_libraries(mission_node PUBLIC mission_params target_select_step mission_vla
   rclcpp_action::rclcpp_action tf2::tf2 tf2_ros::tf2_ros tf2_geometry_msgs::tf2_geometry_msgs
   ${geometry_msgs_TARGETS} ${nav_msgs_TARGETS} ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS}
   ${std_msgs_TARGETS} ${std_srvs_TARGETS} ${recycle_interfaces_TARGETS})
+
+add_executable(mission_manager src/mission_manager_main.cpp)
+target_link_libraries(mission_manager mission_node)
 
 install(TARGETS mission_logic mission_params target_select_step ARCHIVE DESTINATION lib LIBRARY DESTINATION lib)
 install(TARGETS mission_manager DESTINATION lib/${PROJECT_NAME})
@@ -75,12 +82,10 @@ if(BUILD_TESTING)
   # VLM 대상 선택 단계 (가짜 SelectTarget 서비스로 보류·시간 초과·서비스 없음)
   ament_add_gtest(test_target_select_step test/test_target_select_step.cpp TIMEOUT 60)
   target_link_libraries(test_target_select_step target_select_step)
-  # mission_manager 노드 (같은 프로세스, 가짜 서비스·액션): VLM 보류 뒤 Nav·팔·바퀴 명령이 없는지, eval 필터 거부
+  # mission_manager 노드 (같은 프로세스, 가짜 서비스·액션): VLM 보류 → COMPLETE(hold) 뒤 Nav·팔·바퀴 명령이 없는지,
+  # 상태 메시지 3계층 (state·task·action), eval 필터 거부
   ament_add_gtest(test_mission_hold test/test_mission_hold.cpp TIMEOUT 120)
-  target_link_libraries(test_mission_hold mission_params target_select_step mission_vla
-    rclcpp_action::rclcpp_action tf2::tf2 tf2_ros::tf2_ros tf2_geometry_msgs::tf2_geometry_msgs
-    ${geometry_msgs_TARGETS} ${nav_msgs_TARGETS} ${nav2_msgs_TARGETS} ${sensor_msgs_TARGETS}
-    ${std_msgs_TARGETS} ${std_srvs_TARGETS} ${recycle_interfaces_TARGETS})
+  target_link_libraries(test_mission_hold mission_node)
   target_compile_definitions(test_mission_hold PRIVATE
     MISSION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/mission.yaml")
   # VLA 접근: pre-grasp 목표 = arm_task_server pregrasp, outcome → 사이클 처리 (평가/연습), 평가 회차 시작 거부

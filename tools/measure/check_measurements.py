@@ -34,7 +34,6 @@ from urdf_kin import Robot, rpy_matrix  # noqa: E402
 
 DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "recycle_bot.urdf")
 MISSION_YAML = os.path.join(ROOT, "ros2", "recycle_mission", "config", "mission.yaml")
-MISSION_HPP = os.path.join(ROOT, "ros2", "recycle_mission", "include", "recycle_mission", "mission_params.hpp")
 PERCEPTION_YAML = os.path.join(ROOT, "ros2", "recycle_perception", "config", "perception.yaml")
 ROBOT_LAUNCH = os.path.join(ROOT, "ros2", "recycle_bringup", "launch", "robot.launch.py")
 OBJECTS_YAML = os.path.join(ROOT, "tools", "analysis", "objects.yaml")
@@ -78,7 +77,6 @@ class CodeValues:
     scan_xyz: tuple
     joint1_xyz: tuple
     footprint: list
-    wheel_clear_m: float
     scan_yaw_offset_rad: float
     standoff_m: float
     final_pre_m: float
@@ -107,14 +105,6 @@ def _camera_front(robot: Robot) -> float:
         if b.link == "camera_link":
             return float(b.origin[0, 3] + b.size[0] / 2)
     return 0.0
-
-
-def _hpp_default(name: str) -> float:
-    with open(MISSION_HPP) as f:
-        m = re.search(rf"double\s+{name}\s*=\s*([-0-9.eE]+)", f.read())
-    if not m:
-        raise ValueError(f"{rel(MISSION_HPP)}: {name} 기본값 없음")
-    return float(m.group(1))
 
 
 def _launch_default(name: str) -> str:
@@ -156,7 +146,6 @@ def load_code(urdf_path: str) -> CodeValues:
         camera_mount_pitch_deg=math.degrees(mount_rpy[1]),
         scan_xyz=pos("base_scan"), joint1_xyz=pos("link2"),
         footprint=list(mission["footprint_empty"]),
-        wheel_clear_m=float(mission.get("wheel_clear_m", _hpp_default("wheel_clear_m"))),
         scan_yaw_offset_rad=float(mission.get("scan_yaw_offset_rad", 0.0)),
         standoff_m=float(mission["standoff_m"]), final_pre_m=float(mission["final_pre_m"]),
         classes={c: mission[c] for c in mission["classes"]},
@@ -205,13 +194,7 @@ def check_robot(m: dict, c: CodeValues, rows: list[Row]) -> None:
 
     outer = _m(r.get("wheel_outer_y_mm"))
     code_outer = c.wheel_separation_m / 2 + c.wheel_width_m / 2
-    compare("차체", "바퀴 바깥면 y", outer, code_outer, 0.003, "mission_params.hpp wheel_clear_m 주석 (0.153)", rows)
-    if outer is not None:
-        margin = c.wheel_clear_m - outer
-        verdict = OK if margin >= 0.02 else DANGER
-        rows.append(Row("차체", "wheel_clear_m 여유", mm(margin), mm(c.wheel_clear_m), verdict,
-                        "받침대 면 ↔ 바퀴 바깥면 ≥ 20 mm 필요" if verdict == OK else
-                        f"20 mm 미만 → mission.yaml wheel_clear_m ≥ {mm(outer + 0.02)}"))
+    compare("차체", "바퀴 바깥면 y", outer, code_outer, 0.003, "URDF 바퀴 간격·폭", rows)
 
     fp = c.footprint
     xs, ys = fp[0::2], fp[1::2]

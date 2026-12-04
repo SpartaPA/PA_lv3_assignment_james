@@ -224,7 +224,7 @@ TEST_F(StepTest, AmbiguousAndAbsentHold)
 
   verdict = "absent";
   observe();
-  step_->start(scene(), retries_, request());  // first_selection 기본 true, more_places false
+  step_->start(scene(), retries_, request());  // first_selection 기본 true
   res = run();
   ASSERT_TRUE(res);
   EXPECT_EQ(res->decision.action, SelectAction::HOLD);

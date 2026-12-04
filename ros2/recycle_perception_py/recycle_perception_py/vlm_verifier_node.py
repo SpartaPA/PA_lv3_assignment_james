@@ -127,7 +127,7 @@ class VlmVerifier(Node):
     def on_status(self, msg):
         with self.lock:
             self.run_id = vlm_core.current_run_id(msg.run_id, msg.run_active)
-            self.run_state = msg.state
+            self.run_state = vlm_core.run_state(msg.state, msg.task, msg.action)  # 'Task/ACTION'
 
     def on_instruction(self, msg):
         try:

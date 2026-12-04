@@ -298,7 +298,7 @@ TEST_F(VlaNode, ReachedThenSettle)
   EXPECT_FALSE(vla->settle_pending());
 }
 
-// 멈추지 않으면 시간 초과, 그 뒤에도 기다림은 남는다 (RECOVER 가 HOME 을 보내지 않게)
+// 멈추지 않으면 시간 초과, 그 뒤에도 기다림은 남는다 (Retry 가 HOME 을 보내지 않게)
 TEST_F(VlaNode, SettleTimeoutKeepsPending)
 {
   vla->start(pick(), "w5", "");

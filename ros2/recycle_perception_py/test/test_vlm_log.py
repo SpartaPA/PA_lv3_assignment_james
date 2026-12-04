@@ -6,7 +6,7 @@ from recycle_perception_py import vlm_core
 
 
 def _rec(**kw):
-    base = dict(seq=3, stamp=100.5, run_id='20261202-141503-eval-3', run_state='REOBSERVE',
+    base = dict(seq=3, stamp=100.5, run_id='20261202-141503-eval-3', run_state='Pick/CONFIRM_TARGET',
                 instruction='페트병 수거해', model='qwen3-vl:4b', requested='pet', answer='pet', accepted=True,
                 enforce=True, reason='bottle', raw_output='{"label": "pet"}', latency_s=4.2,
                 crop_box=(10, 20, 110, 120), position=(1.0, 2.0, 0.3), frame='map',
@@ -26,6 +26,16 @@ def test_log_record_fields_and_json():
     assert r['prompt'] == vlm_core.PROMPT
     back = json.loads(json.dumps(r, ensure_ascii=False))
     assert back['instruction'] == '페트병 수거해'
+
+
+def test_run_state_is_task_and_action():
+    # 미션 3계층: RUN 이면 "Task/ACTION", 아니면 상위 상태. task 없는 옛 메시지는 state 그대로
+    assert vlm_core.run_state('RUN', 'Pick', 'CONFIRM_TARGET') == 'Pick/CONFIRM_TARGET'
+    assert vlm_core.run_state('RUN', 'Search', '') == 'Search'
+    assert vlm_core.run_state('IDLE', '', '') == 'IDLE'
+    assert vlm_core.run_state('REOBSERVE') == 'REOBSERVE'
+    assert vlm_core.run_state('') == ''
+    assert _rec()['run_state'] == 'Pick/CONFIRM_TARGET'
 
 
 def test_log_record_without_image():

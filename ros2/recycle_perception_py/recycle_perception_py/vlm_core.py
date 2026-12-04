@@ -102,6 +102,16 @@ def current_run_id(run_id, run_active):
     return run_id if run_active and run_id else ''
 
 
+def run_state(state, task='', action=''):
+    """기록의 run_state: 미션 3계층 위치 'Task/ACTION' (예: Pick/CONFIRM_TARGET). RUN 이 아니면 상위 상태 (IDLE 등).
+
+    task·action 이 없는 옛 MissionStatus (필드 없음) 는 state 그대로.
+    """
+    if task:
+        return f'{task}/{action}' if action else task
+    return state or ''
+
+
 def save_crop(log_dir, run_id, seq, image_stamp, requested, label, jpg, counts, max_per_run):
     """모델에 보낸 JPEG 를 그대로 <log_dir>/<run_id>/vlm/ 에 저장. (경로, 오류) — 못 하면 경로 ''.
 

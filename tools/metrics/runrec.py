@@ -146,7 +146,7 @@ def build_runs(records, warnings=None, say_inputs=None):
         if e is not None and e.get('autonomous_success') is True and r['interventions']:
             if warnings is not None:
                 warnings.append(f'{rid}: run_end 는 autonomous_success=true 인데 개입 줄이 있음 → 자율 성공 아님으로 셈')
-        # 사이클 타임: 명세 7·11절 t0 = 최초 지시 입력, t1 = DONE 또는 중단
+        # 사이클 타임: 명세 7·11절 t0 = 최초 지시 입력, t1 = COMPLETE 또는 중단
         start = _num(s.get('start'))
         received = _num(ins.get('received'))
         r['start'] = start

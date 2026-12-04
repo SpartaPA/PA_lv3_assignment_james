@@ -161,8 +161,6 @@ json recompute(const json & in)
   } else if (vlm.is_object()) {
     SelectContext ctx;
     ctx.first_selection = r.value("first_selection", true);
-    ctx.more_places = r.value("more_places", false);
-    ctx.allow_next_place = r.value("allow_next_place", false);
     ctx.detector_guard = r.value("detector_guard", true);
     ctx.filter_conflict = conflict;
     const int id = vlm.value("id", -1);

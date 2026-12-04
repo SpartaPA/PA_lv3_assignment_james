@@ -88,12 +88,12 @@ public:
   bool active() const { return state_ != St::IDLE; }
   // 결과가 나왔으면 한 번 돌려주고 IDLE 로
   std::optional<VlaApproachResult> poll();
-  // 진행 중인 창을 닫는다 (enable=false). 미션 정지·RECOVER 등
+  // 진행 중인 창을 닫는다 (enable=false). 미션 정지·Fail 등
   void cancel(const std::string & why);
 
   // 창이 닫힌 뒤 팔이 멈추기를 기다리는 중인가
   bool settle_pending() const { return settle_needed_; }
-  // 기다림 판정. OK 면 기다림을 끝낸다. TIMEOUT 이면 기다림은 남겨 둔다 (그 뒤 RECOVER 도 HOME 을 보내지 않고 멈춤).
+  // 기다림 판정. OK 면 기다림을 끝낸다. TIMEOUT 이면 기다림은 남겨 둔다 (그 뒤 Retry 도 HOME 을 보내지 않고 멈춤).
   // OK·TIMEOUT 이면 json 에 기록 줄 ({"type":"vla_settle",...})
   Settle settle(const std::string & run_id, std::string * json);
 

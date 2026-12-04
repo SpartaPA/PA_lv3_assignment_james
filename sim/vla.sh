@@ -147,7 +147,7 @@ ros_sh "timeout 10 ros2 topic echo /camera/color/image_raw --once --field encodi
 STATE=$(ros_sh "timeout 5 ros2 topic echo /mission/status --once --field state 2>/dev/null | head -1")
 [ "$SERVE" = 1 ] && STATE=''   # --serve 는 창을 열지 않는다 (미션이 연다)
 case "$STATE" in
-  ''|IDLE|DONE|CONFIG_ERROR) ;;
+  ''|IDLE|COMPLETE|ERROR) ;;  # 미션 3계층 상위 상태: RUN 만 실행 중
   *) echo "미션이 실행 중입니다 ($STATE). 팔을 같이 쓰므로 먼저 멈추세요 (명령 창에서 '멈춰')." >&2; exit 1 ;;
 esac
 
