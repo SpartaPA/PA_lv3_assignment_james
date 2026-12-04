@@ -38,6 +38,7 @@ public:
   void on_frame(const std::vector<Observation> & frame);                     // /recycle/objects (odom)
   void on_bin_frame(const recycle_interfaces::msg::DetectedObjectArray & m);  // /recycle/bin_objects
   void tick();
+  bool active() const { return static_cast<bool>(active_); }
 
 private:
   rclcpp_action::GoalResponse on_goal(const Action::Goal & g);

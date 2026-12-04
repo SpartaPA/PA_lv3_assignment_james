@@ -12,7 +12,7 @@
 | `object_localizer` | recycle_perception | C++ | **Pi** (깊이 원본을 Wi-Fi 로 보내지 않기 위해. 노트북은 compressed 컬러만 받고 탐지 결과만 돌려준다) |
 | `mission_master` (Mission·Task 상태기계, 회차 기록) | recycle_mission | C++ | Pi 또는 노트북 |
 | `perception_master` (관측 병합·대상 선택·확인 action 서버) | recycle_mission | C++ | Pi 또는 노트북 |
-| `control_master` (주행·팔·VLA action 서버, `/cmd_vel`·`/safety/heartbeat` 유일 발행자) | recycle_mission | C++ | **Pi** (바퀴·팔 명령 경로) |
+| `control_master` (주행·팔·VLA action 서버, 미션 쪽 `/cmd_vel` (+ control 이 보낸 Nav2 goal 의 collision_monitor 출력) · `/safety/heartbeat` 유일 발행자) | recycle_mission | C++ | **Pi** (바퀴·팔 명령 경로) |
 
 > 세 Master 는 `ros2 launch recycle_mission mission.launch.py masters:=container|process` 로 띄운다
 > (container = 한 프로세스, process = 노드마다. 파라미터 `config/mission.yaml` 의 세 구역).
@@ -25,7 +25,7 @@
 
 | 이름 | 타입 | 발행/서버 | 구독/클라이언트 | 비고 |
 |---|---|---|---|---|
-| `/cmd_vel` | geometry_msgs/TwistStamped | Nav2, teleop, **control_master** (미션 쪽 유일) | **safety_gate** | 원래 diff_drive 입력 이름. Gate 가 가로챈다. mission·perception master 는 내지 않는다 (R1) |
+| `/cmd_vel` | geometry_msgs/TwistStamped | Nav2 (collision_monitor), teleop, **control_master** | **safety_gate** | 원래 diff_drive 입력 이름. Gate 가 가로챈다. 미션 쪽 바퀴 명령은 control_master 와 control 이 보낸 Nav2 goal 의 collision_monitor 출력뿐 — mission·perception master 는 내지 않는다 (R1) |
 | `/safety/cmd_vel_out` | TwistStamped | safety_gate | diff_drive_controller | recycle_bringup 이 remap |
 | `/arm_controller/joint_trajectory` | trajectory_msgs/JointTrajectory | (외부) | **safety_gate** | JTC 쪽은 `/safety/internal/...` 로 remap |
 | `/safety/arm/follow_joint_trajectory` | control_msgs/FollowJointTrajectory (action) | safety_gate | arm_task_server | 검사 후 `/arm_controller/follow_joint_trajectory` 로 전달 |
@@ -127,10 +127,10 @@ Perception 은 Control 을 부르지 않는다 (Search 회전은 mission 이 `Dr
 
 | 요구 | 위치 |
 |---|---|
-| R1 `/cmd_vel` 발행자 하나 (stop_repeat 포함) | control `BaseMotion` (mission·perception 에 발행자 없음, test_control_master R1) |
+| R1 미션 쪽 바퀴 명령 = control_master 와 control 이 보낸 Nav2 goal 의 collision_monitor 출력 (stop_repeat 포함) | control `BaseMotion` · `NavClient` (mission·perception 에 `/cmd_vel` 발행자 없음, test_control_master R1). teleop·RViz 의 Nav2 goal 은 미션 밖 — 팔 단계 중이면 R3 감시가 멈춘다 |
 | R2 전방 장애물·odom/scan 끊김·운반 중 낙하 | control `BaseMotion::tick` · `DriveServer` (바퀴 명령 루프 안) |
-| R3 팔–바퀴 인터록, 활성 goal 하나 | control `Interlock` · `GoalServer::on_goal` (`admit`) · `ControlMaster::arm_motion_allowed` |
-| R4 E-stop 직접 구독 → 취소·abort, 재개 없음 | control `ControlMaster::on_estop` · `halt` · `abort_active`. mission 은 SAFETY_STOP 결과도 E-stop 과 같게 (aborted·IDLE) |
+| R3 팔–바퀴 인터록, 활성 goal 하나 | control `Interlock` · `GoalServer::on_goal` (`admit`) · `ControlMaster::arm_motion_allowed`. 팔 단계 (`/arm_task`·VLA 창) 중 odom 속도가 정지 임계를 넘으면 (외부 teleop·RViz goal) `ControlMaster::arm_phase_base_motion` → halt + abort (INTERLOCK) |
+| R4 E-stop 직접 구독 → 취소·abort, 재개 없음 | control `ControlMaster::on_estop` · `halt` · `abort_active`. 해제는 Safety Gate `/safety/reset` (`/safety/status estop_latched=false`) 만 — `/safety/estop false` 로는 control·mission 모두 풀지 않는다. mission 은 SAFETY_STOP 결과도 E-stop 과 같게 (aborted·IDLE), 회차 시작 검사에서 control·Gate latch 를 모두 본다 |
 | R5 heartbeat 는 mission 생존 신호가 있을 때만 | control `ControlMaster::tick` · `hb_timer_` (`mission_lease_s`) |
 | R6 goal lease | control `GoalServer::tick` (`lease_expired`), perception 서버도 같음. mission 은 `/mission/status` 1 Hz |
 | R7 cancel 즉시 바퀴 0, 앞 goal 끝나기 전 새 goal REJECT | control `GoalServer::on_cancel` · `Interlock`, mission `MasterClient` (앞 결과 뒤 보냄) |
@@ -138,6 +138,8 @@ Perception 은 Control 을 부르지 않는다 (Search 회전은 mission 이 `Dr
 | R9 Drive `carrying` ↔ `/manipulation/holding` | control `DriveServer::check_goal`, mission 은 Retry 결과 `holding` 으로 든 상태를 맞춤 |
 | R10 heartbeat 필수 회차 검사는 control 기준 | mission `start_mission` (`/control/status heartbeat_active`) |
 | R11 늦게 수락된 goal 바로 취소 (seq) | mission `MasterClient`, control `ArmClient` · `NavClient` |
+| 하위 Master 사망 | mission `MissionMaster::control_lost` · `perception_lost` (`/control/status` · `/perception/status` 4 Hz 가 `master_status_timeout_s` 2 s 넘게 없음) → 진행 중 goal 을 `MASTER_LOST` 로 끝냄 (`MasterClient::set_alive_check`, 결과 시간 초과를 기다리지 않음) → `ERROR` (perception 만 죽었으면 팔 안전 자세 뒤). 회차 시작 검사도 같은 기준 |
+| 든 채 다른 물체 금지 | control `PickServer::check_goal` (`/manipulation/holding=true` 면 REJECT INVALID_GOAL), mission `retry_policy` (든 채 실패 → `DRIVE_BIN`), 회차 시작 검사 (들고 있으면 거부) |
 
 footprint·Nav2 가속의 "회차 진행 중" 은 `/mission/status` 의 상태 문자열이 아니라 mission lease (생존 신호) + 열린 회차
 (`run_active`·`run_id`) + control 이 그 회차의 goal 을 받았는지로 정한다 (`ControlMaster::update_mission_active`).
@@ -158,8 +160,11 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 - **Task 흐름**: `Search` → `Drive(OBJECT)` → `Pick` → `Drive(BIN)` → `Place` → (사이클 한도 ? `COMPLETE` : `Search`).
   Search 에서 목표 없음 → `COMPLETE` (success/no_target), VLM 보류 → `COMPLETE(hold)`.
   **어느 Task 든 실패 → `Fail`** (재시도 횟수 + RetryPolicy 로 `retry_target` 결정) → `Retry` (Recover) →
-  (한도 ? `COMPLETE` : `retry_target` = `Search` | `Pick` (같은 물체, 재관측부터) | `Place` (한 번 더)), Retry 실패 → `ERROR`.
-  `retry_target` 이 `ERROR` (E-stop·lease 만료·설정 오류·놓기 재실패) 면 Retry 없이 `ERROR`. 표는 `docs/mission_spec_v1.md` 12절.
+  (한도 ? `COMPLETE` : `retry_target` = `Search` | `Pick` (같은 물체, 재관측부터) | `Place` (한 번 더) | `Drive(BIN)` (든 채 수거함으로 다시)),
+  Retry 실패 → `ERROR`. 들고 있으면 한도여도 `COMPLETE` 하지 않고 `Place`·`Drive(BIN)` 를 이어 간다 (그 밖이면 `ERROR`).
+  `retry_target` 이 `ERROR` (E-stop·lease 만료·설정 오류·하위 Master 사망·놓기 재실패) 면 control 이 살아 있고 E-stop 이 아니면
+  Retry 로 팔 안전 자세 (Recover `CARRY_IF_HOLDING`, 물러나기 없음) 만 한 번 한 뒤 (실패해도) `ERROR`, 아니면 Retry 없이 `ERROR`.
+  표는 `docs/mission_spec_v1.md` 12절.
   control 이 E-stop 으로 끝낸 goal (SAFETY_STOP) 은 Fail 로 가지 않고 `/safety/estop` 수신과 같게 회차를 aborted 로 닫는다 (IDLE).
   따로 확인(VERIFY) 상태는 없다 — `Pick`·`Place` 안의 확인 Action 이 결과를 검사한다.
 - `Drive` 는 Task 하나를 목표(`drive_target` OBJECT = 물체 앞 standoff, BIN = 수거함 앞)만 바꿔 두 번 부른다.

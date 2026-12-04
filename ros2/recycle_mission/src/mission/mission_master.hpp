@@ -6,6 +6,8 @@
 //   control_master     Drive (OBJECT·BIN·HEADING·VIEW) · Pick · Place · Recover — 바퀴·팔·Nav2·VLA 는 모두 control
 // 이 노드는 /cmd_vel·/arm_task·Nav2·/vla/enable·/safety/heartbeat 를 쓰지 않는다 (R1·R5·R8).
 // /mission/status 를 1 Hz 로 낸다 = 하위 Master goal 의 lease (생존 신호, R5·R6).
+// 반대로 하위 Master 생존은 상태 토픽 (/control/status · /perception/status, 4 Hz) 신선도 (master_status_timeout_s) 로 본다:
+//   끊기면 진행 중 Task 를 MASTER_LOST 로 끝냄 → ERROR (perception 만 죽었으면 팔 안전 자세 뒤). 회차 시작 검사도 같은 기준.
 // 타이머 + 비동기 콜백 (단일 스레드 executor). 블로킹 호출 없음.
 //
 // 클래스 구조 (3단계: Task 마다 클래스):
@@ -32,6 +34,7 @@
 
 #include "recycle_interfaces/msg/control_status.hpp"
 #include "recycle_interfaces/msg/mission_status.hpp"
+#include "recycle_interfaces/msg/perception_status.hpp"
 #include "recycle_interfaces/msg/safety_status.hpp"
 #include "recycle_interfaces/srv/collect.hpp"
 #include "recycle_interfaces/srv/intervention.hpp"
@@ -67,6 +70,8 @@ public:
   void begin_cycle(const recycle_interfaces::msg::ObjectTarget & t) override;
   void on_control_feedback(const std::string & step, const std::string & detail, bool show_action) override;
   void on_perception_feedback(const std::string & step, const std::string & detail) override;
+  std::optional<std::string> control_lost() const override;
+  std::optional<std::string> perception_lost() const override;
 
 private:
   static constexpr double kTickHz = 20.0;  // Task 진행 판단 주기 (나누기 전 control_rate_hz 기본값과 같음)
@@ -100,6 +105,10 @@ private:
   static std::string describe(const Job & t);
   bool start_mission(const Job & job, std::string & msg);
   std::string control_not_ready() const;
+  // 상태 토픽 신선도 (master_status_timeout_s). rx 가 0 이면 받은 적 없음. 끊겼으면 사유
+  std::optional<std::string> status_lost(const char * master, const char * topic, const rclcpp::Time & rx) const;
+  // 옛 파라미터 파일 (나누기 전 mission_manager: 구역) 을 받았는지 경고
+  void warn_old_params_file();
   void take_param_snapshot();
   void begin_run(const Job & job, const RunMeta & meta);
   // 하위 Master
@@ -168,6 +177,10 @@ private:
   rclcpp::TimerBase::SharedPtr perception_cfg_timer_;
   std::optional<recycle_interfaces::msg::ControlStatus> control_status_;
   rclcpp::Time control_status_rx_{0, 0, RCL_STEADY_TIME};
+  rclcpp::Time perception_status_rx_{0, 0, RCL_STEADY_TIME};
+  // 이 노드의 tick 이 밀렸으면 (단일 스레드 executor 가 다른 콜백에 막힘) 쌓인 상태 메시지를 받을 때까지 생존 판단을 미룬다
+  rclcpp::Time last_tick_{0, 0, RCL_STEADY_TIME};
+  rclcpp::Time liveness_grace_until_{0, 0, RCL_STEADY_TIME};
   std::deque<Reject> rejects_;  // 최근 REJECT (최대 kRejectKeep)
   uint32_t reject_count_ = 0;
   static constexpr std::size_t kRejectKeep = 16;
@@ -176,8 +189,10 @@ private:
 
   rclcpp::Subscription<recycle_interfaces::msg::SafetyStatus>::SharedPtr gate_status_sub_;
   bool gate_heartbeat_required_ = false;
+  bool gate_estop_latched_ = false;  // Safety Gate /safety/status estop_latched (E-stop 해제 기준 = Gate /safety/reset)
   rclcpp::Time gate_status_time_{0, 0, RCL_ROS_TIME};
   rclcpp::Subscription<recycle_interfaces::msg::ControlStatus>::SharedPtr control_status_sub_;
+  rclcpp::Subscription<recycle_interfaces::msg::PerceptionStatus>::SharedPtr perception_status_sub_;
   rclcpp::Publisher<recycle_interfaces::msg::MissionStatus>::SharedPtr status_pub_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr desc_sub_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr estop_sub_;

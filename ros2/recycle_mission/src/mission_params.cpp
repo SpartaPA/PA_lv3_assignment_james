@@ -146,6 +146,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.master_lease_s = d("master_lease_s", p.master_lease_s);
   p.perception_goal_timeout_s = d("perception_goal_timeout_s", p.perception_goal_timeout_s);
   p.control_goal_timeout_s = d("control_goal_timeout_s", p.control_goal_timeout_s);
+  p.master_status_timeout_s = d("master_status_timeout_s", p.master_status_timeout_s);
   p.params_files = d("params_files", p.params_files);
 
   p.check_grasp_ik = d("check_grasp_ik", p.check_grasp_ik);
@@ -214,6 +215,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(p.select.max_retries >= 0 && p.max_cycles >= 0, "max_retries, max_cycles >= 0");
   require(p.success_allowed_retries >= 0, "success_allowed_retries >= 0");
   require(p.master_lease_s > 1.0, "master_lease_s > 1 (mission 이 /mission/status 를 1 Hz 로 낸다)");
+  require(p.master_status_timeout_s >= 1.0, "master_status_timeout_s ≥ 1 (상태 토픽은 4 Hz)");
   require(p.perception_goal_timeout_s > 0.0 && p.control_goal_timeout_s > 0.0,
     "perception_goal_timeout_s, control_goal_timeout_s > 0");
   const std::string run_err = check_run_meta(read_run_meta(n));

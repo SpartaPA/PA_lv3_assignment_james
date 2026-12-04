@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <stdexcept>
 
@@ -81,6 +82,7 @@ void MissionContext::cancel_control()
 MissionMaster::MissionMaster(const rclcpp::NodeOptions & options)
 : Node("mission_master", options), steady_(RCL_STEADY_TIME), ctx_(*this, *this, p_, run_)
 {
+  warn_old_params_file();  // 옛 구역이면 아래 파라미터 오류보다 먼저 원인을 알린다 (--params-file 로 받은 경우)
   try {
     p_ = declare_and_load(*this);
   } catch (const std::exception & e) {
@@ -117,19 +119,25 @@ MissionMaster::MissionMaster(const rclcpp::NodeOptions & options)
       rclcpp::QoS(1).reliable().transient_local());
   run_log_pub_ = create_publisher<std_msgs::msg::String>("/mission/run_log", rclcpp::QoS(50).reliable());
 
-  // Safety Gate 의 heartbeat 요구 여부 (실물 평가 회차 시작 검사)
+  // Safety Gate 의 heartbeat 요구 여부 (실물 평가 회차 시작 검사) · E-stop latch (해제는 Gate /safety/reset 만)
   gate_status_sub_ = create_subscription<recycle_interfaces::msg::SafetyStatus>(
     "/safety/status", 10, [this](recycle_interfaces::msg::SafetyStatus::ConstSharedPtr m) {
       gate_heartbeat_required_ = m->heartbeat_required;
+      gate_estop_latched_ = m->estop_latched;
       gate_status_time_ = now();
     });
   // control_master 상태 (회차 시작 검사: odom·scan·/arm_task·E-stop·heartbeat (R10)·VLA 준비)
   control_status_sub_ = create_subscription<recycle_interfaces::msg::ControlStatus>(
     kControlStatusTopic, 10, [this](recycle_interfaces::msg::ControlStatus::ConstSharedPtr m) {on_control_status(*m);});
+  // perception_master 생존 (회차 시작 검사·진행 중 goal 동안 신선도)
+  perception_status_sub_ = create_subscription<recycle_interfaces::msg::PerceptionStatus>(
+    kPerceptionStatusTopic, 10,
+    [this](recycle_interfaces::msg::PerceptionStatus::ConstSharedPtr) {perception_status_rx_ = steady_.now();});
   desc_sub_ = create_subscription<std_msgs::msg::String>(
     "/robot_description", rclcpp::QoS(1).transient_local().reliable(),
     [this](std_msgs::msg::String::ConstSharedPtr m) {on_robot_description(m->data);});
-  // E-stop 은 control_master 가 직접 받아 바퀴·팔을 멈춘다 (R4). 여기서는 회차를 aborted 로 닫는다 (기록)
+  // E-stop 은 control_master 가 직접 받아 바퀴·팔을 멈춘다 (R4). 여기서는 회차를 aborted 로 닫는다 (기록).
+  // /safety/estop false 로는 아무것도 풀지 않는다 — 해제는 Safety Gate /safety/reset (/safety/status estop_latched=false) 만
   estop_sub_ = create_subscription<std_msgs::msg::Bool>(
     "/safety/estop", 10, [this](std_msgs::msg::Bool::ConstSharedPtr m) {
       if (m->data && (mission_ == Mission::RUN || mission_ == Mission::COMPLETE)) {
@@ -174,7 +182,7 @@ MissionMaster::MissionMaster(const rclcpp::NodeOptions & options)
   message_ = grasp_checked_ ? "대기" : "/robot_description 대기 (grasp_cell IK 검사)";
   RCLCPP_INFO(get_logger(), "mission_master 준비. 수거함 경로 %s, 수거 확인 %s, 재시도 정책 %s, 하위 Master: perception "
     "%s · %s, control %s · %s · %s · %s", p_.bin_path_method.c_str(), p_.verify_method.c_str(),
-    p_.retry_policy_enabled ? "원인별 (SEARCH·PICK·PLACE·ERROR)" : "끔 (항상 SEARCH)", kSearchObjectAction,
+    p_.retry_policy_enabled ? "원인별 (SEARCH·PICK·PLACE·DRIVE_BIN·ERROR)" : "끔 (항상 SEARCH)", kSearchObjectAction,
     kObserveCheckAction, kDriveAction, kPickAction, kPlaceAction, kRecoverAction);
 }
 
@@ -208,6 +216,63 @@ void MissionMaster::make_clients()
   ctx_.recover->set_stale_result_handler([this](const RecoverA::Result & r, const std::string & run_id) {
       record_stale_lines("Recover", run_id, r.record_lines);
     });
+  // 하위 Master 생존 (상태 토픽 신선도): 진행 중 goal 의 서버가 죽으면 결과 시간 초과 (수백 s) 를 기다리지 않고 MASTER_LOST
+  auto perception_alive = [this]() {return perception_lost();};
+  auto control_alive = [this]() {return control_lost();};
+  ctx_.search->set_alive_check(perception_alive);
+  ctx_.check->set_alive_check(perception_alive);
+  ctx_.drive->set_alive_check(control_alive);
+  ctx_.pick->set_alive_check(control_alive);
+  ctx_.place->set_alive_check(control_alive);
+  ctx_.recover->set_alive_check(control_alive);
+}
+
+std::optional<std::string> MissionMaster::status_lost(const char * master, const char * topic,
+  const rclcpp::Time & rx) const
+{
+  const rclcpp::Time t = steady_.now();
+  if (t < liveness_grace_until_) {
+    return std::nullopt;  // 이 노드가 밀렸다 — 쌓인 상태 메시지를 받을 때까지 판단을 미룸
+  }
+  if (rx.nanoseconds() == 0) {
+    return std::string(master) + " 상태 (" + topic + ") 를 받은 적 없음";
+  }
+  const double age = (t - rx).seconds();
+  if (age <= p_.master_status_timeout_s) {
+    return std::nullopt;
+  }
+  char buf[200];
+  std::snprintf(buf, sizeof(buf), "%s 상태 (%s) 가 %.1f s 없음 (master_status_timeout_s %.1f) — %s 가 죽은 것으로 봄",
+    master, topic, age, p_.master_status_timeout_s, master);
+  return std::string(buf);
+}
+
+std::optional<std::string> MissionMaster::control_lost() const
+{
+  return status_lost("control_master", kControlStatusTopic, control_status_rx_);
+}
+
+std::optional<std::string> MissionMaster::perception_lost() const
+{
+  return status_lost("perception_master", kPerceptionStatusTopic, perception_status_rx_);
+}
+
+// 나누기 전 파라미터 파일 (mission_manager: 구역) 은 새 노드 이름과 안 맞아 값이 조용히 기본값으로 된다 → 경고
+// (mission.launch.py 는 시작 전에 막는다. 여기서는 ros2 run 등으로 직접 띄운 경우)
+void MissionMaster::warn_old_params_file()
+{
+  // 컴포넌트 (launch masters:=container) 는 --params-file 이 없다 — 그때는 mission.launch.py 가 시작 전에 막는다
+  for (const auto & f : param_files(*this)) {
+    std::ifstream in(f);
+    std::string line;
+    while (std::getline(in, line)) {
+      if (line.rfind("mission_manager:", 0) == 0) {
+        RCLCPP_ERROR(get_logger(), "파라미터 파일 %s 에 옛 노드 구역 'mission_manager:' 가 있음 — 이 구역 값은 쓰이지 않는다. "
+          "새 구역 mission_master: · perception_master: · control_master: 로 옮길 것 (config/mission.yaml 참고)", f.c_str());
+        break;
+      }
+    }
+  }
 }
 
 void MissionMaster::on_control_status(const recycle_interfaces::msg::ControlStatus & m)
@@ -377,9 +442,16 @@ bool MissionMaster::start_mission(const Job & job, std::string & msg)
       if (!control_status_->odom_ok) {return "/odom 없음 (control_master)";}
       if (!control_status_->arm_ready) {return "/arm_task 액션 서버 없음 (control_master)";}
       if (control_status_->estop_latched) {return "E-stop 이 걸려 있음 — Safety Gate /safety/reset 뒤 다시 지시";}
+      if (gate_estop_latched_ && gate_status_time_.nanoseconds() > 0 && (now() - gate_status_time_).seconds() < 2.0) {
+        return "Safety Gate E-stop latch 가 걸려 있음 — /safety/reset 뒤 다시 지시";
+      }
+      if (control_status_->holding_known && control_status_->holding) {
+        return "그리퍼에 물건이 있음 (/manipulation/holding=true) — 내려놓고 다시 지시";
+      }
       if (!ctx_.search->ready() || !ctx_.check->ready()) {
         return "perception_master 액션 서버 없음 (" + ctx_.search->name() + ", " + ctx_.check->name() + ")";
       }
+      if (const auto lost = perception_lost()) {return *lost;}
       if (!perception_cfg_) {return "perception_master 설정 (vlm_select.*) 을 아직 읽지 못함 (" + p_.perception_node + ")";}
       if (!control_status_->scan_ok) {return "/scan 없음 (control_master require_scan=true)";}
       {  // 설정 위반(평가 회차의 반사 필터·detector_guard 끄기)을 실행 준비(VLA 서비스) 보다 먼저 알린다
@@ -429,7 +501,9 @@ bool MissionMaster::start_mission(const Job & job, std::string & msg)
   ctx_.retry_target = RetryTarget::SEARCH;
   job_ = job;
   ctx_.only = job.classes;
-  ctx_.picked = false;
+  // 든 상태 초기값 = 실제 /manipulation/holding (들고 있으면 위에서 시작을 거부하므로 여기서는 빈손)
+  ctx_.picked = control_status_->holding_known && control_status_->holding;
+  ctx_.recover_before_error = false;
   RCLCPP_INFO(get_logger(), "Pick VLA 접근: %s", ctx_.vla_on ? "씀 (control_master 가 창을 연다)" : "안 씀 (계산 접근)");
   const std::string what = describe(job);
   msg = "시작 (수거 대상: " + what + "). 회차 " + run_.run_id() + ". 기록: " +
@@ -784,29 +858,38 @@ void MissionMaster::finish(const TaskResult & r)
   e.drive_target = drive_target_;
   e.collected = ctx_.succeeded > 0;
   e.retry_target = ctx_.retry_target;
+  e.recover_before_error = ctx_.recover_before_error;
+  e.holding = ctx_.picked;
   const TaskNext n = next_task(e);
   const std::string why = ok ? std::string(to_string(cur)) + " 완료" : r.reason;
   switch (n.mission) {
     case Mission::RUN:
-      if (cur == Task::RETRY && (n.task == Task::PICK || n.task == Task::PLACE)) {
-        restart_cycle();  // 같은 물체로 다시: 새 사이클 기록 (attempt +1)
+      if (cur == Task::RETRY && n.task != Task::SEARCH) {
+        restart_cycle();  // 같은 물체로 다시 (PICK · PLACE · DRIVE(BIN)): 새 사이클 기록 (attempt +1)
       }
       enter_task(n.task, n.drive_target, cur == Task::RETRY && n.task != Task::SEARCH ?
         why + " → 같은 물체로 " + to_string(n.task) + " 다시 (" + ctx_.failure.stage + ")" : why);
       break;
     case Mission::COMPLETE: complete_mission(n.result, why); break;
-    case Mission::ERROR:
-      if (cur == Task::FAIL) {  // 복구하지 않을 원인 (retry_policy ERROR): 사이클·회차를 닫고 사람 확인
+    case Mission::ERROR: {
+        // 복구하지 않을 원인 (retry_policy ERROR, Retry 는 팔 안전 자세만 했거나 건너뜀): 사이클·회차를 닫고 사람 확인.
+        // Retry (Recover) 실패는 위에서 recover_failed 로 회차를 닫았다 (write_mission_end 는 한 번만 닫는다)
+        const bool policy_error = cur == Task::FAIL || ctx_.retry_target == RetryTarget::ERROR;
         if (ctx_.rec.cycle_open()) {
           finish_cycle(false, ctx_.failure.reason);
         }
-        write_mission_end("복구 안 함 (" + failure_code_name(ctx_.failure.code) + "): " + ctx_.failure.reason,
-          RunEnd::FAILED, ctx_.failure.stage);
-        error_mission(ctx_.failure.reason);
-      } else {
-        error_mission(why);
+        if (policy_error) {
+          write_mission_end("복구 안 함 (" + failure_code_name(ctx_.failure.code) + ")" +
+            (cur == Task::RETRY ? " — 팔 안전 자세 뒤" : "") + ": " + ctx_.failure.reason, RunEnd::FAILED,
+            ctx_.failure.stage);
+          error_mission(ctx_.failure.reason + (cur == Task::RETRY && !ok ? " / 팔 안전 자세 실패: " + r.reason : ""));
+        } else {
+          write_mission_end("Retry 뒤 계속할 수 없음 (" + std::string(ctx_.picked ? "들고 있음, " : "") +
+            to_string(ctx_.retry_target) + "): " + why, RunEnd::FAILED, ctx_.failure.stage);
+          error_mission(why);
+        }
+        break;
       }
-      break;
     case Mission::IDLE: break;  // next_task 는 IDLE 을 돌려주지 않는다
   }
 }
@@ -911,6 +994,24 @@ void MissionMaster::write_mission_end(const std::string & why, RunEnd how, const
 // ---------------- 주기 ----------------
 void MissionMaster::tick()
 {
+  const rclcpp::Time t = steady_.now();
+  if (last_tick_.nanoseconds() > 0 && (t - last_tick_).seconds() > 0.5) {
+    // tick 이 밀림 (executor 가 다른 콜백에 막힘): 쌓인 상태 메시지를 받을 때까지 생존 판단을 잠깐 미룬다
+    liveness_grace_until_ = t + rclcpp::Duration::from_seconds(0.5);
+  }
+  last_tick_ = t;
+  // 하위 Master 사망 (상태 토픽 끊김): 진행 중 Task 를 MASTER_LOST 로 끝낸다 → Fail → ERROR
+  // (perception 만 죽었으면 팔 안전 자세 뒤). Fail·Retry 는 control 만 쓰므로 Recover 클라이언트의 생존 확인에 맡긴다
+  if (mission_ == Mission::RUN && task_ != Task::FAIL && task_ != Task::RETRY) {
+    auto lost = control_lost();
+    if (!lost) {
+      lost = perception_lost();
+    }
+    if (lost) {
+      finish(TaskResult::fail(*lost, fc::MASTER_LOST));
+      return;
+    }
+  }
   if (pending_next_ && mission_ == Mission::COMPLETE && steady_.now() >= queue_retry_at_) {
     tick_queue();
   }
@@ -1006,8 +1107,11 @@ std::string MissionMaster::control_not_ready() const
     return "control_master 액션 서버 없음 (" + ctx_.drive->name() + ", " + ctx_.pick->name() + ", " +
            ctx_.place->name() + ", " + ctx_.recover->name() + ")";
   }
-  if (!control_status_ || (steady_.now() - control_status_rx_).seconds() > 2.0) {
+  if (!control_status_) {
     return std::string("control_master 상태 (") + kControlStatusTopic + ") 를 받지 못함";
+  }
+  if (const auto lost = control_lost()) {
+    return *lost;
   }
   return "";
 }

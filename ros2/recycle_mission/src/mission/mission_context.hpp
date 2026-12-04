@@ -106,6 +106,9 @@ public:
   // 하위 Master feedback → MissionStatus.action (show_action) · 상태 메시지
   virtual void on_control_feedback(const std::string & step, const std::string & detail, bool show_action) = 0;
   virtual void on_perception_feedback(const std::string & step, const std::string & detail) = 0;
+  // 하위 Master 생존 (상태 토픽 /control/status · /perception/status 가 master_status_timeout_s 안에 옴). 끊겼으면 사유
+  virtual std::optional<std::string> control_lost() const = 0;
+  virtual std::optional<std::string> perception_lost() const = 0;
 };
 
 struct MissionContext
@@ -155,6 +158,7 @@ struct MissionContext
     bool vlm_rejected = false;
   } failure;
   RetryTarget retry_target = RetryTarget::SEARCH;  // Fail 이 정함 (retry_policy), Retry 가 Recover 뒤 확정
+  bool recover_before_error = false;  // retry_target ERROR 인데 ERROR 전에 Recover (팔 안전 자세만) 를 한 번 (Fail 이 정함)
   int place_retries = 0;  // 이 물체로 한 PLACE 다시 하기 수 (새 대상이면 0)
 
   // ---- 도우미 ----

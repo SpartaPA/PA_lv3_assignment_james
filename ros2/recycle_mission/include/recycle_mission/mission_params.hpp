@@ -64,6 +64,9 @@ struct MissionParams
   double master_lease_s = 3.0;            // goal lease: 서버는 /mission/status (1 Hz) 가 이만큼 없으면 abort
   double perception_goal_timeout_s = 150.0;  // 결과가 이만큼 안 오면 취소하고 실패 (서버가 죽은 경우. VLM 60 s + 여유)
   double control_goal_timeout_s = 400.0;  // control_master goal 결과 대기 상한 (Nav2 180 s·VLA 창 2회·팔 60 s + 여유)
+  // 하위 Master 생존: 상태 토픽 (/control/status · /perception/status, 4 Hz) 이 이만큼 없으면 그 Master 가 죽은 것으로 보고
+  // 진행 중 goal 을 MASTER_LOST 로 끝낸다 (회차 시작 검사도 같은 기준)
+  double master_status_timeout_s = 2.0;
   // 설정 지문용 파라미터 파일 경로. --params-file 로 받으면 그것을 쓰고 (실행 파일), 컴포넌트 (launch masters:=container) 는
   // --params-file 을 받지 못하므로 launch 가 이 값으로 넣는다
   std::vector<std::string> params_files;
@@ -166,6 +169,8 @@ constexpr const char * kPickAction = "/control/pick";
 constexpr const char * kPlaceAction = "/control/place";
 constexpr const char * kRecoverAction = "/control/recover";
 constexpr const char * kControlStatusTopic = "/control/status";
+// perception_master 상태 (4 Hz, recycle_interfaces/PerceptionStatus) — mission 이 생존 확인에 쓴다
+constexpr const char * kPerceptionStatusTopic = "/perception/status";
 // control 이 만든 회차 기록 줄 (VLA 접근 결과 vla_approach · 창 뒤 멈춤 확인 vla_settle) 을 만들자마자 내는 토픽.
 // mission 이 goal 결과로 받아 mission.jsonl 에 남기지만, goal 이 취소·abort 되거나 mission 이 죽어도 bag 에 남도록
 constexpr const char * kControlRunLogTopic = "/control/run_log";

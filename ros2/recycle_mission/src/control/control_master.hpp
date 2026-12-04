@@ -4,10 +4,13 @@
 //   Place   (PlaceServer)   팔 PLACE
 //   Recover (RecoverServer) SAFE_ARM (VLA 창 뒤 멈춤 확인 → 팔 HOME/CARRY) → SELECT_RETRY (물러나기)
 // 안전 (안전 검토 R1~R11):
-//   R1 /cmd_vel 발행자는 이 노드 하나 (BaseMotion). stop_repeat 0 반복도 여기서만.
+//   R1 미션 쪽 바퀴 명령은 이 노드 (BaseMotion, /cmd_vel) 와 이 노드가 보낸 Nav2 goal 의 출력 (collision_monitor →
+//      /cmd_vel) 뿐. mission·perception 에는 /cmd_vel 발행자가 없다. stop_repeat 0 반복도 여기서만.
 //   R2 전방 장애물·odom/scan 끊김·운반 중 낙하는 바퀴 명령 루프 (BaseMotion::tick, DriveServer) 안에서 판단.
 //   R3 활성 goal 하나만 (Interlock): 팔 단계는 바퀴 0 · odom 정지가 interlock_still_s 이어진 뒤에만, 바퀴는 팔 작업 중 0.
+//      팔 단계 중 odom 속도가 정지 임계를 넘으면 (외부 teleop·RViz Nav2 goal 등) 바로 멈추고 abort (INTERLOCK).
 //   R4 /safety/estop 을 직접 구독 → Nav2·팔·VLA 취소, 바퀴 0, 활성 goal abort (SAFETY_STOP). 해제 뒤 재개 없음.
+//      해제는 Safety Gate /safety/reset (/safety/status estop_latched=false) 만 — /safety/estop false 로는 풀지 않는다.
 //   R5 /safety/heartbeat 는 mission 생존 신호 (/mission/status) 가 mission_lease_s 안에 올 때만 낸다.
 //      끊기면 모든 goal abort (LEASE_EXPIRED) + 바퀴 0 + heartbeat 중단. 복구돼도 이전 goal 은 재개하지 않는다.
 //   R6 goal 마다 lease_s: /mission/status 가 lease_s 넘게 없으면 abort (LEASE_EXPIRED).
@@ -90,6 +93,8 @@ public:
   double still_for() const;
   // 바퀴 0 아닌 명령을 내도 되나 (R3·R8): 팔 작업·VLA 창·창 뒤 멈춤 확인 중이 아님. 아니면 사유
   std::optional<std::string> wheels_blocked() const;
+  // 팔 단계 (팔 goal 의 /arm_task·VLA 창) 중 odom 속도가 인터록 정지 임계를 넘음 (R3, 외부 teleop·RViz goal 대비). 아니면 nullopt
+  std::optional<std::string> arm_phase_base_motion() const;
 
   // 좌표
   geometry_msgs::msg::PoseStamped stamped(const std::string & frame, const Pose2d & p) const;
@@ -144,7 +149,7 @@ private:
   std::optional<bool> holding_;
   double j1x_ = -0.08;  // base_footprint 기준 joint1 축 x (robot_description 에서 갱신)
 
-  // E-stop (R4): /safety/estop true 로 걸고, false 또는 Gate /safety/status estop_latched=false 로 푼다 (재개는 없음)
+  // E-stop (R4): /safety/estop true 로 걸고, Gate /safety/status estop_latched=false (= /safety/reset) 로만 푼다 (재개는 없음)
   bool estop_ = false;
   rclcpp::Time estop_at_{0, 0, RCL_STEADY_TIME};
   // mission 생존 (R5·R6)

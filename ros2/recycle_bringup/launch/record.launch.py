@@ -45,7 +45,7 @@ TOPICS = [
     '/mission/instruction', '/mission/status', '/mission/run_log',
     # control_master 상태 (생존 신호·인터록·E-stop·VLA 창·REJECT 사유) · heartbeat (control 만 발행, R5) ·
     # control 이 만든 회차 기록 줄 (VLA 접근 결과·창 뒤 멈춤 확인 — Pick 이 취소되거나 mission 이 죽어도 남게)
-    '/control/status', '/safety/heartbeat', '/control/run_log',
+    '/control/status', '/perception/status', '/safety/heartbeat', '/control/run_log',
     # 조작 · 팔 명령 (Gate 입력 토픽 — 보류 뒤 팔 명령이 없었는지 bag 으로 재계산)
     '/manipulation/holding', '/arm_controller/joint_trajectory', '/gripper_controller/joint_trajectory',
     # VLA (아직 없으면 기록 안 됨. 생기면 그대로 들어간다)

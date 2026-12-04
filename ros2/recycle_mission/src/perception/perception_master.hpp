@@ -4,6 +4,7 @@
 // 입력: /recycle/objects · /recycle/bin_objects (하위 노드 region_item_detector·object_localizer 그대로),
 //       /recycle/vlm_select · /recycle/vlm_check (vlm_verifier 그대로), TF (odom → base_footprint = 차체 위치).
 // lease (R6): goal 의 lease_s 넘게 /mission/status 가 안 오면 진행 중 goal 을 abort (LEASE_EXPIRED).
+// 생존 신호: /perception/status (PerceptionStatus, 4 Hz) — mission 이 회차 시작 검사·진행 중 goal 동안 신선도로 본다.
 // 한 노드의 기본 callback group (상호 배제) 안에서만 돈다 → 멀티스레드 executor 여도 콜백이 겹치지 않는다.
 #pragma once
 
@@ -20,6 +21,7 @@
 #include "recycle_interfaces/msg/failure_code.hpp"
 #include "recycle_interfaces/msg/mission_status.hpp"
 #include "recycle_interfaces/msg/object_target.hpp"
+#include "recycle_interfaces/msg/perception_status.hpp"
 #include "recycle_interfaces/msg/step_trace.hpp"
 #include "recycle_mission/mission_logic.hpp"
 #include "recycle_mission/mission_params.hpp"
@@ -54,6 +56,7 @@ public:
 private:
   void on_objects(const recycle_interfaces::msg::DetectedObjectArray & m);
   void tick();
+  void publish_status();
 
   PerceptionParams p_;
   rclcpp::Clock steady_{RCL_STEADY_TIME};
@@ -65,7 +68,8 @@ private:
   std::unique_ptr<ObserveCheckServer> check_;
   rclcpp::Subscription<recycle_interfaces::msg::DetectedObjectArray>::SharedPtr objects_sub_, bin_sub_;
   rclcpp::Subscription<recycle_interfaces::msg::MissionStatus>::SharedPtr status_sub_;
-  rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::TimerBase::SharedPtr timer_, status_timer_;
+  rclcpp::Publisher<recycle_interfaces::msg::PerceptionStatus>::SharedPtr status_pub_;
 };
 
 // ObservationMerger 묶음 → ObjectTarget (odom, stamp = 지금)

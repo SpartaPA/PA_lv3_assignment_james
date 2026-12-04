@@ -3,7 +3,10 @@
 //   /mission/status (mission 생존 신호), /manipulation/holding, /safety/estop, odom→base_footprint TF.
 //   R1  /cmd_vel 발행자는 control_master 하나 (mission_master·perception_master 를 같이 띄워도)
 //   R3  주행 중 Pick·Place goal → REJECT, 주행 중 Drive → REJECT, 팔 goal 은 바퀴 0·odom 정지 interlock_still_s 뒤
-//   R4  주행 중 /safety/estop → abort (SAFETY_STOP), 바퀴 0, E-stop 동안 새 goal REJECT, 해제 뒤 재개 없음
+//   R3  팔 단계 중 차체가 외부 명령으로 움직이면 (odom 속도 > 정지 임계) halt + abort (INTERLOCK)
+//   R4  주행 중 /safety/estop → abort (SAFETY_STOP), 바퀴 0, E-stop 동안 새 goal REJECT, 해제 뒤 재개 없음.
+//       해제는 Safety Gate /safety/status estop_latched=false 만 (/safety/estop false 로는 안 풀림)
+//   든 채 (/manipulation/holding=true) Pick goal → REJECT
 //   R5·R6 /mission/status 가 끊기면 abort (LEASE_EXPIRED) + 바퀴 0 + heartbeat 중단, 복구돼도 재개 없음
 //   R7  cancel → 바로 바퀴 0, goal canceled
 //   R8  VLA 창이 열린 동안·창 뒤 팔 멈춤 확인 전 Drive REJECT
@@ -45,6 +48,7 @@
 #include "recycle_interfaces/msg/control_status.hpp"
 #include "recycle_interfaces/msg/failure_code.hpp"
 #include "recycle_interfaces/msg/mission_status.hpp"
+#include "recycle_interfaces/msg/safety_status.hpp"
 #include "recycle_interfaces/msg/vla_result.hpp"
 #include "recycle_interfaces/srv/vla_enable.hpp"
 #include "recycle_manipulation/arm_planner.hpp"
@@ -165,7 +169,7 @@ protected:
   void sim_step(double dt)
   {
     const bool stale = std::chrono::duration<double>(Clock::now() - cmd_at_).count() > 0.2;
-    const double v = stale ? 0.0 : v_;
+    const double v = (stale ? 0.0 : v_) + ext_v_;  // ext_v_ = 바퀴 명령 밖의 움직임 (teleop·RViz goal 흉내)
     const double w = stale ? 0.0 : w_;
     x_ += v * std::cos(yaw_) * dt;
     y_ += v * std::sin(yaw_) * dt;
@@ -304,7 +308,7 @@ protected:
   rclcpp::TimerBase::SharedPtr sim_timer_, status_timer_;
   recycle_interfaces::msg::ControlStatus cstatus_;
   bool mission_alive_ = true;
-  double x_ = 0.0, y_ = 0.0, yaw_ = 0.0, v_ = 0.0, w_ = 0.0;
+  double x_ = 0.0, y_ = 0.0, yaw_ = 0.0, v_ = 0.0, w_ = 0.0, ext_v_ = 0.0;
   Clock::time_point cmd_at_{}, last_nonzero_{}, arm_goal_at_{};
   int cmds_ = 0, nonzero_ = 0, zeros_ = 0, heartbeats_ = 0;
   std::vector<std::string> arm_goals_;
@@ -411,14 +415,66 @@ TEST_F(ControlTest, R4_EstopAbortsWithoutResume)
   EXPECT_TRUE(spin_until([this] {return v_ == 0.0 && w_ == 0.0;}, 0.5));
   rclcpp_action::ClientGoalHandle<DriveT>::SharedPtr dgh;
   EXPECT_FALSE(send<DriveT>(drive_, drive_goal(3.0, 0.0), dgh));  // E-stop 이 걸린 동안
+  // /safety/estop false 만으로는 풀리지 않는다 (해제 = Safety Gate /safety/reset)
   e.data = false;
   estop_pub_->publish(e);
+  spin_for(1.2);
+  EXPECT_TRUE(cstatus_.estop_latched) << "/safety/estop false 로 풀림";
+  EXPECT_FALSE(send<DriveT>(drive_, drive_goal(3.0, 0.0), dgh)) << "Gate reset 전 새 goal 을 받음";
+  // Gate 가 latch 를 풂 (/safety/reset 뒤 /safety/status estop_latched=false)
+  auto gate_pub = fake_->create_publisher<recycle_interfaces::msg::SafetyStatus>("/safety/status", 10);
+  recycle_interfaces::msg::SafetyStatus g;
+  g.estop_latched = false;
   const int before = nonzero_;
-  spin_for(2.0);
+  ASSERT_TRUE(spin_until([&] {
+      gate_pub->publish(g);
+      return !cstatus_.estop_latched;
+    }, 3.0)) << "Gate estop_latched=false 로 풀리지 않음";
+  spin_for(1.5);
   EXPECT_EQ(nonzero_, before) << "E-stop 해제 뒤 바퀴가 다시 움직임 (재개 금지)";
   EXPECT_EQ(cstatus_.active_goal, "");
-  EXPECT_FALSE(cstatus_.estop_latched);
   EXPECT_TRUE(send<DriveT>(drive_, drive_goal(3.0, 0.0), dgh)) << "해제 뒤 새 goal 은 받아야 함";
+}
+
+// R3: 팔 단계 (Place 의 /arm_task 진행 중) 에 차체가 바퀴 명령 밖으로 움직이면 (teleop·RViz goal) 멈추고 abort (INTERLOCK)
+TEST_F(ControlTest, R3_BaseMotionDuringArmPhaseAborts)
+{
+  spin_for(0.5);  // 정지 interlock_still_s
+  rclcpp_action::ClientGoalHandle<PlaceT>::SharedPtr pgh;
+  ASSERT_TRUE(send<PlaceT>(place_, place_goal(), pgh)) << cstatus_.last_reject_reason;
+  ASSERT_TRUE(spin_until([this] {return arm_active_ != nullptr;}, 5.0)) << "팔 goal 이 안 감";
+  spin_for(0.3);
+  EXPECT_EQ(cstatus_.active_goal, "Place");
+  ext_v_ = 0.08;  // 외부 명령으로 차체가 움직임
+  const auto r = result<PlaceT>(place_, pgh, 3.0);
+  ext_v_ = 0.0;
+  ASSERT_TRUE(r) << "팔 단계 중 차체가 움직였는데 goal 이 끝나지 않음";
+  EXPECT_EQ(r->code, rclcpp_action::ResultCode::ABORTED);
+  EXPECT_EQ(r->result->code, Code::INTERLOCK);
+  EXPECT_NE(r->result->reason.find("차체가 움직임"), std::string::npos) << r->result->reason;
+  EXPECT_TRUE(spin_until([this] {return arm_active_->is_canceling();}, 1.0)) << "/arm_task 취소 안 됨";
+  EXPECT_EQ(v_, 0.0);
+  EXPECT_EQ(cstatus_.active_goal, "");
+}
+
+// 든 채 (/manipulation/holding=true) 다른 물체를 집지 않는다 — Pick goal REJECT (사유 명시)
+TEST_F(ControlTest, PickRejectedWhileHolding)
+{
+  std_msgs::msg::Bool h;
+  h.data = true;
+  holding_pub_->publish(h);
+  ASSERT_TRUE(spin_until([this] {return cstatus_.holding;}, 2.0));
+  rclcpp_action::ClientGoalHandle<PickT>::SharedPtr pgh;
+  EXPECT_FALSE(send<PickT>(pick_, pick_goal(), pgh));
+  spin_for(0.3);
+  EXPECT_EQ(cstatus_.last_reject_code, Code::INVALID_GOAL);
+  EXPECT_EQ(cstatus_.last_reject_action, "Pick");
+  EXPECT_NE(cstatus_.last_reject_reason.find("그리퍼에 물건이 있음"), std::string::npos) << cstatus_.last_reject_reason;
+  EXPECT_TRUE(arm_goals_.empty());
+  h.data = false;
+  holding_pub_->publish(h);
+  ASSERT_TRUE(spin_until([this] {return !cstatus_.holding;}, 2.0));
+  EXPECT_TRUE(send<PickT>(pick_, pick_goal(), pgh)) << cstatus_.last_reject_reason;
 }
 
 // R5·R6 (T2): mission 생존 신호가 끊기면 abort (LEASE_EXPIRED) + 바퀴 0 + heartbeat 중단. 복구돼도 재개 없음

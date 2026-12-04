@@ -287,21 +287,26 @@ constexpr uint16_t NONE = 0, CANCELED = 1, BUSY = 2, INVALID_GOAL = 3, STALE_INP
   ODOM_LOST = 7, SCAN_LOST = 8, BLOCKED = 9, NAV_FAILED = 10, STALLED = 11, DROPPED = 12, NO_TARGET = 13, HOLD = 14,
   VLM_REJECTED = 15, VLM_ERROR = 16, TARGET_MOVED = 17, ARM_FAILED = 18, VLA_FAILED = 19, GRASP_EMPTY = 20,
   RELEASE_FAILED = 21, NOT_IN_BIN = 22, UNOBSERVED = 23, SAFETY_STOP = 24, INTERLOCK = 25, LEASE_EXPIRED = 26,
-  CONFIG_ERROR = 27;
+  CONFIG_ERROR = 27, MASTER_LOST = 28;
 }  // namespace fc
 // 상수 이름 그대로 (예: "VLA_FAILED"). 0 = "" (실패 아님), 모르는 값 = "CODE_<n>"
 std::string failure_code_name(uint16_t code);
 
 // ---------- 재시도 정책 (팀 설계 문서 4.7 RetryPolicy) ----------
 // Fail/CLASSIFY_FAILURE 가 실패한 Task·Action·FailureCode 로 Retry 뒤 다시 할 Task (retry_target) 를 정한다.
+//   SAFETY_STOP · LEASE_EXPIRED · CONFIG_ERROR · MASTER_LOST → ERROR (recover_before_error 면 Recover 한 번 뒤)
 //   GRASP_EMPTY · ARM_FAILED (Pick, 빈손)        → PICK (같은 물체, ObserveCheck(TARGET) 부터) — 같은 목표 실패가
-//                                                   max_retries 이하일 때만. 넘으면 SEARCH (RetryBook 이 제외)
+//                                                   max_retries 이하일 때만. 넘으면 SEARCH (RetryBook 이 제외).
+//                                                   팔 사유가 IK 해 없음·도달 불가 (arm_unreachable) 면 SEARCH (제외)
 //   PLACE 팔 실패 (ARM_FAILED·RELEASE_FAILED·INTERLOCK, 아직 들고 있음) → PLACE 한 번 더, 그다음 ERROR
-//   SAFETY_STOP · LEASE_EXPIRED · CONFIG_ERROR   → ERROR (Retry 의 자동 팔·바퀴 동작 없이)
+//   그 밖인데 아직 들고 있음 (Drive(BIN) NAV_FAILED·BLOCKED, Place 확인 실패 등) → DRIVE_BIN (수거함으로 다시) —
+//                                                   같은 목표 실패가 max_retries 이하일 때만, 넘으면 ERROR.
+//                                                   든 채 다른 물체를 찾거나 집으러 가지 않는다 (control Pick 도 REJECT)
 //   VLM_REJECTED (제외) · TARGET_MOVED · STALE_INPUT · NAV_FAILED · BLOCKED · DROPPED · NOT_IN_BIN · UNOBSERVED · 그 밖 → SEARCH
+// GRASP_EMPTY · DROPPED 는 빈손으로 본다 (팔 서버·운반 감시가 빈손을 확인함).
 // Retry (Recover) 실패는 next_task 가 ERROR 로 보낸다. enabled=false 면 예전처럼 항상 SEARCH.
-enum class RetryTarget { SEARCH, PICK, PLACE, ERROR };
-const char * to_string(RetryTarget t);  // SEARCH | PICK | PLACE | ERROR
+enum class RetryTarget { SEARCH, PICK, PLACE, DRIVE_BIN, ERROR };
+const char * to_string(RetryTarget t);  // SEARCH | PICK | PLACE | DRIVE_BIN | ERROR
 
 constexpr int kPlaceRetryMax = 1;  // PLACE 팔 실패 뒤 PLACE 다시 하기 (같은 물체) 최대 횟수
 
@@ -316,10 +321,21 @@ struct RetryInput
   int target_failures = 0;       // 이 실패까지 같은 목표의 실패 횟수 (RetryBook, 제외면 매우 큼)
   int max_retries = 2;           // 같은 목표 실패가 이 값을 넘으면 제외
   int place_retries = 0;         // 이 물체로 이미 한 PLACE 다시 하기 수
+  bool arm_unreachable = false;  // Pick 팔 실패 사유가 IK 해 없음·도달 불가 (arm_unreachable(사유))
 };
 RetryTarget retry_policy(const RetryInput & in);
-// Recover 뒤 든 상태로 다시 맞춤: PLACE 인데 빈손 (Recover 중 떨어뜨림) → SEARCH, PICK 인데 들고 있음 → SEARCH
-RetryTarget after_recover(RetryTarget t, bool holding);
+// Recover 뒤 실제 든 상태로 다시 맞춤:
+//   PLACE · DRIVE_BIN 인데 빈손 (Recover 중 떨어뜨림) → SEARCH
+//   SEARCH · PICK 인데 들고 있음 → DRIVE_BIN (대상이 있으면, 없으면 어느 수거함인지 몰라 ERROR)
+RetryTarget after_recover(RetryTarget t, bool holding, bool target_valid = true);
+// retry_target 이 ERROR 일 때 ERROR 전에 팔 안전 자세 (Recover CARRY_IF_HOLDING, 물러나기 없음) 를 한 번 시도하나.
+// E-stop (SAFETY_STOP) 은 자동 동작 없이, control_master 가 죽었으면 (control_alive=false) Recover 를 보낼 곳이 없다 → false.
+// 그 밖 (놓기 재실패·LEASE_EXPIRED·CONFIG_ERROR·perception 만 죽은 MASTER_LOST) 은 control 이 살아 있으면 true.
+// Recover 가 실패해도 ERROR 로 간다 (next_task).
+bool recover_before_error(uint16_t code, bool control_alive);
+// arm_task_server (arm_planner) 의 팔 실패 사유가 계획 단계의 도달 불가인가: "IK 해 없음" · "IK 해가 모두 충돌 근사에 걸림"
+// (파지점·pregrasp·lift 앞에 붙음). 같은 물체를 같은 방법으로 다시 집어도 같은 결과라 같은 물체 PICK 대신 SEARCH (제외)
+bool arm_unreachable(const std::string & arm_message);
 
 // 지금 Task 가 끝났을 때 (next_task 입력)
 struct TaskEnd
@@ -332,6 +348,8 @@ struct TaskEnd
   bool hold = false;                // SEARCH: VLM 보류
   bool collected = false;           // 이 회차에서 하나 이상 수거함 (SEARCH 목표 없음 → success / no_target)
   RetryTarget retry_target = RetryTarget::SEARCH;  // FAIL·RETRY: Fail 이 정한 다시 할 Task (retry_policy)
+  bool recover_before_error = false;  // FAIL: retry_target ERROR 인데 Recover 를 한 번 하고 ERROR (recover_before_error)
+  bool holding = false;             // RETRY: Recover 뒤 실제로 들고 있나 (든 채 COMPLETE·SEARCH·PICK 로 가지 않는다)
 };
 
 struct TaskNext
@@ -346,8 +364,10 @@ struct TaskNext
 //  SEARCH: 보류 → COMPLETE(hold), 목표 없음 → COMPLETE(success|no_target), 있음 → DRIVE(OBJECT).
 //  DRIVE(OBJECT) → PICK, DRIVE(BIN) → PLACE. PICK → DRIVE(BIN).
 //  PLACE → (한도 ? COMPLETE(cycle_limit) : SEARCH). 어느 Task 든 실패 → FAIL → RETRY.
-//  FAIL → retry_target 이 ERROR 면 ERROR (Retry 의 자동 동작 없이), 아니면 RETRY.
-//  RETRY 성공 → (한도 ? COMPLETE(cycle_limit) : retry_target (SEARCH | PICK | PLACE)), 실패(팔 HOME 실패 등) → ERROR (사람 확인).
+//  FAIL → retry_target 이 ERROR 면 (recover_before_error ? RETRY (팔 안전 자세만) : ERROR), 아니면 RETRY.
+//  RETRY 실패(팔 HOME 실패 등) → ERROR (사람 확인). RETRY 성공 → retry_target ERROR 면 ERROR,
+//    빈손이면 (한도 ? COMPLETE(cycle_limit) : retry_target (SEARCH | PICK | PLACE | DRIVE_BIN → DRIVE(BIN))),
+//    들고 있으면 한도와 무관하게 PLACE · DRIVE(BIN) 만 이어서 (든 채 COMPLETE 하지 않음), SEARCH · PICK 이면 ERROR.
 TaskNext next_task(const TaskEnd & e);
 
 // 새 지시로 회차를 시작할 수 있나: IDLE·COMPLETE 와 RETRY 실패 ERROR 는 가능, RUN·설정 오류 ERROR 는 불가

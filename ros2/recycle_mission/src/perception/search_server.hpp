@@ -37,6 +37,7 @@ public:
     std::vector<TargetSelectStep::Box> boxes, const std::vector<std::string> & no_depth);
   void on_tf_fail();
   void tick();
+  bool active() const { return static_cast<bool>(active_); }
 
 private:
   rclcpp_action::GoalResponse on_goal(const Action::Goal & g);

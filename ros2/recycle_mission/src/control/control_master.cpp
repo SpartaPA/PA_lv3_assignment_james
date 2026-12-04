@@ -156,6 +156,21 @@ bool ControlMaster::arm_motion_allowed() const
   return odom_fresh() && !motion_->commanding() && interlock_.still(steady_.now().seconds());
 }
 
+std::optional<std::string> ControlMaster::arm_phase_base_motion() const
+{
+  if (!Interlock::uses_arm(interlock_.active()) || !(arm_->busy() || vla_->active())) {
+    return std::nullopt;  // 팔 단계가 아님 (Pick 정렬·Recover 물러나기는 control 이 바퀴를 움직인다)
+  }
+  if (!interlock_.odom_moving()) {
+    return std::nullopt;
+  }
+  char buf[200];
+  std::snprintf(buf, sizeof(buf), "인터록: %s 팔 단계 중 차체가 움직임 (odom v %.3f m/s, w %.3f rad/s > 정지 임계 %.3f·%.3f)",
+    Interlock::name(interlock_.active()), interlock_.odom_v(), interlock_.odom_w(), p_.interlock_linear_mps,
+    p_.interlock_angular_rps);
+  return std::string(buf);
+}
+
 std::optional<std::string> ControlMaster::wheels_blocked() const
 {
   if (arm_->busy()) {
@@ -193,14 +208,13 @@ void ControlMaster::on_mission_status(const recycle_interfaces::msg::MissionStat
   }
 }
 
-// R4: E-stop → Nav2·팔·VLA 취소, 바퀴 0, 활성 goal abort. 해제 (false·Gate reset) 뒤에도 재개 없음
+// R4: E-stop → Nav2·팔·VLA 취소, 바퀴 0, 활성 goal abort. 해제는 Safety Gate /safety/reset (/safety/status
+// estop_latched=false) 만 — /safety/estop false 는 무시한다 (Gate latch 가 걸린 채 control 만 풀리지 않게). 해제 뒤에도 재개 없음
 void ControlMaster::on_estop(bool on)
 {
   if (!on) {
     if (estop_) {
-      estop_ = false;
-      RCLCPP_WARN(get_logger(), "E-stop 해제 (/safety/estop false) — 새 goal 을 받는다 (이전 goal 은 재개하지 않음)");
-      publish_status();
+      RCLCPP_WARN(get_logger(), "/safety/estop false 수신 — 무시 (해제는 Safety Gate /safety/reset 만)");
     }
     return;
   }
@@ -358,6 +372,12 @@ void ControlMaster::tick()
     update_mission_active();  // lease 만료 = 회차 진행 아님 (footprint·Nav2 가속 빈손 값)
   }
   alive_ = alive;
+  // R3: 팔 단계 (팔 goal 의 /arm_task · VLA 창) 중 차체가 움직임 (바퀴 명령은 0 — 외부 teleop·RViz Nav2 goal 등) → 멈추고 abort
+  if (const auto why = arm_phase_base_motion()) {
+    RCLCPP_ERROR(get_logger(), "%s — 바퀴 0, 팔·VLA 취소, 활성 goal abort (INTERLOCK)", why->c_str());
+    halt(*why);
+    abort_active(Code::INTERLOCK, *why);
+  }
   drive_->tick();
   pick_->tick();
   place_->tick();

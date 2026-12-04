@@ -36,6 +36,10 @@ public:
   // 바퀴 명령 0 · odom 정지가 이어진 시간 [s] (지금 움직이면 0)
   double still_for(double t) const;
   bool still(double t) const { return still_for(t) >= still_s_; }
+  // 마지막 odom 속도가 정지 임계를 넘나 (팔 단계 중 외부 움직임 감시)
+  bool odom_moving() const { return odom_seen_ && moving_odom_; }
+  double odom_v() const { return odom_v_; }
+  double odom_w() const { return odom_w_; }
   double still_s() const { return still_s_; }
 
 private:
@@ -45,6 +49,7 @@ private:
   bool moving_odom_ = true;
   bool moving_cmd_ = false;
   double still_since_ = 0.0;  // 둘 다 멈춘 시각
+  double odom_v_ = 0.0, odom_w_ = 0.0;
 };
 
 }  // namespace recycle_mission

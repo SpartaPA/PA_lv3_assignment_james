@@ -4,7 +4,9 @@
 // R7: control_master 는 앞 goal 이 끝나기 전 새 goal 을 REJECT 한다 → 같은 서버 Master 의 클라이언트들이 진행 중 goal 수
 //     (group) 를 나눠 갖고, 앞 goal (취소한 것 포함) 의 결과를 받은 뒤에 새 goal 을 보낸다 (drain_wait_s 넘으면 그냥 보냄).
 //     보내기는 send() 와 poll() 에서 (mission tick 이 기다리는 클라이언트를 매 주기 poll 한다).
-// 결과가 timeout_s 안에 안 오면 (서버가 죽음) 취소하고 TIMEOUT 결과를 만든다.
+// 결과가 timeout_s 안에 안 오면 취소하고 TIMEOUT 결과를 만든다.
+// 서버 Master 생존 (set_alive_check, mission: 상태 토픽 신선도): 보낼 때·기다리는 동안 서버 Master 가 죽었으면 timeout 을
+//     기다리지 않고 취소하고 MASTER_LOST 결과 (DDS 의 server_is_ready 는 서버 사망을 늦게 알린다).
 // 거부 사유 (3단계): 서버가 REJECT 하면 결과가 없다 → set_reject_lookup 으로 준 함수 (mission: /control/status last_reject_*)
 //     로 그 goal (seq·run_id) 의 FailureCode·사유를 reject_wait_s 동안 찾아 결과로 만든다. 못 찾으면 INVALID_GOAL "goal 거부".
 // 지난 goal 의 결과 (3단계): 취소·대체한 goal (seq 가 지난 것) 의 결과는 poll() 로 돌려주지 않지만, set_stale_result_handler
@@ -41,6 +43,8 @@ public:
   using RejectLookup = std::function<std::optional<std::pair<uint16_t, std::string>>(unsigned, const std::string &)>;
   // 지난 goal (취소·대체·시간 초과 뒤) 의 결과와 그 goal 의 run_id
   using StaleHandler = std::function<void(const Result &, const std::string &)>;
+  // 서버 Master 가 살아 있나. 죽었으면 사유
+  using AliveCheck = std::function<std::optional<std::string>()>;
 
   // group: 같은 서버 Master 의 클라이언트들이 같이 쓰는 진행 중 goal 수 (nullptr = 이 클라이언트만)
   MasterClient(rclcpp::Node & node, const std::string & name, std::shared_ptr<int> group = nullptr,
@@ -54,6 +58,7 @@ public:
     reject_wait_s_ = wait_s;
   }
   void set_stale_result_handler(StaleHandler f) { stale_ = std::move(f); }
+  void set_alive_check(AliveCheck f) { alive_ = std::move(f); }
 
   bool ready() const { return client_->action_server_is_ready(); }
   bool busy() const { return busy_; }
@@ -73,6 +78,13 @@ public:
     busy_ = true;
     timeout_s_ = timeout_s;
     sent_ = steady_.now();
+    if (alive_) {
+      if (const auto why = alive_()) {
+        result_ = make(Code::MASTER_LOST, name_ + ": " + *why);
+        busy_ = false;
+        return;
+      }
+    }
     if (!client_->action_server_is_ready()) {
       result_ = make(Code::CONFIG_ERROR, name_ + " 서버 없음");
       busy_ = false;
@@ -91,6 +103,12 @@ public:
       auto r = std::move(result_);
       result_.reset();
       return r;
+    }
+    if (busy_ && alive_) {  // 서버 Master 사망 → 결과 시간 초과를 기다리지 않음 (시간 초과보다 먼저 본다)
+      if (const auto why = alive_()) {
+        cancel();
+        return make(Code::MASTER_LOST, name_ + ": " + *why);
+      }
     }
     if (busy_ && (steady_.now() - sent_).seconds() > timeout_s_) {
       cancel();
@@ -253,6 +271,7 @@ private:
   double reject_wait_s_ = 1.0;
   std::optional<Rejected> rejected_;
   StaleHandler stale_;
+  AliveCheck alive_;
 };
 
 }  // namespace recycle_mission

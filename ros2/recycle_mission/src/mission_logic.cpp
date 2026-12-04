@@ -476,7 +476,7 @@ std::string failure_code_name(uint16_t code)
   static const char * const kNames[] = {"", "CANCELED", "BUSY", "INVALID_GOAL", "STALE_INPUT", "TF_FAIL", "TIMEOUT",
     "ODOM_LOST", "SCAN_LOST", "BLOCKED", "NAV_FAILED", "STALLED", "DROPPED", "NO_TARGET", "HOLD", "VLM_REJECTED",
     "VLM_ERROR", "TARGET_MOVED", "ARM_FAILED", "VLA_FAILED", "GRASP_EMPTY", "RELEASE_FAILED", "NOT_IN_BIN",
-    "UNOBSERVED", "SAFETY_STOP", "INTERLOCK", "LEASE_EXPIRED", "CONFIG_ERROR"};
+    "UNOBSERVED", "SAFETY_STOP", "INTERLOCK", "LEASE_EXPIRED", "CONFIG_ERROR", "MASTER_LOST"};
   if (code < sizeof(kNames) / sizeof(kNames[0])) {
     return kNames[code];
   }
@@ -489,6 +489,7 @@ const char * to_string(RetryTarget t)
     case RetryTarget::SEARCH: return "SEARCH";
     case RetryTarget::PICK: return "PICK";
     case RetryTarget::PLACE: return "PLACE";
+    case RetryTarget::DRIVE_BIN: return "DRIVE_BIN";
     case RetryTarget::ERROR: return "ERROR";
   }
   return "";
@@ -503,30 +504,58 @@ RetryTarget retry_policy(const RetryInput & in)
     case fc::SAFETY_STOP:
     case fc::LEASE_EXPIRED:
     case fc::CONFIG_ERROR:
-      return RetryTarget::ERROR;  // 안전 정지·생존 신호 끊김·설정 오류: 자동으로 팔·바퀴를 움직이지 않고 사람 확인
+    case fc::MASTER_LOST:
+      // 안전 정지·생존 신호 끊김·설정 오류·하위 Master 사망: 다시 시도하지 않고 사람 확인
+      // (ERROR 전 팔 안전 자세는 recover_before_error 가 정한다)
+      return RetryTarget::ERROR;
     default:
       break;
   }
-  // 집기 실패 (빈손 판정·팔 실패) 인데 빈손이면 같은 물체를 다시 (재관측부터). 한도를 넘으면 RetryBook 이 제외 → 다시 찾기
-  if (in.task == Task::PICK && (in.code == fc::GRASP_EMPTY || in.code == fc::ARM_FAILED) && !in.holding) {
+  // 팔 서버·운반 감시가 빈손을 확인한 실패는 들고 있다고 보지 않는다
+  const bool holding = in.holding && in.code != fc::GRASP_EMPTY && in.code != fc::DROPPED;
+  // 집기 실패 (빈손 판정·팔 실패) 인데 빈손이면 같은 물체를 다시 (재관측부터). 한도를 넘으면 RetryBook 이 제외 → 다시 찾기.
+  // 팔 계획이 도달 불가 (IK 해 없음) 면 다시 해도 같다 → 다시 찾기 (Fail 이 그 물체를 제외)
+  if (in.task == Task::PICK && (in.code == fc::GRASP_EMPTY || in.code == fc::ARM_FAILED) && !holding) {
+    if (in.arm_unreachable) {
+      return RetryTarget::SEARCH;
+    }
     return in.target_valid && in.target_failures <= in.max_retries ? RetryTarget::PICK : RetryTarget::SEARCH;
   }
   // 놓기 팔 실패인데 아직 들고 있으면 한 번 더 놓기, 그래도 안 되면 사람 확인 (든 채 다시 찾으러 다니지 않음)
-  if (in.task == Task::PLACE && in.action != Action::CONFIRM_IN_BIN && in.holding &&
+  if (in.task == Task::PLACE && in.action != Action::CONFIRM_IN_BIN && holding &&
     (in.code == fc::ARM_FAILED || in.code == fc::RELEASE_FAILED || in.code == fc::INTERLOCK))
   {
     return in.place_retries < kPlaceRetryMax ? RetryTarget::PLACE : RetryTarget::ERROR;
+  }
+  // 그 밖인데 아직 들고 있음 (수거함 가는 길 막힘·주행 실패, 놓은 뒤 확인 실패인데 들고 있음 등):
+  // 다른 물체를 찾거나 집으러 가지 않고 수거함으로 다시 (같은 목표 실패 한도), 넘으면 사람 확인
+  if (holding) {
+    return in.target_valid && in.target_failures <= in.max_retries ? RetryTarget::DRIVE_BIN : RetryTarget::ERROR;
   }
   // VLM 거부 (그 물체 제외) · 물체 흔들림·오래된 입력 · 주행 실패·막힘 · 떨어뜨림 · 수거 확인 실패·관측 불가 · 그 밖
   return RetryTarget::SEARCH;
 }
 
-RetryTarget after_recover(RetryTarget t, bool holding)
+RetryTarget after_recover(RetryTarget t, bool holding, bool target_valid)
 {
-  if ((t == RetryTarget::PLACE && !holding) || (t == RetryTarget::PICK && holding)) {
-    return RetryTarget::SEARCH;
+  if ((t == RetryTarget::PLACE || t == RetryTarget::DRIVE_BIN) && !holding) {
+    return RetryTarget::SEARCH;  // Recover 중 떨어뜨림 → 놓을 것이 없다
+  }
+  if ((t == RetryTarget::SEARCH || t == RetryTarget::PICK) && holding) {
+    return target_valid ? RetryTarget::DRIVE_BIN : RetryTarget::ERROR;  // 든 채 다른 물체를 찾거나 집지 않는다
   }
   return t;
+}
+
+bool recover_before_error(uint16_t code, bool control_alive)
+{
+  return code != fc::SAFETY_STOP && control_alive;
+}
+
+bool arm_unreachable(const std::string & arm_message)
+{
+  return arm_message.find("IK 해 없음") != std::string::npos ||
+         arm_message.find("IK 해가 모두 충돌 근사에 걸림") != std::string::npos;
 }
 
 TaskNext next_task(const TaskEnd & e)
@@ -546,17 +575,30 @@ TaskNext next_task(const TaskEnd & e)
   if (e.task == Task::SEARCH && e.hold) {
     return complete(MissionResult::HOLD);
   }
-  if (e.task == Task::FAIL) {
-    if (!e.ok || e.retry_target == RetryTarget::ERROR) {
-      n.mission = Mission::ERROR;  // 원인 판단 실패 (방어) · 복구하지 않을 원인 (안전 정지·lease·설정 오류·놓기 재실패)
+  auto error = [&n]() {
+      n.mission = Mission::ERROR;
       return n;
+    };
+  if (e.task == Task::FAIL) {
+    if (!e.ok) {
+      return error();  // 원인 판단 실패 (방어)
+    }
+    if (e.retry_target == RetryTarget::ERROR) {
+      // 복구하지 않을 원인 (안전 정지·lease·설정 오류·하위 Master 사망·놓기 재실패): control 이 살아 있으면 팔 안전 자세만
+      return e.recover_before_error ? run(Task::RETRY) : error();
     }
     return run(Task::RETRY);
   }
   if (e.task == Task::RETRY) {
-    if (!e.ok) {
-      n.mission = Mission::ERROR;  // 팔을 안전 자세로 못 둠 → 사람 확인
-      return n;
+    if (!e.ok || e.retry_target == RetryTarget::ERROR) {
+      return error();  // 팔을 안전 자세로 못 둠 · 안전 자세만 하고 사람 확인
+    }
+    if (e.holding) {  // 든 채: 한도와 무관하게 놓으러 가거나 사람 확인 (든 채 COMPLETE·SEARCH·PICK 하지 않음)
+      switch (e.retry_target) {
+        case RetryTarget::PLACE: return run(Task::PLACE);
+        case RetryTarget::DRIVE_BIN: return run(Task::DRIVE, DriveTarget::BIN);
+        default: return error();
+      }
     }
     if (e.cycle_limit) {
       return complete(MissionResult::CYCLE_LIMIT);
@@ -564,9 +606,8 @@ TaskNext next_task(const TaskEnd & e)
     switch (e.retry_target) {
       case RetryTarget::PICK: return run(Task::PICK);
       case RetryTarget::PLACE: return run(Task::PLACE);
-      case RetryTarget::ERROR:
-        n.mission = Mission::ERROR;  // FAIL 에서 걸러지므로 오지 않음 (방어)
-        return n;
+      case RetryTarget::DRIVE_BIN: return run(Task::DRIVE, DriveTarget::BIN);
+      case RetryTarget::ERROR: return error();  // 위에서 처리 (방어)
       case RetryTarget::SEARCH: break;
     }
     return run(Task::SEARCH);

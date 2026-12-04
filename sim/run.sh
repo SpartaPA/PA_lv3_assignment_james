@@ -405,7 +405,7 @@ ros_bg perception "ros2 launch recycle_perception perception.launch.py use_sim_t
 # 실제 위치 기록 (차체·AMCL·물품, TRUTH_HZ — 기본 1 Hz) → truth.jsonl. summarize.py 가 AMCL 오차·물품이 움직인 시각을 뽑는다
 ros_bg truth "python3 $ROS_WORK/truth_log.py $ROS_WORK/truth.jsonl --hz ${TRUTH_HZ:-1}"
 [ "$RECORD" = 1 ] && ros_bg record "ros2 launch recycle_bringup record.launch.py output:=$ROS_WORK/bag images:=false depth:=false"
-# 3 Master: control_master (주행·팔·VLA action 서버, /cmd_vel·/safety/heartbeat 유일 발행자) 와 perception_master
+# 3 Master: control_master (주행·팔·VLA action 서버, 미션 쪽 /cmd_vel (+ control 이 보낸 Nav2 goal 의 collision_monitor 출력)·/safety/heartbeat 유일 발행자) 와 perception_master
 # (관측·대상 선택·확인 action 서버) 를 mission_master 보다 먼저. 같은 파라미터 파일 (노드 이름 구역).
 # mission_master 는 시작 검사에서 두 Master 의 서버·상태 (/control/status, vlm_select.* 설정) 를 기다린다
 ros_bg control_master "ros2 run recycle_mission control_master --ros-args \

@@ -1,4 +1,4 @@
-// BaseMotion (control_master): /cmd_vel 의 유일한 발행자 (R1) + odom 직선·회전 이동 (회전 → 직진 → 회전).
+// BaseMotion (control_master): 미션 쪽 /cmd_vel 의 유일한 발행자 (R1 — 그 밖의 미션 바퀴 명령은 control 이 보낸 Nav2 goal 의 collision_monitor 출력뿐) + odom 직선·회전 이동 (회전 → 직진 → 회전).
 // 옮겨 온 곳: mission_manager task_drive.cpp (start_motion·begin_segment·tick_motion·limit_*_accel·motion_params),
 //            mission_manager.cpp (send_cmd·request_stop·stop_repeat 0 반복).
 // 바퀴 명령 루프 안에서 전방 장애물 정지·대기, odom/scan 끊김, 멈춤(stall) 을 판단한다 (R2).

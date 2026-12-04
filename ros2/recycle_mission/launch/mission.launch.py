@@ -10,7 +10,7 @@ robot_description 은 /robot_description 토픽(transient_local)에서 받는다
                      원인별 재시도 (retry_policy), 회차 기록. /mission/* 서비스, /mission/status (1 Hz = 하위 Master lease)
   perception_master  action 서버 /perception/search_object · /perception/observe_check (관측 병합·VLM 선택·확인)
   control_master     action 서버 /control/drive · /control/pick · /control/place · /control/recover.
-                     /cmd_vel 유일 발행자, /safety/heartbeat, 팔·Nav2·VLA 창, 안전 R1~R11, /control/status · /control/run_log
+                     미션 쪽 바퀴 명령 (/cmd_vel, + control 이 보낸 Nav2 goal 의 collision_monitor 출력), /safety/heartbeat, 팔·Nav2·VLA 창, 안전 R1~R11, /control/status · /control/run_log
 
 masters:=container  세 노드를 컴포넌트 컨테이너 하나 (component_container, 단일 스레드 executor) 에 — 같이 뜨고 같이 죽는다.
                     프로세스 사이 통신이 없어 가볍다 (기본). 한 노드가 죽으면 셋 다 죽고 바퀴 명령도 끊긴다
@@ -43,12 +43,33 @@ def speed_params(real):
             "carry_linear_accel_mps2": s["carry_linear_accel"], "nav_linear_accel_mps2": s["max_linear_accel"]}
 
 
+OLD_NODE_SECTION = "mission_manager"
+NEW_NODE_SECTIONS = ("mission_master", "perception_master", "control_master")
+
+
+def check_params_file(path):
+    """나누기 전 파라미터 파일 (노드 구역 mission_manager:) 이면 시작 전에 멈춘다.
+    그대로 띄우면 세 Master 가 그 구역 값을 하나도 받지 못하고 조용히 기본값으로 돈다."""
+    import yaml
+    try:
+        with open(path) as f:
+            data = yaml.safe_load(f) or {}
+    except OSError as e:
+        raise RuntimeError(f"params_file 을 읽을 수 없음: {path} ({e})")
+    if isinstance(data, dict) and OLD_NODE_SECTION in data:
+        raise RuntimeError(
+            f"params_file {path} 에 옛 노드 구역 '{OLD_NODE_SECTION}:' 가 있음 — 3 Master 로 나뉜 뒤에는 쓰이지 않는다. "
+            f"키 이름은 그대로 두고 새 구역 {' · '.join(s + ':' for s in NEW_NODE_SECTIONS)} 로 옮길 것 "
+            f"(어느 키가 어느 구역인지는 recycle_mission/config/mission.yaml 참고)")
+
+
 def _setup(context):
     real = LaunchConfiguration("use_sim_time").perform(context).lower() != "true"
     masters = LaunchConfiguration("masters").perform(context)
     if masters not in ("container", "process"):
         raise RuntimeError(f"masters:={masters} — container 또는 process")
     params_file = LaunchConfiguration("params_file").perform(context)
+    check_params_file(params_file)
     sim_time = {"use_sim_time": LaunchConfiguration("use_sim_time").perform(context).lower() == "true"}
     mission_params = [params_file, sim_time]
     perception_params = [params_file, sim_time]

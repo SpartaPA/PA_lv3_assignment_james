@@ -28,4 +28,5 @@ uint16 SAFETY_STOP = 24    # E-stop
 uint16 INTERLOCK = 25      # 팔–바퀴 인터록
 uint16 LEASE_EXPIRED = 26  # 클라이언트(mission) 생존 신호(/mission/status) 가 lease_s 넘게 없음
 uint16 CONFIG_ERROR = 27
+uint16 MASTER_LOST = 28    # 하위 Master (control·perception) 상태 토픽 (/control/status · /perception/status) 이 끊김 = 서버 사망으로 봄
 uint16 value

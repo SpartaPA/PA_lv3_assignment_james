@@ -2,7 +2,12 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <limits>
+#include <regex>
+#include <set>
+#include <sstream>
 
 #include "recycle_mission/cycle_log.hpp"
 #include "recycle_mission/mission_logic.hpp"
@@ -407,7 +412,8 @@ TEST(RetryPolicy, FailureCodesMatchMessage)
     {fc::VLM_ERROR, M::VLM_ERROR}, {fc::TARGET_MOVED, M::TARGET_MOVED}, {fc::ARM_FAILED, M::ARM_FAILED},
     {fc::VLA_FAILED, M::VLA_FAILED}, {fc::GRASP_EMPTY, M::GRASP_EMPTY}, {fc::RELEASE_FAILED, M::RELEASE_FAILED},
     {fc::NOT_IN_BIN, M::NOT_IN_BIN}, {fc::UNOBSERVED, M::UNOBSERVED}, {fc::SAFETY_STOP, M::SAFETY_STOP},
-    {fc::INTERLOCK, M::INTERLOCK}, {fc::LEASE_EXPIRED, M::LEASE_EXPIRED}, {fc::CONFIG_ERROR, M::CONFIG_ERROR}};
+    {fc::INTERLOCK, M::INTERLOCK}, {fc::LEASE_EXPIRED, M::LEASE_EXPIRED}, {fc::CONFIG_ERROR, M::CONFIG_ERROR},
+    {fc::MASTER_LOST, M::MASTER_LOST}};
   for (const auto & [a, b] : same) {
     EXPECT_EQ(a, b);
   }
@@ -415,6 +421,7 @@ TEST(RetryPolicy, FailureCodesMatchMessage)
   EXPECT_EQ(failure_code_name(M::VLA_FAILED), "VLA_FAILED");
   EXPECT_EQ(failure_code_name(M::ARM_FAILED), "ARM_FAILED");
   EXPECT_EQ(failure_code_name(M::CONFIG_ERROR), "CONFIG_ERROR");
+  EXPECT_EQ(failure_code_name(M::MASTER_LOST), "MASTER_LOST");
   EXPECT_EQ(failure_code_name(999), "CODE_999");
 }
 
@@ -451,8 +458,10 @@ TEST(RetryPolicy, Table)
     {Task::PICK, Action::CHECK_GRASP_SUCCESS, fc::GRASP_EMPTY, false, RetryTarget::PICK, "빈손 판정"},
     {Task::PICK, Action::MOVE_ARM_TO_PREGRASP, fc::ARM_FAILED, false, RetryTarget::PICK, "계산 접근 pre-grasp 팔 실패"},
     {Task::PICK, Action::CLOSE_GRIPPER, fc::ARM_FAILED, false, RetryTarget::PICK, "그리퍼 닫힘 실패"},
-    // 집기 실패인데 들고 있음 → PICK 아님
-    {Task::PICK, Action::LIFT_OBJECT, fc::ARM_FAILED, true, RetryTarget::SEARCH, "들고 있음"},
+    // 집기 실패인데 들고 있음 → PICK·SEARCH 아님, 수거함으로 (든 채 다른 물체를 집지 않음)
+    {Task::PICK, Action::LIFT_OBJECT, fc::ARM_FAILED, true, RetryTarget::DRIVE_BIN, "들고 있음"},
+    // 빈손 판정은 holding 값과 무관하게 빈손
+    {Task::PICK, Action::CHECK_GRASP_SUCCESS, fc::GRASP_EMPTY, true, RetryTarget::PICK, "빈손 판정 (holding 늦음)"},
     // VLA 실패는 표에 없음 → 그 밖 (SEARCH)
     {Task::PICK, Action::MOVE_ARM_TO_PREGRASP, fc::VLA_FAILED, false, RetryTarget::SEARCH, "VLA 실패"},
     // VLM 거부 → 그 물체 제외하고 SEARCH
@@ -468,6 +477,12 @@ TEST(RetryPolicy, Table)
     // 떨어뜨림 → SEARCH
     {Task::DRIVE, Action::FOLLOW_PATH, fc::DROPPED, false, RetryTarget::SEARCH, "운반 중 떨어뜨림"},
     {Task::PLACE, Action::MOVE_ARM_TO_PLACE_POSE, fc::DROPPED, false, RetryTarget::SEARCH, "놓기 전 빈손"},
+    {Task::DRIVE, Action::FOLLOW_PATH, fc::DROPPED, true, RetryTarget::SEARCH, "떨어뜨림 (holding 늦음)"},
+    // 든 채 수거함 가는 길 실패 → 수거함으로 다시 (SEARCH 아님)
+    {Task::DRIVE, Action::FOLLOW_PATH, fc::NAV_FAILED, true, RetryTarget::DRIVE_BIN, "Drive(BIN) 주행 실패"},
+    {Task::DRIVE, Action::FOLLOW_PATH, fc::BLOCKED, true, RetryTarget::DRIVE_BIN, "Drive(BIN) 막힘"},
+    {Task::DRIVE, Action::RELOCALIZE, fc::TIMEOUT, true, RetryTarget::DRIVE_BIN, "Drive(BIN) 시간 초과"},
+    {Task::PLACE, Action::CONFIRM_IN_BIN, fc::NOT_IN_BIN, true, RetryTarget::DRIVE_BIN, "확인 실패인데 들고 있음"},
     // 놓기 팔 실패 (들고 있음) → PLACE 한 번
     {Task::PLACE, Action::OPEN_GRIPPER, fc::RELEASE_FAILED, true, RetryTarget::PLACE, "놓기 팔 실패"},
     {Task::PLACE, Action::MOVE_ARM_TO_PLACE_POSE, fc::ARM_FAILED, true, RetryTarget::PLACE, "놓기 팔 실패"},
@@ -483,6 +498,8 @@ TEST(RetryPolicy, Table)
     {Task::SEARCH, Action::DETECT_ITEMS, fc::LEASE_EXPIRED, false, RetryTarget::ERROR, "lease 만료"},
     {Task::PLACE, Action::MOVE_ARM_TO_PLACE_POSE, fc::LEASE_EXPIRED, true, RetryTarget::ERROR, "lease 만료 (운반)"},
     {Task::DRIVE, Action::SET_DRIVE_GOAL, fc::CONFIG_ERROR, false, RetryTarget::ERROR, "서버 없음"},
+    {Task::SEARCH, Action::DETECT_ITEMS, fc::MASTER_LOST, false, RetryTarget::ERROR, "perception 사망"},
+    {Task::DRIVE, Action::FOLLOW_PATH, fc::MASTER_LOST, true, RetryTarget::ERROR, "control 사망 (운반)"},
     // 그 밖 → SEARCH
     {Task::SEARCH, Action::DETECT_ITEMS, fc::TIMEOUT, false, RetryTarget::SEARCH, "시간 초과"},
     {Task::SEARCH, Action::SELECT_TARGET, fc::VLM_ERROR, false, RetryTarget::SEARCH, "VLM 오류"},
@@ -529,6 +546,50 @@ TEST(RetryPolicy, PlaceRetryOnceThenError)
   EXPECT_EQ(retry_policy(in), RetryTarget::ERROR);
 }
 
+// 든 채 수거함으로 다시 (DRIVE_BIN) 는 같은 목표 실패 한도 (max_retries) 까지, 넘거나 대상 없음이면 ERROR
+TEST(RetryPolicy, DriveBinRetryLimitedThenError)
+{
+  RetryInput in = fail_at(Task::DRIVE, Action::FOLLOW_PATH, fc::NAV_FAILED, true);
+  in.max_retries = 2;
+  for (int n = 1; n <= 2; ++n) {
+    in.target_failures = n;
+    EXPECT_EQ(retry_policy(in), RetryTarget::DRIVE_BIN) << n;
+  }
+  in.target_failures = 3;
+  EXPECT_EQ(retry_policy(in), RetryTarget::ERROR);
+  in.target_failures = 1;
+  in.target_valid = false;  // 어느 수거함인지 모름
+  EXPECT_EQ(retry_policy(in), RetryTarget::ERROR);
+}
+
+// 팔 계획 도달 불가 (arm_planner 사유) → 같은 물체 PICK 대신 SEARCH (Fail 이 제외)
+TEST(RetryPolicy, ArmUnreachableSearchesInstead)
+{
+  // arm_planner best_ik 의 사유 (앞에 "파지점: "·"pregrasp: "·"lift: ", mission 쪽에서 "Pick/...: " 가 붙음)
+  EXPECT_TRUE(arm_unreachable("Pick/MOVE_ARM_TO_PREGRASP: 파지점: IK 해 없음: (0.100, 0.200, 0.030), pitch 90.0°"));
+  EXPECT_TRUE(arm_unreachable("pregrasp: IK 해가 모두 충돌 근사에 걸림 (link3-floor)"));
+  EXPECT_TRUE(arm_unreachable("lift: IK 해 없음: (0.1, 0.2, 0.1), pitch 45.0°"));
+  EXPECT_FALSE(arm_unreachable("그리퍼가 닫히지 않음"));
+  EXPECT_FALSE(arm_unreachable("pregrasp 에서 시작: 현재 손끝이 pregrasp 에서 30.0 mm (허용 20.0 mm)"));
+  EXPECT_FALSE(arm_unreachable("궤적 실패: 결과 없음"));
+  RetryInput in = fail_at(Task::PICK, Action::MOVE_ARM_TO_PREGRASP, fc::ARM_FAILED);
+  EXPECT_EQ(retry_policy(in), RetryTarget::PICK);
+  in.arm_unreachable = true;
+  EXPECT_EQ(retry_policy(in), RetryTarget::SEARCH);
+}
+
+// ERROR 전 팔 안전 자세: E-stop 은 자동 동작 없이, control 이 죽었으면 보낼 곳이 없다
+TEST(RetryPolicy, RecoverBeforeError)
+{
+  EXPECT_FALSE(recover_before_error(fc::SAFETY_STOP, true));
+  EXPECT_FALSE(recover_before_error(fc::MASTER_LOST, false));   // control 사망
+  EXPECT_TRUE(recover_before_error(fc::MASTER_LOST, true));     // perception 만 사망
+  EXPECT_TRUE(recover_before_error(fc::RELEASE_FAILED, true));  // 놓기 재실패
+  EXPECT_TRUE(recover_before_error(fc::LEASE_EXPIRED, true));
+  EXPECT_TRUE(recover_before_error(fc::CONFIG_ERROR, true));
+  EXPECT_FALSE(recover_before_error(fc::CONFIG_ERROR, false));  // control 서버 없음
+}
+
 // retry_policy.enabled=false → 예전처럼 항상 SEARCH (안전·설정 원인도 Retry 를 거쳐 SEARCH)
 TEST(RetryPolicy, DisabledAlwaysSearch)
 {
@@ -550,9 +611,16 @@ TEST(RetryPolicy, AfterRecover)
   EXPECT_EQ(after_recover(RetryTarget::PLACE, true), RetryTarget::PLACE);
   EXPECT_EQ(after_recover(RetryTarget::PLACE, false), RetryTarget::SEARCH);  // Recover 중 떨어뜨림
   EXPECT_EQ(after_recover(RetryTarget::PICK, false), RetryTarget::PICK);
-  EXPECT_EQ(after_recover(RetryTarget::PICK, true), RetryTarget::SEARCH);
-  EXPECT_EQ(after_recover(RetryTarget::SEARCH, true), RetryTarget::SEARCH);
+  // 든 채 SEARCH·PICK 로 가지 않음 → 수거함으로 (대상 없으면 ERROR)
+  EXPECT_EQ(after_recover(RetryTarget::PICK, true), RetryTarget::DRIVE_BIN);
+  EXPECT_EQ(after_recover(RetryTarget::SEARCH, true), RetryTarget::DRIVE_BIN);
+  EXPECT_EQ(after_recover(RetryTarget::SEARCH, true, false), RetryTarget::ERROR);
+  EXPECT_EQ(after_recover(RetryTarget::SEARCH, false), RetryTarget::SEARCH);
+  EXPECT_EQ(after_recover(RetryTarget::DRIVE_BIN, true), RetryTarget::DRIVE_BIN);
+  EXPECT_EQ(after_recover(RetryTarget::DRIVE_BIN, false), RetryTarget::SEARCH);
   EXPECT_EQ(after_recover(RetryTarget::ERROR, false), RetryTarget::ERROR);
+  EXPECT_EQ(after_recover(RetryTarget::ERROR, true), RetryTarget::ERROR);
+  EXPECT_STREQ(to_string(RetryTarget::DRIVE_BIN), "DRIVE_BIN");
   EXPECT_STREQ(to_string(RetryTarget::PICK), "PICK");
   EXPECT_STREQ(to_string(RetryTarget::ERROR), "ERROR");
 }
@@ -569,6 +637,12 @@ TEST(TaskMachine, RetryTargetTransitions)
   }
   f.retry_target = RetryTarget::ERROR;  // 복구하지 않을 원인: Retry (자동 팔·바퀴) 없이 ERROR
   EXPECT_EQ(next_task(f).mission, Mission::ERROR);
+  f.recover_before_error = true;  // control 이 살아 있음: 팔 안전 자세만 (Retry) 하고 ERROR
+  EXPECT_EQ(next_task(f).mission, Mission::RUN);
+  EXPECT_EQ(next_task(f).task, Task::RETRY);
+  f.retry_target = RetryTarget::DRIVE_BIN;
+  f.recover_before_error = false;
+  EXPECT_EQ(next_task(f).task, Task::RETRY);
 
   TaskEnd r;
   r.task = Task::RETRY;
@@ -592,6 +666,79 @@ TEST(TaskMachine, RetryTargetTransitions)
   r.cycle_limit = false;
   r.ok = false;
   EXPECT_EQ(next_task(r).mission, Mission::ERROR);
+  // ERROR 전 팔 안전 자세 뒤: 성공해도 실패해도 ERROR (한도보다 먼저)
+  r.retry_target = RetryTarget::ERROR;
+  r.ok = true;
+  r.cycle_limit = true;
+  EXPECT_EQ(next_task(r).mission, Mission::ERROR);
+  r.ok = false;
+  EXPECT_EQ(next_task(r).mission, Mission::ERROR);
+  // DRIVE_BIN → Drive(BIN)
+  r.ok = true;
+  r.cycle_limit = false;
+  r.holding = true;
+  r.retry_target = RetryTarget::DRIVE_BIN;
+  n = next_task(r);
+  EXPECT_EQ(n.mission, Mission::RUN);
+  EXPECT_EQ(n.task, Task::DRIVE);
+  EXPECT_EQ(n.drive_target, DriveTarget::BIN);
+}
+
+// 든 채 COMPLETE 하지 않음: 사이클 한도여도 들고 있으면 놓으러 가고 (PLACE·Drive(BIN)), 그 밖이면 ERROR
+TEST(TaskMachine, NoCompleteWhileHolding)
+{
+  TaskEnd r;
+  r.task = Task::RETRY;
+  r.cycle_limit = true;
+  r.holding = true;
+  r.retry_target = RetryTarget::PLACE;
+  TaskNext n = next_task(r);
+  EXPECT_EQ(n.mission, Mission::RUN);
+  EXPECT_EQ(n.task, Task::PLACE);
+  r.retry_target = RetryTarget::DRIVE_BIN;
+  n = next_task(r);
+  EXPECT_EQ(n.mission, Mission::RUN);
+  EXPECT_EQ(n.task, Task::DRIVE);
+  EXPECT_EQ(n.drive_target, DriveTarget::BIN);
+  for (const RetryTarget t : {RetryTarget::SEARCH, RetryTarget::PICK}) {  // after_recover 가 바꾸지만 방어
+    r.retry_target = t;
+    EXPECT_EQ(next_task(r).mission, Mission::ERROR) << to_string(t);
+    r.cycle_limit = false;
+    EXPECT_EQ(next_task(r).mission, Mission::ERROR) << to_string(t);
+    r.cycle_limit = true;
+  }
+  // 빈손이면 예전처럼 한도 → COMPLETE
+  r.holding = false;
+  r.retry_target = RetryTarget::SEARCH;
+  EXPECT_EQ(next_task(r).mission, Mission::COMPLETE);
+  // 한도 뒤 PLACE 가 성공하면 그때 COMPLETE
+  TaskEnd p;
+  p.task = Task::PLACE;
+  p.cycle_limit = true;
+  EXPECT_EQ(next_task(p).mission, Mission::COMPLETE);
+}
+
+// 놓기 두 번째 실패: Fail (ERROR, control 살아 있음) → Retry (팔 안전 자세) → ERROR
+TEST(TaskMachine, PlaceSecondFailureSafeArmThenError)
+{
+  RetryInput in = fail_at(Task::PLACE, Action::MOVE_ARM_TO_PLACE_POSE, fc::ARM_FAILED, true);
+  in.place_retries = kPlaceRetryMax;
+  TaskEnd f;
+  f.task = Task::FAIL;
+  f.retry_target = retry_policy(in);
+  ASSERT_EQ(f.retry_target, RetryTarget::ERROR);
+  f.recover_before_error = recover_before_error(in.code, true);
+  TaskNext n = next_task(f);
+  ASSERT_EQ(n.mission, Mission::RUN);
+  ASSERT_EQ(n.task, Task::RETRY);
+  TaskEnd r;
+  r.task = Task::RETRY;
+  r.holding = true;
+  r.retry_target = after_recover(f.retry_target, true);
+  EXPECT_EQ(next_task(r).mission, Mission::ERROR);
+  // control 이 죽었으면 Retry 없이 바로 ERROR
+  f.recover_before_error = recover_before_error(fc::MASTER_LOST, false);
+  EXPECT_EQ(next_task(f).mission, Mission::ERROR);
 }
 
 // 빈손 흐름 전체: Pick 실패 (GRASP_EMPTY) → Fail (PICK) → Retry → Pick → … 한도 넘으면 Search
@@ -665,6 +812,34 @@ TEST(TaskMachine, ActionFromString)
   }
   EXPECT_FALSE(action_from_string("").has_value());
   EXPECT_FALSE(action_from_string("REOBSERVE").has_value());
+}
+
+// control_master 가 내는 feedback.step 이름 (src/control/*.cpp 의 feedback("…")) 이 모두 mission 의 Action 이름인가.
+// mission 은 action_from_string 으로 MissionStatus.action·fail_stage 를 정하므로, 모르는 이름이면 표시·기록이 조용히 빠진다
+TEST(TaskMachine, ControlFeedbackStepsAreActions)
+{
+  const std::regex lit(R"re(feedback\("([A-Za-z_]+)")re");
+  std::set<std::string> steps;
+  for (const auto & e : std::filesystem::directory_iterator(CONTROL_SRC_DIR)) {
+    if (e.path().extension() != ".cpp") {
+      continue;
+    }
+    std::ifstream f(e.path());
+    std::stringstream ss;
+    ss << f.rdbuf();
+    const std::string src = ss.str();
+    for (std::sregex_iterator it(src.begin(), src.end(), lit), end; it != end; ++it) {
+      steps.insert((*it)[1].str());
+    }
+  }
+  ASSERT_GE(steps.size(), 10u) << "control 소스에서 feedback 단계를 못 찾음: " << CONTROL_SRC_DIR;
+  for (const auto & s : steps) {
+    EXPECT_TRUE(action_from_string(s).has_value()) << "control feedback.step \"" << s << "\" 가 Action 이름이 아님";
+  }
+  // 팔 PICK 단계 변환 결과도 Action 이름
+  for (const char * st : {"open", "pregrasp", "descend", "grasp", "close", "lift", "carry"}) {
+    EXPECT_TRUE(action_from_string(to_string(pick_action_for_arm_stage(Action::MOVE_ARM_TO_PREGRASP, st))));
+  }
 }
 
 // 팔 PICK feedback (arm_task_server·arm_planner 단계 이름) → Pick Action. 앞으로만 간다

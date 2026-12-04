@@ -37,6 +37,8 @@ void Interlock::on_odom(double v, double w, double t)
   const bool was = moving_odom_ || moving_cmd_ || !odom_seen_;
   odom_seen_ = true;
   moving_odom_ = moving;
+  odom_v_ = v;
+  odom_w_ = w;
   if (was && !moving_odom_ && !moving_cmd_) {
     still_since_ = t;
   }

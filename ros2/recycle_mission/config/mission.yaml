@@ -1,6 +1,6 @@
 # mission_master · perception_master · control_master 기본 파라미터. 속도는 보수적 값 (Safety Gate 가 최종 제한).
 # 노드 이름별 구역: mission_master (Mission·Task 상태기계, 수거함 위치·클래스 파지 설정·회차 기록) ·
-# perception_master (관측·대상 선택·확인) · control_master (주행·팔·VLA·heartbeat, /cmd_vel 유일 발행자).
+# perception_master (관측·대상 선택·확인) · control_master (주행·팔·VLA·heartbeat. 미션 쪽 바퀴 명령은 control_master 의 /cmd_vel 과 control 이 보낸 Nav2 goal 의 collision_monitor 출력뿐).
 # 키 이름은 나누기 전 (mission_manager) 그대로 (한 키는 한 구역에만). launch 는 같은 파일을 세 노드에 준다.
 # 좌표: 물체·수거함은 odom (bin_frame), grasp_cell 은 base_footprint (x 앞, y 왼쪽) [m].
 mission_master:
@@ -44,6 +44,9 @@ mission_master:
     master_lease_s: 3.0
     perception_goal_timeout_s: 150.0     # 결과가 이만큼 안 오면 취소하고 실패 (서버가 죽은 경우. VLM 60 s + 여유)
     control_goal_timeout_s: 400.0        # control goal 결과 대기 상한 (Nav2 180 s·VLA 창 2회·팔 60 s + 여유)
+    # 하위 Master 생존: /control/status · /perception/status (4 Hz) 가 이만큼 없으면 그 Master 가 죽은 것으로 보고
+    # 진행 중 goal 을 MASTER_LOST 로 끝낸다 → ERROR (perception 만 죽었으면 팔 안전 자세 뒤). 회차 시작 검사도 같은 기준
+    master_status_timeout_s: 2.0
 
     # 회차 기록 뿌리 폴더: <log_dir>/<run_id>/ 에 mission.jsonl · vlm/ (VLM 입력 JPEG) · vlm_log.jsonl · say_log.jsonl.
     # "" = $LV3_RUN_DIR, 없으면 ~/lv3_runs (vlm_verifier·say.py 와 같은 규칙). 회차 밖 개입은 <log_dir>/no_run/

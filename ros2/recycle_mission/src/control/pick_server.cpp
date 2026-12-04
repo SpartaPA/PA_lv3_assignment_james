@@ -25,6 +25,10 @@ std::pair<uint16_t, std::string> PickServer::check_goal(const Goal & g)
   if (!(g.grasp_height_m > 0.0)) {
     return {Code::INVALID_GOAL, "grasp_height_m 이 0 이하"};
   }
+  // 든 채 다른 물체를 집지 않는다 (그리퍼가 닫힌 채 내려가 두 물체를 누르거나 든 것을 떨어뜨림)
+  if (const auto h = m_.holding(); h && *h) {
+    return {Code::INVALID_GOAL, "그리퍼에 물건이 있음 (/manipulation/holding=true) — 든 채 다른 물체를 집지 않음"};
+  }
   return {Code::NONE, ""};
 }
 

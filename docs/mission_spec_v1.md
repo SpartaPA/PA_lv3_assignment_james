@@ -246,16 +246,20 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 
 실패 → `Fail` 이 실패한 Task·Action·FailureCode·든 상태로 **다시 할 Task (`retry_target`)** 를 정한다.
 `Retry` (Recover: 팔 HOME/운반 자세 → 필요하면 물러나기) 가 성공하면 사이클 한도가 먼저, 아니면 `retry_target` 으로.
+단 Recover 뒤 실제로 들고 있으면 한도여도 `COMPLETE` 하지 않고 놓으러 간다 (`Place` · `Drive(BIN)`, 그 밖이면 `ERROR`).
+회차 시작 때 그리퍼에 물건이 있으면 (`/manipulation/holding=true`) 시작을 거부한다.
 
 | 실패 (FailureCode · 조건) | 다시 할 Task | 같은 물체 | 비고 |
 |---|---|---|---|
-| `GRASP_EMPTY` · `ARM_FAILED` (Pick, 빈손) | `Pick` (재관측 `CONFIRM_TARGET` 부터) | 예 | 같은 목표 실패 ≤ `max_retries` 일 때. 넘으면 RetryBook 이 제외 → `Search` (포기로 셈) |
+| `GRASP_EMPTY` · `ARM_FAILED` (Pick, 빈손) | `Pick` (재관측 `CONFIRM_TARGET` 부터) | 예 | 같은 목표 실패 ≤ `max_retries` 일 때. 넘으면 RetryBook 이 제외 → `Search` (포기로 셈). 팔 사유가 IK 해 없음·도달 불가 (`IK 해 없음` · `IK 해가 모두 충돌 근사에 걸림`) 면 그 물체를 제외하고 `Search` |
 | `VLM_REJECTED` (Pick/CONFIRM_TARGET) | `Search` | 제외 | 올바른 제외 — 포기로 세지 않음 (대상 지정 수거면 회차 정지 · fail) |
 | `TARGET_MOVED` · `STALE_INPUT` · `NAV_FAILED` · `BLOCKED` | `Search` | — | 물체 위치가 바뀌었거나 대상 정보가 불확실 |
 | `DROPPED` (운반 중 · 놓기 전 빈손) | `Search` | — | 든 상태 해제 |
-| Place 팔 실패 (`ARM_FAILED` · `RELEASE_FAILED` · `INTERLOCK`, 아직 들고 있음) | `Place` 한 번 (그 자리, 물러나지 않음) | 예 | 두 번째도 실패 → `ERROR` (든 채 찾으러 다니지 않음). Recover 뒤 빈손이면 `Search` |
+| Place 팔 실패 (`ARM_FAILED` · `RELEASE_FAILED` · `INTERLOCK`, 아직 들고 있음) | `Place` 한 번 (그 자리, 물러나지 않음) | 예 | 두 번째도 실패 → 팔 안전 자세 (Recover `CARRY_IF_HOLDING`, 물러나기 없음) 뒤 `ERROR` (든 채 찾으러 다니지 않음). Recover 뒤 빈손이면 `Search` |
+| 그 밖인데 아직 들고 있음 (Drive(BIN) `NAV_FAILED` · `BLOCKED` · `TIMEOUT`, Pick 팔 실패인데 쥠, 확인 실패인데 들고 있음 …) | `Drive(BIN)` (수거함으로 다시) | 예 | 같은 목표 실패 ≤ `max_retries` 일 때, 넘으면 `ERROR`. 든 채 `Search`·`Pick` 하지 않는다 (control 도 든 채 Pick goal 을 REJECT). Recover 뒤 빈손이면 `Search` |
 | `NOT_IN_BIN` · `UNOBSERVED` (Place/CONFIRM_IN_BIN) | `Search` | — | 관측 불가는 미확인으로 셈 (그대로) |
-| `SAFETY_STOP` · `LEASE_EXPIRED` · `CONFIG_ERROR` | `ERROR` (Retry 없이) | — | 자동으로 팔·바퀴를 움직이지 않음. control 의 E-stop 결과 (`SAFETY_STOP`) 는 Fail 전에 `/safety/estop` 과 같게 처리 (회차 aborted · `IDLE`) |
+| `SAFETY_STOP` | `ERROR` (Retry 없이) | — | 자동으로 팔·바퀴를 움직이지 않음. control 의 E-stop 결과는 Fail 전에 `/safety/estop` 과 같게 처리 (회차 aborted · `IDLE`). 해제는 Safety Gate `/safety/reset` 만 (`/safety/estop false` 로는 안 풀림), 그 전에는 새 지시 거부 |
+| `LEASE_EXPIRED` · `CONFIG_ERROR` · `MASTER_LOST` (하위 Master 상태 토픽 2 s 끊김) | `ERROR` | — | control 이 살아 있으면 팔 안전 자세 (Recover `CARRY_IF_HOLDING`, 물러나기 없음) 를 한 번 한 뒤 (실패해도) `ERROR`. control 이 죽었으면 바로 `ERROR` |
 | Retry (Recover) 실패 | `ERROR` | — | 회차 결과 fail (recover_failed) |
 | 그 밖 (`TIMEOUT` · `VLA_FAILED` · `VLM_ERROR` · `BUSY` · `ODOM_LOST` …) | `Search` | — | 예전 동작 |
 
@@ -289,4 +293,5 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 | v1-draft | 2026-12-02 | 최초 초안 (대상 종류·좌표·허용 오차 TBD) | 1일차 설계 | 없음 (연습만) | — |
 | v1-draft | 2026-12-02 | `hold` 를 중단과 별도 결과로 (10절), VLM 대상 선택·아크릴 반사 필터 규칙 (7·9절) | 사용자 결정 · 발제 ④ | 없음 (연습만) | — |
 | v1-draft | 2026-12-05 | 원인별 재시도 (12-1절: 빈손 → 같은 물체 Pick, 놓기 팔 실패 → Place 한 번, 안전·설정 → ERROR). 사이클 기록에 `fail_code`·`retry` 추가 | 팀 설계 문서 4.7 · 3 Master 3단계 | 없음 (연습만) | — |
+| v1-draft | 2026-12-05 | 든 채 재시도 (12-1절: 든 채 실패 → `Drive(BIN)`, 든 채 `COMPLETE` 없음, 시작 때 들고 있으면 거부), `ERROR` 전 팔 안전 자세, 하위 Master 사망 `MASTER_LOST`, E-stop 해제는 Gate reset 만, 팔 도달 불가 → 제외 | 3 Master 최종 검토 | 없음 (연습만) | — |
 | v1 | [TBD] | TBD 채움, 대상 종류 결정 | 첫 평가 전 고정 | 첫 eval 회차부터 | [TBD] |

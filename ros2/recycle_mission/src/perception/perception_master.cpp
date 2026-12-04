@@ -59,6 +59,9 @@ PerceptionMaster::PerceptionMaster(const rclcpp::NodeOptions & options)
   status_sub_ = create_subscription<recycle_interfaces::msg::MissionStatus>(
     "/mission/status", 10, [this](recycle_interfaces::msg::MissionStatus::ConstSharedPtr) {status_rx_ = steady_.now();});
   timer_ = create_wall_timer(std::chrono::duration<double>(1.0 / kTickHz), [this] {tick();});
+  // 생존 신호 (mission 이 신선도로 서버 사망을 안다 — action server_is_ready 는 늦게 바뀐다)
+  status_pub_ = create_publisher<recycle_interfaces::msg::PerceptionStatus>(kPerceptionStatusTopic, 10);
+  status_timer_ = create_wall_timer(std::chrono::milliseconds(250), [this] {publish_status();});
   RCLCPP_INFO(get_logger(), "perception_master 준비: %s · %s, VLM 확인 %s, VLM 대상 선택 %s (반사 필터 %s)",
     kSearchObjectAction, kObserveCheckAction, p_.use_vlm ? "켬" : "끔", select_step_->enabled_param() ? "켬" : "끔",
     select_step_->arena_enabled() ? "켬" : "끔");
@@ -141,6 +144,14 @@ void PerceptionMaster::tick()
 {
   search_->tick();
   check_->tick();
+}
+
+void PerceptionMaster::publish_status()
+{
+  recycle_interfaces::msg::PerceptionStatus s;
+  s.header.stamp = now();
+  s.active_goal = search_->active() ? "SearchObject" : check_->active() ? "ObserveCheck" : "";
+  status_pub_->publish(s);
 }
 
 }  // namespace recycle_mission
