@@ -10,7 +10,7 @@
   <xacro:arg name="opencr_port" default="/dev/ttyACM0"/>
   <xacro:arg name="camera_mount_xyz" default="0.1061547 0 0.065"/>
   <xacro:arg name="camera_mount_rpy" default="0 0 0"/>
-  <!-- moving gripper crank / rods (need gripper_linkage_state.py); kept rigid for Isaac (use_sim) -->
+  <!-- moving gripper crank / rods (need gripper_linkage_state); kept rigid for Isaac (use_sim) -->
   <xacro:arg name="gripper_linkage" default="true"/>
   <!-- D435 위치: true = 손목 (link5 브라켓, 프로젝트 3, 12-02 부터), false = 예전 차체 앞 -->
   <xacro:arg name="wrist_d435" default="true"/>
