@@ -40,6 +40,7 @@
 #include "recycle_interfaces/srv/collect.hpp"
 #include "recycle_interfaces/srv/intervention.hpp"
 #include "recycle_interfaces/msg/detected_object_array.hpp"
+#include "recycle_interfaces/msg/safety_status.hpp"
 #include "recycle_interfaces/msg/mission_status.hpp"
 #include "recycle_kinematics/arm_kinematics.hpp"
 #include "recycle_mission/cycle_log.hpp"
@@ -116,6 +117,12 @@ public:
       "/scan", rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::LaserScan::ConstSharedPtr m) {
         scan_ = m;
         scan_rx_ = steady_.now();
+      });
+    // Safety Gate 의 heartbeat 요구 여부 (실물 평가 회차 시작 검사)
+    gate_status_sub_ = create_subscription<recycle_interfaces::msg::SafetyStatus>(
+      "/safety/status", 10, [this](recycle_interfaces::msg::SafetyStatus::ConstSharedPtr m) {
+        gate_heartbeat_required_ = m->heartbeat_required;
+        gate_status_time_ = now();
       });
     objects_sub_ = create_subscription<recycle_interfaces::msg::DetectedObjectArray>(
       "/recycle/objects", 10,
@@ -442,6 +449,14 @@ private:
     std::string meta_err = why.empty() ? check_run_meta(meta) : "";
     if (why.empty() && meta_err.empty()) {  // 평가 회차는 반사 필터·detector_guard 를 끌 수 없다
       meta_err = eval_select_violation(meta.run_kind, select_step_->arena_enabled(), select_step_->detector_guard());
+    }
+    const bool sim = get_parameter("use_sim_time").as_bool();
+    const bool gate_seen = gate_status_time_.nanoseconds() > 0 && (now() - gate_status_time_).seconds() < 2.0;
+    if (why.empty() && meta_err.empty()) {  // 실물 평가 회차는 Gate heartbeat 필수
+      meta_err = eval_heartbeat_violation(meta.run_kind, sim, gate_seen, gate_heartbeat_required_, p_.publish_heartbeat);
+    }
+    if (why.empty() && meta_err.empty() && !sim && meta.run_kind != "eval" && gate_seen && !gate_heartbeat_required_) {
+      RCLCPP_WARN(get_logger(), "실물 연습 회차: Safety Gate require_heartbeat=false (미션이 죽어도 Gate 가 멈추지 않음)");
     }
     if (!why.empty() || !meta_err.empty()) {
       msg = why.empty() ? "회차 조건 파라미터 오류: " + meta_err : why;
@@ -2820,6 +2835,9 @@ private:
   std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
   rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr cmd_pub_;
   rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr hb_pub_;
+  rclcpp::Subscription<recycle_interfaces::msg::SafetyStatus>::SharedPtr gate_status_sub_;
+  bool gate_heartbeat_required_ = false;
+  rclcpp::Time gate_status_time_{0, 0, RCL_ROS_TIME};
   rclcpp::Publisher<recycle_interfaces::msg::MissionStatus>::SharedPtr status_pub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
