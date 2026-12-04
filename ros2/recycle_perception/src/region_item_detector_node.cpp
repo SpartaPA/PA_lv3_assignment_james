@@ -6,6 +6,7 @@
 //   수거함 → /recycle/bin_objects  (놓은 뒤 확인)
 //   바닥   → /recycle/objects      (운반 중 떨어뜨린 물체 재탐색. source_label = 바닥 영역 이름, 물체마다 하나)
 // 바닥 영역은 mission 이 /recycle/floor_regions (std_msgs/String, transient_local) 로 그때그때 준다.
+// 실물은 regions 파라미터에 경기장 전체 고정 바닥 영역도 둔다 (project3_arena_real.yaml → search 모드 후보).
 //   "이름:floor:cx,cy,yaw_deg,half_x,half_y,surface_z" 를 ';' 로 이어 붙임, 빈 문자열 = 해제.
 // 바닥 점 중 /map 의 점유 칸(벽·블록) 근처는 버린다. 모든 물품에 수평 주축(axis_yaw_rad, length_m)을 채운다.
 #include <algorithm>
@@ -211,7 +212,8 @@ private:
     DepthView view{msg->data.data(), static_cast<int>(msg->width), static_cast<int>(msg->height), msg->step, *enc,
       depth_unit_};
     const double fx = info->k[0], fy = info->k[4], cx = info->k[2], cy = info->k[5];
-    const bool has_floor = regions.size() > regions_.size();
+    // 바닥 영역 = mission 이 준 임시 영역 + 파라미터의 고정 바닥 영역 (실물 경기장 전체). 둘 다 지도로 거른다
+    const bool has_floor = std::any_of(regions.begin(), regions.end(), [](const Region & r) {return r.kind == "floor";});
     FloorBlocked blocked;
     if (has_floor && map) {
       const double clr = floor_clearance_;

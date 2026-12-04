@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <fstream>
+#include <string>
+#include <tuple>
+#include <vector>
 
 #include "recycle_perception/region_items.hpp"
 
@@ -181,4 +185,143 @@ TEST(Floor, AxisWrapsToHalfPi)
   EXPECT_NEAR(wrap_axis(M_PI * 5 / 6), -M_PI / 6, 1e-9);
   EXPECT_NEAR(wrap_axis(-M_PI * 5 / 6), M_PI / 6, 1e-9);
   EXPECT_NEAR(wrap_axis(0.3), 0.3, 1e-9);
+}
+
+// ---------- 실물 경기장 영역 파일 (recycle_bringup config/project3_arena_real.yaml) ----------
+namespace
+{
+struct RealArena
+{
+  std::vector<Region> regions;
+  std::vector<HeightClass> classes;
+  RegionParams params;
+  bool ok{true};
+};
+// 주석이 아닌 줄의 "..." 문자열을 regions / height_classes 로 읽는다 (yaml 라이브러리 없이, 이 파일 형식만)
+RealArena load_real_arena()
+{
+  RealArena a;
+  std::ifstream f(REAL_ARENA_YAML);
+  if (!f) {
+    a.ok = false;
+    return a;
+  }
+  std::string line;
+  while (std::getline(f, line)) {
+    const auto first = line.find_first_not_of(' ');
+    if (first == std::string::npos || line[first] == '#') {
+      continue;
+    }
+    const bool cls_line = line.find("height_classes:") != std::string::npos;
+    if (line.find("min_height_m:") != std::string::npos) {
+      a.params.min_height = std::stod(line.substr(line.find(':') + 1));
+    }
+    if (line.find("floor_max_height_m:") != std::string::npos) {
+      a.params.floor_max_height = std::stod(line.substr(line.find(':') + 1));
+    }
+    for (auto q = line.find('"'); q != std::string::npos; q = line.find('"', q + 1)) {
+      const auto e = line.find('"', q + 1);
+      if (e == std::string::npos) {
+        a.ok = false;
+        break;
+      }
+      const std::string spec = line.substr(q + 1, e - q - 1);
+      if (cls_line) {
+        const auto c = parse_height_class(spec);
+        a.ok = a.ok && c.has_value();
+        if (c) {a.classes.push_back(*c);}
+      } else {
+        const auto r = parse_region(spec);
+        a.ok = a.ok && r.has_value();
+        if (r) {a.regions.push_back(*r);}
+      }
+      q = e;
+    }
+  }
+  return a;
+}
+// 카메라 쪽(−X)에서 본 세운 상자의 앞면 점 (가로 width, 깊이 depth, 높이 h, 바닥 z0)
+void box_front(RegionAccumulator & acc, double cx, double cy, double width, double depth, double z0, double h)
+{
+  for (double z = z0 + 0.005; z <= z0 + h + 1e-9; z += 0.005) {
+    for (double y = -width / 2; y <= width / 2 + 1e-9; y += 0.005) {
+      acc.add({cx - depth / 2, cy + y, z});
+    }
+  }
+}
+// 바닥에 누운 상자의 윗면 점 (높이 h)
+void box_top(RegionAccumulator & acc, double cx, double cy, double lx, double ly, double h)
+{
+  for (double x = -lx / 2; x <= lx / 2 + 1e-9; x += 0.005) {
+    for (double y = -ly / 2; y <= ly / 2 + 1e-9; y += 0.005) {
+      acc.add({cx + x, cy + y, h});
+    }
+  }
+}
+const RegionItem * near_item(const std::vector<RegionItem> & items, double x, double y)
+{
+  for (const auto & it : items) {
+    if (std::hypot(it.center.x() - x, it.center.y() - y) < 0.05) {
+      return &it;
+    }
+  }
+  return nullptr;
+}
+}  // namespace
+
+TEST(RealArena, ParsesOneFloorRegionAndClasses)
+{
+  const auto a = load_real_arena();
+  ASSERT_TRUE(a.ok) << REAL_ARENA_YAML;
+  ASSERT_EQ(a.regions.size(), 1u);  // 수거함은 실측 전 (TODO) — 바닥 영역만
+  EXPECT_EQ(a.regions[0].kind, "floor");
+  EXPECT_NEAR(a.regions[0].surface_z, 0.0, 1e-9);
+  ASSERT_EQ(a.classes.size(), 3u);
+  // 누운 물체 (33~50 mm) 의 윗면이 남아야 한다
+  EXPECT_LT(a.params.min_height, 0.033);
+  EXPECT_GT(a.params.floor_max_height, 0.17);
+}
+
+TEST(RealArena, FloorRegionInsideMissionArenaPolygon)
+{
+  const auto a = load_real_arena();
+  ASSERT_EQ(a.regions.size(), 1u);
+  // mission.yaml vlm_select.arena.polygon (반시계)
+  const std::vector<Eigen::Vector2d> poly{{-2.186, -0.755}, {0.093, -0.644}, {-0.001, 1.282}, {-2.280, 1.170}};
+  const Region & r = a.regions[0];
+  const double c = std::cos(r.yaw), s = std::sin(r.yaw);
+  for (const double sx : {-1.0, 1.0}) {
+    for (const double sy : {-1.0, 1.0}) {
+      const Eigen::Vector2d p(r.cx + c * sx * r.half_x - s * sy * r.half_y, r.cy + s * sx * r.half_x + c * sy * r.half_y);
+      for (size_t i = 0; i < poly.size(); ++i) {
+        const Eigen::Vector2d e = poly[(i + 1) % poly.size()] - poly[i], d = p - poly[i];
+        // 왼쪽(안쪽)으로 벽에서 3 cm 이상
+        EXPECT_GT((e.x() * d.y() - e.y() * d.x()) / e.norm(), 0.03) << "모서리 " << p.transpose();
+      }
+    }
+  }
+}
+
+TEST(RealArena, UprightMeasuredItemsClassifiedLyingAreUnknown)
+{
+  const auto a = load_real_arena();
+  ASSERT_TRUE(a.ok);
+  RegionAccumulator acc(a.regions, a.params);
+  // 세운 물체 (12-03 실측, 옆면만 보임 = 가장 낮게 나오는 경우)
+  cylinder_front(acc, -1.5, 0.0, 0.025, 0.0, 0.130);    // 캔 Ø50 × 130
+  cylinder_front(acc, -1.0, 0.0, 0.024, 0.0, 0.170);    // 페트 Ø48 × 170
+  box_front(acc, -0.5, 0.0, 0.045, 0.033, 0.0, 0.120);  // 종이팩 45×33 × 120
+  // 누운 물체: 높이로 종류를 알 수 없음 → unknown
+  cylinder_lying(acc, -1.5, 0.6, 0.0, 0.025, 0.12, 0.0);  // 누운 캔 (윗면 50 mm)
+  box_top(acc, -0.8, 0.6, 0.12, 0.045, 0.033);            // 누운 종이팩 (윗면 33 mm)
+  const auto items = acc.items(a.classes, {-2.0, 0.3, 0.25});
+  ASSERT_EQ(items.size(), 5u);
+  const std::vector<std::tuple<double, double, std::string>> want{
+    {-1.5, 0.0, "can"}, {-1.0, 0.0, "pet"}, {-0.5, 0.0, "carton"}, {-1.5, 0.6, "unknown"}, {-0.8, 0.6, "unknown"}};
+  for (const auto & [x, y, cls] : want) {
+    const RegionItem * it = near_item(items, x, y);
+    ASSERT_NE(it, nullptr) << x << "," << y;
+    EXPECT_EQ(it->class_name, cls) << x << "," << y << " height " << it->height;
+    EXPECT_EQ(it->region, "Arena");
+  }
 }
