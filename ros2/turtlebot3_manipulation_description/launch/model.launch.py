@@ -89,7 +89,7 @@ def generate_launch_description():
 
         Node(
             package='turtlebot3_manipulation_description',
-            executable='gripper_linkage_state.py',
+            executable='gripper_linkage_state',
             parameters=[{'prefix': prefix}],
             respawn=True),
 
