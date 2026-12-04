@@ -66,7 +66,7 @@ def start(context):
                    f"/gripper_controller/follow_joint_trajectory:={INTERNAL['gripper_action']}"]
     hide = arg('hide_controller_actions') == 'true'
 
-    speed = drive_speed.load(arg('drive_speed'))
+    speed = drive_speed.load(arg('drive_speed'), real=mode == 'hardware')
     nodes = [
         Node(package='robot_state_publisher', executable='robot_state_publisher',
              parameters=[clock, {'robot_description': ParameterValue(model, value_type=str)}],

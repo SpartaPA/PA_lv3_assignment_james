@@ -172,14 +172,19 @@ echo "export WAFFLE_WS=$HOME/git/PA_lv3_assignment_james; source \$WAFFLE_WS/too
 
 ### 4. 실행
 
-실물 시험 순서는 [docs/real_robot_test.md](docs/real_robot_test.md), 실측은 `tools/measure/`. 실물 첫 시험 전에
-`ros2/recycle_bringup/config/drive_speed.yaml` 의 속도를 낮추세요 (지금 값은 시뮬레이션 기준 0.26 m/s).
+실물 시험 순서는 [docs/real_robot_test.md](docs/real_robot_test.md), 실측은 `tools/measure/`.
+실물(`mode:=hardware`, `use_sim_time:=false`)은 `ros2/recycle_bringup/config/drive_speed.yaml` 의 `real:` 값
+(최대 0.15 m/s)으로 달립니다. 위쪽 기본값(0.26 m/s)은 시뮬레이션 기준입니다.
+
+깊이 원본(`aligned_depth_to_color`)을 쓰는 노드(localizer·영역 탐지)는 **Pi 에서** 돌립니다. 노트북은 압축 컬러만 받습니다
+(raw 깊이·컬러는 Wi-Fi 로 못 보냄 — `perception.launch.py` 머리 주석).
 
 ```bash
-# Pi
+# Pi (구동 + 깊이 인식)
 ros2 launch recycle_bringup robot.launch.py require_heartbeat:=true
-# 노트북 (인식 · VLM)
-ros2 launch recycle_perception perception.launch.py detector:=region vlm:=true
+ros2 launch recycle_perception perception.launch.py detector:=region
+# 노트북 (VLM 만 — localizer 를 끄지 않으면 노트북이 raw 깊이를 구독함)
+ros2 launch recycle_perception perception.launch.py localizer:=false vlm:=true
 # 노트북 또는 Pi (미션)
 ros2 launch recycle_mission mission.launch.py
 # 비상 정지 / 해제

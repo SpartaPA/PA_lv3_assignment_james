@@ -18,10 +18,17 @@ def default_path():
     return str(Path(get_package_share_directory('recycle_bringup')) / 'config/drive_speed.yaml')
 
 
-def load(path=None):
-    """dict(KEYS → float). 값이 빠졌거나 범위를 벗어나면 ValueError."""
+def load(path=None, real=False):
+    """dict(KEYS → float). 값이 빠졌거나 범위를 벗어나면 ValueError.
+    real=True 면 drive_speed.real 의 값으로 덮어쓴다 (실물 첫 시험용 낮은 속도, sim 은 그대로)."""
     path = path or default_path()
-    data = (yaml.safe_load(Path(path).read_text()) or {}).get('drive_speed') or {}
+    data = dict((yaml.safe_load(Path(path).read_text()) or {}).get('drive_speed') or {})
+    over = data.pop('real', None) or {}
+    if real:
+        unknown = [k for k in over if k not in KEYS]
+        if unknown:
+            raise ValueError(f'{path}: drive_speed.real 에 모르는 키 {unknown}')
+        data.update(over)
     missing = [k for k in KEYS if k not in data]
     if missing:
         raise ValueError(f'{path}: drive_speed 에 {missing} 없음')
