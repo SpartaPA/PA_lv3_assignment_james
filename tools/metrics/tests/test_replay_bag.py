@@ -89,3 +89,21 @@ def test_vla_legacy_log_is_partial(tmp_path, capsys):
     vla = [r for r in rows if r['source'] == 'vla_recompute']
     assert code == 0 and vla[0]['method'] == '부분 재계산'
     assert '일치 1' in vla[0]['bag'] and '부분 1' in vla[0]['bag'] and '폴더 window_open' in vla[0]['note']
+
+
+def test_vlm_recompute_rows(tmp_path, capsys):
+    """bag 에 vlm_select 가 없으면 회차 폴더 mission.jsonl 의 기록으로 VLM 선택 재계산 행을 만든다."""
+    import recompute_vlm
+    import test_recompute_vlm as t
+    if not recompute_vlm.find_vlm_recompute():
+        pytest.skip('vlm_recompute 없음 (recycle_mission 빌드·source 필요)')
+    bag, runs = make_test_bag.make(str(tmp_path))
+    hold = t.absent()
+    hold['run_id'] = 'H'
+    with open(os.path.join(runs, 'H', 'mission.jsonl'), 'a', encoding='utf-8') as f:
+        f.write(__import__('json').dumps(hold, ensure_ascii=False) + '\n')
+    out = tmp_path / 'replay.json'
+    assert replay_check.main([bag, runs, '--by', '시험', '--out', str(out)]) == 0
+    rows = [r for r in __import__('json').loads(out.read_text())['rows'] if r['source'] == 'vlm_recompute']
+    assert len(rows) == 1 and rows[0]['run_id'] == 'H' and rows[0]['match'] is True and rows[0]['method'] == '재계산'
+    assert '폴더 mission.jsonl' in rows[0]['note'] and 'absent → hold / absent' in rows[0]['bag']

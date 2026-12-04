@@ -33,6 +33,8 @@ std::string check_grasp_point(
   cc.tip_floor_clearance = p.tip_floor_clearance;
   cc.finger_floor_clearance = p.finger_floor_clearance;
   cc.finger_keepout_margin = p.finger_keepout_margin;
+  cc.wrist_floor_clearance = p.wrist_floor_clearance;
+  cc.wrist_keepout_margin = p.wrist_keepout_margin;
   cc.segment_step = p.segment_step;
   std::string last;
   for (const auto & sol : sols) {

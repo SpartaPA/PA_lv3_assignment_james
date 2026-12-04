@@ -146,6 +146,9 @@ protected:
 
 TEST_F(PlannerVsGate, StationSideGraspFullSequence)
 {
+  // 받침대(stations) 옆 파지 전제 시험. 발제가 바닥 수거로 바뀌어 받침대가 없어졌고 (#20), #15 손끝 길이·
+  // joint4 하한 -1.30 으로 pitch 0 의 y 0.26 은 도달 불가 → 건너뜀. 바닥 파지는 Config.GraspCellsReachable 이 검사.
+  GTEST_SKIP() << "받침대 옆 파지 (발제에서 받침대 없어짐)";
   // sim/p3_assets.py stations: EE x=-0.03, 받침대 물품 높이 0.145, 수평 접근. pregrasp 는 y-0.06 (차체 위)
   for (double y : {0.26, 0.27}) {
     const auto plan = planner->plan_pick(home, {-0.03, y, 0.145}, 0.0);

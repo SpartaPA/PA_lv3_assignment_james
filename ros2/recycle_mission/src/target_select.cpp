@@ -163,6 +163,32 @@ std::string filter_conflict(const FilterResult & f, const std::vector<std::strin
   return "";
 }
 
+std::string no_depth_conflict(const std::vector<std::pair<std::string, unsigned>> & frames,
+  const std::vector<std::string> & requested, unsigned hold_frames)
+{
+  for (const auto & [cls, n] : frames) {
+    if (requested_has(requested, cls) && n >= hold_frames) {
+      return "요청 종류 " + cls + " 가 3D 위치 없이 " + std::to_string(n) + " 프레임 탐지됨 (no_depth ≥ " +
+             std::to_string(hold_frames) + ")";
+    }
+  }
+  return "";
+}
+
+std::string select_conflict(const FilterResult & f, const std::vector<std::pair<std::string, unsigned>> & no_depth,
+  const std::vector<std::string> & requested, const ArenaFilterParams & p, unsigned hold_frames)
+{
+  const std::string c = filter_conflict(f, requested, p);
+  return c.empty() ? no_depth_conflict(no_depth, requested, hold_frames) : c;
+}
+
+bool robot_inside_arena(const ArenaFilterParams & p, const Vec2 & robot, double * edge)
+{
+  const double e = signed_edge_distance(p.polygon, robot);
+  if (edge) {*edge = e;}
+  return e >= 0.0;
+}
+
 std::size_t count_requested(const std::vector<SelectCandidate> & kept, const std::vector<std::string> & requested)
 {
   return static_cast<std::size_t>(std::count_if(kept.begin(), kept.end(),
@@ -250,6 +276,37 @@ SelectDecision decide_select(const std::string & vlm_verdict, int selected_id,
   return hold("vlm_error", "VLM 답을 쓸 수 없음 (verdict=" + vlm_verdict + ")");
 }
 
+SelectDecision require_marked(const SelectDecision & d, int selected_id, const std::vector<uint32_t> & marked_ids)
+{
+  if (d.action != SelectAction::GO ||
+    std::find(marked_ids.begin(), marked_ids.end(), static_cast<uint32_t>(d.id)) != marked_ids.end())
+  {
+    return d;
+  }
+  SelectDecision h;  // 기본 = HOLD
+  h.hold_reason = "invalid_id";
+  h.detail = "VLM 이 고른 " + std::to_string(selected_id) + "번은 영상에 그리지 않은 후보";
+  return h;
+}
+
+std::string eval_heartbeat_violation(const std::string & run_kind, bool sim, bool gate_status, bool heartbeat_required,
+  bool publish_heartbeat)
+{
+  if (run_kind != "eval" || sim) {
+    return "";
+  }
+  if (!gate_status) {
+    return "실물 평가 회차인데 Safety Gate 상태(/safety/status) 를 받지 못함";
+  }
+  if (!heartbeat_required) {
+    return "실물 평가 회차는 Safety Gate require_heartbeat:=true 로 띄워야 함 (robot.launch.py require_heartbeat:=true)";
+  }
+  if (!publish_heartbeat) {
+    return "실물 평가 회차인데 publish_heartbeat=false — Gate 가 바로 멈춤";
+  }
+  return "";
+}
+
 bool vlm_select_required(bool enabled_param, const std::string & run_kind)
 {
   return enabled_param || run_kind == "eval";
@@ -328,8 +385,19 @@ std::string to_json(const SelectRecord & r)
   for (std::size_t i = 0; i < r.no_depth_frames.size(); ++i) {
     o << (i ? "," : "") << q(r.no_depth_frames[i].first) << ":" << r.no_depth_frames[i].second;
   }
-  o << "},\"arena\":{\"margin_m\":" << num(r.margin_m) << ",\"conflict_band_m\":" << num(r.conflict_band_m)
+  // 다각형은 파라미터 그대로 (17 자리, polygon_sha256 과 같은 문자열로 다시 만들 수 있게)
+  std::ostringstream poly;
+  poly.precision(17);
+  for (std::size_t i = 0; i < r.arena.polygon.size(); ++i) {
+    poly << (i ? "," : "") << r.arena.polygon[i].x << "," << r.arena.polygon[i].y;
+  }
+  o << "},\"no_depth_hold_frames\":" << r.no_depth_hold_frames
+    << ",\"arena\":{\"enabled\":" << (r.arena.enabled ? "true" : "false") << ",\"polygon\":[" << poly.str() << "]"
+    << ",\"margin_m\":" << num(r.arena.margin_m) << ",\"conflict_band_m\":" << num(r.arena.conflict_band_m)
+    << ",\"floor_check\":" << (r.arena.floor_check ? "true" : "false") << ",\"min_z_m\":" << num(r.arena.min_z_m)
+    << ",\"max_z_m\":" << num(r.arena.max_z_m)
     << ",\"polygon_sha256\":" << q(r.polygon_sha256) << ",\"robot_in_arena\":" << (r.robot_in_arena ? "true" : "false")
+    << ",\"robot_xy\":[" << num(r.robot_x) << "," << num(r.robot_y) << "]"
     << ",\"robot_edge_dist_m\":" << num(r.robot_edge_dist_m) << "}"
     << ",\"detector_count_verdict\":" << q(to_string(r.count))
     << ",\"vlm_verdict\":" << q(r.vlm_verdict) << ",\"vlm_id\":" << r.vlm_id << ",\"vlm_reason\":" << q(r.vlm_reason)

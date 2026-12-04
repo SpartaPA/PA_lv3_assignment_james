@@ -18,7 +18,7 @@ vlm_verifier:
     enforce: true              # false 면 판단을 기록만 하고 항상 통과
     crop_size_m: 0.25
     image_topic: /camera/color/image_raw
-    use_compressed: false
+    use_compressed: false      # perception.launch.py 가 덮어씀 (vlm_compressed:=auto → 실물 true · 시뮬 false). 노드 단독 실행 때만 이 값
     camera_info_topic: /camera/color/camera_info
     save_crops_dir: ""         # 예: ~/.ros/recycle_logs/vlm_crops (예전 방식. 회차별 기록은 아래 log_dir)
     # ---- 대상 선택 /recycle/vlm_select (Nav 전, set-of-mark) ----
@@ -60,7 +60,8 @@ object_localizer:
     max_depth_m: 3.0
     depth_unit_m: 0.001
     # 표면 → 중심 보정 (누운 원기둥·상자를 옆에서 볼 때 반지름·반폭). tools/analysis/objects.yaml 치수와 맞춘다.
-    center_offsets: ["can:0.033", "pet:0.0325", "carton:0.03"]        # 16UC1 한 단위 (realsense 기본 1 mm)
+    center_offsets: ["can:0.025", "pet:0.024", "carton:0.0165"]        # 16UC1 한 단위 (realsense 기본 1 mm)
+    # ↑ 2026-12-03 실측 반지름·두께/2 (이전 can 0.033, pet 0.0325, carton 0.03)
     tf_timeout_s: 0.1
     sync_queue_size: 30        # 깊이 30 Hz 기준 약 1 초
     sync_max_interval_s: 0.1

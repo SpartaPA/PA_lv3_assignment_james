@@ -29,9 +29,10 @@ MATCHING = {
     "odometry": {"straight": [{"odom_mm": 1000, "tape_mm": 1000}],
                  "rotation": [{"odom_deg": 360, "actual_deg": 360}]},
     "objects": {
-        "can": {"diameter_mm": 66.0, "height_mm": 122.0, "mass_g": 15},
-        "pet": {"diameter_mm": 65.0, "height_mm": 205.0, "cap_diameter_mm": 30.0, "mass_g": 20},
-        "carton": {"width_mm": 60.0, "depth_mm": 60.0, "height_mm": 100.0, "mass_g": 12},
+        # 2026-12-03 실물 (코카콜라 250 ml, 몬스터볼 소다 220 ml, 초코에몽 190 ml) — 설정이 이 값으로 바뀜
+        "can": {"diameter_mm": 50.0, "height_mm": 130.0, "mass_g": 15},
+        "pet": {"diameter_mm": 48.0, "height_mm": 170.0, "cap_diameter_mm": 28.0, "mass_g": 20},
+        "carton": {"width_mm": 45.0, "depth_mm": 33.0, "height_mm": 120.0, "mass_g": 12},
     },
 }
 
@@ -50,8 +51,13 @@ class TestCheck(unittest.TestCase):
         return hits[0]
 
     def test_template_all_missing(self):
+        # measurements.yaml 에는 실측이 채워져 있으므로 같은 구조의 값만 비운 틀로 확인
+        def blank(v):
+            if isinstance(v, dict):
+                return {k: blank(x) for k, x in v.items()}
+            return [] if isinstance(v, list) else None
         with open(os.path.join(HERE, "measurements.yaml")) as f:
-            rows = self.rows(yaml.safe_load(f))
+            rows = self.rows(blank(yaml.safe_load(f)))
         self.assertTrue(rows)
         self.assertTrue(all(r.verdict == cm.MISSING for r in rows), [r for r in rows if r.verdict != cm.MISSING])
 
@@ -188,6 +194,26 @@ class TestCheck(unittest.TestCase):
         # 비어 있으면 미측정
         empty = self.rows({"wrist_camera": {"depth_samples": []}})
         self.assertEqual(self.find(empty, "손목 D435", "장착 위치").verdict, cm.MISSING)
+
+    def test_wrist_samples_use_urdf_camera_without_lens(self):
+        """렌즈 실측이 비어 있으면 URDF 의 카메라 위치로 depth_samples 를 판정 (손목 카메라가 있는 URDF)."""
+        robot = self.code.robot
+        if not cm._urdf_has_wrist_camera(robot):
+            self.skipTest("URDF 에 손목 카메라 없음")
+        frame = "camera_color_optical_frame"
+        look = [0.0, -0.6, 0.3, 0.8]
+        base_opt = robot.fk("base_footprint", cm.WRIST_LINK, cm._arm_q(look)) @ cm.urdf_wrist_optical(robot, frame)
+        truth = np.array([0.25, 0.03, 0.05])
+        cam_pt = (np.linalg.inv(base_opt) @ np.append(truth, 1))[:3]
+        sample = {"tape_x_mm": 250, "tape_y_mm": 30, "cam_mm": list(cam_pt * 1000), "frame": frame, "joints": look}
+        rows = self.rows({"wrist_camera": {"depth_samples": [sample]}})
+        row = self.find(rows, "손목 D435", "위치 오차")
+        self.assertEqual(row.verdict, cm.OK)
+        self.assertIn("URDF 카메라 위치", row.item)
+        # 줄자를 30 mm 틀리게 적으면 오차로 드러나야 함
+        bad = dict(sample, tape_y_mm=60)
+        self.assertNotEqual(self.find(self.rows({"wrist_camera": {"depth_samples": [bad]}}), "손목 D435", "위치 오차").verdict,
+                            cm.OK)
 
     def test_main_runs(self):
         import contextlib

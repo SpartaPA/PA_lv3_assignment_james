@@ -320,3 +320,74 @@ TEST(SelectRecordJson, HasDecisionAndDrops)
   EXPECT_TRUE(has(j, "\"candidates_in\":3"));
   EXPECT_TRUE(has(j, "\"candidates_kept\":1"));
 }
+
+// ---------- 재계산 도구(vlm_recompute)와 mission 이 같이 쓰는 함수 ----------
+TEST(SelectConflict, NoDepthNeedsRequestedAndFrames)
+{
+  const std::vector<std::pair<std::string, unsigned>> nd{{"can", 2}, {"pet", 3}};
+  EXPECT_EQ(no_depth_conflict(nd, {"can"}, 3), "");              // 2 프레임 < 3
+  EXPECT_TRUE(has(no_depth_conflict(nd, {"pet"}, 3), "pet"));
+  EXPECT_TRUE(has(no_depth_conflict(nd, {}, 3), "pet"));          // 전부 수거
+  EXPECT_TRUE(has(no_depth_conflict(nd, {"can"}, 2), "can"));
+  // 벽 띠 충돌이 먼저
+  FilterResult f;
+  SelectCandidate c = cand(2, "can", -0.10, 3.0);
+  c.edge_dist_m = -0.10;
+  f.dropped.emplace_back(c, DropReason::OUTSIDE_ARENA);
+  EXPECT_TRUE(has(select_conflict(f, nd, {"can", "pet"}, arena(), 3), "벽 띠"));
+  EXPECT_TRUE(has(select_conflict(FilterResult{}, nd, {"can", "pet"}, arena(), 3), "3D 위치 없이"));
+}
+
+TEST(SelectConflict, RobotInsideArena)
+{
+  double e = 0.0;
+  EXPECT_TRUE(robot_inside_arena(arena(), {2.0, 3.0}, &e));
+  EXPECT_NEAR(e, 2.0, 1e-9);
+  EXPECT_FALSE(robot_inside_arena(arena(), {-0.2, 3.0}, &e));
+  EXPECT_FALSE(robot_inside_arena(ArenaFilterParams{}, {2.0, 3.0}));  // 다각형 없음 (NaN) → 밖으로 본다
+}
+
+TEST(DecideSelect, RequireMarked)
+{
+  const std::vector<SelectCandidate> kept{cand(1, "can", 1, 1)};
+  const auto go = decide_select("select", 1, kept, {"can"}, {});
+  ASSERT_EQ(go.action, SelectAction::GO);
+  EXPECT_EQ(require_marked(go, 1, {1}).action, SelectAction::GO);
+  const auto h = require_marked(go, 1, {2});
+  EXPECT_EQ(h.action, SelectAction::HOLD);
+  EXPECT_EQ(h.hold_reason, "invalid_id");
+  EXPECT_EQ(h.id, -1);
+  const auto amb = decide_select("ambiguous", -1, kept, {"can"}, {});
+  EXPECT_EQ(require_marked(amb, -1, {}).hold_reason, "ambiguous");  // GO 가 아니면 그대로
+}
+
+TEST(SelectRecordJson, HasRecomputeInputs)
+{
+  SelectRecord r;
+  r.arena = arena();
+  r.arena.polygon = {{0.0, 0.0}, {4.434, 0.0}, {4.434, 6.334}};
+  r.no_depth_hold_frames = 3;
+  r.robot_x = 1.5;
+  r.robot_y = 2.0;
+  const std::string j = to_json(r);
+  EXPECT_TRUE(has(j, "\"no_depth_hold_frames\":3"));
+  EXPECT_TRUE(has(j, "\"enabled\":true"));
+  EXPECT_TRUE(has(j, "\"polygon\":[0,0,4.4340000000000002,0,4.4340000000000002,6.3339999999999996]"));
+  EXPECT_TRUE(has(j, "\"floor_check\":false"));
+  EXPECT_TRUE(has(j, "\"robot_xy\":[1.5000,2.0000]"));
+  r.robot_x = r.robot_y = kNoEdge;
+  EXPECT_TRUE(has(to_json(r), "\"robot_xy\":[null,null]"));
+}
+
+TEST(EvalHeartbeat, RealEvalNeedsGateHeartbeat)
+{
+  using recycle_mission::eval_heartbeat_violation;
+  // 시뮬레이션·연습은 검사 안 함
+  EXPECT_EQ(eval_heartbeat_violation("eval", true, false, false, true), "");
+  EXPECT_EQ(eval_heartbeat_violation("practice", false, true, false, true), "");
+  // 실물 평가: Gate 상태 없음 / heartbeat 안 요구 / 미션이 안 보냄 → 거부
+  EXPECT_NE(eval_heartbeat_violation("eval", false, false, true, true).find("/safety/status"), std::string::npos);
+  EXPECT_NE(eval_heartbeat_violation("eval", false, true, false, true).find("require_heartbeat"), std::string::npos);
+  EXPECT_NE(eval_heartbeat_violation("eval", false, true, true, false).find("publish_heartbeat"), std::string::npos);
+  EXPECT_EQ(eval_heartbeat_violation("eval", false, true, true, true), "");
+}

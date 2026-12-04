@@ -166,6 +166,10 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.nav_angular_accel_rps2 = d("nav_angular_accel_rps2", p.nav_angular_accel_rps2);
   p.nav_controller_node = d("nav_controller_node", p.nav_controller_node);
   p.nav_az_param = d("nav_az_param", p.nav_az_param);
+  p.carry_linear_accel_mps2 = d("carry_linear_accel_mps2", p.carry_linear_accel_mps2);
+  p.nav_linear_accel_mps2 = d("nav_linear_accel_mps2", p.nav_linear_accel_mps2);
+  p.nav_ax_param = d("nav_ax_param", p.nav_ax_param);
+  p.nav_ax_min_param = d("nav_ax_min_param", p.nav_ax_min_param);
   p.drop_recover = d("drop_recover", p.drop_recover);
   p.holding_topic = d("holding_topic", p.holding_topic);
   p.ee_frame = d("ee_frame", p.ee_frame);
@@ -230,6 +234,8 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.tip_floor_clearance_m = d("tip_floor_clearance_m", p.tip_floor_clearance_m);
   p.finger_floor_clearance_m = d("finger_floor_clearance_m", p.finger_floor_clearance_m);
   p.finger_keepout_margin_m = d("finger_keepout_margin_m", p.finger_keepout_margin_m);
+  p.wrist_floor_clearance_m = d("wrist_floor_clearance_m", p.wrist_floor_clearance_m);
+  p.wrist_keepout_margin_m = d("wrist_keepout_margin_m", p.wrist_keepout_margin_m);
   p.segment_step_m = d("segment_step_m", p.segment_step_m);
   p.ik_limit_margin_rad = d("ik_limit_margin_rad", p.ik_limit_margin_rad);
   p.grasp_check_tolerance_m = d("grasp_check_tolerance_m", p.grasp_check_tolerance_m);
@@ -328,6 +334,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(p.pick_backout_m >= 0.0, "pick_backout_m >= 0");
   require(p.carry_speed_scale > 0.0 && p.carry_speed_scale <= 1.0, "carry_speed_scale 는 (0, 1]");
   require(p.carry_angular_accel_rps2 >= 0.0 && p.nav_angular_accel_rps2 >= 0.0, "carry/nav_angular_accel_rps2 >= 0");
+  require(p.carry_linear_accel_mps2 >= 0.0 && p.nav_linear_accel_mps2 >= 0.0, "carry/nav_linear_accel_mps2 >= 0");
   require(p.drop_search_half_m > 0.05 && p.drop_observe_dist_m >= 0.5, "drop_search_half_m > 0.05, drop_observe_dist_m >= 0.5");
   require(p.drop_observe_poses >= 1 && p.drop_observe_tries >= 1 && p.drop_max_attempts >= 1,
     "drop_observe_poses·drop_observe_tries·drop_max_attempts >= 1");

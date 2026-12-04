@@ -36,6 +36,16 @@ struct ArmCollisionConfig
   double finger_tip = 0.0747;
   double finger_tip_half_height = 0.0178;
   double finger_tip_outer_y = 0.0028;
+  // 손목 D435 + 브라켓 (팀 URDF 12-02, link5 위 약 6 cm). 상자 표면을 segment_step 격자로 샘플한 점을 손가락 윤곽처럼
+  // 바닥 여유와 keepout(상자 원래 크기 + wrist_keepout_margin) 으로 검사한다. 손목 카메라가 없는 URDF 면 점이 없다.
+  //  - D435 몸체: URDF camera_link 의 box 충돌형상 (d435.urdf.xacro, 25.05 x 90 x 25 mm) 을 로드한 모델에서 그대로 씀
+  //  - 브라켓: URDF 충돌형상이 메시(project3_wrist.stl)라 읽을 수 없어, 그 STL 꼭짓점 min/max (scale 0.001,
+  //    wrist_bracket 기준) 를 적음. 경사진 판의 축정렬 경계 상자라 실제보다 크다 (보수적). 시험이 STL 과 대조한다.
+  //    나사(project3_hardware.stl)는 URDF 에서 visual 만이라 넣지 않음.
+  double wrist_floor_clearance = 0.01;   // [m] 손목 카메라·브라켓 윤곽 점의 최소 높이
+  double wrist_keepout_margin = 0.01;    // [m] 손목 윤곽(표면)과 keepout 상자 원래 크기 사이
+  Eigen::Vector3d wrist_bracket_lo{0.016, -0.041, 0.0378};       // [m] wrist_bracket 기준 경계 상자 아래 모서리
+  Eigen::Vector3d wrist_bracket_hi{0.0465, 0.041, 0.08695929};   // [m] 위 모서리
 };
 
 struct IkSolution
@@ -65,11 +75,18 @@ public:
   // 손가락 윤곽 (base 기준, 가장 벌린 상태): 좌우 × 위아래 4 개의 꺾은선, 각각 뿌리 뒤 → 뿌리 앞 → 손가락 시작 → 손끝.
   // URDF 에 gripper_left_joint 가 없으면 빈 목록.
   std::vector<std::vector<Eigen::Vector3d>> finger_outline(const JointValues & q, const ArmCollisionConfig & c) const;
+  // 손목 카메라·브라켓 윤곽 (base 기준): 상자마다 (이름, 표면 격자 점). 격자 간격 segment_step, 모서리 포함.
+  // link5 에 고정 관절로만 이어진 링크의 URDF box 충돌형상 (camera_link) + wrist_bracket 경계 상자.
+  // URDF 에 손목 카메라가 없으면 (wrist_d435:=false) 빈 목록.
+  std::vector<std::pair<std::string, std::vector<Eigen::Vector3d>>> wrist_outline(
+    const JointValues & q, const ArmCollisionConfig & c) const;
 
   // 충돌 근사. 비어 있으면 통과, 아니면 이유.
-  //  바닥: link2~link5 원점 ≥ floor_clearance, tip ≥ tip_floor_clearance, 손가락 윤곽 점 ≥ finger_floor_clearance
+  //  바닥: link2~link5 원점 ≥ floor_clearance, tip ≥ tip_floor_clearance, 손가락 윤곽 점 ≥ finger_floor_clearance,
+  //   손목 윤곽 점 ≥ wrist_floor_clearance
   //  keepout(nullptr 이면 생략): link3→link4→link5→tip 선분 (keepout 상자 margin 그대로) 과
-  //   손가락 윤곽 꺾은선 (상자 원래 크기 + finger_keepout_margin) 을 segment_step 간격으로 샘플.
+  //   손가락 윤곽 꺾은선 (상자 원래 크기 + finger_keepout_margin) 을 segment_step 간격으로 샘플,
+  //   손목 윤곽 점 (상자 원래 크기 + wrist_keepout_margin).
   //   (link2 원점은 차체 상자 안에 있어 link2→link3 선분은 보지 않는다. 바닥은 평면이라 직선 선분의 최저점이
   //    끝점이므로 끝점 검사로 충분하다 — 관절 보간 중 바닥을 지나는 경우는 호출자가 자세를 샘플해 잡는다.)
   std::string collision(const JointValues & q, const KeepOut * keepout, const ArmCollisionConfig & c) const;
@@ -88,6 +105,11 @@ private:
   Eigen::Vector3d j1_origin_;  // joint1 회전축 위치 (base 기준)
   bool has_fingers_ = false;
   Eigen::Vector3d finger_origin_;  // 가장 벌린 gripper_left_link 원점 (link5 기준)
+  // 손목 상자: link5 기준 상자 중심 자세와 크기. 브라켓은 크기가 설정값이라 자세(wrist_bracket 프레임)만 보관
+  struct WristBox { std::string name; Eigen::Isometry3d center; Eigen::Vector3d size; };
+  std::vector<WristBox> wrist_boxes_;
+  bool has_bracket_ = false;
+  Eigen::Isometry3d bracket_frame_ = Eigen::Isometry3d::Identity();  // wrist_bracket 프레임 (link5 기준)
 };
 
 // gripper_left_joint = q 일 때 좌우 손가락 링크 원점 간격 [m] (mimic 반영)

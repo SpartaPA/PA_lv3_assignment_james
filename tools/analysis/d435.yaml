@@ -12,7 +12,7 @@ depth:
   vfov_deg: 58.0
   # 최소 측정거리는 해상도에 따라 다르다. 0.28 m 는 1280x720 기준 공칭값(보수적).
   # robot.launch.py 는 640x480 으로 띄우므로 실측값을 넣는 것을 권장.
-  min_z_m: 0.28
+  min_z_m: 0.154   # 2026-12-03 손목 D435 실측 (640x480, measurements.yaml wrist_camera.depth_min_mm). 이전 0.28 은 사양값
   max_z_m: 3.0
   verified: false
 # align_depth 를 쓰므로 RGB 와 깊이가 모두 있어야 3D 위치를 얻는다.

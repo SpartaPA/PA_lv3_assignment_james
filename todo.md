@@ -3,7 +3,7 @@
 코드는 아래 항목마다 **임시 기본값**으로 동작하게 만들어 두었습니다. 결정되면 설정이나 코드를 바꿉니다.
 끝난 항목은 지우지 않고 맨 아래 **[완료 항목](#완료-항목)** 으로 옮깁니다 (절 번호는 그대로 — 다른 문서가 "todo.md 15절" 처럼 참조).
 
-> **지금 우선순위 (2026-12-02 발제 공개 뒤): [19절 프로젝트 3 발제 대응](#19-프로젝트-3-발제-대응--남은-일-2026-12-02).**
+> **지금 우선순위 (2026-12-03): [20절 남은 일 — 중요도 순](#20-남은-일--중요도-순-2026-12-03)** (근거·경과는 19절).
 > 마감: 12/13 23:59 까지 main 에 반영한 커밋으로 12/14 시연. 1~18절은 받침대·전방 D435 전제로 쌓은 기록이라 발제 기준으로 다시 볼 것.
 
 ## 1. 카메라가 팔이 집는 영역을 못 봄 — 파지 방식
@@ -76,13 +76,7 @@
 - Nav2 를 쓰려면 실물 지도 필요 (현재 Isaac 지도만 있음). Cartographer 는 이 컨테이너에 없음.
 
 ## 6. 측정이 필요한 값
-- **도구 (2026-12-02):** 기입표 `tools/measure/measurements.yaml` → `python3 tools/measure/check_measurements.py` 가 코드·설정·URDF 값과
-  비교해 일치/차이/위험과 고칠 곳을 출력 (파일은 안 고침). 로봇을 켜고 읽는 값은 `tools/measure/measure_ros.py`
-  (depth·point·scan·odom·gripper, 구독만 — 로봇을 움직이지 않음). 차체·카메라·LiDAR·팔·그리퍼·오도메트리·물체 치수·무게.
-  - 도구가 찾은 기존 불일치: `d435.yaml` min_z_m 0.28 vs `perception.yaml` min_depth_m 0.2 → 최소 측정거리 실측으로 정함
-- 그리퍼 손가락 안쪽 면 오프셋 (`tools/analysis/objects.yaml` finger_inner_offset_m)
-- 물체 치수 (`tools/analysis/objects.yaml`, measured: false)
-- D435 최소 측정거리 (640×480 에서), FOV
+- 2026-12-03 실측 완료 → 완료 항목 6. 남은 측정 (joint1 축 x 재확인, 오도메트리) 은 20절.
 - Gate 속도·가속 상한 (`ros2/recycle_bringup/config/drive_speed.yaml` — 시뮬레이션 기준 값. 실물 첫 시험은 낮춰서)
 
 ## 7. VLA (공식 요구사항)
@@ -255,23 +249,13 @@ footprint·/speed_limit·Nav2 파라미터(az_max), /odom, /scan, /recycle/objec
 최소 미션 결정 (2026-12-02): 집는 물품 1종·세움만 전체 공정, 나머지 종류는 VLM 장면용 방해물, 눕힘은 VLA 비교 시험만,
 VLA 는 '접근' 담당, 수량 1·수거함 고정.
 
-### 19-1. 코드 (진행 중)
-- **다음 세션 시작점 (2026-12-03):** 브랜치 `feat/vlm-recompute` (develop 4075dbd 기준, 아직 변경 없음·push 안 함) 에서 아래 두 가지 →
-  PR. 그다음 `docs/overview2.html` 갱신·팀 공유 페이지 재게시 (발제 대응 상태 반영).
-- **VLM 판정 재계산 도구** (`tools/metrics/recompute_vlm.py`, 지금은 빈 틀). 발제: 다른 팀원이 bag 원출력으로 재계산 (최종 메시지 재생은 불인정).
-  - 입력: bag `/mission/run_log` (없으면 회차 폴더 `mission.jsonl`) 의 `vlm_select` 기록 (raw 출력·후보·dropped·arena·ctx).
-  - 같은 코드로: Python `vlm_core.parse_select` 를 import (복사 금지) + C++ `decide_select`·`reflection_check`·`filter_conflict` 를
-    부르는 작은 실행 파일 (recycle_mission, mission_logic 링크 — `recycle_vla` 의 `vla_recompute` 와 같은 방식).
-  - 기록된 `vlm_verdict`·`final_action`·`hold_reason`·`dropped` 와 대조. 기록에 없는 입력이 있으면 기록부터 추가.
-  - 종료 코드 0 일치 / 1 불일치 / 2 입력 없음. pytest: 일치, 판정 조작 감지, filter_conflict, 부재 → 보류.
-  - `tools/metrics/README.md` 재계산 표에 행 추가, 시험 계획 U1 의 "작성 예정" 을 도구로.
-- **간헐 실패 테스트:** `recycle_vla` test_adapter_node `test_refuse_when_policy_publishes_commands` — 발행자 노드 이름이
-  `_NODE_NAME_UNKNOWN_` 으로 보이는 그래프 탐색 타이밍, 빌드 3번 중 2번 실패. 먼저 **어댑터의 실제 시작 거부 검사도 같은 경쟁이 있는지**
-  확인 (이름을 모르면 거부 쪽으로), 그다음 시험은 고정 대기 대신 기한까지 탐색 대기. 전체 빌드 3회 통과 확인.
-- 빌드: 컨테이너 isaacRosDocker `/root/lv3_ws`, 다른 브랜치 결과가 섞이지 않게 `build/<pkg>/test_results` 를 지우고
-  `colcon build/test --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py recycle_vla`
-  (`--packages-select` 금지 — 공유 install 이 깨짐). 외부 `topic_based_ros2_control` launch 시험 실패는 무관한 간헐 실패.
-- **문서:** 이 파일·`docs/overview2.html`·팀 공유 페이지 갱신 (`docs/status-1202`).
+### 19-1. 코드
+- VLM 판정 재계산 도구 → PR #31, VLA 어댑터 시험 간헐 실패 → PR #29 (완료 항목 19, 머지 대기)
+- Safety Gate 손목 카메라 충돌 판정 → PR #33, SLAM 지도 연결 → PR #35 (완료 항목 19, 머지 대기)
+- 빌드: 컨테이너 isaacRosDocker. 저장소 안에 로봇 패키지가 들어온 뒤(#15) 공용 `/root/lv3_ws/src/waffle-mpx-lyrical` 과 패키지 이름이 겹치므로
+  저장소만 복사한 별도 작업 공간(`/root/ws_<이름>`)에서 `colcon build/test --packages-up-to recycle_bringup recycle_mission recycle_perception_py recycle_vla`.
+  알려진 실패: `Collision.StationSideGraspPregraspClear`·`PlannerVsGate.StationSideGraspFullSequence` (#15 손끝 길이, 받침대 측면 파지 — 20절).
+- **문서:** 이 파일·`docs/overview2.html`·팀 공유 페이지 갱신 (20절)
 
 ### 19-2. 결정 필요 (지금은 막아 두는 기본값)
 - 배치 허용 오차 (`tools/metrics/metrics.yaml` 비어 있음)
@@ -283,20 +267,44 @@ VLA 는 '접근' 담당, 수량 1·수거함 고정.
 ### 19-3. 실물·실행 환경에서만 할 수 있는 것
 - 실제 qwen3-vl 이 `unmarked` 를 제대로 답하는지·seed 재현성, Ollama `/api/tags` digest 형식 (#12)
 - VLA 접근 sim 전체 공정 (`VLA_APPROACH=1 sim/console.sh` + `sim/vla.sh --serve`), 실물 관절 속도 잡음·멈춤 기준(0.05 rad/s, 0.3 s), 정렬 상한 0.25 rad 실측 (#14)
-- 실측 반영 (`tools/measure/measurements.yaml` → `check_measurements.py`). 바퀴 중심 간격 다시 측정 (URDF 288 mm vs 기입 282 mm).
-  base_footprint = 두 구동 바퀴 축 중심의 가운데 아래 바닥 점 (URDF: 바퀴 중심 (0, ±0.144, 0.033), LiDAR x −0.024·z 0.132)
+- ~~실측 반영·바퀴 간격 재측정~~ → 2026-12-03 완료 (완료 항목 6). base_footprint = 두 구동 바퀴 축 중심의 가운데 아래 바닥 점
 - 실물 SLAM 지도 생성·저장 + 실측 거리 비교, 경기장 경계 (`arena_real.yaml`) → 반사 필터의 임시 경계를 대체
 - 아크릴 벽에 비친 물체가 D435 깊이에서 어떻게 나오는지 (벽 너머 깊이 / 깊이 없음)
-- 손목 D435 를 URDF·Safety Gate 충돌 모델에 반영. 손가락 윤곽은 STL 추정값이라 실측 확인
+- ~~손목 D435 를 URDF·Safety Gate 충돌 모델에 반영~~ → URDF #15, Gate PR #33 (완료 항목 19). 손가락 그리퍼 간격은 실측(완료 항목 6)
 - Isaac 에서 Nav 가 장애물 앞에서 실제로 멈추는지 (MPPI), Nav 시험 러너·임시 기준값 실물 확인
 - VLM 과 VLA 가 8 GB GPU 에 같이 올라가는지
 - 12절 실물 전 필수 항목 (물리 E-stop, `require_heartbeat:=true` 등)
+
+### 19-5·19-6. 실측 기준 URDF 확인 (2026-12-03)
+→ 완료 항목 19-5·19-6 으로 옮김. URDF 는 바꾸지 않음 (허용 범위 안이거나 로봇별 차이). 남은 확인은 20절.
 
 ### 19-4. 마감 직전
 - `contributions.md` 작성
 - 코드를 `project3/` 로 옮기기 (마지막 날)
 
 ---
+
+## 20. 남은 일 — 중요도 순 (2026-12-03)
+마감 12/13 23:59 (main). 종류: 코드 = 실물 없이 가능 / 실물 = 로봇·경기장 필요 / 결정 = 사람이 정할 것.
+
+| 순위 | 할 일 | 종류 | 왜 | 관련 |
+|---|---|---|---|---|
+| 1 | **집을 물품 1종 결정** → 실물 파지 시험 | 결정·실물 | 파지 위치·VLA 허용 오차·시험 장면이 모두 여기에 달림. 그리퍼 여유: 캔 9, 페트 11, 종이팩 좁은 면 26 mm | 19-2 |
+| 2 | **수거함·바닥 수거 구역 좌표를 SLAM 지도 좌표로**, 지도와 실측 거리 비교 기록 (SLAM 지도 연결은 #35 완료) | 실물 | 발제 필수 (지도 실측 비교). 경기장 배치가 정해져야 함. `project3_arena.yaml` 은 옛 미로 | 5·19-3 |
+| 3 | **실물 전 필수 안전** (물리 E-stop, `require_heartbeat:=true`, `/cmd_vel` 중재, 바퀴↔팔 인터록) | 실물·코드 | 팔·주행을 사람 옆에서 돌리기 전 | 12 |
+| 4 | **VLA 실물 접근 시험** + 접근 허용 오차 결정 (A 15 mm / B 30~50 mm + 계산 보정) | 실물·결정 | 발제 필수 (안 쓰면 15점 0). 지금 체크포인트 Isaac 집기 0/8 | 7·19-2 |
+| 5 | **VLM 정상·모호·부재 실물 장면** 각 1개 이상 (qwen3-vl 이 unmarked 를 제대로 답하는지 포함) | 실물 | 발제 필수 | 3·19-3 |
+| 6 | **Nav 장애물 정지 → 재계획 → 우회** 실물 단위 시험 | 실물 | 발제 필수. 새 미로 기준 좌표로 | 19-3 |
+| 7 | **새 미로(#20) 기준 Isaac 정리**: `sim/make_mission_params.py`·`p3_assets.py`·시나리오가 받침대(`STANDS`) 전제라 #20 뒤 실행 안 됨 (`KeyError: STANDS`), 바닥 물품 배치(round JSON pose·z·pitch)로 다시 | 코드 (설계 변경) | Isaac 회귀 시험을 못 돌림 | 18 |
+| 8 | **전체 공정 회차 기록 + bag 재현** (`recompute_vlm.py`·`vla_recompute` 로 다른 팀원 재계산) | 실물 | 발제 필수 (자율 성공률·사이클 타임·처리량) | 19 |
+| 9 | 결정: 배치 허용 오차(`metrics.yaml`), `success_allowed_retries` | 결정 | 지표 판정 기준 | 19-2 |
+| 10 | **joint1 축 x 재측정** (실측 −94 vs URDF −80 mm, J 점 불확실) | 실측 | 맞으면 집기 목표가 14 mm 앞뒤로 빗나감 | 완료 6 |
+| 11 | 페트 `grasp_inward_m` 0.04 재확인 (500 ml 기준 값, 실물 170 mm) | 실물 | 물품 치수 실측 반영(#30) 때 그대로 둠 | 완료 6 |
+| 12 | VLM 과 VLA 가 8 GB GPU 에 같이 올라가는지 | 실행 | Isaac 때 VLA CUDA OOM 기록 | 3·7 |
+| 13 | 아크릴 벽 반사가 D435 깊이에서 어떻게 나오는지 | 실물 | 반사 필터 근거 | 19-3 |
+| 14 | 바퀴 반지름 32 vs 33 mm (거리 약 3 %), footprint 앞 끝 125 vs 실측 75 mm, LiDAR 높이 145 vs URDF 132 mm | 결정 | 오도메트리는 측정 안 하기로 함 | 완료 6 |
+| 15 | 마감: `contributions.md`, 코드를 `project3/` 로, `docs/overview2.html`·팀 공유 페이지 갱신 | 문서 | 12/12~13 | 19-4 |
+| — | 받침대 전제 Isaac 튜닝·마스터 노드 재구성 (10·11·13~17절) | 보류 | 발제가 바닥 수거로 바뀌어 최소 미션 범위 밖 | 18 |
 
 # 완료 항목
 
@@ -434,3 +442,65 @@ VLA 는 '접근' 담당, 수량 1·수거함 고정.
 - **#14** 미션의 VLA 접근 연결: pre-grasp 까지 VLA → 멈춤 확인 → start_from_pregrasp PICK, 평가 회차 VLA 강제
 - (docs/status-1202) #12 병합 때 시험 계획 test_type 이 run_record 가 거부하는 이름(`vlm_normal`·`full_process` 등)으로 들어간 것 → `unit_*`·`full` 로,
   지표 도구 VLM 기록 필드명 `vlm_verdict`·`vlm_hold_reason` (예전 이름도 읽음)
+
+### 6. 측정이 필요한 값 — 2026-12-03 실측 (#28, #30)
+- 기입표 `tools/measure/measurements.yaml`, 판정 `check_measurements.py` (렌즈 실측이 비면 URDF 카메라 위치로 C-3 판정, #30)
+- 바퀴 간격 289 mm (URDF 288, 이전 기입 282 는 잘못 잰 값), 팔 받침 좌우 0, 그리퍼 0.0191→59 / 0.0101→40 / 0.000→22 mm,
+  빈손으로 끝까지 닫으면 −0.010 (18 mm) 에서 멈춤 → `gripper.empty_closed_position` (#30), 손가락 두께 7.5 mm, 오프셋 18 mm
+- 손목 D435 최소 측정거리 154 mm (`d435.yaml` 0.28 → 0.154, #30), 바닥 물체 3점 오차 평균 17·최대 23 mm (URDF 카메라 위치)
+- 물품: 코카콜라 250 ml 캔 50×130, 몬스터볼 소다 220 ml 몸통 48·높이 170·뚜껑 28, 초코에몽 190 ml 45×33×120 mm →
+  `mission.yaml`·`perception.yaml`·`objects.yaml` 반영 (#30, 이전 값은 PR 표와 줄 주석). 누운 초코에몽은 중심(16.5 mm)이 손끝 바닥 여유 아래라 22 mm 에서 잡음
+- 남은 것 (20절): joint1 축 x 재확인, 오도메트리(측정 안 함), 바퀴 반지름·footprint·LiDAR 높이 결정
+
+### 19-5. 손목 D435 실측 (2026-12-03) — URDF 유지
+원칙: 실측과 URDF 가 다르면 URDF 를 실측에 맞춘다 (`check_measurements.py` 가 DIFF 로 알려 줌, 허용 ±10 mm).
+- 기준 자세 실측 관절값 `ref_joints: [-0.0015, -0.9971, 0.7332, 0.3053]` (목표 `[0, -1.0, 0.7, 0.3]`)
+- 1차 측정 (렌즈 잰 자세와 관절값 읽은 자세가 같은지 불확실 → **기준 자세에서 다시 재는 중**):
+
+  | 항목 | 실측 1차 | URDF (위 관절값) | 차이 |
+  |---|---|---|---|
+  | 바퀴 중심 간격 w | 290 mm | 288 mm | +2 |
+  | lens_x_mm (컬러 렌즈, base_footprint 기준) | −47 | −5 | **−42** |
+  | lens_y_mm | +18 | +32 | −14 |
+  | lens_z_mm | 370 | 362 | +8 |
+  | pitch_down_deg (휴대폰 수평계) | 35 | 30.2 | +4.8 |
+
+  측정법: 두 바퀴 중심 아래 바닥 점 L·R, 렌즈 다림추 점 P → 로봇 치우고 w·dL·dR → y=(dR²−dL²)/(2w), x=±√(dL²−(w/2−y)²)
+- 다시 재서 차이가 남으면 바꿀 곳:
+  - `ros2/recycle_description/urdf/wrist_d435.xacro` — `sensor_d435` origin xyz `0.03254423 0 0.05809733`, rpy `0.0279 0.4851 0` (pitch 27.8° 는 12-02 깊이 바닥면 실측, 수평계 값과 다르면 C-3 오차로 어느 쪽이 맞는지 판정)
+  - 바꾼 뒤 `tools/expand_urdf.sh` 로 `models/robot/recycle_bot.urdf` 재생성, Isaac 용 `tools/export_urdf.py`
+  - `check_measurements.py` 가 출력하는 "link5→camera_link 를 xyz … rpy … 로" 값을 그대로 사용
+- 최종 판정: C-3 바닥 물체 3곳 이상 (줄자 vs `measure_ros.py point`) 오차 ≤ 20 mm
+- C-2 `depth_min_mm` = **154 mm** (2026-12-03, measurements.yaml 반영)
+- C-3 `depth_samples` 3점 (2026-12-03, measurements.yaml 반영). **URDF 카메라 위치 기준** 줄자 대비 오차: 12·23·17 mm (평균 17, 최대 23, 목표 ≤ 20)
+  - 남은 오차는 측정 방식의 한계로 설명됨: 픽셀이 팩 앞면(폭 45 mm)의 **어느 점**에 맞았는지 모름 (줄자는 팩 가운데) → 좌우 ±20 mm 불확실.
+    2D 강체 보정(yaw 5.9°, 이동 26 mm)을 해도 잔차 19 mm 로 거의 안 줄어듦 → **URDF 카메라 위치를 바꿀 근거 없음, 현행 유지**
+  - C-1 (줄자로 렌즈 위치) 은 재측정 안 함: C-3 이 카메라→로봇 좌표 전체를 직접 검증하므로 더 정확. 1차 C-1 값은 자세·L/R 기준이 불확실해 기록만
+  - 더 정밀하게 하려면: 폭이 좁은 물체(세운 펜·막대)로 C-3 을 다시 재면 픽셀-표시점 불일치가 줄어듦 (선택)
+  - 측정 도구 버그: `measure_ros.py point` 가 TF 실패 시 30 s 를 다 기다림 (`pts` 로 개수를 세서) → `cams` 로 세게 고칠 것
+
+### 19-6. LiDAR·기타 실측 (2026-12-03)
+- **LiDAR 앞뒤:** 처음 실측 +40 mm (축 앞) vs URDF −24 mm → **실물 LiDAR 를 URDF 위치(축 24 mm 뒤)로 옮김** (2026-12-03). **재측정 −30 mm (좌우 −3) → URDF −24 와 6 mm, 허용 안 — URDF 그대로.**
+  높이: 창 가운데 약 145 mm (바닥 기준) vs URDF 132 → 옮긴 뒤 높이도 다시 확인, 다르면 `recycle_bot_base.urdf.xacro` `scan_joint` z 수정
+  - #18 SLAM 지도는 LiDAR 가 +40 에 있을 때 만든 것이면 다시 만들어야 함
+  - **LiDAR 방향: 정면 물체가 scan 에서 +1.9° (왼쪽) 로 보임 → LiDAR 가 위에서 볼 때 시계 방향으로 약 2° 돌아가 있음.**
+    2 m 에서 약 7 cm. **결정 (2026-12-03): 실물·URDF 모두 그대로 둠** — 조립마다 2~3° 씩 다를 수 있어 로봇별 보정은 하지 않음
+  - **손목 카메라 USB 선이 LiDAR 앞(13~16 cm 높이)을 지나가 145~230 mm 거리에 가짜 장애물로 잡혔음** → 선을 팔 따라 묶어 해결.
+    팔 자세(바닥 보기 등)에 따라 그리퍼·선이 다시 LiDAR 높이로 내려올 수 있음 → Nav 중 팔은 운반 자세 유지, 필요하면 LiDAR 각도 필터
+  - LiDAR 레이저 높이 약 145 mm → 바닥 물품(캔 130, 종이팩 120 mm)은 LiDAR 에 안 잡힘 (카메라로만 찾고 피해야 함). 장애물 상자(200 mm)는 잡힘
+- 그리퍼: 0.000 → −0.010 에서 간격이 22 → 18 mm 로 4 mm 만 줄어듦 (끝까지 안 닫힘). 집기 판정(빈손/쥠) 코드가 최소 간격 18 mm 를 알아야 함
+- Isaac 물품 에셋(발제 치수)과 실물 차이: 캔 50×130 (에셋 53×134), 페트 몸통 48·높이 170 (에셋 65×210), 종이팩 45×33×120 (에셋 55×55×95)
+- 바퀴 간격 289 mm (yaml 의 282 는 잘못 잰 값) → URDF 288 과 일치, 수정 불필요
+
+### 19. 프로젝트 3 발제 대응 — 2026-12-03 올린 것
+- **#28** 실측 결과 기록 (머지)
+- **#29** VLA 어댑터 시험 간헐 실패 (그래프 탐색 대기, 이름 미확정 발행자 거부 명시) — 3회 통과
+- **#30** 그리퍼 빈손 판정 실측 반영, 물품 치수 실측, `measure_ros.py point` 30 s 대기 버그, 측정·분석 시험을 #21 한계에 맞춤
+- **#31** VLM 선택·보류 재계산 도구 (`recompute_vlm.py` + C++ `vlm_recompute`, 기록 필드 추가, `replay_check.py --vlm-recompute`)
+- **#33** Safety Gate 충돌 판정에 손목 D435·브라켓 몸체 추가 (URDF box·브라켓 STL 경계 상자, 새 시험 6개),
+  `wrist_floor_clearance`·`wrist_keepout_margin` 을 Gate·arm_task_server·mission yaml 에 연결,
+  받침대 옆 파지 시험 2개 건너뜀 (받침대 없어짐). develop(#30) 과 통합 시험 245 tests 0 failures
+- **#35** 실물 SLAM 지도를 기본으로: `recycle_navigation config/real/map/arena_slam` 설치·기본 지도, `recycle_bringup` 실물 기본 지도·초기 자세,
+  미션 반사 필터 경기장 다각형을 SLAM 지도 외벽(2.28 × 1.93 m)으로, `tools/nav_test` 지도 경로. Isaac 은 에셋 지도 유지
+- 확인 (코드): 미션은 주행 전 팔을 HOME/CARRY 로 보내고 PICK·PLACE 는 정지 상태, VLA 접근은 바퀴 출력 거부 →
+  팔이 내려간 채 주행하는 경로 없음 (손목 카메라 선이 LiDAR 를 가리는 문제는 선 정리로 해결, 실물에서 확인)

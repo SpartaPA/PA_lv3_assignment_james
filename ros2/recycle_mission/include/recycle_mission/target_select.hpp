@@ -65,6 +65,15 @@ FilterResult filter_candidates(const std::vector<SelectCandidate> & in, const Ar
 // conflict_band_m 이내이면 그 사유 문자열, 아니면 "".
 std::string filter_conflict(const FilterResult & f, const std::vector<std::string> & requested,
   const ArenaFilterParams & p);
+// 깊이 없는 요청 종류(비면 전부) 탐지가 hold_frames 프레임 이상이면 사유 문자열 (투명 페트 등), 아니면 "".
+// frames = 종류별 3D 위치 없는 탐지가 있던 프레임 수 (종류 이름순).
+std::string no_depth_conflict(const std::vector<std::pair<std::string, unsigned>> & frames,
+  const std::vector<std::string> & requested, unsigned hold_frames);
+// 필터 충돌 전체 (filter_conflict 먼저, 없으면 no_depth_conflict). 비어 있지 않으면 SelectContext.filter_conflict.
+std::string select_conflict(const FilterResult & f, const std::vector<std::pair<std::string, unsigned>> & no_depth,
+  const std::vector<std::string> & requested, const ArenaFilterParams & p, unsigned hold_frames);
+// 로봇 위치가 경기장 다각형 안(경계 포함)인가. edge 에 부호 거리를 남긴다. false 면 arena_map_mismatch 보류.
+bool robot_inside_arena(const ArenaFilterParams & p, const Vec2 & robot, double * edge = nullptr);
 
 // [x0, y0, x1, y1, ...] → 꼭짓점. 개수가 홀수거나 3점 미만이면 why 에 사유, 빈 벡터.
 std::vector<Vec2> polygon_from_flat(const std::vector<double> & flat, std::string * why = nullptr);
@@ -115,11 +124,19 @@ struct SelectDecision
 //   absent: allow_next_place && more_places → NEXT_PLACE / first_selection → HOLD(absent) / 그 밖 → DONE
 SelectDecision decide_select(const std::string & vlm_verdict, int selected_id,
   const std::vector<SelectCandidate> & kept, const std::vector<std::string> & requested, const SelectContext & ctx);
+// GO 인데 고른 번호가 영상에 그린 번호(marked_ids) 가 아니면 HOLD(invalid_id) — 모델이 본 적 없는 후보.
+// 그 밖은 d 그대로. decide_select 다음에 부른다 (mission·재계산 도구가 같이 씀).
+SelectDecision require_marked(const SelectDecision & d, int selected_id, const std::vector<uint32_t> & marked_ids);
 
 // VLM 선택 단계를 켜는가. 평가 회차(run_kind=eval)는 파라미터와 관계없이 켠다 (eval 에서 끌 수 없음).
 bool vlm_select_required(bool enabled_param, const std::string & run_kind);
 // 평가 회차에서 필터를 약하게 한 설정이면 사유 (회차 시작 거부), 아니면 "".
 std::string eval_select_violation(const std::string & run_kind, bool arena_enabled, bool detector_guard);
+// 실물(use_sim_time=false) 평가 회차는 Safety Gate 가 heartbeat 를 요구해야 한다 (미션·통신이 죽으면 정지).
+// gate_status = 최근 /safety/status 를 받았나, heartbeat_required = 그 값, publish_heartbeat = 미션이 보내나.
+// 시뮬레이션·연습 회차는 "" (연습은 경고만 — 호출 쪽). 위반이면 사유
+std::string eval_heartbeat_violation(const std::string & run_kind, bool sim, bool gate_status, bool heartbeat_required,
+  bool publish_heartbeat);
 // test_type 이 VLM 단위 시험인가 (unit_vlm, unit_vlm_normal, unit_vlm_ambiguous, unit_vlm_absent)
 bool is_vlm_unit_test(const std::string & test_type);
 
@@ -137,9 +154,12 @@ struct SelectRecord
   std::vector<std::pair<SelectCandidate, DropReason>> dropped;
   std::vector<std::pair<std::string, unsigned>> no_depth_frames;  // 종류별 3D 위치 없는 탐지가 있던 프레임 수
   Verdict count = Verdict::ERROR;
-  double margin_m = 0.0, conflict_band_m = 0.0;
+  // 반사 필터 설정 (재계산 입력: 다각형·여유·바닥 검사 전부. 실행 중 ros2 param set 으로 바꿔도 기록값이 실행 당시 값)
+  ArenaFilterParams arena;
+  unsigned no_depth_hold_frames = 0;
   std::string polygon_sha256;
   bool robot_in_arena = true;
+  double robot_x = kNoEdge, robot_y = kNoEdge;  // 촬영 시각 로봇 위치 (map, 반사 필터를 켰을 때만. 모르면 NaN)
   double robot_edge_dist_m = kNoEdge;
   std::string vlm_verdict;       // VLM 자신의 답 (select | ambiguous | absent | unmarked | error)
   int vlm_id = -1;

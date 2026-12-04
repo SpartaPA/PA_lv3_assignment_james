@@ -1,6 +1,6 @@
 """Pi 에서 실행: waffle 하드웨어·컨트롤러 + Safety Gate + 팔 작업 서버.
 
-저장소 안 turtlebot3_manipulation_{description,bringup,hardware} (팀 URDF 12-02, 손목 D435) 의 URDF·컨트롤러 설정·드라이버를
+저장소 안 recycle_description·recycle_hardware 와 이 패키지 config (팀 URDF 12-02, 손목 D435) 의 URDF·컨트롤러 설정·드라이버를
 쓰되, 컨트롤러 입력 토픽을 Safety Gate 전용 이름으로 remap 해서 바퀴·팔 명령이 Gate 를 거치게 한다.
 
   ros2 launch recycle_bringup robot.launch.py                 # 실물 (hardware)
@@ -42,8 +42,8 @@ def start(context):
         # 스트림 모드는 첫 점 시간 하한을 낮춘다 → 실물에서는 시작 자체를 거부 (Gate 도 use_sim_time 없이는 거부)
         raise RuntimeError('safety_stream:=true 는 mode:=isaac/mock 에서만 쓸 수 있음 (실물 hardware 에서 거부)')
     clock = {'use_sim_time': sim}
-    description = Path(share('turtlebot3_manipulation_description'))
-    model = xacro.process_file(str(description / 'urdf/turtlebot3_manipulation.urdf.xacro'), mappings={
+    description = Path(share('recycle_description'))
+    model = xacro.process_file(str(description / 'urdf/recycle_bot.urdf.xacro'), mappings={
         'use_sim': str(sim).lower(),
         'use_fake_hardware': str(mode == 'mock').lower(),
         'opencr_port': arg('opencr_port'),
@@ -52,7 +52,7 @@ def start(context):
         # 팀 수정 URDF (12-02): D435 는 손목 브라켓 (true, 기본). false 면 예전 차체 앞 카메라 (camera_mount_*)
         'wrist_d435': str(arg('wrist_d435').lower() in ('true', '1')).lower(),
     }).toxml()
-    controller_config = str(Path(share('turtlebot3_manipulation_bringup')) / 'config/hardware_controller_manager.yaml')
+    controller_config = str(Path(share('recycle_bringup')) / 'config/hardware_controller_manager.yaml')
     controllers = ['joint_state_broadcaster', 'diff_drive_controller', 'arm_controller', 'gripper_controller']
     remaps = [
         f"/diff_drive_controller/cmd_vel:={INTERNAL['cmd_vel']}",
@@ -72,7 +72,7 @@ def start(context):
              parameters=[clock, {'robot_description': ParameterValue(model, value_type=str)}],
              remappings=[('joint_states', 'joint_states_full')]),
         # 그리퍼 크랭크·로드 각 (손가락 위치로 계산) → /joint_states_full (RSP 만 읽음, Gate·팔은 /joint_states 그대로)
-        Node(package='turtlebot3_manipulation_description', executable='gripper_linkage_state.py',
+        Node(package='recycle_description', executable='gripper_linkage_state',
              parameters=[clock], respawn=True),
         Node(package='controller_manager', executable='ros2_control_node', parameters=[clock, controller_config]),
         Node(package='recycle_safety_gate', executable='safety_gate', output='screen',
@@ -127,7 +127,8 @@ def generate_launch_description():
         DeclareLaunchArgument('wrist_d435', default_value='true',
                               description='D435 위치: true 손목 브라켓 (팀 URDF 12-02) / false 차체 앞 (camera_mount_*)'),
         DeclareLaunchArgument('require_heartbeat', default_value='false', choices=['true', 'false'],
-                              description='true 면 /safety/heartbeat 가 끊길 때 정지 (mission 이 발행)'),
+                              description='true 면 /safety/heartbeat 가 끊길 때 정지 (mission 이 발행). 실물 평가 회차는 true 필수 '
+                                          '(미션이 시작 거부). 텔레옵·측정처럼 미션 없이 쓸 때는 false'),
         DeclareLaunchArgument('drive_speed', default_value=drive_speed.default_path(),
                               description='주행 속도 파일 (Gate·Nav2·mission 공통)'),
         DeclareLaunchArgument('safety_stream', default_value='false', choices=['true', 'false'],

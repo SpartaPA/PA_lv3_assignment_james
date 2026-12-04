@@ -15,7 +15,7 @@ from grip_check import gripper_range, judge  # noqa: E402
 from urdf_kin import Robot  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # 저장소 최상위
-URDF = os.path.join(ROOT, "models", "robot", "turtlebot3_manipulation_wrist_d435.urdf")
+URDF = os.path.join(ROOT, "models", "robot", "recycle_bot.urdf")
 
 
 class TestPinnedUrdf(unittest.TestCase):
@@ -28,8 +28,8 @@ class TestPinnedUrdf(unittest.TestCase):
     def test_arm_limits_match_main(self):
         expect = {
             "joint1": (-math.pi * 0.9, math.pi * 0.9),
-            "joint2": (-math.pi * 0.57, math.pi * 0.5),
-            "joint3": (-math.pi * 0.3, math.pi * 0.44),
+            "joint2": (-2.15, math.pi * 0.5),   # #21: 토크 OFF 휴식 자세(-2.066)에서 기동되도록 하한 확장
+            "joint3": (-math.pi * 0.3, 1.65),   # #21: 휴식 자세(1.517) 포함하도록 상한 확장
             "joint4": (-1.30, math.pi * 0.65),  # 팀 URDF(12-02): 손목 D435 브라켓 때문에 하한 -1.30
         }
         for name, (lo, hi) in expect.items():
@@ -79,8 +79,8 @@ class TestIK(unittest.TestCase):
 class TestGrip(unittest.TestCase):
     def test_gap_from_urdf(self):
         lo, hi = gripper_range(Robot.from_file(URDF))
-        # 팀 URDF(12-02): 손가락 원점 y +0.0283 / -0.0285, 한계 -0.003 ~ 0.020 (관절 프레임 간격)
-        self.assertAlmostEqual(lo, 0.056800506 + 2 * -0.003, places=9)
+        # 팀 URDF(12-02): 손가락 원점 y +0.0283 / -0.0285, 한계 -0.015 (#21 확장) ~ 0.020 (관절 프레임 간격)
+        self.assertAlmostEqual(lo, 0.056800506 + 2 * -0.015, places=9)
         self.assertAlmostEqual(hi, 0.056800506 + 2 * 0.020, places=9)
 
     def test_judge(self):

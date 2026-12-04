@@ -20,7 +20,8 @@ def speed_params():
     s = drive_speed.load()
     return {"max_linear_mps": s["precise_linear"], "max_angular_rps": s["precise_angular"],
             "carry_speed_scale": s["carry_scale"], "carry_angular_accel_rps2": s["carry_angular_accel"],
-            "nav_angular_accel_rps2": s["nav_angular_accel"]}
+            "nav_angular_accel_rps2": s["nav_angular_accel"],
+            "carry_linear_accel_mps2": s["carry_linear_accel"], "nav_linear_accel_mps2": s["max_linear_accel"]}
 
 
 def generate_launch_description():

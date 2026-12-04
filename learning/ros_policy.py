@@ -9,12 +9,13 @@ from PIL import Image as PILImage
 import message_filters
 import rclpy
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import Image, JointState
+from sensor_msgs.msg import CompressedImage, Image, JointState
 from nav_msgs.msg import Odometry
 from geometry_msgs.msg import TwistStamped
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 from builtin_interfaces.msg import Duration
 from actions import JOINTS, NAMES, LOW, HIGH, SCHEMA
+from ros_image import raw_rgb, compressed_rgb
 
 def seconds(stamp):
     return stamp.sec+stamp.nanosec*1e-9
@@ -30,6 +31,9 @@ def main():
     parser.add_argument('--frames',type=int,default=0)
     parser.add_argument('--hz',type=float,default=5.)
     parser.add_argument('--device',default='cuda')
+    # 기본은 <topic>/compressed (JPEG). 실물은 Pi→노트북 Wi-Fi 라 raw 640x480x15 fps ≈ 14 MB/s 를 못 보낸다
+    # (8.7 MB/s 에서 이미 막힌 적 있음 — recycle_navigation navigation.launch.py 머리 주석). Isaac 은 compressed 를 안 내므로 --raw.
+    parser.add_argument('--raw',action='store_true',help='Subscribe camera/color/image_raw (sensor_msgs/Image) instead of its /compressed (Isaac Sim)')
     args,ros_args=parser.parse_known_args()
     if args.hz<=0 or (args.execute and not args.policy):parser.error('Check --hz and --execute')
     policy=None; out=None
@@ -78,9 +82,7 @@ def main():
         twist=odom.twist.twist
         state=np.array([twist.linear.x,twist.angular.z,*[q[k] for k in JOINTS]])
         if not np.isfinite(state).all():return
-        if im.encoding not in ('rgb8','bgr8'):raise ValueError(f'Unsupported RGB encoding {im.encoding}')
-        rgb=np.frombuffer(im.data,np.uint8).reshape(im.height,im.step)[:,:im.width*3].reshape(im.height,im.width,3)
-        image=PILImage.fromarray(rgb if im.encoding=='rgb8' else rgb[:,:,::-1])
+        image=PILImage.fromarray(raw_rgb(im) if args.raw else compressed_rgb(im))
         if out:
             target=latest(base_history,t,.5,[0.,0.])+[latest(joint_history[k],t,np.inf,q[k]) for k in JOINTS]
             if not np.isfinite(target).all():return
@@ -110,12 +112,18 @@ def main():
             if trace:
                 trace.write(json.dumps(dict(time=t,state=state.tolist(),predicted=action.tolist(),applied=sent,inference_s=latency,stamp_age_s=age))+'\n')
         count+=1;last=t
+    camera=(Image,'camera/color/image_raw') if args.raw else (CompressedImage,'camera/color/image_raw/compressed')
+    node.get_logger().info(f'Camera input: {camera[1]} ({camera[0].__name__})')
     subs=[message_filters.Subscriber(node,typ,topic,qos_profile=qos_profile_sensor_data) for typ,topic in
-          [(Image,'camera/color/image_raw'),(JointState,'joint_states'),(Odometry,'odom')]]
+          [camera,(JointState,'joint_states'),(Odometry,'odom')]]
     sync=message_filters.ApproximateTimeSynchronizer(subs,queue_size=15,slop=.10)
     sync.registerCallback(sample)
+    started=time.monotonic(); warned=False
     try:
-        while rclpy.ok() and (not args.frames or count<args.frames):rclpy.spin_once(node,timeout_sec=.5)
+        while rclpy.ok() and (not args.frames or count<args.frames):
+            rclpy.spin_once(node,timeout_sec=.5)
+            if not count and not warned and time.monotonic()-started>15:
+                warned=True;node.get_logger().warning(f'No synchronized frames after 15 s on {camera[1]}'+('' if args.raw else ' (Isaac Sim has no /compressed: use --raw)'))
     except KeyboardInterrupt:
         pass
     finally:

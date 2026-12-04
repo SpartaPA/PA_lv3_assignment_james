@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "analysis"))
 from grip_check import finger_gap, gripper_range  # noqa: E402
 from urdf_kin import Robot, rpy_matrix  # noqa: E402
 
-DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "turtlebot3_manipulation_wrist_d435.urdf")
+DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "recycle_bot.urdf")
 MISSION_YAML = os.path.join(ROOT, "ros2", "recycle_mission", "config", "mission.yaml")
 MISSION_HPP = os.path.join(ROOT, "ros2", "recycle_mission", "include", "recycle_mission", "mission_params.hpp")
 PERCEPTION_YAML = os.path.join(ROOT, "ros2", "recycle_perception", "config", "perception.yaml")
@@ -334,11 +334,26 @@ def wrist_mount(cam: dict, robot: Robot) -> np.ndarray | None:
     return np.linalg.inv(base_wrist) @ base_cam
 
 
-def wrist_point(sample: dict, mount: np.ndarray, robot: Robot) -> np.ndarray:
-    """손목 카메라 원값(광학 프레임, mm) + 그때 관절값 → base_footprint 위치 [m]."""
+def wrist_point(sample: dict, mount: np.ndarray, robot: Robot, optical: np.ndarray | None = None) -> np.ndarray:
+    """손목 카메라 원값(광학 프레임, mm) + 그때 관절값 → base_footprint 위치 [m].
+
+    optical: link5 → 광학 프레임 4x4. 없으면 mount(link5 → camera_link) 에 ROS 카메라 관례 회전을 붙인다.
+    """
     base_wrist = robot.fk("base_footprint", WRIST_LINK, _arm_q(sample["joints"]))
     p = np.append(np.array(sample["cam_mm"], dtype=float) / 1000, 1.0)
-    return (base_wrist @ mount @ _optical_from_camera_link() @ p)[:3]
+    if optical is None:
+        optical = mount @ _optical_from_camera_link()
+    return (base_wrist @ optical @ p)[:3]
+
+
+def urdf_wrist_optical(robot: Robot, frame: str) -> np.ndarray | None:
+    """URDF 의 link5 → 손목 카메라 광학 프레임 (렌즈 실측이 비었을 때 depth_samples 판정에 쓴다)."""
+    if not _urdf_has_wrist_camera(robot):
+        return None
+    try:
+        return robot.fk(WRIST_LINK, frame)
+    except Exception:  # noqa: BLE001 — 그 프레임이 없는 URDF
+        return None
 
 
 def _xyz_rpy(t: np.ndarray) -> tuple[list[float], list[float]]:
@@ -376,7 +391,8 @@ def check_wrist_camera(m: dict, c: CodeValues, rows: list[Row]) -> None:
     mount = wrist_mount(cam, c.robot)
     if mount is None:
         rows.append(Row(g, "장착 위치 (link5 기준)", "-", "", MISSING,
-                        "ref_joints(measure_ros.py joints) + lens_x/y/z_mm + pitch_down_deg"))
+                        "ref_joints(measure_ros.py joints) + lens_x/y/z_mm + pitch_down_deg "
+                        "(URDF 에 손목 카메라가 있으면 depth_samples 로 대신 검증 가능)"))
     else:
         xyz, rpy = _xyz_rpy(mount)
         text = f"xyz {' '.join(f'{v:.4f}' for v in xyz)} rpy {' '.join(f'{v:.3f}' for v in rpy)}"
@@ -394,18 +410,23 @@ def check_wrist_camera(m: dict, c: CodeValues, rows: list[Row]) -> None:
     if not samples:
         rows.append(Row(g, "위치 오차 (줄자 vs point)", "-", "", MISSING,
                         "measure_ros.py point, 바닥 물체 3곳 이상"))
-    elif mount is None:
-        rows.append(Row(g, f"위치 오차 ({len(samples)}점)", "-", "", MISSING, "장착 위치를 먼저 채워야 계산됨"))
     else:
+        # 렌즈 실측(장착 위치)이 비어 있으면 URDF 의 카메라 위치로 판정 — 카메라→로봇 좌표 전체를 줄자로 바로 검증
+        optical = None if mount is not None else urdf_wrist_optical(c.robot, samples[0].get("frame", ""))
+        if mount is None and optical is None:
+            rows.append(Row(g, f"위치 오차 ({len(samples)}점)", "-", "", MISSING, "장착 위치를 먼저 채워야 계산됨"))
+            return
         errs = []
         for s in samples:
-            p = wrist_point(s, mount, c.robot)
+            p = wrist_point(s, mount, c.robot, optical)
             errs.append(math.hypot(p[0] * 1000 - s["tape_x_mm"], p[1] * 1000 - s["tape_y_mm"]) / 1000)
         worst = max(errs)
         verdict = OK if worst <= 0.02 else (DIFF if worst <= 0.04 else DANGER)
-        rows.append(Row(g, f"위치 오차 ({len(samples)}점)", f"평균 {mm(statistics.mean(errs))}, 최대 {mm(worst)}",
+        basis = ", URDF 카메라 위치" if optical is not None else ""
+        rows.append(Row(g, f"위치 오차 ({len(samples)}점{basis})", f"평균 {mm(statistics.mean(errs))}, 최대 {mm(worst)}",
                         "≤ 20 mm 목표", verdict,
-                        "장착 위치 실측과 카메라 원값이 서로 맞음" if verdict == OK else
+                        ("URDF 카메라 위치와 카메라 원값이 줄자와 맞음" if optical is not None else
+                         "장착 위치 실측과 카메라 원값이 서로 맞음") if verdict == OK else
                         "렌즈 위치·숙인 각을 다시 재거나, 카메라가 옆으로 돌아가 붙었는지 확인"))
 
 

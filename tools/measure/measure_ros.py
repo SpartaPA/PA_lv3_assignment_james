@@ -28,7 +28,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "analysis"))
-DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "turtlebot3_manipulation_wrist_d435.urdf")
+DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "recycle_bot.urdf")
 
 
 # ---------------------------------------------------------------- ROS 없이 테스트하는 계산
@@ -271,7 +271,7 @@ def cmd_point(a) -> int:
     print("물체를 줄자로 잰 자리에 두고, 화면 해당 픽셀이 물체 앞면 가운데에 오게 하세요 (rqt_image_view 로 확인).")
     pts, cams, joints, last_stamp, frame, tf_err = [], [], [], None, "", None
     end = time.time() + 30
-    while len(pts) < a.frames and time.time() < end:
+    while len(cams) < a.frames and time.time() < end:  # TF 실패해도 원값 프레임 수로 끝낸다
         msg = r.get("depth")
         if msg is None or msg.header.stamp == last_stamp:
             time.sleep(0.05)
@@ -371,7 +371,7 @@ def cmd_odom(a) -> int:
         r.close()
         return 1
     print("이 도구는 로봇을 움직이지 않습니다. 다른 터미널에서 텔레옵(Gate 경유)으로 움직이세요:")
-    print("  ros2 run turtlebot3_manipulation_bringup teleop")
+    print("  ros2 run recycle_bringup teleop")
     print("직진: 바닥 테이프 시작선에 차체 앞 모서리를 맞추고 1 m 이상 곧게. 회전: 제자리 360°.\n")
     lines = {"straight": [], "rotation": []}
     try:

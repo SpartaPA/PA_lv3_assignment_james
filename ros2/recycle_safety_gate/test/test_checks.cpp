@@ -284,8 +284,9 @@ TEST_F(Arm, AcceptsHome)
 TEST_F(Arm, RejectsPathThroughFloorBetweenSafeWaypoints)
 {
   // 두 자세는 모든 점(손가락 윤곽 포함)이 바닥 위 3 cm 이상이고 충돌도 없지만,
-  // 관절 보간 중간에 tip 이 바닥 아래(약 -0.038 m)로 내려간다 (가는 길에 먼저 걸리는 것도 바닥)
-  const std::vector<double> a{1.5, 1.3, -0.25, -0.95}, b{1.5, 0.85, 1.25, 1.6};
+  // 관절 보간 중간에 tip 이 바닥 아래(약 -0.05 m)로 내려간다 (가는 길에 먼저 걸리는 것도 바닥)
+  // b 의 joint3 은 1.25 → 1.55: 1.25 면 손끝이 차체 쪽을 볼 때 손목 D435 가 차체 상자 안 (z 0.097, 상자 위 0.104)
+  const std::vector<double> a{1.5, 1.3, -0.25, -0.95}, b{1.5, 0.85, 1.55, 1.6};
   const JointValues qa{{"joint1", a[0]}, {"joint2", a[1]}, {"joint3", a[2]}, {"joint4", a[3]}};
   const JointValues qb{{"joint1", b[0]}, {"joint2", b[1]}, {"joint3", b[2]}, {"joint4", b[3]}};
   for (const auto * q : {&qa, &qb}) {

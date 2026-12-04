@@ -6,7 +6,7 @@
 #   {value: X, source: "..."}             설정 파일에서 찾은 값 또는 팀 리뷰에서 정한 값 (출처 표시)
 #   {value: TBD, proposed: X, ...}        팀이 정할 값. 판정은 proposed 로 계산하고 결과에 provisional 표시
 # 출처 약어:
-#   nav2.yaml  = ros2/turtlebot3_manipulation_bringup/config/nav2.yaml (저장소 안)
+#   nav2.yaml  = ros2/recycle_bringup/config/nav2.yaml (저장소 안)
 #   nav.launch = ros2/recycle_bringup/launch/navigation.launch.py
 #   리뷰       = 2026-12-02 팀 리뷰 (Safety Reviewer · Devil's Advocate) 결정
 
@@ -17,8 +17,8 @@ expected_ros_domain_id: 11 # 실물 팀 DOMAIN (다르면 경고하고 run.yaml 
 #    env: real 이면 연습 회차도 이 파일이 있어야 하고 source: slam 이어야 한다 (--allow-synthetic 은 연습만, 경고 후 기록).
 #    maps/project3.yaml 은 sim/make_map.py 가 에셋 좌표로 그린 지도 (SLAM 아님).
 map:
-  yaml_path: ""            # [TBD] navigation.launch.py map:= 에 준 실물 SLAM 지도
-  source: TBD              # slam | synthetic
+  yaml_path: "ros2/recycle_navigation/config/real/map/arena_slam.yaml"  # 실물 SLAM 지도 (2026-12-02, 저장소 루트 기준)
+  source: slam             # slam | synthetic
 
 # ── 주행 구간 (map 좌표, m · rad) [TBD — 실물 SLAM 지도에서 정한다]
 start_pose: {x: TBD, y: TBD, yaw: TBD}
@@ -50,7 +50,7 @@ footprint:
   source: "nav2.yaml local_costmap/global_costmap footprint (팔 접은 상태)"
 
 # ── LiDAR 위치 (base_link → base_scan). 스캔 점을 base_link 로 옮길 때
-lidar_offset: {x: -0.024, y: 0.0, yaw: 0.0, source: "models/robot/turtlebot3_manipulation_wrist_d435.urdf scan_joint"}
+lidar_offset: {x: -0.024, y: 0.0, yaw: 0.0, source: "models/robot/recycle_bot.urdf scan_joint"}
 
 # ── 기록 토픽. 바퀴 명령 단계: controller/behavior → /cmd_vel_nav → velocity_smoother → /cmd_vel_smoothed
 #    → collision_monitor → /cmd_vel → Safety Gate → /safety/cmd_vel_out

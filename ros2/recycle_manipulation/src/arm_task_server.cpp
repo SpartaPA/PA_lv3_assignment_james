@@ -1,4 +1,5 @@
 // ArmTask 액션 서버. 궤적은 모두 Safety Gate 의 액션(/safety/arm, /safety/gripper)으로만 보낸다.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -50,14 +51,23 @@ public:
     c.tip_floor_clearance = declare_parameter("tip_floor_clearance", c.tip_floor_clearance);
     c.finger_floor_clearance = declare_parameter("finger_floor_clearance", c.finger_floor_clearance);
     c.finger_keepout_margin = declare_parameter("finger_keepout_margin", c.finger_keepout_margin);
+    c.wrist_floor_clearance = declare_parameter("wrist_floor_clearance", c.wrist_floor_clearance);
+    c.wrist_keepout_margin = declare_parameter("wrist_keepout_margin", c.wrist_keepout_margin);
     c.segment_step = declare_parameter("segment_step", c.segment_step);
     c.keepout_links = declare_parameter("keepout_links", c.keepout_links);
     c.keepout_margin = declare_parameter("keepout_margin", c.keepout_margin);
+    // start_from_pregrasp (VLA 접근 뒤) 허용 오차. 값은 manipulation.yaml
+    pregrasp_start_.tolerance = declare_parameter("pregrasp_start_tolerance", pregrasp_start_.tolerance);
+    pregrasp_start_.max_axis_err = declare_parameter("pregrasp_start_max_axis_err_deg", 20.0) * M_PI / 180.0;
+    pregrasp_start_.max_joint_step = declare_parameter("pregrasp_align_max_joint_step",
+      pregrasp_start_.max_joint_step);
     base_frame_ = declare_parameter("base_frame", std::string("base_footprint"));
     open_position_ = declare_parameter("gripper.open_position", std::nan(""));
     close_position_ = declare_parameter("gripper.close_position", std::nan(""));
     gripper_time_ = declare_parameter("gripper.time", 1.5);
     empty_threshold_ = declare_parameter("gripper.empty_threshold", 0.004);
+    // 빈손으로 끝까지 닫았을 때 실제로 멈추는 위치 (실측). 없으면 URDF 하한 — 실물은 하한까지 못 닫혀 빈손을 못 알아볼 수 있다
+    empty_closed_position_ = declare_parameter("gripper.empty_closed_position", std::nan(""));
     width_tolerance_ = declare_parameter("gripper.width_tolerance", 0.008);  // 손가락 패드 두께 미실측 (todo #6)
     holding_ = HoldingTracker(static_cast<int>(declare_parameter("holding_debounce", 3)));
     joint_state_timeout_ = declare_parameter("holding_joint_state_timeout", 0.5);
@@ -128,7 +138,7 @@ private:
       const auto & g = model_->joint("gripper_left_joint");
       if (std::isnan(open_position_)) {open_position_ = *g.upper - 0.001;}
       if (std::isnan(close_position_)) {close_position_ = *g.lower + 0.001;}
-      gripper_lower_ = *g.lower;
+      gripper_lower_ = std::isnan(empty_closed_position_) ? *g.lower : std::max(*g.lower, empty_closed_position_);
       recycle_kinematics::JointValues carry;
       for (size_t i = 0; i < kArmJoints.size(); ++i) {
         carry[kArmJoints[i]] = config_.carry[i];
@@ -319,16 +329,17 @@ private:
       return done(false, "알 수 없는 task: " + goal->task);
     }
 
-    if (goal->task == ArmTask::Goal::PICK && goal->grasp_depth_m > 0.0) {
-      // 물체를 손가락 안쪽 깊이 넣는다: EE 목표를 접근 방향(joint1 축에서 바깥, 아래로 pitch)으로 민다
-      const Eigen::Vector3d j1 = planner_->kinematics().joint1_origin();
-      Eigen::Vector2d radial(target.x() - j1.x(), target.y() - j1.y());
-      radial = radial.norm() > 1e-6 ? radial.normalized() : Eigen::Vector2d(1, 0);
-      target += goal->grasp_depth_m * Eigen::Vector3d(radial.x() * std::cos(pitch), radial.y() * std::cos(pitch),
-        -std::sin(pitch));
+    if (goal->task == ArmTask::Goal::PICK) {
+      // 물체를 손가락 안쪽 깊이 넣는다 (mission VLA 접근 목표도 같은 함수로 계산)
+      target = planner_->grasp_point(target, pitch, goal->grasp_depth_m);
     }
-    const Plan plan = goal->task == ArmTask::Goal::PICK ?
-      planner_->plan_pick(*q, target, pitch) : planner_->plan_place(*q, target, pitch);
+    if (goal->task != ArmTask::Goal::PICK && goal->start_from_pregrasp) {
+      return done(false, "start_from_pregrasp 는 pick 에만");
+    }
+    const Plan plan = goal->task != ArmTask::Goal::PICK ? planner_->plan_place(*q, target, pitch) :
+      goal->start_from_pregrasp ?
+      planner_->plan_pick_from_pregrasp(*q, target, pitch, pregrasp_start_) :
+      planner_->plan_pick(*q, target, pitch);
     if (!plan.ok()) {
       return done(false, plan.error);
     }
@@ -458,9 +469,10 @@ private:
 
   PlannerConfig config_;
   std::string base_frame_;
-  double open_position_, close_position_, gripper_time_, empty_threshold_, gripper_lower_ = -0.01;
+  double open_position_, close_position_, gripper_time_, empty_threshold_, empty_closed_position_, gripper_lower_ = -0.01;
   double width_tolerance_ = 0.008;
   double joint_state_timeout_ = 0.5;
+  PregraspStart pregrasp_start_;  // start_from_pregrasp 허용 범위 (manipulation.yaml)
   HoldingTracker holding_;  // mutex_ 로 보호
   rclcpp::Time gripper_stamp_;  // 마지막으로 gripper_left_joint 를 받은 시각 (노드 시계)
   bool gripper_seen_ = false;

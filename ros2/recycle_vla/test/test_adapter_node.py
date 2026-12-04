@@ -27,7 +27,7 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from recycle_interfaces.msg import MissionStatus, VlaResult
 from recycle_interfaces.srv import VlaEnable
-from sensor_msgs.msg import JointState
+from sensor_msgs.msg import CompressedImage, JointState
 from std_msgs.msg import Bool, String
 from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory
@@ -69,6 +69,7 @@ class Harness(Node):
         self.js_pub = self.create_publisher(JointState, '/joint_states', 10)
         self.create_timer(0.05, self._joints, callback_group=cb)
         self.action_pub = self.create_publisher(JointState, '/learning/predicted_action', 10)
+        self.image_pub = self.create_publisher(CompressedImage, '/camera/color/image_raw/compressed', 10)
         self.estop_pub = self.create_publisher(Bool, '/safety/estop', 10)
         self.decisions, self.results = [], []
         self.create_subscription(String, '/vla/decision', lambda m: self.decisions.append(json.loads(m.data)), 50,
@@ -115,10 +116,10 @@ class Harness(Node):
             req.pregrasp_target.x, req.pregrasp_target.y, req.pregrasp_target.z = map(float, target)
         return self.call(self.enable_cli, req)
 
-    def predict(self, joints, gripper=0.015, base=(0.0, 0.0), offset=0.0):
+    def predict(self, joints, gripper=0.015, base=(0.0, 0.0), offset=0.0, stamp=None):
         msg = JointState()
         t = self.get_clock().now().nanoseconds + int(offset * 1e9)
-        msg.header.stamp = Time(sec=t // 10**9, nanosec=t % 10**9)
+        msg.header.stamp = stamp or Time(sec=t // 10**9, nanosec=t % 10**9)
         msg.name = NAMES
         msg.position = [float(base[0]), float(base[1]), *map(float, joints), float(gripper)]
         self.action_pub.publish(msg)
@@ -182,7 +183,8 @@ def env():
     gate_exe = os.path.join(get_package_prefix('recycle_safety_gate'), 'lib/recycle_safety_gate/safety_gate')
     gate = start([gate_exe, '--ros-args', '-p', 'stream.enabled:=false'])
     adapter = start([os.environ['ADAPTER_EXE'], '--ros-args', '-p', f'log_dir:={log_dir}',
-                     '-p', 'max_consecutive_rejects:=3', '-p', 'save_images:=false'])
+                     '-p', 'max_consecutive_rejects:=3',
+                     '-p', 'save_images:=true', '-p', 'use_compressed:=true'])  # 실물 기본 (compressed:=auto)
     try:
         assert h.enable_cli.wait_for_service(timeout_sec=15.0)
         # Gate 가 robot_description·joint_states 를 받을 때까지 창 열기가 거부될 수 있다
@@ -248,6 +250,31 @@ def test_in_range_step_goes_through_gate(env):
     assert any(m['seq'] == sent[0]['seq'] and m['verdict'] == 'accept' and m['source'] == 'action'
                and m['source_stamp_sec'] == sent[0]['image_stamp_sec']
                and m['source_stamp_nanosec'] == sent[0]['image_stamp_nanosec'] for m in matched), matched
+
+
+def test_compressed_image_saved_as_jpeg(env):
+    """실물 기본 use_compressed: 첫 걸음과 같은 stamp 의 /compressed 영상을 받은 JPEG 바이트 그대로 저장한다."""
+    h, _ = env
+    h.goals.clear()
+    r = h.enable(run_id='image_run')
+    assert r.success, r.message
+    t = h.get_clock().now().nanoseconds
+    stamp = Time(sec=t // 10**9, nanosec=t % 10**9)
+    jpeg = b'\xff\xd8\xff\xe0' + bytes(range(256)) * 4 + b'\xff\xd9'   # 내용은 보지 않고 그대로 쓴다
+    img = CompressedImage(format='rgb8; jpeg compressed bgr8', data=jpeg)
+    img.header.stamp = stamp
+    h.image_pub.publish(img)
+    time.sleep(0.3)
+    h.predict([0.3, -1.0, 0.7, 0.3], stamp=stamp)
+    assert wait_for(lambda: h.step_of(stamp) is not None, 5.0)
+    step = h.step_of(stamp)
+    assert step['verdict'] == 'accept', step
+    assert step.get('image', '').endswith('/vla_images/image_run/seq%d.jpg' % step['seq']), step
+    with open(step['image'], 'rb') as f:
+        assert f.read() == jpeg
+    assert wait_for(lambda: any(d['type'] == 'gate' and d.get('run_id') == 'image_run'
+                                and d['gate_verdict'] == 'done' for d in h.decisions), 5.0)
+    assert h.enable(on=False).success
 
 
 def run_recompute(lines, tmp_name):
@@ -464,12 +491,30 @@ def test_instruction(env):
 def test_refuse_when_policy_publishes_commands(env):
     """ros_policy 가 --execute (또는 remap 없이) 로 떠서 명령 토픽에 발행자로 있으면 창을 열지 않는다."""
     h, _ = env
+    topic = '/arm_controller/joint_trajectory'
     policy = Node('waffle_learning')
-    policy.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 1)
+    policy.create_publisher(JointTrajectory, topic, 1)
     try:
+        # 그래프 탐색은 비동기: 발행자는 먼저 보이고 노드 이름은 늦게 올 수 있다 (_NODE_NAME_UNKNOWN_).
+        # 고정 대기 대신 기한까지 하네스 쪽 그래프에 이름이 보일 때까지 기다린다
+        assert wait_for(lambda: any(i.node_name == 'waffle_learning'
+                                    for i in h.get_publishers_info_by_topic(topic)), 10.0, 0.1), \
+            '하네스 그래프에 waffle_learning 발행자가 보이지 않음'
+        # 어댑터 그래프도 따로 늦을 수 있다. 이름 미확정 동안은 거부(이름 미확정 사유)여야 하고, 확정되면 이름으로 거부.
+        # 탐색이 아예 늦어 창이 열리면 닫고 다시 (최종 판정은 이름이 담긴 거부)
         last = []
-        assert wait_for(lambda: last.append(h.enable(run_id='policy_on')) or not last[-1].success, 5.0, 0.3)
-        assert 'waffle_learning' in last[-1].message, last[-1].message
+
+        def refused_by_name():
+            r = h.enable(run_id='policy_on')
+            last.append(r)
+            if r.success:
+                h.enable(on=False)
+                return False
+            return 'waffle_learning' in r.message
+
+        assert wait_for(refused_by_name, 10.0, 0.3), last[-1].message
+        for r in last:
+            assert r.success or '허용되지 않은 발행자' in r.message, r.message
     finally:
         policy.destroy_node()
         h.enable(on=False)

@@ -7,7 +7,8 @@
 //
 // 판정 (범위 밖 값을 잘라서 보내지 않는다 — 거부하고 기록):
 //   1) 창이 닫혀 있으면 window_closed (기록만)
-//   2) 형식: 이름 7 개가 NAMES 와 같은 순서 (비어 있으면 거부), 모두 유한, 관측 나이 [-future_tolerance, max_stamp_age)
+//   2) 형식: 이름 7 개가 NAMES 와 같은 순서 (비어 있으면 거부), 모두 유한, 관측 나이 [-future_tolerance, max_stamp_age),
+//      이 창에서 직전에 판정한 관측보다 stamp 가 뒤 (같거나 이전 = 중복·역순 → 거부)
 //   3) 성분별 판정
 //      - 바퀴: 0 이 아니면 rejected (base_not_allowed_in_<role>), 0 이면 ignored. 어느 쪽이든 보내지 않음
 //      - 그리퍼: 역할에 없으면 보내지 않음. 접근(approach) 중 닫기 후보는 rejected (열림 유지)
@@ -103,6 +104,7 @@ struct DecisionInput
   double joint_state_age = 1e9;              // s
   std::optional<Eigen::Vector3d> pregrasp;   // pre-grasp 목표 (kin.base() = base_footprint 기준)
   double pos_tolerance = 0.015;              // m
+  std::optional<double> last_stamp;          // s, 이 창에서 직전에 판정한 관측 stamp (없으면 검사 안 함)
 };
 
 // arm / gripper: Gate 와 같은 파라미터로 만든 검사기. kin: FK (바닥·overshoot). nullptr 이면 거부

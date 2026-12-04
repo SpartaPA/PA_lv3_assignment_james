@@ -128,9 +128,10 @@ mission_manager:
       # 로봇(base_footprint) 이 다각형 밖이면 좌표계가 지도와 안 맞는 것으로 보고 보류 (arena_map_mismatch).
       arena:
         enabled: true
-        # [임시값] 경기장 안쪽 경계 [x0, y0, x1, y1, ...] (map, m). 시뮬레이션 에셋 OUTER_C (4.434 × 6.334 m,
-        # sim/p3_assets.py arena()) 그대로이며 실물 경기장 실측 전이다. SLAM 지도가 나오면 지도 기준으로 바꾼다.
-        polygon: [0.0, 0.0, 4.434, 0.0, 4.434, 6.334, 0.0, 6.334]
+        # 경기장 경계 [x0, y0, x1, y1, ...] (map, m) = 실물 SLAM 지도 (recycle_navigation config/real/map/arena_slam.yaml)
+        # 외벽 점들을 감싸는 최소 회전 사각형 (2.28 × 1.93 m, 2.8° 기울어짐). 지도를 다시 만들면 같이 바꾼다.
+        # 이전 [임시값]: 시뮬레이션 에셋 OUTER_C [0,0, 4.434,0, 4.434,6.334, 0,6.334] — Isaac 은 sim/make_mission_params.py 가 덮어씀
+        polygon: [-2.186, -0.755, 0.093, -0.644, -0.001, 1.282, -2.280, 1.170]
         margin_m: 0.05           # [임시값] 경계 밖으로 이 거리까지는 남긴다 (벽 두께·위치 오차)
         # [임시값] 요청 종류 후보가 경계 밖 margin_m ~ conflict_band_m 에서 빠지면 진짜일 수 있어 보류 (filter_conflict)
         conflict_band_m: 0.15
@@ -139,6 +140,39 @@ mission_manager:
         enabled: false
         min_z_m: -0.05
         max_z_m: 0.20            # [임시값] 세운 페트 0.21 m 의 중심 ≈ 0.105 m + 여유
+
+    # VLA 접근 (docs/mission_spec_v1.md §7 6단계·§8-1). PICK 직전에 /vla/enable 로 접근 창을 열고 /vla/result 를 기다린다.
+    # reached → (팔이 멈춘 뒤) PICK 은 pre-grasp 에서 바로 내려감 (ArmTask start_from_pregrasp). pre-grasp 목표는
+    # arm_task_server 와 같은 계산 (pregrasp_offset·관절 여유 등은 회차마다 /arm_task_server 파라미터 = manipulation.yaml 에서 읽음).
+    # 평가 회차(run_kind eval)는 이 값과 상관없이 켠다 (발제: 실물 VLA 필수) — /vla/enable 이 없으면 시작 거부.
+    # 연습 회차는 이 값을 따른다 (true 인데 /vla/enable 이 없으면 시작 때 경고). sim/run.sh 는 VLA_APPROACH=1 일 때 true
+    use_vla_approach: false
+    # 연습 회차에서 VLA 가 실패하면 계산 접근으로 대신할지. 대신하면 개입(kind vla_fallback)으로 기록 → 자율 성공 아님.
+    # 평가 회차는 이 값과 상관없이 대신하지 않는다 (사이클 실패, fail_stage APPROACH_VLA)
+    vla_fallback_in_practice: false
+    vla_approach:
+      enable_service: /vla/enable
+      result_topic: /vla/result
+      status_topic: /safety/status     # 창 뒤 멈춤 확인: arm_busy
+      joint_states_topic: /joint_states
+      role: approach               # 실물은 approach 만 (vla_adapter.yaml real_robot_roles)
+      # VLA 실행기 지시문. upstream 정책은 pick_and_place 단일 작업이다 — 무엇을 집을지는 VLM 대상 선택과 pre-grasp 목표가 정한다.
+      # 어댑터가 ros_policy --instruction 과 다르면 창을 거부한다. "" 이면 회차 지시 원문을 보낸다. 둘 다 기록 줄에 남김
+      instruction: pick_and_place
+      timeout_s: 20.0              # 창 하나 시간 (spec 접근 ≤ 20 s)
+      pos_tolerance_m: 0.015       # 완료 오차 (spec ≤ 15 mm). 실제 끝 오차는 기록 줄 final_ee_error_m·ee_error_after_settle_m
+      max_attempts: 2              # timeout 이면 관측 자세로 돌린 뒤 한 번 더 (spec §7·§12). 거부·멈춤은 다시 열지 않음
+      retry_arm_task: home         # 재시도 전 관측 자세 = ArmTask home | carry
+      result_grace_s: 10.0         # 창 시간 + 이만큼 지나도 /vla/result 가 없으면 창을 닫고 no_result
+      enable_response_timeout_s: 5.0  # 넘으면 닫기를 보내고 실패 (늦게 열린 창도 닫음)
+      tf_max_age_s: 0.5            # PICK 목표 → base TF 가 이보다 오래되면 target_error
+      param_fetch_timeout_s: 5.0   # /arm_task_server 파라미터 응답 대기 (넘으면 다시 요청)
+      arm_server_node: /arm_task_server
+      # 창이 닫힌 뒤 다음 팔 명령(PICK·HOME) 전에: Gate arm_busy=false 이고 팔 관절 |속도| ≤ 상한이 hold 동안.
+      # 시간 안에 안 되면 팔 명령을 보내지 않고 실패 (RECOVER 도 HOME 없이 정지). 실물 속도 잡음 미실측
+      settle_timeout_s: 10.0
+      settle_max_joint_velocity: 0.05   # rad/s
+      settle_hold_s: 0.3
 
     # 시작 시 grasp_cell 검사 (/robot_description, recycle_kinematics)
     check_grasp_ik: true
@@ -149,6 +183,8 @@ mission_manager:
     tip_floor_clearance_m: 0.02
     finger_floor_clearance_m: 0.005
     finger_keepout_margin_m: 0.01
+    wrist_floor_clearance_m: 0.01  # 손목 D435·브라켓 윤곽 (safety_gate.yaml arm.wrist_*)
+    wrist_keepout_margin_m: 0.01
     segment_step_m: 0.01
     ik_limit_margin_rad: 0.06      # arm_task_server limit_margin 과 같게
     grasp_check_tolerance_m: 0.01  # cell ±1 cm 도 IK 가능해야 통과
@@ -164,24 +200,25 @@ mission_manager:
     can:
       grasp_cell: [-0.06, 0.23]
       approach_pitch_deg: 90.0     # 위에서 (누운 캔)
-      grasp_height_m: 0.033
-      grasp_width_m: 0.066
+      grasp_height_m: 0.025        # 누운 캔 중심 = 반지름 (실측 코카콜라 250 ml 지름 50, 이전 0.033)
+      grasp_width_m: 0.050         # 실측 지름 (이전 0.066, 355 ml 가정)
       grasp_inward_m: 0.0
-      object_length_m: 0.122
+      object_length_m: 0.130       # 실측 높이 (이전 0.122)
       place_pose: drop
     pet:
       grasp_cell: [-0.06, 0.27]
       approach_pitch_deg: 90.0     # 위에서 (누운 페트 몸통)
-      grasp_height_m: 0.033
-      grasp_width_m: 0.065
-      grasp_inward_m: 0.04         # 중심에서 4 cm 안쪽 (팔이 닿는 y ≈ 0.19~0.24)
-      object_length_m: 0.205
+      grasp_height_m: 0.024        # 누운 몸통 중심 = 반지름 (실측 몬스터볼 소다 220 ml 몸통 48, 이전 0.033)
+      grasp_width_m: 0.048         # 실측 몸통 지름 (이전 0.065, 500 ml 가정)
+      grasp_inward_m: 0.04         # 중심에서 4 cm 안쪽 (팔이 닿는 y ≈ 0.19~0.24). 500 ml(205) 기준 값, 실물(170) 로 재확인 필요
+      object_length_m: 0.170       # 실측 전체 높이 (이전 0.205)
       place_pose: drop
     carton:
       grasp_cell: [-0.06, 0.225]
       approach_pitch_deg: 90.0     # 위에서 (누운 우유팩)
-      grasp_height_m: 0.030
-      grasp_width_m: 0.060
+      grasp_height_m: 0.022        # 넓은 면(45)으로 누운 팩 (실측 초코에몽 190 ml 45x33x120, 이전 0.030). 중심(두께/2 = 16.5 mm) 은
+                                   # 손끝 바닥 여유(tip_floor_clearance 0.020) 아래라 못 집음 → 두께 33 mm 안의 22 mm 높이에서 잡음
+      grasp_width_m: 0.045         # 실측 폭 (이전 0.060, 200 ml 가정)
       grasp_inward_m: 0.0
-      object_length_m: 0.10
+      object_length_m: 0.120       # 실측 높이 (이전 0.10)
       place_pose: drop
