@@ -128,9 +128,10 @@ mission_manager:
       # 로봇(base_footprint) 이 다각형 밖이면 좌표계가 지도와 안 맞는 것으로 보고 보류 (arena_map_mismatch).
       arena:
         enabled: true
-        # [임시값] 경기장 안쪽 경계 [x0, y0, x1, y1, ...] (map, m). 시뮬레이션 에셋 OUTER_C (4.434 × 6.334 m,
-        # sim/p3_assets.py arena()) 그대로이며 실물 경기장 실측 전이다. SLAM 지도가 나오면 지도 기준으로 바꾼다.
-        polygon: [0.0, 0.0, 4.434, 0.0, 4.434, 6.334, 0.0, 6.334]
+        # 경기장 경계 [x0, y0, x1, y1, ...] (map, m) = 실물 SLAM 지도 (recycle_navigation config/real/map/arena_slam.yaml)
+        # 외벽 점들을 감싸는 최소 회전 사각형 (2.28 × 1.93 m, 2.8° 기울어짐). 지도를 다시 만들면 같이 바꾼다.
+        # 이전 [임시값]: 시뮬레이션 에셋 OUTER_C [0,0, 4.434,0, 4.434,6.334, 0,6.334] — Isaac 은 sim/make_mission_params.py 가 덮어씀
+        polygon: [-2.186, -0.755, 0.093, -0.644, -0.001, 1.282, -2.280, 1.170]
         margin_m: 0.05           # [임시값] 경계 밖으로 이 거리까지는 남긴다 (벽 두께·위치 오차)
         # [임시값] 요청 종류 후보가 경계 밖 margin_m ~ conflict_band_m 에서 빠지면 진짜일 수 있어 보류 (filter_conflict)
         conflict_band_m: 0.15

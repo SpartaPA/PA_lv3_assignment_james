@@ -1,0 +1,10 @@
+# 실물 경기장 SLAM 지도 (2026-12-02 21:26, slam_toolbox 탐사). 원본: models/arena/maps/auto_slam-20261202-212617.{pgm,yaml}
+# 외벽 약 2.28 × 1.93 m (발제 미로 기둥 중심 2.25 × 1.91 m 와 2~3 cm). 지도를 다시 만들면 이 파일과
+# recycle_mission/config/mission.yaml vlm_select.arena.polygon 을 같이 바꾼다.
+image: arena_slam.pgm
+mode: trinary
+resolution: 0.020
+origin: [-2.269, -0.758, 0]
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.196

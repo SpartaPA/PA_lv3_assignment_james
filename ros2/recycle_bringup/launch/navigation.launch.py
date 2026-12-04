@@ -4,8 +4,11 @@
   ros2 launch recycle_bringup navigation.launch.py use_sim_time:=true      # Isaac (sim/run.sh 가 사용)
 
 collision_monitor 출력 /cmd_vel 은 Safety Gate 가 받는다 (recycle_bringup/robot.launch.py).
-지도: maps/project3.yaml (sim/make_map.py 가 발제 에셋 좌표로 생성, map 원점 = 경기장 원점).
-AMCL 초기 자세는 시작 구역 (0.55, 0.55, 0) — 다르면 initial_pose 인자로.
+지도 (map 인자를 비우면):
+  실물   — 실물 SLAM 지도 (recycle_navigation config/real/map/arena_slam.yaml, 발제: SLAM 으로 만든 지도만 인정).
+           초기 자세 0 0 0 = SLAM 지도 원점. 다른 곳에 두면 initial_pose 인자나 RViz '2D Pose Estimate'
+           (recycle_navigation navigation.launch.py 는 auto_localize 로 스캔을 지도에 맞춰 찾는다)
+  Isaac  — maps/project3.yaml (sim/make_map.py 가 발제 에셋 좌표로 생성, map 원점 = 경기장 원점), 초기 자세 0.55 0.55 0
 """
 import sys
 from pathlib import Path
@@ -34,7 +37,10 @@ def start(context):
 
     vx_max, wz_max, ax_max, az_max = (lim('vx_max', 'max_linear'), lim('wz_max', 'max_angular'),
                                       lim('ax_max', 'max_linear_accel'), lim('az_max', 'nav_angular_accel'))
-    x, y, yaw = (float(v) for v in arg('initial_pose').split())
+    sim = arg('use_sim_time').lower() == 'true'
+    map_yaml = arg('map') or (str(Path(share('recycle_bringup')) / 'maps/project3.yaml') if sim else
+                              str(Path(share('recycle_navigation')) / 'config/real/map/arena_slam.yaml'))
+    x, y, yaw = (float(v) for v in (arg('initial_pose') or ('0.55 0.55 0.0' if sim else '0.0 0.0 0.0')).split())
     import math
     qz, qw = math.sin(yaw / 2), math.cos(yaw / 2)
     pose = ('{header: {frame_id: map}, pose: {pose: {position: {x: %f, y: %f}, orientation: {z: %f, w: %f}}, '
@@ -60,7 +66,7 @@ def start(context):
     return [
         IncludeLaunchDescription(PythonLaunchDescriptionSource(
             str(Path(share('nav2_bringup')) / 'launch/bringup_launch.py')), launch_arguments={
-                'map': arg('map'), 'use_sim_time': arg('use_sim_time'), 'params_file': params,
+                'map': map_yaml, 'use_sim_time': arg('use_sim_time'), 'params_file': params,
                 'autostart': 'true', 'use_keepout_zones': 'false', 'use_speed_zones': 'false',
             }.items()),
         # AMCL 이 뜬 뒤 초기 자세 (AMCL 은 /initialpose 를 구독)
@@ -72,11 +78,13 @@ def start(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('map', default_value=str(Path(share('recycle_bringup')) / 'maps/project3.yaml')),
+        DeclareLaunchArgument('map', default_value='',
+                              description='지도 yaml. 비우면 실물 = SLAM 지도, use_sim_time:=true = 에셋 지도 maps/project3.yaml'),
         DeclareLaunchArgument('params_file', default_value=str(
             Path(share('turtlebot3_manipulation_bringup')) / 'config/nav2.yaml')),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
-        DeclareLaunchArgument('initial_pose', default_value='0.55 0.55 0.0', description='x y yaw(rad), map 기준'),
+        DeclareLaunchArgument('initial_pose', default_value='',
+                              description='x y yaw(rad), map 기준. 비우면 실물 0 0 0 (SLAM 원점), Isaac 0.55 0.55 0'),
         DeclareLaunchArgument('footprint', default_value='[[-0.205,-0.16],[0.125,-0.16],[0.125,0.22],[-0.205,0.22]]',
                               description='base_link 기준 [m]. 왼쪽 0.22 = 옆 운반 자세의 팔·물체'),
         DeclareLaunchArgument('amcl_update_min_d', default_value='0.1', description='AMCL 갱신 이동 거리 [m]'),
