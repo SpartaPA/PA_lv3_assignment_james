@@ -36,7 +36,7 @@ def start(context):
              parameters=[clock, {'robot_description': ParameterValue(model, value_type=str)}],
              remappings=[('joint_states', 'joint_states_full')]),
         # gripper crank / rod angles from the finger position -> /joint_states_full (RSP and move_group read it)
-        Node(package='turtlebot3_manipulation_description', executable='gripper_linkage_state.py', parameters=[clock],
+        Node(package='turtlebot3_manipulation_description', executable='gripper_linkage_state', parameters=[clock],
              respawn=True),
         Node(package='controller_manager', executable='ros2_control_node', parameters=[clock, config]),
     ]

@@ -72,7 +72,7 @@ def start(context):
              parameters=[clock, {'robot_description': ParameterValue(model, value_type=str)}],
              remappings=[('joint_states', 'joint_states_full')]),
         # 그리퍼 크랭크·로드 각 (손가락 위치로 계산) → /joint_states_full (RSP 만 읽음, Gate·팔은 /joint_states 그대로)
-        Node(package='turtlebot3_manipulation_description', executable='gripper_linkage_state.py',
+        Node(package='turtlebot3_manipulation_description', executable='gripper_linkage_state',
              parameters=[clock], respawn=True),
         Node(package='controller_manager', executable='ros2_control_node', parameters=[clock, controller_config]),
         Node(package='recycle_safety_gate', executable='safety_gate', output='screen',
