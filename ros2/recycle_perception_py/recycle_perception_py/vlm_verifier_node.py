@@ -164,8 +164,56 @@ class VlmVerifier(Node):
         with self.lock:
             self.info = msg
 
+    # /recycle/vlm_check (REOBSERVE 의 종류 확인, mission use_vlm=true 일 때). 266c48b 에서 메서드만 지워져
+    # 서비스 등록이 없는 메서드를 가리켜 노드가 시작하자마자 죽던 것을 되살림
+    def on_check(self, request, response):
+        t0 = time.monotonic()
+        with self.lock:
+            self.seq += 1
+            seq, run_id, run_state = self.seq, self.run_id, self.run_state
+            instruction = self.instructions.get(run_id, '')
+        raw, reason, box, jpg, header = '', '', None, None, None
+        result, why = self.crop(request.position)
+        if result is None:
+            label, reason = 'error', why
+        else:
+            bgr, box, _, header = result
+            try:
+                jpg = self.encode(bgr)
+                raw = self.ask(jpg)
+                label, reason = vlm_core.parse_answer(raw)
+            except (urllib.error.URLError, OSError, RuntimeError, KeyError, ValueError) as e:
+                label, reason = 'error', f'Ollama 호출 실패: {e}'
+            if self.save_dir:
+                cv2.imwrite(os.path.join(self.save_dir, f'{time.strftime("%Y%m%d_%H%M%S")}_{request.class_name}_'
+                                         f'{label}.jpg'), bgr)
+        matched = label == request.class_name
+        response.answer = label
+        response.raw_output = raw
+        response.latency_s = time.monotonic() - t0
+        response.accepted = matched if self.enforce else True
+        response.message = reason if self.enforce else f'기록만 (enforce=false): {reason}'
+        if label == 'error':
+            response.accepted = False  # 판단 자체를 못 했으면 통과시키지 않는다 (mission 은 재시도)
+        image_stamp = header.stamp.sec + header.stamp.nanosec * 1e-9 if header is not None else None
+        crop_path = self.save_input(run_id, seq, image_stamp, request.class_name, label, jpg)
+        record = vlm_core.log_record(
+            seq=seq, stamp=self.get_clock().now().nanoseconds * 1e-9, run_id=run_id, run_state=run_state,
+            instruction=instruction, model=self.model, requested=request.class_name, answer=label,
+            accepted=response.accepted, enforce=self.enforce, reason=reason, raw_output=raw,
+            latency_s=response.latency_s, crop_box=box,
+            position=[request.position.point.x, request.position.point.y, request.position.point.z],
+            frame=request.position.header.frame_id, image_topic=self.image_topic, image_stamp=image_stamp,
+            image_frame=header.frame_id if header is not None else '', crop_path=crop_path)
+        line = json.dumps(record, ensure_ascii=False)
+        self.log_pub.publish(String(data=line))
+        self.append_log(run_id, line)
+        log = self.get_logger().info if response.accepted else self.get_logger().warning
+        log(f'{request.class_name} → {label} ({response.latency_s:.1f} s) {reason}')
+        return response
+
     def crop(self, position):
-        """물체 위치를 최신 영상에 투영해 자른다. ((bgr_crop, box, z, header), '') 또는 (None, 이유)."""
+        """물체 위치를 최신 영상(촬영 시각 TF)에 투영해 자른다. ((bgr_crop, box, z, header), '') 또는 (None, 이유)."""
         with self.lock:
             image, info = self.image, self.info
         if image is None or info is None:
@@ -175,7 +223,10 @@ class VlmVerifier(Node):
         p = PointStamped()
         p.header.frame_id = position.header.frame_id
         p.point = position.point
-        try:  # 최신 TF (물체는 정지해 있으므로 시각 맞춤 불필요)
+        # 물체는 정지해 있지만 손목 카메라는 움직이므로 영상 촬영 시각의 TF 로 투영
+        # (position.header.frame_id 가 odom·map 처럼 고정 프레임이어야 함)
+        p.header.stamp = header.stamp
+        try:
             cam = self.tf_buffer.transform(p, frame, timeout=rclpy.duration.Duration(seconds=self.tf_timeout))
         except Exception as e:  # noqa: BLE001
             return None, f'TF 실패: {e}'
