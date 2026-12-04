@@ -83,6 +83,13 @@ public:
   }
 
 protected:
+  // control 이 만든 회차 기록 줄: result.record_lines 에 쌓고 (정상·취소·abort 결과 모두 실림) 바로 /control/run_log 로도
+  void add_record(const std::string & line)
+  {
+    result_->record_lines.push_back(line);
+    m_.publish_record(line);
+  }
+
   // 서버별 goal 검사 (R8·R9). {0, ""} = 받음
   virtual std::pair<uint16_t, std::string> check_goal(const Goal &) { return {Code::NONE, ""}; }
   virtual void start() = 0;  // 받은 직후 (goal_ 있음)
@@ -179,7 +186,7 @@ private:
       r = check_goal(g);
     }
     if (r.first != Code::NONE) {
-      m_.note_reject(r.first, name_ + " goal 거부: " + r.second);
+      m_.note_reject(r.first, name_ + " goal 거부: " + r.second, name_, g.seq, g.run_id);
       return rclcpp_action::GoalResponse::REJECT;
     }
     m_.interlock().begin(kind_);  // 슬롯을 바로 잡는다 (같은 주기에 온 다른 goal 은 BUSY/INTERLOCK)
@@ -205,6 +212,7 @@ private:
     pending_fail_.reset();
     RCLCPP_INFO(m_.get_logger(), "%s goal 받음 (run %s, cycle %u, seq %u)", name_.c_str(), goal_->run_id.c_str(),
       goal_->cycle, goal_->seq);
+    m_.note_goal_run(goal_->run_id);  // 회차 진행 판단 (footprint·Nav2 가속) — start() 가 Nav2 goal 을 보내기 전에
     start();
     m_.publish_status();
   }

@@ -183,7 +183,7 @@ void PickServer::tick_vla_window()
   vla_outcome_ = r->outcome;
   ApproachPolicy policy = m_.vla().params().policy;
   next_ = decide_vla_approach(r->outcome, r->reason, goal_->run_kind, attempt_, policy);
-  result_->record_lines.push_back(m_.vla().result_json(*r, goal_->run_id, goal_->cycle, attempt_,
+  add_record(m_.vla().result_json(*r, goal_->run_id, goal_->cycle, attempt_,
     to_string(next_.action), m_.now().seconds()));
   RCLCPP_INFO(m_.get_logger(), "%s → %s", next_.reason.c_str(), to_string(next_.action));
   if (next_.action == ApproachAction::FAIL) {
@@ -199,7 +199,7 @@ void PickServer::tick_vla_settle()
   std::string j;
   const Settle s = m_.vla().settle(goal_->run_id, &j);
   if (!j.empty()) {
-    result_->record_lines.push_back(j);
+    add_record(j);
   }
   if (s == Settle::TIMEOUT) {
     finish(false, Code::VLA_FAILED, "VLA 창 뒤 팔이 멈추지 않음 (settle_timeout_s) — 다음 팔 명령을 보내지 않음");

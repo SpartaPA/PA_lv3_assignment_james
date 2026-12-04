@@ -17,3 +17,9 @@ bool vla_enable_ready         # /vla/enable 서비스 있음
 string vla_not_ready          # pre-grasp 계산기 준비 안 된 사유 ("" = 준비됨)
 uint16 last_reject_code       # 마지막 REJECT 사유 (FailureCode: BUSY·INTERLOCK·SAFETY_STOP·LEASE_EXPIRED·INVALID_GOAL)
 string last_reject_reason
+# 마지막 REJECT 가 어느 goal 인지 (mission 의 action client 가 거부 직후 seq·run_id 로 찾아 실패 사유·code 로 쓴다).
+# REJECT 할 때마다 이 메시지를 바로 한 번 더 낸다
+string last_reject_action     # Drive | Pick | Place | Recover
+uint32 last_reject_seq        # 거부한 goal 의 seq
+string last_reject_run_id     # 거부한 goal 의 run_id
+uint32 reject_count           # 시작 뒤 REJECT 수 (같은 seq 가 다시 와도 새 거부로 알 수 있게)

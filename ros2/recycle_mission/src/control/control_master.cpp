@@ -56,6 +56,7 @@ ControlMaster::ControlMaster(const rclcpp::NodeOptions & options)
 
   hb_pub_ = create_publisher<std_msgs::msg::Empty>("/safety/heartbeat", 10);
   status_pub_ = create_publisher<recycle_interfaces::msg::ControlStatus>(kControlStatusTopic, 10);
+  run_log_pub_ = create_publisher<std_msgs::msg::String>(kControlRunLogTopic, rclcpp::QoS(50).reliable());
   odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
     "/odom", rclcpp::SensorDataQoS(), [this](nav_msgs::msg::Odometry::ConstSharedPtr m) {on_odom(*m);});
   scan_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
@@ -183,8 +184,9 @@ void ControlMaster::on_mission_status(const recycle_interfaces::msg::MissionStat
 {
   status_rx_ = steady_.now();
   status_seen_ = true;
-  // footprint·Nav2 가속: 회차 진행 중과 그 결과(보류 제외)를 보이는 동안만 (나누기 전 footprint_active 와 같음)
-  carry_->set_mission_active(m.state == "RUN" || (m.state == "COMPLETE" && m.run_outcome != "hold"));
+  status_run_active_ = m.run_active;
+  status_run_id_ = m.run_id;
+  update_mission_active();
   if (m.run_active && m.run_id != run_id_) {
     run_id_ = m.run_id;
     vla_->refresh_arm_params();  // 회차마다 arm_task_server 값을 다시 읽는다 (VLA pre-grasp 목표)
@@ -211,6 +213,28 @@ void ControlMaster::on_estop(bool on)
   halt("E-stop");
   abort_active(Code::SAFETY_STOP, "E-stop (/safety/estop)");
   publish_status();
+}
+
+// footprint·Nav2 가속의 "회차 진행 중" (상태 문자열 비교 대신): mission 생존 신호 (lease) 가 살아 있고, 회차가 열려 있고
+// (MissionStatus.run_active), 이 control 이 그 회차의 goal 을 받은 뒤. 회차가 닫히면 (완료·보류·정지·오류) 빈손 Nav2 가속으로,
+// mission 이 죽으면 (lease 만료) 바로 끝 (나누기 전 footprint_active 와 달리 COMPLETE 뒤에는 이어지지 않음)
+void ControlMaster::update_mission_active()
+{
+  carry_->set_mission_active(mission_alive() && status_run_active_ && !goal_run_id_.empty() &&
+    goal_run_id_ == status_run_id_);
+}
+
+void ControlMaster::note_goal_run(const std::string & run_id)
+{
+  goal_run_id_ = run_id;
+  update_mission_active();
+}
+
+void ControlMaster::publish_record(const std::string & line)
+{
+  std_msgs::msg::String m;
+  m.data = line;
+  run_log_pub_->publish(m);
 }
 
 bool ControlMaster::mission_alive() const
@@ -247,10 +271,15 @@ std::pair<uint16_t, std::string> ControlMaster::admit(Interlock::Kind k) const
   return interlock_.admit(k);
 }
 
-void ControlMaster::note_reject(uint16_t code, const std::string & reason)
+void ControlMaster::note_reject(uint16_t code, const std::string & reason, const std::string & action, uint32_t seq,
+  const std::string & run_id)
 {
   last_reject_code_ = code;
   last_reject_reason_ = reason;
+  last_reject_action_ = action;
+  last_reject_seq_ = seq;
+  last_reject_run_id_ = run_id;
+  ++reject_count_;
   RCLCPP_WARN(get_logger(), "REJECT [code %u] %s", code, reason.c_str());
   publish_status();
 }
@@ -325,6 +354,9 @@ void ControlMaster::tick()
   } else if (!alive_ && alive && status_seen_) {
     RCLCPP_INFO(get_logger(), "mission 생존 신호 받음 — heartbeat %s", p_.publish_heartbeat ? "발행" : "꺼짐 (publish_heartbeat)");
   }
+  if (alive_ != alive) {
+    update_mission_active();  // lease 만료 = 회차 진행 아님 (footprint·Nav2 가속 빈손 값)
+  }
   alive_ = alive;
   drive_->tick();
   pick_->tick();
@@ -355,6 +387,10 @@ void ControlMaster::publish_status()
   s.vla_not_ready = vla_->planner_not_ready();
   s.last_reject_code = last_reject_code_;
   s.last_reject_reason = last_reject_reason_;
+  s.last_reject_action = last_reject_action_;
+  s.last_reject_seq = last_reject_seq_;
+  s.last_reject_run_id = last_reject_run_id_;
+  s.reject_count = reject_count_;
   status_pub_->publish(s);
 }
 

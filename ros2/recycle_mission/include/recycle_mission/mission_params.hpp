@@ -49,6 +49,10 @@ struct MissionParams
 
   // 재시도·기록
   double retry_match_radius_m = 0.15;
+  // 원인별 재시도 (retry_policy, 팀 설계 문서 4.7): Fail 이 실패 Task·Action·FailureCode 로 다시 할 Task 를 고른다
+  // (빈손 집기 → PICK, 놓기 팔 실패 → PLACE 한 번, 안전 정지·lease·설정 오류 → ERROR, 그 밖 → SEARCH).
+  // false 면 예전처럼 항상 SEARCH
+  bool retry_policy_enabled = true;
   int max_cycles = 0;  // 0 = 무제한
   // 회차 기록 뿌리 폴더 (<log_dir>/<run_id>/mission.jsonl). "" = $LV3_RUN_DIR, 없으면 ~/lv3_runs
   std::string log_dir = "";
@@ -162,6 +166,9 @@ constexpr const char * kPickAction = "/control/pick";
 constexpr const char * kPlaceAction = "/control/place";
 constexpr const char * kRecoverAction = "/control/recover";
 constexpr const char * kControlStatusTopic = "/control/status";
+// control 이 만든 회차 기록 줄 (VLA 접근 결과 vla_approach · 창 뒤 멈춤 확인 vla_settle) 을 만들자마자 내는 토픽.
+// mission 이 goal 결과로 받아 mission.jsonl 에 남기지만, goal 이 취소·abort 되거나 mission 이 죽어도 bag 에 남도록
+constexpr const char * kControlRunLogTopic = "/control/run_log";
 
 // perception_master action 이름 (서버·클라이언트 공용. 바꾸려면 ROS remap)
 constexpr const char * kSearchObjectAction = "/perception/search_object";

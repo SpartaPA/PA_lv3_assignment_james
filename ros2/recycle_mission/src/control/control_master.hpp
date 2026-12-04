@@ -15,6 +15,9 @@
 //   R8 VLA 창은 이 노드만 연다 (VlaApproach). 창 열림·창 뒤 팔 멈춤 확인 전에는 Drive REJECT.
 //   R9 Drive goal 의 carrying 과 /manipulation/holding 이 다르면 REJECT. carrying 이면 운반 속도·가속·footprint.
 //   R11 /arm_task · Nav2 goal 은 seq 로 늦게 수락된 것을 바로 취소 (ArmClient · NavClient).
+// 3단계: REJECT 사유는 /control/status last_reject_* (action·seq·run_id) 로 바로 낸다 (mission 이 실패 사유·code 로).
+//   VLA 기록 줄은 result.record_lines (취소·abort 결과에도) + 만들자마자 /control/run_log.
+//   footprint·Nav2 가속의 회차 진행 판단 = mission lease + 열린 회차 (run_active·run_id) + 그 회차의 goal 을 받음.
 // 한 노드의 기본 callback group (상호 배제) 안에서만 돈다.
 #pragma once
 
@@ -96,7 +99,13 @@ public:
   void halt(const std::string & why);
   // goal 받기 (R3·R4·R5): {0, ""} = 받음
   std::pair<uint16_t, std::string> admit(Interlock::Kind k) const;
-  void note_reject(uint16_t code, const std::string & reason);
+  // REJECT 기록: /control/status last_reject_* 로 바로 낸다 (mission 이 seq·run_id 로 찾아 실패 사유로)
+  void note_reject(uint16_t code, const std::string & reason, const std::string & action = "", uint32_t seq = 0,
+    const std::string & run_id = "");
+  // goal 을 받음 (R3 슬롯을 잡은 뒤): 회차 진행 판단 (footprint·Nav2 가속) 에 그 goal 의 run_id 를 쓴다
+  void note_goal_run(const std::string & run_id);
+  // control 이 만든 회차 기록 줄을 바로 /control/run_log 로 (goal 이 취소·abort 되거나 mission 이 죽어도 bag 에 남게)
+  void publish_record(const std::string & line);
   // goal lease (R6): accepted 이후 마지막 /mission/status 가 lease_s 보다 오래됐나. 만료면 사유
   std::optional<std::string> lease_expired(const rclcpp::Time & accepted_steady, double lease_s) const;
   rclcpp::Time steady_now() const { return steady_.now(); }
@@ -145,9 +154,20 @@ private:
   std::string run_id_;
   uint16_t last_reject_code_ = 0;
   std::string last_reject_reason_;
+  std::string last_reject_action_;
+  uint32_t last_reject_seq_ = 0;
+  std::string last_reject_run_id_;
+  uint32_t reject_count_ = 0;
+  // 회차 진행 판단 (footprint·Nav2 가속, /mission/status 문자열 비교 대신): mission 생존 (lease) 이고, 마지막으로 받은
+  // control goal 의 run_id 가 /mission/status 의 열린 회차 (run_active·run_id) 와 같을 때
+  std::string goal_run_id_;       // 마지막으로 받은 goal 의 run_id
+  bool status_run_active_ = false;
+  std::string status_run_id_;
+  void update_mission_active();
 
   rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr hb_pub_;
   rclcpp::Publisher<recycle_interfaces::msg::ControlStatus>::SharedPtr status_pub_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr run_log_pub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr holding_sub_, estop_sub_;

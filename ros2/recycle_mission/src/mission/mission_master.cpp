@@ -1,7 +1,7 @@
 // mission_master: 노드 생성·서비스·회차 시작 검사·회차 기록·Task 전이·tick·하위 Master 클라이언트
-// (클래스 선언은 mission_master.hpp).
+// (클래스 선언은 mission_master.hpp, Task 는 search_task·drive_task·pick_task·place_task·fail_task·retry_task).
 // 회차 흐름: IDLE →(지시·시작 검사·수거함 위치 준비) RUN: Search → Drive(OBJECT) → Pick → Drive(BIN) → Place
-//   → (한도 ? COMPLETE : Search). 실패 → Fail → Retry → (Search | ERROR) (mission_logic next_task).
+//   → (한도 ? COMPLETE : Search). 실패 → Fail (retry_policy) → Retry → (Search | Pick | Place | ERROR) (mission_logic next_task).
 #include "mission_master.hpp"
 
 #include <algorithm>
@@ -10,6 +10,7 @@
 #include <ctime>
 #include <filesystem>
 #include <sstream>
+#include <stdexcept>
 
 #include <tf2/LinearMath/Quaternion.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
@@ -17,12 +18,68 @@
 #include "recycle_kinematics/arm_kinematics.hpp"
 #include "recycle_mission/grasp_check.hpp"
 #include "recycle_mission/vla_approach_logic.hpp"
+#include "drive_task.hpp"
+#include "fail_task.hpp"
+#include "pick_task.hpp"
+#include "place_task.hpp"
+#include "retry_task.hpp"
+#include "search_task.hpp"
 
 namespace recycle_mission
 {
 
+// ---------------- MissionContext 도우미 ----------------
+recycle_interfaces::msg::ObjectTarget MissionContext::object_target() const
+{
+  recycle_interfaces::msg::ObjectTarget t;
+  t.class_name = target.cls;
+  t.pose.header.frame_id = p.odom_frame;
+  t.pose.header.stamp = node.now();
+  t.pose.pose.position.x = target.p.x;
+  t.pose.pose.position.y = target.p.y;
+  t.pose.pose.position.z = target.z;
+  t.pose.pose.orientation.w = 1.0;
+  return t;
+}
+
+geometry_msgs::msg::PoseStamped MissionContext::stamped(const std::string & frame, const Pose2d & pose) const
+{
+  geometry_msgs::msg::PoseStamped g;
+  g.header.frame_id = frame;
+  g.header.stamp = node.now();
+  g.pose.position.x = pose.x;
+  g.pose.position.y = pose.y;
+  tf2::Quaternion q;
+  q.setRPY(0, 0, pose.yaw);
+  g.pose.orientation = tf2::toMsg(q);
+  return g;
+}
+
+SelectParams MissionContext::select_params() const
+{
+  SelectParams s = p.select;
+  if (!only.empty()) {
+    s.classes = only;
+  }
+  return s;
+}
+
+void MissionContext::cancel_perception()
+{
+  search->cancel();
+  check->cancel();
+}
+
+void MissionContext::cancel_control()
+{
+  drive->cancel();
+  pick->cancel();
+  place->cancel();
+  recover->cancel();
+}
+
 MissionMaster::MissionMaster(const rclcpp::NodeOptions & options)
-: Node("mission_master", options), steady_(RCL_STEADY_TIME), retries_(0.15)
+: Node("mission_master", options), steady_(RCL_STEADY_TIME), ctx_(*this, *this, p_, run_)
 {
   try {
     p_ = declare_and_load(*this);
@@ -30,7 +87,7 @@ MissionMaster::MissionMaster(const rclcpp::NodeOptions & options)
     RCLCPP_FATAL(get_logger(), "파라미터 오류: %s", e.what());
     throw;
   }
-  retries_ = RetryBook(p_.retry_match_radius_m);
+  ctx_.retries = RetryBook(p_.retry_match_radius_m);
   take_param_snapshot();
   for (const auto & c : p_.classes) {
     if (c.bin_pose.empty()) {
@@ -39,16 +96,20 @@ MissionMaster::MissionMaster(const rclcpp::NodeOptions & options)
     }
   }
 
-  // perception_master: Search 관측·대상 선택 (SearchObject), Pick 재관측·VLM 확인·수거 확인 (ObserveCheck)
-  search_client_ = std::make_unique<MasterClient<SearchObject>>(*this, kSearchObjectAction);
-  check_client_ = std::make_unique<MasterClient<ObserveCheck>>(*this, kObserveCheckAction);
+  make_clients();
   perception_param_client_ = std::make_shared<rclcpp::AsyncParametersClient>(this, p_.perception_node);
-  // control_master: 바퀴·팔·Nav2·VLA 는 모두 control 이 한다 (R1·R8). 네 클라이언트가 진행 중 goal 수를 나눠 갖는다 (R7)
-  auto control_group = std::make_shared<int>(0);
-  drive_client_ = std::make_unique<MasterClient<DriveA>>(*this, kDriveAction, control_group);
-  pick_client_ = std::make_unique<MasterClient<PickA>>(*this, kPickAction, control_group);
-  place_client_ = std::make_unique<MasterClient<PlaceA>>(*this, kPlaceAction, control_group);
-  recover_client_ = std::make_unique<MasterClient<RecoverA>>(*this, kRecoverAction, control_group);
+  // Task 클래스 (Task 순서대로). Drive 는 목표 (OBJECT·BIN) 를 Mission 의 drive_target 으로 읽는다
+  tasks_[static_cast<std::size_t>(Task::SEARCH)] = std::make_unique<SearchTask>(ctx_);
+  tasks_[static_cast<std::size_t>(Task::DRIVE)] = std::make_unique<DriveTask>(ctx_, drive_target_);
+  tasks_[static_cast<std::size_t>(Task::PICK)] = std::make_unique<PickTask>(ctx_);
+  tasks_[static_cast<std::size_t>(Task::PLACE)] = std::make_unique<PlaceTask>(ctx_);
+  tasks_[static_cast<std::size_t>(Task::FAIL)] = std::make_unique<FailTask>(ctx_);
+  tasks_[static_cast<std::size_t>(Task::RETRY)] = std::make_unique<RetryTask>(ctx_);
+  for (std::size_t i = 0; i < tasks_.size(); ++i) {
+    if (static_cast<std::size_t>(tasks_[i]->id()) != i) {
+      throw std::logic_error("Task 클래스 순서가 Task enum 과 다름");
+    }
+  }
 
   status_pub_ = create_publisher<recycle_interfaces::msg::MissionStatus>("/mission/status", 10);
   // 회차 기록: 시작한 지시 (늦게 뜬 기록기도 받게 transient_local), 기록 파일과 같은 JSON 줄 (bag 재현용)
@@ -64,10 +125,7 @@ MissionMaster::MissionMaster(const rclcpp::NodeOptions & options)
     });
   // control_master 상태 (회차 시작 검사: odom·scan·/arm_task·E-stop·heartbeat (R10)·VLA 준비)
   control_status_sub_ = create_subscription<recycle_interfaces::msg::ControlStatus>(
-    kControlStatusTopic, 10, [this](recycle_interfaces::msg::ControlStatus::ConstSharedPtr m) {
-      control_status_ = *m;
-      control_status_rx_ = steady_.now();
-    });
+    kControlStatusTopic, 10, [this](recycle_interfaces::msg::ControlStatus::ConstSharedPtr m) {on_control_status(*m);});
   desc_sub_ = create_subscription<std_msgs::msg::String>(
     "/robot_description", rclcpp::QoS(1).transient_local().reliable(),
     [this](std_msgs::msg::String::ConstSharedPtr m) {on_robot_description(m->data);});
@@ -114,9 +172,90 @@ MissionMaster::MissionMaster(const rclcpp::NodeOptions & options)
     RCLCPP_WARN(get_logger(), "check_grasp_ik=false: grasp_cell IK 검사를 건너뜀");
   }
   message_ = grasp_checked_ ? "대기" : "/robot_description 대기 (grasp_cell IK 검사)";
-  RCLCPP_INFO(get_logger(), "mission_master 준비. 수거함 경로 %s, 수거 확인 %s, 하위 Master: perception %s · %s, "
-    "control %s · %s · %s · %s", p_.bin_path_method.c_str(), p_.verify_method.c_str(), kSearchObjectAction,
+  RCLCPP_INFO(get_logger(), "mission_master 준비. 수거함 경로 %s, 수거 확인 %s, 재시도 정책 %s, 하위 Master: perception "
+    "%s · %s, control %s · %s · %s · %s", p_.bin_path_method.c_str(), p_.verify_method.c_str(),
+    p_.retry_policy_enabled ? "원인별 (SEARCH·PICK·PLACE·ERROR)" : "끔 (항상 SEARCH)", kSearchObjectAction,
     kObserveCheckAction, kDriveAction, kPickAction, kPlaceAction, kRecoverAction);
+}
+
+// 하위 Master action 클라이언트 (MissionContext 가 가짐)
+void MissionMaster::make_clients()
+{
+  // perception_master: Search 관측·대상 선택 (SearchObject), Pick 재관측·VLM 확인·수거 확인 (ObserveCheck)
+  ctx_.search = std::make_unique<MasterClient<SearchObjectA>>(*this, kSearchObjectAction);
+  ctx_.check = std::make_unique<MasterClient<ObserveCheckA>>(*this, kObserveCheckAction);
+  // control_master: 바퀴·팔·Nav2·VLA 는 모두 control 이 한다 (R1·R8). 네 클라이언트가 진행 중 goal 수를 나눠 갖는다 (R7)
+  auto control_group = std::make_shared<int>(0);
+  ctx_.drive = std::make_unique<MasterClient<DriveA>>(*this, kDriveAction, control_group);
+  ctx_.pick = std::make_unique<MasterClient<PickA>>(*this, kPickAction, control_group);
+  ctx_.place = std::make_unique<MasterClient<PlaceA>>(*this, kPlaceAction, control_group);
+  ctx_.recover = std::make_unique<MasterClient<RecoverA>>(*this, kRecoverAction, control_group);
+  // REJECT 사유: control 이 /control/status last_reject_* 로 바로 낸다 → seq·run_id 로 찾아 실패 사유·code 로
+  auto lookup = [this](const char * action) {
+      return [this, action](unsigned seq, const std::string & run_id) {return find_reject(action, seq, run_id);};
+    };
+  ctx_.drive->set_reject_lookup(lookup("Drive"));
+  ctx_.pick->set_reject_lookup(lookup("Pick"));
+  ctx_.place->set_reject_lookup(lookup("Place"));
+  ctx_.recover->set_reject_lookup(lookup("Recover"));
+  // 취소 (정지·E-stop·Task 실패·시간 초과) 한 goal 의 결과에도 VLA 기록 줄이 실린다 → 버리지 않고 그 회차 기록에
+  ctx_.pick->set_stale_result_handler([this](const PickA::Result & r, const std::string & run_id) {
+      record_stale_lines("Pick", run_id, r.record_lines);
+      if (!r.intervention_kind.empty() && run_.active() && run_id == run_.run_id()) {
+        add_intervention(r.intervention_kind, r.intervention_reason, kVlaFailStage);
+      }
+    });
+  ctx_.recover->set_stale_result_handler([this](const RecoverA::Result & r, const std::string & run_id) {
+      record_stale_lines("Recover", run_id, r.record_lines);
+    });
+}
+
+void MissionMaster::on_control_status(const recycle_interfaces::msg::ControlStatus & m)
+{
+  if (m.reject_count != reject_count_ && !m.last_reject_action.empty()) {
+    reject_count_ = m.reject_count;
+    rejects_.push_back(Reject{m.last_reject_action, m.last_reject_seq, m.last_reject_run_id, m.last_reject_code,
+        m.last_reject_reason});
+    while (rejects_.size() > kRejectKeep) {
+      rejects_.pop_front();
+    }
+  }
+  control_status_ = m;
+  control_status_rx_ = steady_.now();
+}
+
+std::optional<std::pair<uint16_t, std::string>> MissionMaster::find_reject(const std::string & action, unsigned seq,
+  const std::string & run_id) const
+{
+  for (auto it = rejects_.rbegin(); it != rejects_.rend(); ++it) {
+    if (it->action == action && it->seq == seq && it->run_id == run_id) {
+      return std::make_pair(it->code, "[" + failure_code_name(it->code) + "] " + it->reason);
+    }
+  }
+  return std::nullopt;
+}
+
+void MissionMaster::record_stale_lines(const std::string & what, const std::string & run_id,
+  const std::vector<std::string> & lines)
+{
+  if (lines.empty()) {
+    return;
+  }
+  if (run_id == run_.run_id() && log_.is_open()) {
+    for (const auto & l : lines) {
+      write_log(l, nullptr);
+    }
+  } else {  // 다른 회차 (이미 다음 회차가 시작됨): 그 회차 폴더의 기록 파일에 덧붙인다
+    JsonlWriter w;
+    if (!w.open(run_root() + "/" + run_dir_name(run_id) + "/mission.jsonl")) {
+      RCLCPP_ERROR(get_logger(), "취소된 %s 의 기록 줄을 남길 파일을 열 수 없음: %s", what.c_str(), w.error().c_str());
+    }
+    for (const auto & l : lines) {
+      write_log(l, &w);
+    }
+  }
+  RCLCPP_INFO(get_logger(), "취소·대체된 %s goal 결과의 기록 줄 %zu 개를 회차 %s 기록에 남김", what.c_str(), lines.size(),
+    run_id.c_str());
 }
 
 MissionMaster::~MissionMaster() { end_run_on_shutdown(); }
@@ -238,8 +377,8 @@ bool MissionMaster::start_mission(const Job & job, std::string & msg)
       if (!control_status_->odom_ok) {return "/odom 없음 (control_master)";}
       if (!control_status_->arm_ready) {return "/arm_task 액션 서버 없음 (control_master)";}
       if (control_status_->estop_latched) {return "E-stop 이 걸려 있음 — Safety Gate /safety/reset 뒤 다시 지시";}
-      if (!search_client_->ready() || !check_client_->ready()) {
-        return "perception_master 액션 서버 없음 (" + search_client_->name() + ", " + check_client_->name() + ")";
+      if (!ctx_.search->ready() || !ctx_.check->ready()) {
+        return "perception_master 액션 서버 없음 (" + ctx_.search->name() + ", " + ctx_.check->name() + ")";
       }
       if (!perception_cfg_) {return "perception_master 설정 (vlm_select.*) 을 아직 읽지 못함 (" + p_.perception_node + ")";}
       if (!control_status_->scan_ok) {return "/scan 없음 (control_master require_scan=true)";}
@@ -256,7 +395,7 @@ bool MissionMaster::start_mission(const Job & job, std::string & msg)
       const VlaRunPlan v = plan_vla_run(cs.vla_use_param, read_run_meta(*this).run_kind, cs.vla_enable_ready,
           cs.vla_not_ready);
       if (!v.warning.empty()) {RCLCPP_WARN(get_logger(), "VLA 접근: %s", v.warning.c_str());}
-      vla_on_ = v.use && v.refuse.empty();
+      ctx_.vla_on = v.use && v.refuse.empty();
       return v.refuse;
     }();
   const RunMeta meta = read_run_meta(*this);
@@ -280,17 +419,18 @@ bool MissionMaster::start_mission(const Job & job, std::string & msg)
   }
   begin_run(job, meta);
   // 평가 회차는 VLM 대상 선택을 끌 수 없다 (vlm_select.enabled=false 여도 켬)
-  select_on_ = vlm_select_required(perception_cfg_->select_enabled, meta.run_kind);
-  if (select_on_ && !perception_cfg_->select_enabled) {
+  ctx_.select_on = vlm_select_required(perception_cfg_->select_enabled, meta.run_kind);
+  if (ctx_.select_on && !perception_cfg_->select_enabled) {
     RCLCPP_WARN(get_logger(), "run_kind=eval: vlm_select.enabled=false 지만 VLM 대상 선택을 켬");
   }
-  clear_pending();
-  cycle_ = succeeded_ = failed_ = 0;
-  retries_.clear();
+  ctx_.cycle = ctx_.succeeded = ctx_.failed = 0;
+  ctx_.retries.clear();
+  ctx_.place_retries = 0;
+  ctx_.retry_target = RetryTarget::SEARCH;
   job_ = job;
-  only_ = job.classes;
-  set_picked(false);
-  RCLCPP_INFO(get_logger(), "Pick VLA 접근: %s", vla_on_ ? "씀 (control_master 가 창을 연다)" : "안 씀 (계산 접근)");
+  ctx_.only = job.classes;
+  ctx_.picked = false;
+  RCLCPP_INFO(get_logger(), "Pick VLA 접근: %s", ctx_.vla_on ? "씀 (control_master 가 창을 연다)" : "안 씀 (계산 접근)");
   const std::string what = describe(job);
   msg = "시작 (수거 대상: " + what + "). 회차 " + run_.run_id() + ". 기록: " +
     (log_.is_open() ? log_.path() : std::string("(기록 실패)"));
@@ -307,16 +447,6 @@ bool MissionMaster::start_mission(const Job & job, std::string & msg)
   result_ = MissionResult::NONE;
   enter_task(Task::SEARCH, DriveTarget::NONE, "시작 (" + what + ")");
   return true;
-}
-
-// 이번 미션의 선택 조건 (대상 지정 수거면 그 종류만)
-SelectParams MissionMaster::select_params() const
-{
-  SelectParams s = p_.select;
-  if (!only_.empty()) {
-    s.classes = only_;
-  }
-  return s;
 }
 
 // 설정 지문: 받은 파라미터 파일의 sha256 과, 그 파일(심볼릭 링크면 원본)이 든 git 저장소의 commit.
@@ -355,17 +485,16 @@ void MissionMaster::begin_run(const Job & job, const RunMeta & meta)
   snap.effective_sha256 = effective_params_sha256(*this);
   snap.arena_polygon_sha256 = perception_cfg_->polygon_sha256;  // perception_master vlm_select.arena.polygon
   run_.begin(meta, ins, now().seconds(), std::time(nullptr), snap);
-  remaining_ = 0;
-  unconfirmed_ = 0;
-  verify_unobserved_ = false;
-  fail_stage_.clear();
+  ctx_.remaining = 0;
+  ctx_.unconfirmed = 0;
+  ctx_.failure = MissionContext::Failure{};
   log_ = JsonlWriter();
   // 회차 하나의 기록은 한 폴더에: <root>/<run_id>/mission.jsonl (VLM 입력 영상·say_log 도 같은 폴더)
   const std::string path = run_root() + "/" + run_dir_name(run_.run_id()) + "/mission.jsonl";
   if (!log_.open(path)) {
     RCLCPP_ERROR(get_logger(), "기록 파일을 열 수 없음: %s", log_.error().c_str());
   }
-  log_line(run_.start_json());
+  write_log(run_.start_json(), nullptr);
   std_msgs::msg::String m;
   m.data = run_.instruction_json();
   instruction_pub_->publish(m);
@@ -385,7 +514,7 @@ std::string MissionMaster::run_root() const
 }
 
 // 기록 파일에 한 줄 + 같은 줄을 /mission/run_log 로 (bag 에 남아 다른 팀원이 재계산할 수 있게)
-void MissionMaster::log_line(const std::string & line, JsonlWriter * to)
+void MissionMaster::write_log(const std::string & line, JsonlWriter * to)
 {
   (to ? *to : log_).write_line(line);
   if (ros_down_) {
@@ -409,12 +538,12 @@ void MissionMaster::end_run_on_shutdown()
     // RCLCPP 로그가 예외를 던져 회차 끝 줄을 못 남겼다. 파일 기록만 하고 알림은 stderr 로
     ros_down_ = !rclcpp::ok(get_node_base_interface()->get_context());
     const std::string at = where();
-    if (cycle_open_) {
+    if (ctx_.rec.cycle_open()) {
       finish_cycle(false, "node_shutdown");
     }
-    const std::string j = run_.close_on_shutdown(at, now().seconds(), std::time(nullptr), cycle_, succeeded_,
-        failed_);
-    log_line(j);
+    const std::string j = run_.close_on_shutdown(at, now().seconds(), std::time(nullptr), ctx_.cycle, ctx_.succeeded,
+        ctx_.failed);
+    write_log(j, nullptr);
     std::fprintf(stderr, "[mission_master] 노드 종료 — 회차 %s 를 aborted (node_shutdown) 로 닫음 (%s 에서)\n",
       run_.run_id().c_str(), at.c_str());
   } catch (...) {
@@ -441,7 +570,7 @@ void MissionMaster::on_intervention(const recycle_interfaces::srv::Intervention:
     if (!orphan_log_.is_open() && !orphan_log_.open(run_root() + "/no_run/interventions.jsonl")) {
       RCLCPP_ERROR(get_logger(), "회차 밖 개입 기록 파일을 열 수 없음: %s", orphan_log_.error().c_str());
     }
-    log_line(orphan_intervention_json(iv, run_.run_id()), &orphan_log_);
+    write_log(orphan_intervention_json(iv, run_.run_id()), &orphan_log_);
     r.run_id = "none";
     r.success = false;
     r.message = "진행 중인 회차 없음" + (run_.run_id().empty() ? std::string() : " (마지막 " + run_.run_id() +
@@ -449,7 +578,7 @@ void MissionMaster::on_intervention(const recycle_interfaces::srv::Intervention:
     RCLCPP_WARN(get_logger(), "개입 %s: %s — %s", q.kind.c_str(), q.reason.c_str(), r.message.c_str());
     return;
   }
-  log_line(run_.intervention_json(iv));
+  write_log(run_.intervention_json(iv), nullptr);
   r.success = true;
   r.message = "회차 " + run_.run_id() + " 에 개입 기록 (" + std::to_string(run_.interventions().size()) +
     "건) — 이 회차는 자율 성공에서 제외";
@@ -458,25 +587,33 @@ void MissionMaster::on_intervention(const recycle_interfaces::srv::Intervention:
   publish_status();
 }
 
-// 이전 미션 단계가 남긴 완료 표시 (정지 직후 다시 시작하면 새 미션의 첫 tick 이 이것을 소비한다)
-void MissionMaster::clear_pending()
+// Task 가 연 하위 Master goal 을 모두 취소 (정지·E-stop·보류·Task 끝. control 은 cancel 받는 즉시 바퀴 0, R7)
+void MissionMaster::cancel_tasks()
 {
-  pending_fail_.clear();
+  ctx_.cancel_perception();
+  ctx_.cancel_control();
+}
+
+// 사람 개입 (Task 가 부름: VLA 대신 계산 접근). 열린 회차에만
+void MissionMaster::add_intervention(const std::string & kind, const std::string & reason, const std::string & state)
+{
+  const Intervention iv{now().seconds(), wall_iso(std::time(nullptr)), kind, reason, state};
+  if (run_.add_intervention(iv)) {
+    write_log(run_.intervention_json(iv), nullptr);
+  }
 }
 
 // 정지·E-stop·VLM 보류: 하위 Master goal 취소 (control 은 cancel 받는 즉시 바퀴 0, Nav2·팔·VLA 취소, R7).
 // how = 회차 결과 판정용. HELD (VLM 보류) → COMPLETE(hold), 그 밖 (사람 정지·자율 확인 실패) → IDLE
 void MissionMaster::abort_mission(const std::string & why, RunEnd how)
 {
-  cancel_perception();
-  cancel_control();
+  cancel_tasks();
   if (!queue_.empty()) {
     RCLCPP_WARN(get_logger(), "대기 작업 %zu 개도 취소", queue_.size());
     queue_.clear();
   }
   pending_next_ = false;
-  clear_pending();
-  // 든 채 멈추면 Nav2 각가속은 control 이 빈손 값으로 (/mission/status 가 RUN 이 아님). picked_ 는 다음 시작 때 초기화
+  // 든 채 멈추면 Nav2 각가속은 control 이 빈손 값으로 (회차가 닫힘 = run_active false). picked 는 다음 시작 때 초기화
   if (mission_ != Mission::RUN) {
     if (mission_ == Mission::COMPLETE) {  // 끝난 회차 표시만 지시 대기로 (회차는 이미 닫힘)
       mission_ = Mission::IDLE;
@@ -490,8 +627,9 @@ void MissionMaster::abort_mission(const std::string & why, RunEnd how)
   const Mission next = how == RunEnd::HELD ? Mission::COMPLETE : Mission::IDLE;
   RCLCPP_WARN(get_logger(), "미션 중단 (%s) — %s 에서 → %s%s", why.c_str(), at.c_str(), to_string(next),
     how == RunEnd::HELD ? " (hold)" : "");
-  close_stage(how == RunEnd::HELD ? "hold" : how == RunEnd::FAILED ? "fail" : "cancel", why);
-  if (cycle_open_) {
+  ctx_.rec.close_stage(how == RunEnd::HELD ? "hold" : how == RunEnd::FAILED ? "fail" : "cancel", why, now().seconds(),
+    at);
+  if (ctx_.rec.cycle_open()) {
     finish_cycle(false, why);
   }
   write_mission_end(why, how, at);
@@ -511,10 +649,10 @@ void MissionMaster::publish_status()
   s.task = run ? to_string(task_) : "";
   s.action = run ? to_string(action_) : "";
   s.drive_target = run ? to_string(drive_target_) : "";
-  s.target_class = target_valid_ ? target_.cls : "";
-  s.cycle = cycle_;
-  s.succeeded = succeeded_;
-  s.failed = failed_;
+  s.target_class = ctx_.target_valid ? ctx_.target.cls : "";
+  s.cycle = ctx_.cycle;
+  s.succeeded = ctx_.succeeded;
+  s.failed = ctx_.failed;
   s.message = message_;
   s.run_id = run_.run_id();
   s.run_active = run_.active();
@@ -546,6 +684,14 @@ void MissionMaster::set_action(Action a, const std::string & why)
   publish_status();
 }
 
+void MissionMaster::set_message(const std::string & m)
+{
+  if (!m.empty() && m != message_) {
+    message_ = m;
+    publish_status();
+  }
+}
+
 // 다음 Task 로 (Mission 은 RUN). target 은 Drive 에서만 쓴다
 void MissionMaster::enter_task(Task next, DriveTarget target, const std::string & why)
 {
@@ -554,92 +700,113 @@ void MissionMaster::enter_task(Task next, DriveTarget target, const std::string 
   drive_target_ = next == Task::DRIVE ? target : DriveTarget::NONE;
   action_ = Action::NONE;
   action_since_ = now();
-  pending_fail_.clear();
   message_ = why;
   RCLCPP_INFO(get_logger(), "%s → %s%s%s%s (%s)", prev.c_str(), to_string(next),
     drive_target_ == DriveTarget::NONE ? "" : "(", to_string(drive_target_),
     drive_target_ == DriveTarget::NONE ? "" : ")", why.c_str());
-  stage_ = StageRecord{to_string(next), now().seconds(), 0.0, "", ""};
-  stage_open_ = true;
-  switch (next) {
-    case Task::SEARCH: enter_search(); break;
-    case Task::DRIVE: enter_drive(); break;
-    case Task::PICK: enter_pick(); break;
-    case Task::PLACE: enter_place(); break;
-    case Task::FAIL:  // 원인 판단 뒤 같은 호출 안에서 Retry 로 (finish 를 다시 부른다 → 안쪽 enter_task 가 발행)
-      enter_fail();
-      return;
-    case Task::RETRY: enter_retry(); break;
+  ctx_.rec.begin_stage(to_string(next), now().seconds());
+  TaskBase & t = task(next);
+  t.begin();
+  if (next == Task::FAIL) {  // 원인 판단은 기다릴 것이 없다 → 같은 호출 안에서 Retry (또는 ERROR) 로 (안쪽 enter_task 가 발행)
+    if (auto r = t.step()) {
+      finish(*r);
+    }
+    return;
   }
   publish_status();
 }
 
-// 단계 기록 (사이클 기록 stages). 이름은 Task, 실패면 실패한 곳 "Task/ACTION"
-void MissionMaster::close_stage(const std::string & result, const std::string & reason)
-{
-  if (!stage_open_) {
-    return;
-  }
-  stage_.end = now().seconds();
-  stage_.result = result;
-  stage_.reason = reason;
-  if (result == "fail") {
-    stage_.name = where();
-  }
-  record_.stages.push_back(stage_);
-  stage_open_ = false;
-}
-
-// 지금 Task 끝. 다음을 정하고 (next_task) 사이클 기록·회차 끝 처리. 재시도 기록은 Fail/CLASSIFY_FAILURE
-void MissionMaster::finish(bool ok, const std::string & reason, bool target_found)
+// 지금 Task 끝 (TaskResult). 다음을 정하고 (next_task) 사이클 기록·회차 끝 처리. 재시도 판단은 Fail (FailTask)
+void MissionMaster::finish(const TaskResult & r)
 {
   if (mission_ != Mission::RUN) {
     return;
   }
-  cancel_perception();  // 이 Task 의 관측 goal 이 남아 있으면 (먼저 끝남) 취소
-  cancel_control();     // 이 Task 의 control goal 이 남아 있으면 취소 (control 은 바로 바퀴 0)
+  cancel_tasks();  // 이 Task 의 관측·control goal 이 남아 있으면 (먼저 끝남) 취소 (control 은 바로 바퀴 0)
+  if (r.kind == TaskResult::Kind::ABORT) {  // VLM 보류 (HELD) · 대상 지정 수거의 VLM 확인 불일치 (FAILED)
+    abort_mission(r.reason, r.how);
+    if (!r.message.empty()) {
+      message_ = r.message;
+      publish_status();
+    }
+    return;
+  }
+  const bool ok = r.kind == TaskResult::Kind::OK;
+  if (!ok && r.code == fc::SAFETY_STOP) {
+    // control 이 E-stop 으로 goal 을 끝냄 (R4). /safety/estop 을 받은 것과 같게 회차를 aborted 로 닫고 IDLE
+    // (/safety/estop 과 이 결과 중 어느 쪽이 먼저 와도 결과가 같게, Fail·Retry 로 팔·바퀴를 움직이지 않는다)
+    abort_mission("E-stop (control_master SAFETY_STOP): " + r.reason);
+    return;
+  }
   const Task cur = task_;
+  if (!ok && !r.failed_step.empty()) {
+    if (const auto a = action_from_string(r.failed_step)) {
+      action_ = *a;  // 하위 Master 가 실패한 단계를 Action 으로 (fail_stage "Task/ACTION", finish 가 상태를 낸다)
+    }
+  }
   const std::string at = where();
-  close_stage(ok ? "ok" : "fail", reason);
-  const bool vlm_rejected = vlm_rejected_;
-  vlm_rejected_ = false;
-  const bool unobserved = verify_unobserved_;
-  verify_unobserved_ = false;
-  if (!ok && cur == Task::PLACE && unobserved) {
-    ++unconfirmed_;  // 관측을 못 해 완료를 판단할 수 없음 (미확인). 사이클 실패로도 센다
+  const std::string code_name = ok ? "" : failure_code_name(r.code);
+  ctx_.rec.close_stage(ok ? "ok" : "fail", r.reason, now().seconds(), at, code_name);
+  if (!ok && cur == Task::PLACE && r.unobserved) {
+    ++ctx_.unconfirmed;  // 관측을 못 해 완료를 판단할 수 없음 (미확인). 사이클 실패로도 센다
   }
   if (!ok) {
-    RCLCPP_WARN(get_logger(), "%s 실패: %s", at.c_str(), reason.c_str());
+    RCLCPP_WARN(get_logger(), "%s 실패 [%s]: %s", at.c_str(), code_name.empty() ? "code 없음" : code_name.c_str(),
+      r.reason.c_str());
     if (cur != Task::FAIL && cur != Task::RETRY) {
-      fail_stage_ = at;
-      fail_reason_ = at + ": " + reason;
-      fail_vlm_rejected_ = vlm_rejected;
+      auto & f = ctx_.failure;
+      f.task = cur;
+      f.action = action_;
+      f.code = r.code;
+      f.stage = at;
+      f.reason = at + ": " + r.reason;
+      f.holding = r.holding;
+      f.vlm_rejected = r.vlm_rejected;
+      ctx_.rec.note_failure(code_name);
     }
   }
   if (cur == Task::PLACE && ok) {
     finish_cycle(true, "");
   }
   if (cur == Task::RETRY) {
-    if (cycle_open_) {
-      finish_cycle(false, fail_reason_ + (ok ? "" : " / Retry: " + reason));
+    if (ctx_.rec.cycle_open()) {
+      finish_cycle(false, ctx_.failure.reason + (ok ? "" : " / Retry: " + r.reason));
     }
     if (!ok) {
-      write_mission_end("Retry 실패: " + reason, RunEnd::RECOVER_FAILED, fail_stage_);
+      write_mission_end("Retry 실패: " + r.reason, RunEnd::RECOVER_FAILED, ctx_.failure.stage);
     }
   }
   TaskEnd e;
   e.task = cur;
   e.ok = ok;
-  e.target_found = target_found;
-  e.cycle_limit = p_.max_cycles > 0 && cycle_ >= static_cast<unsigned>(p_.max_cycles);
+  e.target_found = r.target_found;
+  e.cycle_limit = p_.max_cycles > 0 && ctx_.cycle >= static_cast<unsigned>(p_.max_cycles);
   e.drive_target = drive_target_;
-  e.collected = succeeded_ > 0;
+  e.collected = ctx_.succeeded > 0;
+  e.retry_target = ctx_.retry_target;
   const TaskNext n = next_task(e);
-  const std::string why = ok ? std::string(to_string(cur)) + " 완료" : reason;
+  const std::string why = ok ? std::string(to_string(cur)) + " 완료" : r.reason;
   switch (n.mission) {
-    case Mission::RUN: enter_task(n.task, n.drive_target, why); break;
+    case Mission::RUN:
+      if (cur == Task::RETRY && (n.task == Task::PICK || n.task == Task::PLACE)) {
+        restart_cycle();  // 같은 물체로 다시: 새 사이클 기록 (attempt +1)
+      }
+      enter_task(n.task, n.drive_target, cur == Task::RETRY && n.task != Task::SEARCH ?
+        why + " → 같은 물체로 " + to_string(n.task) + " 다시 (" + ctx_.failure.stage + ")" : why);
+      break;
     case Mission::COMPLETE: complete_mission(n.result, why); break;
-    case Mission::ERROR: error_mission(why); break;
+    case Mission::ERROR:
+      if (cur == Task::FAIL) {  // 복구하지 않을 원인 (retry_policy ERROR): 사이클·회차를 닫고 사람 확인
+        if (ctx_.rec.cycle_open()) {
+          finish_cycle(false, ctx_.failure.reason);
+        }
+        write_mission_end("복구 안 함 (" + failure_code_name(ctx_.failure.code) + "): " + ctx_.failure.reason,
+          RunEnd::FAILED, ctx_.failure.stage);
+        error_mission(ctx_.failure.reason);
+      } else {
+        error_mission(why);
+      }
+      break;
     case Mission::IDLE: break;  // next_task 는 IDLE 을 돌려주지 않는다
   }
 }
@@ -654,9 +821,9 @@ void MissionMaster::complete_mission(MissionResult r, const std::string & why)
   RCLCPP_INFO(get_logger(), "%s → COMPLETE (%s) (%s)", prev.c_str(), to_string(r), why.c_str());
   if (r == MissionResult::CYCLE_LIMIT) {
     write_mission_end("사이클 한도 (max_cycles=" + std::to_string(p_.max_cycles) + ")", RunEnd::CYCLE_LIMIT,
-      fail_stage_);
+      ctx_.failure.stage);
   } else {
-    write_mission_end("목표 없음", RunEnd::DONE, fail_stage_);
+    write_mission_end("목표 없음", RunEnd::DONE, ctx_.failure.stage);
   }
   pending_next_ = !queue_.empty();  // 다음 tick 에서 대기 작업 시작
   queue_retries_ = 0;
@@ -664,7 +831,8 @@ void MissionMaster::complete_mission(MissionResult r, const std::string & why)
   publish_status();
 }
 
-// 복구 불가 (Retry 실패 = 팔을 안전 자세로 못 둠). 사람 확인 뒤 새 지시로 다시 시작할 수 있다 (설정 오류와 다름)
+// 복구 불가 (Retry 실패 = 팔을 안전 자세로 못 둠, retry_policy ERROR). 사람 확인 뒤 새 지시로 다시 시작할 수 있다
+// (설정 오류와 다름)
 void MissionMaster::error_mission(const std::string & why)
 {
   const std::string prev = where();
@@ -682,35 +850,37 @@ void MissionMaster::error_mission(const std::string & why)
 
 void MissionMaster::begin_cycle(const recycle_interfaces::msg::ObjectTarget & t)
 {
-  ++cycle_;
+  ++ctx_.cycle;
   const auto & p = t.pose.pose.position;
-  target_ = Target{t.class_name, Vec2{p.x, p.y}, p.z};
-  target_valid_ = true;
-  cycle_open_ = true;
-  // Search 단계 기록은 record_ 에 이미 쌓여 있다 (enter_search 에서 초기화)
-  record_.cycle = cycle_;
-  record_.cls = t.class_name;
-  record_.frame = p_.odom_frame;
-  record_.attempt = retries_.failures(t.class_name, target_.p) + 1;
+  ctx_.target = Target{t.class_name, Vec2{p.x, p.y}, p.z};
+  ctx_.target_valid = true;
+  ctx_.place_retries = 0;
+  ctx_.retry_target = RetryTarget::SEARCH;
+  // Search 단계 기록은 이미 쌓여 있다 (SearchTask::enter 에서 새 사이클 기록)
+  ctx_.rec.open_cycle(ctx_.cycle, t.class_name, p_.odom_frame, ctx_.retries.failures(t.class_name, ctx_.target.p) + 1);
+}
+
+// Retry 뒤 같은 물체로 PICK·PLACE 다시: 사이클 한 번 (한도·집계 의미는 예전과 같음), 시도 횟수 = 같은 목표 실패 + 1
+void MissionMaster::restart_cycle()
+{
+  ++ctx_.cycle;
+  ctx_.rec.reset_cycle_at(now().seconds());
+  ctx_.rec.open_cycle(ctx_.cycle, ctx_.target.cls, p_.odom_frame,
+    ctx_.retries.failures(ctx_.target.cls, ctx_.target.p) + 1);
 }
 
 void MissionMaster::finish_cycle(bool success, const std::string & reason)
 {
-  record_.end = now().seconds();
-  record_.success = success;
-  record_.reason = reason;
-  record_.x = target_.p.x;
-  record_.y = target_.p.y;
-  record_.z = target_.z;
-  record_.run_id = run_.run_id();
-  log_line(to_json(record_));
-  success ? ++succeeded_ : ++failed_;
-  cycle_open_ = false;
+  const auto & t = ctx_.target;
+  write_log(ctx_.rec.close_cycle(success, reason, now().seconds(), run_.run_id(), t.p.x, t.p.y, t.z), nullptr);
+  success ? ++ctx_.succeeded : ++ctx_.failed;
   if (ros_down_) {
     return;
   }
-  RCLCPP_INFO(get_logger(), "사이클 %u %s (%s) %.1f s %s", cycle_, success ? "성공" : "실패", record_.cls.c_str(),
-    record_.end - record_.start, reason.c_str());
+  const auto & rec = ctx_.rec.record();
+  RCLCPP_INFO(get_logger(), "사이클 %u %s (%s) %.1f s %s%s%s", ctx_.cycle, success ? "성공" : "실패", rec.cls.c_str(),
+    rec.end - rec.start, reason.c_str(), rec.fail_code.empty() ? "" : " [", rec.fail_code.empty() ? "" :
+    (rec.fail_code + (rec.retry.empty() ? "" : " → " + rec.retry) + "]").c_str());
 }
 
 // 미션(회차) 끝. stage = 실패·중단한 단계 (성공이면 무시). 회차가 이미 닫혔으면 (COMPLETE 뒤 정지 등) 다시 닫지 않는다.
@@ -721,21 +891,21 @@ void MissionMaster::write_mission_end(const std::string & why, RunEnd how, const
   }
   std::ostringstream o;
   o << "{\"type\":\"mission_end\",\"run_id\":\"" << json_escape(run_.run_id()) << "\",\"t\":" << std::fixed
-    << now().seconds() << ",\"cycles\":" << cycle_ << ",\"succeeded\":" << succeeded_ << ",\"failed\":" << failed_
-    << ",\"reason\":\"" << json_escape(why) << "\"}";
-  log_line(o.str());
+    << now().seconds() << ",\"cycles\":" << ctx_.cycle << ",\"succeeded\":" << ctx_.succeeded << ",\"failed\":"
+    << ctx_.failed << ",\"reason\":\"" << json_escape(why) << "\"}";
+  write_log(o.str(), nullptr);
   RunTally tally;
-  tally.succeeded = succeeded_;
-  tally.failed = failed_;
-  tally.unconfirmed = unconfirmed_;
-  tally.remaining = remaining_;
+  tally.succeeded = ctx_.succeeded;
+  tally.failed = ctx_.failed;
+  tally.unconfirmed = ctx_.unconfirmed;
+  tally.remaining = ctx_.remaining;
   tally.allowed_retries = static_cast<unsigned>(p_.success_allowed_retries);
   const Outcome out = decide_outcome(how, tally);
-  run_.end(out, stage, why, now().seconds(), std::time(nullptr), cycle_, succeeded_, failed_);
-  log_line(run_.end_json());
+  run_.end(out, stage, why, now().seconds(), std::time(nullptr), ctx_.cycle, ctx_.succeeded, ctx_.failed);
+  write_log(run_.end_json(), nullptr);
   RCLCPP_INFO(get_logger(), "회차 %s 끝: %s%s (사이클 %u, 성공 %u, 실패 %u, 포기 %u, 개입 %zu) %s", run_.run_id().c_str(),
-    to_string(out), run_.autonomous() ? "" : " (개입 있음 → 자율 성공 아님)", cycle_, succeeded_, failed_, remaining_,
-    run_.interventions().size(), why.c_str());
+    to_string(out), run_.autonomous() ? "" : " (개입 있음 → 자율 성공 아님)", ctx_.cycle, ctx_.succeeded, ctx_.failed,
+    ctx_.remaining, run_.interventions().size(), why.c_str());
 }
 
 // ---------------- 주기 ----------------
@@ -744,20 +914,9 @@ void MissionMaster::tick()
   if (pending_next_ && mission_ == Mission::COMPLETE && steady_.now() >= queue_retry_at_) {
     tick_queue();
   }
-  if (!pending_fail_.empty()) {
-    const std::string why = pending_fail_;
-    pending_fail_.clear();
-    finish(false, why);
-  }
   if (mission_ == Mission::RUN) {
-    switch (task_) {
-      case Task::SEARCH: tick_search(); break;
-      case Task::DRIVE: tick_drive(); break;
-      case Task::PICK: tick_pick(); break;
-      case Task::PLACE: tick_place(); break;
-      case Task::RETRY: tick_retry(); break;
-      case Task::FAIL:  // 들어갈 때 끝남 (원인 판단 → Retry)
-        break;
+    if (auto r = task(task_).step()) {
+      finish(*r);
     }
   }
 }
@@ -833,68 +992,24 @@ void MissionMaster::fetch_perception_config()
     });
 }
 
-void MissionMaster::cancel_perception()
-{
-  search_client_->cancel();
-  check_client_->cancel();
-}
-
-recycle_interfaces::msg::ObjectTarget MissionMaster::object_target() const
-{
-  recycle_interfaces::msg::ObjectTarget t;
-  t.class_name = target_.cls;
-  t.pose.header.frame_id = p_.odom_frame;
-  t.pose.header.stamp = now();
-  t.pose.pose.position.x = target_.p.x;
-  t.pose.pose.position.y = target_.p.y;
-  t.pose.pose.position.z = target_.z;
-  t.pose.pose.orientation.w = 1.0;
-  return t;
-}
-
 // 하위 Master feedback → 상태 메시지 (MissionStatus.action 은 mission 의 Action 그대로)
 void MissionMaster::on_perception_feedback(const std::string & step, const std::string & detail)
 {
-  const std::string m = detail.empty() ? step : detail;
-  if (m != message_) {
-    message_ = m;
-    publish_status();
-  }
+  set_message(detail.empty() ? step : detail);
 }
 
 // ---------------- control_master ----------------
 // 회차 시작에 필요한 control_master 준비: 네 action 서버 + 최근 /control/status (2 s). 준비됐으면 ""
 std::string MissionMaster::control_not_ready() const
 {
-  if (!drive_client_->ready() || !pick_client_->ready() || !place_client_->ready() || !recover_client_->ready()) {
-    return "control_master 액션 서버 없음 (" + drive_client_->name() + ", " + pick_client_->name() + ", " +
-           place_client_->name() + ", " + recover_client_->name() + ")";
+  if (!ctx_.drive->ready() || !ctx_.pick->ready() || !ctx_.place->ready() || !ctx_.recover->ready()) {
+    return "control_master 액션 서버 없음 (" + ctx_.drive->name() + ", " + ctx_.pick->name() + ", " +
+           ctx_.place->name() + ", " + ctx_.recover->name() + ")";
   }
   if (!control_status_ || (steady_.now() - control_status_rx_).seconds() > 2.0) {
     return std::string("control_master 상태 (") + kControlStatusTopic + ") 를 받지 못함";
   }
   return "";
-}
-
-void MissionMaster::cancel_control()
-{
-  drive_client_->cancel();
-  pick_client_->cancel();
-  place_client_->cancel();
-  recover_client_->cancel();
-}
-
-geometry_msgs::msg::PoseStamped MissionMaster::stamped(const std::string & frame, const Pose2d & p) const
-{
-  geometry_msgs::msg::PoseStamped g;
-  g.header.frame_id = frame;
-  g.header.stamp = now();
-  g.pose.position.x = p.x;
-  g.pose.position.y = p.y;
-  tf2::Quaternion q;
-  q.setRPY(0, 0, p.yaw);
-  g.pose.orientation = tf2::toMsg(q);
-  return g;
 }
 
 // control feedback → MissionStatus.action (하위 Master feedback.step 그대로) · 상태 메시지
@@ -906,27 +1021,7 @@ void MissionMaster::on_control_feedback(const std::string & step, const std::str
       return;
     }
   }
-  if (!detail.empty() && detail != message_) {
-    message_ = detail;
-    publish_status();
-  }
-}
-
-// control 결과 실패: 실패한 단계를 Action 으로 맞춘 뒤 (fail_stage "Task/ACTION") Task 실패
-void MissionMaster::fail_at(const std::string & failed_step, const std::string & reason)
-{
-  if (const auto a = action_from_string(failed_step)) {
-    action_ = *a;  // 기록만 (finish 가 상태를 낸다)
-  }
-  finish(false, reason);
-}
-
-// control 이 만든 기록 줄 (vla_approach·vla_settle) 을 회차 기록에 그대로
-void MissionMaster::log_record_lines(const std::vector<std::string> & lines)
-{
-  for (const auto & l : lines) {
-    log_line(l);
-  }
+  set_message(detail);
 }
 
 }  // namespace recycle_mission

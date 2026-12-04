@@ -79,19 +79,76 @@
 | `/control/pick` | Pick | control_master | mission_master | ALIGN_BASE → (인터록) → VLA 창 또는 계산 접근 → 팔 PICK. 파지 설정은 goal 로 |
 | `/control/place` | Place | control_master | mission_master | 팔 PLACE |
 | `/control/recover` | Recover | control_master | mission_master | Retry: SAFE_ARM (VLA 뒤 멈춤 확인 → HOME/CARRY) → 물러나기 |
-| `/control/status` | ControlStatus (msg, 4 Hz) | control_master | mission_master | 회차 시작 검사 (odom·scan·/arm_task·E-stop·heartbeat (R10)·VLA 준비), 마지막 REJECT 사유 |
+| `/control/status` | ControlStatus (msg, 4 Hz + REJECT 마다) | control_master | mission_master | 회차 시작 검사 (odom·scan·/arm_task·E-stop·heartbeat (R10)·VLA 준비), 마지막 REJECT 사유 (`last_reject_code`·`reason`·`action`·`seq`·`run_id`·`reject_count`) |
+| `/control/run_log` | std_msgs/String (JSON) | control_master | (bag) | control 이 만든 회차 기록 줄 (`vla_approach`·`vla_settle`) 을 만들자마자. 같은 줄이 Pick/Recover result `record_lines` 로 mission.jsonl 에도 (취소·abort 결과 포함) |
 
 모든 goal 에 `run_id`·`cycle`·`seq`·`lease_s`, 모든 result 에 `success`·`code` (FailureCode)·`reason`·`failed_step`·`steps`.
 control_master 안전 (R1~R11, `src/control/control_master.hpp`): 활성 goal 하나만 (팔 ↔ 바퀴 동시 goal 은 REJECT INTERLOCK,
 같은 쪽은 BUSY), 팔 단계는 바퀴 0·odom 정지 `interlock_still_s` 뒤, cancel 은 바로 바퀴 0, goal lease (`lease_s`) 만료 → abort,
 VLA 창 열림·창 뒤 팔 멈춤 확인 전 Drive REJECT, Drive `carrying` 과 `/manipulation/holding` 이 다르면 REJECT.
 mission 쪽 클라이언트 (`master_client.hpp`) 는 늦게 수락된 goal 을 seq 로 걸러 취소하고 (R11), 앞 goal 결과가 오기 전에는
-새 control goal 을 보내지 않는다 (R7).
+새 control goal 을 보내지 않는다 (R7). control 이 goal 을 REJECT 하면 `/control/status` 의 `last_reject_*` 를 seq·run_id 로
+찾아 그 FailureCode·사유를 결과로 만든다 (1 s 안에 못 찾으면 INVALID_GOAL "goal 거부"). 취소·대체한 goal 의 결과는
+`poll()` 로 돌려주지 않지만 기록 줄 (VLA 접근 기록) 은 그 goal 의 회차 기록에 남긴다.
+
+### 3 Master 구조
+
+```
+                 사람 (/mission/collect · /mission/start · /mission/stop · /mission/intervention)
+                                         │
+                       ┌─────────────────▼──────────────────┐  /mission/status (1 Hz = 하위 Master lease, R5·R6)
+                       │ mission_master                     │  /mission/run_log · mission.jsonl (회차·사이클 기록)
+                       │  Mission: IDLE·RUN·COMPLETE·ERROR  │
+                       │  Task: Search·Drive·Pick·Place·    │
+                       │        Fail(RetryPolicy)·Retry     │
+                       └───┬─────────────────────────────┬──┘
+     SearchObject · ObserveCheck (action)       Drive · Pick · Place · Recover (action)   ▲ /control/status
+                           │                             │                                  │ (준비·REJECT 사유)
+           ┌───────────────▼─────────┐       ┌───────────▼──────────────────────────────────┴──┐
+           │ perception_master       │       │ control_master  (안전 R1~R11)                    │
+           │  관측 병합·반사 필터     │       │  BaseMotion (/cmd_vel 유일) · NavClient (Nav2)   │
+           │  VLM 선택·보류·확인      │       │  ArmClient (/arm_task) · VlaApproach (/vla/enable)│
+           └──┬──────────────┬───────┘       │  CarryGuard · Interlock · heartbeat               │
+              │              │               └──┬───────────┬───────────┬──────────────┬────────┘
+   /recycle/objects   /recycle/vlm_select·    /cmd_vel   Nav2 action  /arm_task     /vla/enable·/vla/result
+   /recycle/bin_objects  vlm_check (VLM)      → safety_gate            arm_task_server  vla_adapter
+```
+
+Perception 은 Control 을 부르지 않는다 (Search 회전은 mission 이 `Drive(HEADING)` 로). 데이터 주인: 물체 관측 = perception,
+대상·RetryBook·수거함 위치·회차 기록 = mission (`MissionContext`, 단일 소유자), 차체 pose·든 상태 감시 = control.
+
+| Master | 노드 · 클래스 (파일) | 서버 / 클라이언트 | 발행 | 구독 |
+|---|---|---|---|---|
+| mission | `MissionMaster` (`src/mission/mission_master.*`) · `MissionContext` · `StageRecorder` · `TaskBase` ─ `SearchTask` · `DriveTask` · `PickTask` · `PlaceTask` · `FailTask` · `RetryTask` (`src/mission/*_task.*`) · `MasterClient` | srv `/mission/*` / action client 6 개 | `/mission/status` · `/mission/run_log` · `/mission/instruction` | `/control/status` · `/safety/status` · `/safety/estop` · `/robot_description` |
+| perception | `PerceptionMaster` · `SearchServer` · `ObserveCheckServer` (`src/perception/`) | action `/perception/search_object` · `/perception/observe_check` | (VLM 기록은 vlm_verifier) | `/recycle/objects` · `/recycle/bin_objects` · `/mission/status` (lease) · TF |
+| control | `ControlMaster` · `DriveServer` · `PickServer` · `PlaceServer` · `RecoverServer` (`GoalServer` 틀) · `BaseMotion` · `NavClient` · `ArmClient` · `VlaApproach` · `CarryGuard` · `Interlock` (`src/control/`) | action `/control/drive` · `pick` · `place` · `recover` / client `/arm_task` · Nav2 · `/vla/enable` | `/cmd_vel` · `/safety/heartbeat` · `/control/status` · `/control/run_log` · footprint · `/speed_limit` | `/odom` · `/scan` · `/manipulation/holding` · `/safety/estop` · `/safety/status` · `/mission/status` (lease·회차) · `/vla/result` · `/joint_states` |
+
+안전 R1~R11 이 코드 어디에 있나:
+
+| 요구 | 위치 |
+|---|---|
+| R1 `/cmd_vel` 발행자 하나 (stop_repeat 포함) | control `BaseMotion` (mission·perception 에 발행자 없음, test_control_master R1) |
+| R2 전방 장애물·odom/scan 끊김·운반 중 낙하 | control `BaseMotion::tick` · `DriveServer` (바퀴 명령 루프 안) |
+| R3 팔–바퀴 인터록, 활성 goal 하나 | control `Interlock` · `GoalServer::on_goal` (`admit`) · `ControlMaster::arm_motion_allowed` |
+| R4 E-stop 직접 구독 → 취소·abort, 재개 없음 | control `ControlMaster::on_estop` · `halt` · `abort_active`. mission 은 SAFETY_STOP 결과도 E-stop 과 같게 (aborted·IDLE) |
+| R5 heartbeat 는 mission 생존 신호가 있을 때만 | control `ControlMaster::tick` · `hb_timer_` (`mission_lease_s`) |
+| R6 goal lease | control `GoalServer::tick` (`lease_expired`), perception 서버도 같음. mission 은 `/mission/status` 1 Hz |
+| R7 cancel 즉시 바퀴 0, 앞 goal 끝나기 전 새 goal REJECT | control `GoalServer::on_cancel` · `Interlock`, mission `MasterClient` (앞 결과 뒤 보냄) |
+| R8 VLA 창은 control 만, 창 중 Drive REJECT | control `VlaApproach` · `ControlMaster::wheels_blocked`, `recycle_vla` `safe_publishers: [control_master]` |
+| R9 Drive `carrying` ↔ `/manipulation/holding` | control `DriveServer::check_goal`, mission 은 Retry 결과 `holding` 으로 든 상태를 맞춤 |
+| R10 heartbeat 필수 회차 검사는 control 기준 | mission `start_mission` (`/control/status heartbeat_active`) |
+| R11 늦게 수락된 goal 바로 취소 (seq) | mission `MasterClient`, control `ArmClient` · `NavClient` |
+
+footprint·Nav2 가속의 "회차 진행 중" 은 `/mission/status` 의 상태 문자열이 아니라 mission lease (생존 신호) + 열린 회차
+(`run_active`·`run_id`) + control 이 그 회차의 goal 을 받았는지로 정한다 (`ControlMaster::update_mission_active`).
 
 #### 미션 상태기계 (3계층)
 
 `mission_master` 는 노드 하나에서 상위 **Mission** → 중위 **Task** → 하위 **Action** 3계층으로 돈다
-(전이 규칙은 `mission_logic.hpp` `next_task`, 순수 함수·gtest). 구현은 Task 별 파일 (`src/mission/task_*.cpp`).
+(전이 규칙은 `mission_logic.hpp` `next_task`, 실패 뒤 다시 할 Task 는 `retry_policy` — 순수 함수·gtest).
+Task 마다 클래스 (`TaskBase` ─ `SearchTask` · `DriveTask` · `PickTask` · `PlaceTask` · `FailTask` · `RetryTask`, `src/mission/*_task.*`):
+`begin()` 으로 들어가고 주기마다 `step()` 이 `TaskResult` (OK · FAIL(FailureCode·실패 Action) · ABORT(보류 등)) 를 돌려주면
+`MissionMaster::finish` 가 `next_task` 로 다음을 정한다. 공통 상태는 `MissionContext`, 사이클·단계 기록은 `StageRecorder`.
 Action 은 하위 Master 의 feedback.step 을 그대로 표시한다 (Search 회전·Place 확인 자세의 Drive 는 표시를 바꾸지 않음).
 Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_architecture.md` 4절·13절) 를 따른다.
 
@@ -100,11 +157,16 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 - **시작**: `IDLE` → `RUN` 시작 처리 (회차 조건 검사) 안에서 수거함 위치를 준비한다 (지금은 yaml `bin_pose`, Task 아님).
 - **Task 흐름**: `Search` → `Drive(OBJECT)` → `Pick` → `Drive(BIN)` → `Place` → (사이클 한도 ? `COMPLETE` : `Search`).
   Search 에서 목표 없음 → `COMPLETE` (success/no_target), VLM 보류 → `COMPLETE(hold)`.
-  **어느 Task 든 실패 → `Fail`** (원인·재시도 횟수 판단) → `Retry` → (한도 ? `COMPLETE` : `Search`), Retry 실패 → `ERROR`.
+  **어느 Task 든 실패 → `Fail`** (재시도 횟수 + RetryPolicy 로 `retry_target` 결정) → `Retry` (Recover) →
+  (한도 ? `COMPLETE` : `retry_target` = `Search` | `Pick` (같은 물체, 재관측부터) | `Place` (한 번 더)), Retry 실패 → `ERROR`.
+  `retry_target` 이 `ERROR` (E-stop·lease 만료·설정 오류·놓기 재실패) 면 Retry 없이 `ERROR`. 표는 `docs/mission_spec_v1.md` 12절.
+  control 이 E-stop 으로 끝낸 goal (SAFETY_STOP) 은 Fail 로 가지 않고 `/safety/estop` 수신과 같게 회차를 aborted 로 닫는다 (IDLE).
   따로 확인(VERIFY) 상태는 없다 — `Pick`·`Place` 안의 확인 Action 이 결과를 검사한다.
 - `Drive` 는 Task 하나를 목표(`drive_target` OBJECT = 물체 앞 standoff, BIN = 수거함 앞)만 바꿔 두 번 부른다.
   전방 장애물·운반 중 낙하 감시 (PATH_MONITOR) 는 Action 이 아니라 `FOLLOW_PATH` 중 상시 기능.
 - 회차 기록: 사이클 `stages[].name` = Task 이름, 실패한 단계와 `fail_stage` = `"Task/ACTION"` (예: `Pick/MOVE_ARM_TO_PREGRASP`).
+  3단계에서 필드만 더함: 사이클 `fail_code` (FailureCode 이름 — 같은 `Pick/MOVE_ARM_TO_PREGRASP` 라도 VLA 실패는 `VLA_FAILED`,
+  계산 접근 pre-grasp 팔 실패는 `ARM_FAILED`) · `retry` (Fail 이 정한 다음 Task), `stages[].code`.
 - `/mission/status`: `state` = Mission, `task` · `action` · `drive_target` (RUN 이 아니면 "").
 
 | 옛 상태 (PR1 전) | 새 Task / Action |
@@ -120,7 +182,7 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 | `TO_BIN` | `Drive(BIN)` / `SET_DRIVE_GOAL` → `PLAN_PATH` → `PATH_CHECK` → `FOLLOW_PATH` (전방 장애물·운반 중 낙하 상시 감시) [→ `RELOCALIZE` → `FOLLOW_PATH`] → `ARRIVE_CHECK` |
 | `PLACE` (팔 작업 하나) | `Place` / `MOVE_ARM_TO_PLACE_POSE` → `OPEN_GRIPPER` → `RETRACT_ARM` (팔 feedback `release` 에 맞춰 표시) → `CHECK_RELEASE_SUCCESS` (팔 결과 "놓음" → 빈손) |
 | `VERIFY` | `Place` / `CONFIRM_IN_BIN` (`verify_method`: `spot_empty` 기본 · `bin_region`) |
-| `RECOVER` | `Fail` / `CLASSIFY_FAILURE` (RetryBook) → `Retry` / `SAFE_ARM` (HOME·CARRY) → `SELECT_RETRY` (물러나기, 지금은 항상 Search) |
+| `RECOVER` | `Fail` / `CLASSIFY_FAILURE` (RetryBook + RetryPolicy) → `Retry` / `SAFE_ARM` (HOME·CARRY) → `SELECT_RETRY` (물러나기 — PLACE 다시면 안 물러남) → `retry_target` |
 | `DONE` | Mission `COMPLETE` (success · no_target · cycle_limit) |
 | `HOLD` (VLM 보류, 안에서는 IDLE) | Mission `COMPLETE` (hold) |
 | 옛 복구 실패 → `IDLE` | Mission `ERROR` (Retry 실패, 다시 시작 가능) |

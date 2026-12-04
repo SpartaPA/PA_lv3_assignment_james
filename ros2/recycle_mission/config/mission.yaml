@@ -12,6 +12,12 @@ mission_master:
     search_dwell_s: 1.5            # 각 방향에서 멈춰서 관측하는 시간 (SearchObject OBSERVE observe_s)
     max_retries: 2                 # 같은 목표 실패가 이 횟수를 넘으면 제외
     retry_match_radius_m: 0.15
+    # 원인별 재시도 (팀 설계 문서 4.7, mission_logic retry_policy). Fail 이 실패 Task·Action·FailureCode 로 다시 할 Task 를 고른다:
+    #   빈손 집기 (GRASP_EMPTY·ARM_FAILED) → PICK (같은 물체, 재관측부터, max_retries 까지) · 놓기 팔 실패 (들고 있음) → PLACE 한 번 →
+    #   ERROR · SAFETY_STOP·LEASE_EXPIRED·CONFIG_ERROR → ERROR · 그 밖 (VLM 거부·물체 흔들림·주행 실패·떨어뜨림·수거 확인 실패) → SEARCH.
+    # false = 예전처럼 항상 SEARCH
+    retry_policy:
+      enabled: true
     max_cycles: 0                  # 0 = 무제한
 
     # 접근 (D435 는 차체 x ≥ 약 0.40 m 부터 봄). 재관측 키는 perception_master 구역

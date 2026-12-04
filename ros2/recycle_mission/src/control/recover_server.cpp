@@ -33,7 +33,7 @@ void RecoverServer::step()
         std::string j;
         const Settle s = m_.vla().settle(goal_->run_id, &j);
         if (!j.empty()) {
-          result_->record_lines.push_back(j);
+          add_record(j);
         }
         if (s == Settle::TIMEOUT) {
           // 복구 실패 → mission ERROR (팔 명령을 보내지 않음)

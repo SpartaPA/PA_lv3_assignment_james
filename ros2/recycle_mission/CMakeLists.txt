@@ -35,9 +35,11 @@ target_link_libraries(recycle_mission_core PUBLIC recycle_kinematics::recycle_ki
   ${geometry_msgs_TARGETS} ${recycle_interfaces_TARGETS})
 
 # mission_master (src/mission): 컴포넌트 recycle_mission::MissionMaster + 실행 파일 mission_master.
-# 클래스 하나를 Task 별 파일로 나눔 (선언 src/mission/mission_master.hpp). 바퀴·팔·Nav2·VLA 명령 없음 (control 의 action 만)
-add_library(mission_master_component SHARED src/mission/mission_master.cpp src/mission/task_search.cpp
-  src/mission/task_drive.cpp src/mission/task_pick.cpp src/mission/task_place.cpp src/mission/task_fail_retry.cpp)
+# Task 마다 클래스 (TaskBase ─ SearchTask·DriveTask·PickTask·PlaceTask·FailTask·RetryTask), 공통 상태 MissionContext,
+# 사이클·단계 기록 StageRecorder. 바퀴·팔·Nav2·VLA 명령 없음 (control 의 action 만)
+add_library(mission_master_component SHARED src/mission/mission_master.cpp src/mission/stage_recorder.cpp
+  src/mission/search_task.cpp src/mission/drive_task.cpp src/mission/pick_task.cpp src/mission/place_task.cpp
+  src/mission/fail_task.cpp src/mission/retry_task.cpp)
 target_include_directories(mission_master_component PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/mission>)
 target_link_libraries(mission_master_component PUBLIC recycle_mission_core rclcpp_action::rclcpp_action
   rclcpp_components::component tf2::tf2 ${std_msgs_TARGETS} ${std_srvs_TARGETS})
@@ -128,6 +130,10 @@ if(BUILD_TESTING)
   target_compile_definitions(test_control_master PRIVATE
     MISSION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/mission.yaml"
     TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf")
+  # mission → 하위 Master action 클라이언트 (가짜 action 서버): 거부 사유 찾기 (REJECT → FailureCode·사유),
+  # 취소한 goal 의 결과 (VLA 기록 줄) 를 버리지 않고 넘김, 늦게 수락된 goal 취소 (R11)
+  ament_add_gtest(test_master_client test/test_master_client.cpp TIMEOUT 60)
+  target_link_libraries(test_master_client mission_master_component)
   ament_add_gtest(test_interlock test/test_interlock.cpp)
   target_link_libraries(test_interlock control_master_component)
   target_compile_definitions(test_vla_approach_node PRIVATE

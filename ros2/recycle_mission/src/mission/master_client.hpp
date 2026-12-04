@@ -5,6 +5,10 @@
 //     (group) 를 나눠 갖고, 앞 goal (취소한 것 포함) 의 결과를 받은 뒤에 새 goal 을 보낸다 (drain_wait_s 넘으면 그냥 보냄).
 //     보내기는 send() 와 poll() 에서 (mission tick 이 기다리는 클라이언트를 매 주기 poll 한다).
 // 결과가 timeout_s 안에 안 오면 (서버가 죽음) 취소하고 TIMEOUT 결과를 만든다.
+// 거부 사유 (3단계): 서버가 REJECT 하면 결과가 없다 → set_reject_lookup 으로 준 함수 (mission: /control/status last_reject_*)
+//     로 그 goal (seq·run_id) 의 FailureCode·사유를 reject_wait_s 동안 찾아 결과로 만든다. 못 찾으면 INVALID_GOAL "goal 거부".
+// 지난 goal 의 결과 (3단계): 취소·대체한 goal (seq 가 지난 것) 의 결과는 poll() 로 돌려주지 않지만, set_stale_result_handler
+//     로 준 함수에 그 goal 의 run_id 와 같이 넘긴다 (mission: 취소된 Pick 의 VLA 기록 줄을 잃지 않게).
 // 콜백은 노드 executor 안에서만 (단일 스레드 · 기본 callback group) 돈다.
 #pragma once
 
@@ -14,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
@@ -32,12 +37,23 @@ public:
   using Feedback = typename ActionT::Feedback;
   using GoalHandle = rclcpp_action::ClientGoalHandle<ActionT>;
   using Code = recycle_interfaces::msg::FailureCode;
+  // (seq, run_id) → 서버가 남긴 거부 {FailureCode, 사유}. 아직 모르면 nullopt
+  using RejectLookup = std::function<std::optional<std::pair<uint16_t, std::string>>(unsigned, const std::string &)>;
+  // 지난 goal (취소·대체·시간 초과 뒤) 의 결과와 그 goal 의 run_id
+  using StaleHandler = std::function<void(const Result &, const std::string &)>;
 
   // group: 같은 서버 Master 의 클라이언트들이 같이 쓰는 진행 중 goal 수 (nullptr = 이 클라이언트만)
   MasterClient(rclcpp::Node & node, const std::string & name, std::shared_ptr<int> group = nullptr,
     double drain_wait_s = 3.0)
   : node_(node), name_(name), client_(rclcpp_action::create_client<ActionT>(&node, name)),
     inflight_(group ? group : std::make_shared<int>(0)), drain_wait_s_(drain_wait_s) {}
+
+  void set_reject_lookup(RejectLookup f, double wait_s = 1.0)
+  {
+    reject_lookup_ = std::move(f);
+    reject_wait_s_ = wait_s;
+  }
+  void set_stale_result_handler(StaleHandler f) { stale_ = std::move(f); }
 
   bool ready() const { return client_->action_server_is_ready(); }
   bool busy() const { return busy_; }
@@ -70,6 +86,7 @@ public:
   std::optional<Result> poll()
   {
     dispatch();
+    check_rejected();
     if (result_) {
       auto r = std::move(result_);
       result_.reset();
@@ -90,6 +107,7 @@ public:
     ++seq_;
     result_.reset();
     pending_.reset();
+    rejected_.reset();
     busy_ = false;
     if (gh_) {
       try {
@@ -108,6 +126,30 @@ private:
     std::function<void(const Feedback &)> on_feedback;
     unsigned seq;
   };
+  struct Rejected
+  {
+    unsigned seq;
+    std::string run_id;
+    rclcpp::Time at;
+  };
+
+  // 거부된 goal 의 사유를 찾는다 (서버 상태 토픽이 응답보다 늦게 올 수 있어 reject_wait_s 동안)
+  void check_rejected()
+  {
+    if (!rejected_ || rejected_->seq != seq_) {
+      rejected_.reset();
+      return;
+    }
+    if (const auto why = reject_lookup_(rejected_->seq, rejected_->run_id)) {
+      result_ = make(why->first, name_ + " goal 거부: " + why->second);
+    } else if ((steady_.now() - rejected_->at).seconds() > reject_wait_s_) {
+      result_ = make(Code::INVALID_GOAL, name_ + " goal 거부 (사유를 받지 못함 — 서버 로그 참조)");
+    } else {
+      return;
+    }
+    rejected_.reset();
+    busy_ = false;
+  }
 
   // 기다리던 goal 을 보낸다: 앞 goal 결과가 다 왔거나 drain_wait_s 가 지났으면
   void dispatch()
@@ -127,9 +169,10 @@ private:
     Pending p = std::move(*pending_);
     pending_.reset();
     const unsigned seq = p.seq;
+    const std::string run_id = p.goal.run_id;
     auto inflight = inflight_;
     typename rclcpp_action::Client<ActionT>::SendGoalOptions o;
-    o.goal_response_callback = [this, seq, inflight](typename GoalHandle::SharedPtr gh) {
+    o.goal_response_callback = [this, seq, run_id, inflight](typename GoalHandle::SharedPtr gh) {
         if (!gh) {
           *inflight = std::max(0, *inflight - 1);  // 거부: 결과가 오지 않는다
         }
@@ -140,6 +183,11 @@ private:
           return;
         }
         if (!gh) {
+          if (reject_lookup_) {  // 서버가 남긴 사유 (FailureCode) 를 찾아 결과로 (poll 에서)
+            rejected_ = Rejected{seq, run_id, steady_.now()};
+            check_rejected();
+            return;
+          }
           result_ = make(Code::INVALID_GOAL, name_ + " goal 거부 (서버 로그 참조: BUSY·INTERLOCK·SAFETY_STOP 등)");
           busy_ = false;
           return;
@@ -155,9 +203,12 @@ private:
           }
         };
     }
-    o.result_callback = [this, seq, inflight](const typename GoalHandle::WrappedResult & r) {
+    o.result_callback = [this, seq, run_id, inflight](const typename GoalHandle::WrappedResult & r) {
         *inflight = std::max(0, *inflight - 1);  // 이 goal 은 서버에서 끝남 (취소한 goal 포함)
         if (seq != seq_) {
+          if (stale_ && r.result) {
+            stale_(*r.result, run_id);  // 취소·대체한 goal 의 결과 (기록 줄 등은 버리지 않는다)
+          }
           return;
         }
         gh_.reset();
@@ -198,6 +249,10 @@ private:
   std::shared_ptr<int> inflight_;
   double drain_wait_s_;
   std::optional<Pending> pending_;
+  RejectLookup reject_lookup_;
+  double reject_wait_s_ = 1.0;
+  std::optional<Rejected> rejected_;
+  StaleHandler stale_;
 };
 
 }  // namespace recycle_mission

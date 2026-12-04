@@ -131,6 +131,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.verify_max_distance_m = d("verify_max_distance_m", p.verify_max_distance_m);
 
   p.retry_match_radius_m = d("retry_match_radius_m", p.retry_match_radius_m);
+  p.retry_policy_enabled = d("retry_policy.enabled", p.retry_policy_enabled);
   p.max_cycles = static_cast<int>(d("max_cycles", static_cast<int64_t>(p.max_cycles)));
   p.log_dir = d("log_dir", p.log_dir);
   p.success_allowed_retries = static_cast<int>(d("success_allowed_retries", static_cast<int64_t>(p.success_allowed_retries)));

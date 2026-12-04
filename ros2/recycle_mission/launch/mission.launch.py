@@ -1,13 +1,23 @@
-"""미션 Master 노드 실행: mission_master + perception_master + control_master (3 Master).
+"""미션 Master 노드 실행: mission_master + perception_master + control_master (3 Master, 팀 설계 문서 5절).
 robot_description 은 /robot_description 토픽(transient_local)에서 받는다.
 
   ros2 launch recycle_mission mission.launch.py                      # masters:=container (기본, 한 프로세스)
   ros2 launch recycle_mission mission.launch.py masters:=process     # 노드마다 프로세스
   ros2 launch recycle_mission mission.launch.py params_file:=/path/my_mission.yaml
 
-masters:=container  세 노드를 컴포넌트 컨테이너 하나 (component_container, 단일 스레드) 에 — 같이 죽는다.
+세 노드 (docs/architecture.md "3 Master 구조"):
+  mission_master     Mission (IDLE·RUN·COMPLETE·ERROR) + Task (Search·Drive·Pick·Place·Fail·Retry) 상태기계,
+                     원인별 재시도 (retry_policy), 회차 기록. /mission/* 서비스, /mission/status (1 Hz = 하위 Master lease)
+  perception_master  action 서버 /perception/search_object · /perception/observe_check (관측 병합·VLM 선택·확인)
+  control_master     action 서버 /control/drive · /control/pick · /control/place · /control/recover.
+                     /cmd_vel 유일 발행자, /safety/heartbeat, 팔·Nav2·VLA 창, 안전 R1~R11, /control/status · /control/run_log
+
+masters:=container  세 노드를 컴포넌트 컨테이너 하나 (component_container, 단일 스레드 executor) 에 — 같이 뜨고 같이 죽는다.
+                    프로세스 사이 통신이 없어 가볍다 (기본). 한 노드가 죽으면 셋 다 죽고 바퀴 명령도 끊긴다
+                    (Safety Gate 의 heartbeat 감시가 멈춘다).
 masters:=process    노드마다 실행 파일 — mission_master 가 죽으면 control_master 는 lease (mission_lease_s) 로
                     모든 goal 을 abort 하고 바퀴 0·heartbeat 중단 (R5), perception goal 도 lease 로 끝난다.
+                    노드별로 다시 띄우거나 로그를 나눠 볼 때.
 params_file 하나를 세 노드에 준다 (노드 이름 구역 mission_master: · perception_master: · control_master:).
 주행 속도 (drive_speed.yaml) 는 바퀴를 움직이는 control_master 에만.
 """

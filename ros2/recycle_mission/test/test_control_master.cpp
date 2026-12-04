@@ -8,6 +8,10 @@
 //   R7  cancel → 바로 바퀴 0, goal canceled
 //   R8  VLA 창이 열린 동안·창 뒤 팔 멈춤 확인 전 Drive REJECT
 //   R9  Drive carrying 과 /manipulation/holding 이 다르면 REJECT
+// 3단계:
+//   REJECT 사유가 /control/status 에 goal (action·seq·run_id) 과 같이 실림 (mission 이 실패 사유·code 로 씀)
+//   VLA 기록 줄: Pick 을 취소해도 canceled 결과에 실리고, 만들자마자 /control/run_log 로도 나간다
+//   footprint·Nav2 가속의 "회차 진행 중" 은 상태 문자열이 아니라 mission lease + 열린 회차 + 그 회차의 goal 을 받음
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -31,6 +35,8 @@
 #include <std_msgs/msg/empty.hpp>
 #include <tf2/LinearMath/Quaternion.hpp>
 #include <tf2_ros/static_transform_broadcaster.hpp>
+#include <tf2_ros/transform_broadcaster.hpp>
+#include <geometry_msgs/msg/polygon.hpp>
 
 #include "recycle_interfaces/action/arm_task.hpp"
 #include "recycle_interfaces/action/drive.hpp"
@@ -39,6 +45,7 @@
 #include "recycle_interfaces/msg/control_status.hpp"
 #include "recycle_interfaces/msg/failure_code.hpp"
 #include "recycle_interfaces/msg/mission_status.hpp"
+#include "recycle_interfaces/msg/vla_result.hpp"
 #include "recycle_interfaces/srv/vla_enable.hpp"
 #include "recycle_manipulation/arm_planner.hpp"
 
@@ -82,7 +89,7 @@ protected:
         {"max_angular_rps", 1.5},
         {"mission_lease_s", 1.5},
         {"interlock_still_s", 0.3},
-        {"footprint_topics", std::vector<std::string>{}},
+        {"footprint_topics", std::vector<std::string>{"/test_footprint"}},
       });
     control_ = std::make_shared<recycle_mission::ControlMaster>(o);
     fake_ = std::make_shared<rclcpp::Node>("fake_world_" + std::to_string(n_));
@@ -108,6 +115,10 @@ protected:
         [this](std_msgs::msg::Empty::ConstSharedPtr) {++heartbeats_;});
     cstatus_sub_ = fake_->create_subscription<recycle_interfaces::msg::ControlStatus>("/control/status", 10,
         [this](recycle_interfaces::msg::ControlStatus::ConstSharedPtr m) {cstatus_ = *m;});
+    footprint_sub_ = fake_->create_subscription<geometry_msgs::msg::Polygon>("/test_footprint", rclcpp::QoS(1).reliable(),
+        [this](geometry_msgs::msg::Polygon::ConstSharedPtr) {++footprints_;});
+    run_log_sub_ = fake_->create_subscription<std_msgs::msg::String>("/control/run_log", rclcpp::QoS(50).reliable(),
+        [this](std_msgs::msg::String::ConstSharedPtr m) {run_log_.push_back(m->data);});
     arm_srv_ = rclcpp_action::create_server<ArmTaskT>(fake_, "/arm_task",
         [this](const rclcpp_action::GoalUUID &, std::shared_ptr<const ArmTaskT::Goal> g) {
           arm_goals_.push_back(g->task);
@@ -127,9 +138,9 @@ protected:
           if (mission_alive_) {
             recycle_interfaces::msg::MissionStatus s;
             s.header.stamp = fake_->now();
-            s.state = "RUN";
+            s.state = "RUN";  // footprint 판단은 이 문자열을 쓰지 않는다 (run_active·run_id·lease)
             s.run_id = "test-run";
-            s.run_active = true;
+            s.run_active = run_active_;
             status_pub_->publish(s);
           }
         });
@@ -237,6 +248,7 @@ protected:
   {
     PickT::Goal g;
     g.run_id = "test-run";
+    g.seq = 7;
     g.lease_s = 1.5;
     g.target.class_name = "can";
     g.target.pose.header.frame_id = "odom";
@@ -279,6 +291,11 @@ protected:
   rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr cmd_sub_;
   rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr hb_sub_;
   rclcpp::Subscription<recycle_interfaces::msg::ControlStatus>::SharedPtr cstatus_sub_;
+  rclcpp::Subscription<geometry_msgs::msg::Polygon>::SharedPtr footprint_sub_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr run_log_sub_;
+  int footprints_ = 0;
+  bool run_active_ = true;
+  std::vector<std::string> run_log_;
   rclcpp_action::Server<ArmTaskT>::SharedPtr arm_srv_;
   std::shared_ptr<rclcpp_action::ServerGoalHandle<ArmTaskT>> arm_active_;
   rclcpp_action::Client<DriveT>::SharedPtr drive_;
@@ -330,12 +347,20 @@ TEST_F(ControlTest, R3_ArmGoalRejectedWhileDriving)
   EXPECT_EQ(cstatus_.active_goal, "Drive");
   spin_for(0.3);
   EXPECT_EQ(cstatus_.last_reject_code, Code::INTERLOCK) << cstatus_.last_reject_reason;
+  // 3단계: 어느 goal 의 거부인지 (mission 이 seq·run_id 로 찾아 실패 사유로)
+  EXPECT_EQ(cstatus_.last_reject_action, "Pick");
+  EXPECT_EQ(cstatus_.last_reject_run_id, "test-run");
+  EXPECT_EQ(cstatus_.last_reject_seq, pick_goal().seq);
+  const uint32_t rejects = cstatus_.reject_count;
+  EXPECT_GT(rejects, 0u);
   rclcpp_action::ClientGoalHandle<PlaceT>::SharedPtr plgh;
   EXPECT_FALSE(send<PlaceT>(place_, place_goal(), plgh));
   rclcpp_action::ClientGoalHandle<DriveT>::SharedPtr dgh;
   EXPECT_FALSE(send<DriveT>(drive_, drive_goal(0.0, 1.0), dgh));
   spin_for(0.3);
   EXPECT_EQ(cstatus_.last_reject_code, Code::BUSY) << cstatus_.last_reject_reason;
+  EXPECT_EQ(cstatus_.last_reject_action, "Drive");
+  EXPECT_EQ(cstatus_.reject_count, rejects + 2);
   EXPECT_TRUE(arm_goals_.empty());
   const auto r = result<DriveT>(drive_, gh, 30.0);
   ASSERT_TRUE(r);
@@ -545,4 +570,123 @@ TEST_F(ControlTest, R8_DriveRejectedWhileVlaWindow)
   spin_for(0.3);
   EXPECT_NE(cstatus_.last_reject_reason.find("멈춤"), std::string::npos) << cstatus_.last_reject_reason;
   EXPECT_EQ(nonzero_, 0);
+}
+
+// 3단계: footprint·Nav2 가속의 회차 진행 판단은 /mission/status 문자열 ("RUN") 이 아니라
+// mission lease + 열린 회차 (run_active) + 이 control 이 그 회차의 goal 을 받았는지
+TEST_F(ControlTest, FootprintFollowsRunGoalNotStateString)
+{
+  spin_for(2.5);  // state "RUN" 을 받고 있어도 그 회차의 goal 을 받기 전에는 footprint 를 건드리지 않음
+  EXPECT_EQ(footprints_, 0);
+  auto gh = start_driving(1.0);
+  ASSERT_TRUE(spin_until([this] {return footprints_ > 0;}, 1.0)) << "goal 을 받았는데 footprint 를 안 냄";
+  ASSERT_TRUE(result<DriveT>(drive_, gh, 30.0));
+  run_active_ = false;  // 회차가 닫힘 (state 문자열은 그대로 "RUN")
+  spin_for(0.8);
+  const int n = footprints_;
+  spin_for(2.5);  // footprint 타이머 (2 s) 가 한 번 넘게 돌아도
+  EXPECT_EQ(footprints_, n) << "회차가 닫힌 뒤에도 footprint 를 다시 냄";
+  // 같은 run_id 의 회차가 다시 열리면 (그 회차의 goal 을 이미 받았으므로) 이어서
+  run_active_ = true;
+  spin_for(2.5);
+  EXPECT_GT(footprints_, n) << "같은 run_id 의 회차가 다시 열리면 이어서 냄";
+  // lease 만료 (mission 죽음) → 멈춤
+  mission_alive_ = false;
+  spin_for(2.0);
+  const int m = footprints_;
+  spin_for(2.5);
+  EXPECT_EQ(footprints_, m) << "mission lease 만료 뒤에도 footprint 를 냄";
+}
+
+// 3단계: VLA 접근 기록 줄은 Pick 을 취소해도 (정지·E-stop·Task 실패) canceled 결과에 실리고, 만들자마자 /control/run_log 로
+TEST_F(ControlTest, VlaRecordLinesSurvivePickCancel)
+{
+  auto arm = std::make_shared<rclcpp::Node>("arm_task_server");
+  const recycle_manipulation::PlannerConfig c;
+  arm->declare_parameter("carry_pose", c.carry);
+  arm->declare_parameter("pregrasp_offset", c.pregrasp_offset);
+  arm->declare_parameter("lift_height", c.lift_height);
+  arm->declare_parameter("max_speed", c.max_speed);
+  arm->declare_parameter("carry_speed", c.carry_speed);
+  arm->declare_parameter("min_segment_time", c.min_segment_time);
+  arm->declare_parameter("limit_margin", c.limit_margin);
+  arm->declare_parameter("floor_clearance", c.floor_clearance);
+  arm->declare_parameter("tip_floor_clearance", c.tip_floor_clearance);
+  arm->declare_parameter("finger_floor_clearance", c.finger_floor_clearance);
+  arm->declare_parameter("finger_keepout_margin", c.finger_keepout_margin);
+  arm->declare_parameter("wrist_floor_clearance", c.wrist_floor_clearance);
+  arm->declare_parameter("wrist_keepout_margin", c.wrist_keepout_margin);
+  arm->declare_parameter("segment_step", c.segment_step);
+  arm->declare_parameter("keepout_links", c.keepout_links);
+  arm->declare_parameter("keepout_margin", c.keepout_margin);
+  arm->declare_parameter("base_frame", std::string("base_footprint"));
+  extra_nodes_ = {arm};
+  exec_.add_node(arm);
+  auto desc = fake_->create_publisher<std_msgs::msg::String>("/robot_description",
+      rclcpp::QoS(1).transient_local().reliable());
+  std_msgs::msg::String d;
+  d.data = read_file(TEST_URDF);
+  desc->publish(d);
+  // 가짜 차체 pose 를 TF (odom → base_footprint) 로도 (VLA pre-grasp 목표 = PICK 점을 base 로)
+  tf2_ros::TransformBroadcaster tfb(*fake_);
+  auto tf_timer = fake_->create_wall_timer(20ms, [&] {
+        geometry_msgs::msg::TransformStamped t;
+        t.header.stamp = fake_->now();
+        t.header.frame_id = "odom";
+        t.child_frame_id = "base_footprint";
+        t.transform.translation.x = x_;
+        t.transform.translation.y = y_;
+        tf2::Quaternion q;
+        q.setRPY(0, 0, yaw_);
+        t.transform.rotation.x = q.x();
+        t.transform.rotation.y = q.y();
+        t.transform.rotation.z = q.z();
+        t.transform.rotation.w = q.w();
+        tfb.sendTransform(t);
+      });
+  // 가짜 어댑터: 창 열기·닫기 바로 성공
+  using VlaEnable = recycle_interfaces::srv::VlaEnable;
+  std::vector<std::string> opened;
+  rclcpp::Service<VlaEnable>::SharedPtr srv = fake_->create_service<VlaEnable>("/vla/enable",
+      [&opened](const std::shared_ptr<VlaEnable::Request> req, std::shared_ptr<VlaEnable::Response> res) {
+        res->success = true;
+        res->run_id = req->run_id;
+        if (req->enable) {
+          opened.push_back(req->run_id);
+        }
+      });
+  auto vla_result = fake_->create_publisher<recycle_interfaces::msg::VlaResult>("/vla/result",
+      rclcpp::QoS(10).reliable());
+  ASSERT_TRUE(spin_until([this] {return cstatus_.vla_not_ready.empty() && cstatus_.vla_enable_ready;}, 10.0))
+    << "VLA 계산기 준비 안 됨: " << cstatus_.vla_not_ready;
+  PickT::Goal g = pick_goal();
+  g.use_vla = true;
+  g.run_kind = "practice";
+  g.cycle = 3;
+  rclcpp_action::ClientGoalHandle<PickT>::SharedPtr gh;
+  ASSERT_TRUE(send<PickT>(pick_, g, gh)) << cstatus_.last_reject_reason;
+  ASSERT_TRUE(spin_until([&opened] {return !opened.empty();}, 40.0)) << "정렬 뒤 VLA 창이 안 열림";
+  EXPECT_EQ(opened.front(), "test-run-c3-a1");
+  spin_for(0.2);
+  recycle_interfaces::msg::VlaResult m;
+  m.run_id = opened.front();
+  m.outcome = "reached";
+  m.final_ee_error_m = 0.01;
+  vla_result->publish(m);
+  // 결과 → 기록 줄 (vla_approach) → 창 뒤 멈춤 확인 대기 (/safety/status 를 안 내므로 기다림)
+  ASSERT_TRUE(spin_until([this] {return !run_log_.empty();}, 3.0)) << "/control/run_log 에 VLA 기록 줄이 안 옴";
+  EXPECT_NE(run_log_.front().find("\"type\":\"vla_approach\""), std::string::npos) << run_log_.front();
+  EXPECT_NE(run_log_.front().find("test-run"), std::string::npos) << run_log_.front();
+  EXPECT_TRUE(arm_goals_.empty()) << "멈춤 확인 전에 팔 PICK 이 감";
+  // 정지 (mission 이 Pick 을 취소) → canceled 결과에도 기록 줄
+  auto cf = pick_->async_cancel_goal(gh);
+  ASSERT_TRUE(spin_until([&] {return cf.wait_for(0s) == std::future_status::ready;}, 2.0));
+  const auto r = result<PickT>(pick_, gh, 3.0);
+  ASSERT_TRUE(r);
+  EXPECT_EQ(r->code, rclcpp_action::ResultCode::CANCELED);
+  ASSERT_FALSE(r->result->record_lines.empty()) << "취소된 Pick 결과에 VLA 기록 줄이 없음";
+  EXPECT_EQ(r->result->record_lines.front(), run_log_.front());
+  EXPECT_TRUE(r->result->used_vla);
+  EXPECT_EQ(r->result->vla_outcome, "reached");
+  tf_timer->cancel();
 }

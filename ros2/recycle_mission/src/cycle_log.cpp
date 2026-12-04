@@ -60,12 +60,13 @@ std::string to_json(const CycleRecord & r)
     << ",\"start\":" << num(r.start) << ",\"end\":" << num(r.end)
     << ",\"cycle_time_s\":" << num(r.end - r.start)
     << ",\"result\":" << str(r.success ? "success" : "fail") << ",\"reason\":" << str(r.reason)
+    << ",\"fail_code\":" << str(r.fail_code) << ",\"retry\":" << str(r.retry)
     << ",\"stages\":[";
   for (std::size_t i = 0; i < r.stages.size(); ++i) {
     const auto & s = r.stages[i];
     o << (i ? "," : "") << "{\"name\":" << str(s.name) << ",\"start\":" << num(s.start)
       << ",\"end\":" << num(s.end) << ",\"duration_s\":" << num(s.end - s.start)
-      << ",\"result\":" << str(s.result) << ",\"reason\":" << str(s.reason) << "}";
+      << ",\"result\":" << str(s.result) << ",\"reason\":" << str(s.reason) << ",\"code\":" << str(s.code) << "}";
   }
   o << "]}";
   return o.str();

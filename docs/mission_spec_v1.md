@@ -85,7 +85,8 @@
 
 위 단계는 명세의 공정 순서다. 구현은 상위 Mission (IDLE·RUN·COMPLETE·ERROR) → 중위 Task → 하위 Action 으로 나뉘고,
 회차 기록의 실패 단계 `fail_stage` 는 `"Task/ACTION"` 이다. 따로 확인 상태는 없고 각 Task 의 마지막 Action 이 결과를 검사한다.
-어느 Task 든 실패하면 `Fail` (실패 원인·재시도 횟수 판단) → `Retry` (팔 안전 자세 → 다시 Search), Retry 실패면 Mission `ERROR`.
+어느 Task 든 실패하면 `Fail` (재시도 횟수 + 원인별 재시도 정책으로 다시 할 Task 결정, 12절 표) → `Retry` (팔 안전 자세 →
+다시 할 Task: `Search` · 같은 물체 `Pick` · `Place` 한 번 더), Retry 실패 · 복구하지 않을 원인이면 Mission `ERROR`.
 Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_architecture.md` 4절·13절) 를 따른다.
 
 | 명세 단계 · 옛 상태 이름 | 구현 Task / Action |
@@ -103,7 +104,7 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 | 9 PLACE | `Place` / `MOVE_ARM_TO_PLACE_POSE` → `OPEN_GRIPPER` → `RETRACT_ARM` → `CHECK_RELEASE_SUCCESS` |
 | 10 VERIFY | `Place` / `CONFIRM_IN_BIN` |
 | 11 DONE | Mission `COMPLETE` (success · no_target · cycle_limit) |
-| 옛 `RECOVER` | `Fail` / `CLASSIFY_FAILURE` → `Retry` / `SAFE_ARM` → `SELECT_RETRY` |
+| 옛 `RECOVER` | `Fail` / `CLASSIFY_FAILURE` (재시도 정책) → `Retry` / `SAFE_ARM` → `SELECT_RETRY` → 다시 할 Task |
 | 옛 `CONFIG_ERROR` | Mission `ERROR` (설정 오류, 다시 시작 불가) |
 
 ## 8. VLA 담당 동작과 허용 범위
@@ -232,6 +233,36 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 | VLA 접근 재시도 | [제안 1] (관측 자세로 돌아가 다시) | |
 | 집기 재시도 | [제안 1] | 같은 회차에 파지 시도 2건으로 기록 |
 
+### 12-1. 상태와 원인별 재시도 (구현: `mission_logic` `retry_policy` · `next_task`, 팀 설계 문서 4.7)
+
+상위 Mission 상태:
+
+| Mission | 뜻 | 다음 |
+|---|---|---|
+| `IDLE` | 지시 대기 (처음 · 사람 정지 · E-stop 뒤) | 지시 → `RUN` |
+| `RUN` | 회차 진행 (Task 가 돈다) | 목표 없음·사이클 한도·VLM 보류 → `COMPLETE`, 복구 불가 → `ERROR`, 정지·E-stop → `IDLE` |
+| `COMPLETE` | 회차 끝 (success · no_target · cycle_limit · hold) | 새 지시 → `RUN` |
+| `ERROR` | 복구 불가 (사람 확인 뒤 새 지시로 다시 시작) · 설정 오류 (다시 시작 불가) | 새 지시 → `RUN` (설정 오류 제외) |
+
+실패 → `Fail` 이 실패한 Task·Action·FailureCode·든 상태로 **다시 할 Task (`retry_target`)** 를 정한다.
+`Retry` (Recover: 팔 HOME/운반 자세 → 필요하면 물러나기) 가 성공하면 사이클 한도가 먼저, 아니면 `retry_target` 으로.
+
+| 실패 (FailureCode · 조건) | 다시 할 Task | 같은 물체 | 비고 |
+|---|---|---|---|
+| `GRASP_EMPTY` · `ARM_FAILED` (Pick, 빈손) | `Pick` (재관측 `CONFIRM_TARGET` 부터) | 예 | 같은 목표 실패 ≤ `max_retries` 일 때. 넘으면 RetryBook 이 제외 → `Search` (포기로 셈) |
+| `VLM_REJECTED` (Pick/CONFIRM_TARGET) | `Search` | 제외 | 올바른 제외 — 포기로 세지 않음 (대상 지정 수거면 회차 정지 · fail) |
+| `TARGET_MOVED` · `STALE_INPUT` · `NAV_FAILED` · `BLOCKED` | `Search` | — | 물체 위치가 바뀌었거나 대상 정보가 불확실 |
+| `DROPPED` (운반 중 · 놓기 전 빈손) | `Search` | — | 든 상태 해제 |
+| Place 팔 실패 (`ARM_FAILED` · `RELEASE_FAILED` · `INTERLOCK`, 아직 들고 있음) | `Place` 한 번 (그 자리, 물러나지 않음) | 예 | 두 번째도 실패 → `ERROR` (든 채 찾으러 다니지 않음). Recover 뒤 빈손이면 `Search` |
+| `NOT_IN_BIN` · `UNOBSERVED` (Place/CONFIRM_IN_BIN) | `Search` | — | 관측 불가는 미확인으로 셈 (그대로) |
+| `SAFETY_STOP` · `LEASE_EXPIRED` · `CONFIG_ERROR` | `ERROR` (Retry 없이) | — | 자동으로 팔·바퀴를 움직이지 않음. control 의 E-stop 결과 (`SAFETY_STOP`) 는 Fail 전에 `/safety/estop` 과 같게 처리 (회차 aborted · `IDLE`) |
+| Retry (Recover) 실패 | `ERROR` | — | 회차 결과 fail (recover_failed) |
+| 그 밖 (`TIMEOUT` · `VLA_FAILED` · `VLM_ERROR` · `BUSY` · `ODOM_LOST` …) | `Search` | — | 예전 동작 |
+
+- 한도·사이클 기록·재시도 기록 의미는 그대로: 실패한 시도마다 사이클 하나 (실패), 같은 물체로 `Pick`·`Place` 를 다시 하면
+  새 사이클 (`attempt` +1). 사이클 줄에 `fail_code` (FailureCode 이름) · `retry` (다시 할 Task) 를 더 남긴다.
+- `retry_policy.enabled: false` (mission.yaml) 면 예전처럼 항상 `Search`.
+
 - **수동 개입** = 최초 지시 이후 사람이 지시를 다시 줌 · 대상을 지정 · 물품/로봇 위치를 고침 · 물품을 그리퍼에 끼움 · 사람이 E-stop. 시각·사유를 기록하고 자율 성공에서 뺀다.
 - **즉시 안전 정지**: 차체·팔 충돌 임박, 팔이 바닥·차체에 닿을 것 같음, 물품 낙하 위험, 예상 밖 움직임, VLA 후보 연속 거부 ≥ [제안 10]회. 정지 단계와 원인을 기록.
 - 수동 복구 후 초기 상태로 다시 시작하면 **새 회차 ID**.
@@ -257,4 +288,5 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 |---|---|---|---|---|---|
 | v1-draft | 2026-12-02 | 최초 초안 (대상 종류·좌표·허용 오차 TBD) | 1일차 설계 | 없음 (연습만) | — |
 | v1-draft | 2026-12-02 | `hold` 를 중단과 별도 결과로 (10절), VLM 대상 선택·아크릴 반사 필터 규칙 (7·9절) | 사용자 결정 · 발제 ④ | 없음 (연습만) | — |
+| v1-draft | 2026-12-05 | 원인별 재시도 (12-1절: 빈손 → 같은 물체 Pick, 놓기 팔 실패 → Place 한 번, 안전·설정 → ERROR). 사이클 기록에 `fail_code`·`retry` 추가 | 팀 설계 문서 4.7 · 3 Master 3단계 | 없음 (연습만) | — |
 | v1 | [TBD] | TBD 채움, 대상 종류 결정 | 첫 평가 전 고정 | 첫 eval 회차부터 | [TBD] |

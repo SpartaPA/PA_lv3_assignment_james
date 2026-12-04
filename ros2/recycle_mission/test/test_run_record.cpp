@@ -213,7 +213,7 @@ TEST(CycleLog, CycleJsonHasRunId)
   c.cycle = 2;
   c.cls = "pet";
   c.success = true;
-  c.stages.push_back(StageRecord{"PICK", 1.0, 2.5, "ok", ""});
+  c.stages.push_back(StageRecord{"PICK", 1.0, 2.5, "ok", "", ""});
   const std::string j = to_json(c);
   EXPECT_EQ(j.rfind("{\"type\":\"cycle\",\"run_id\":\"20261202-141503-eval-3\",\"cycle\":2,", 0), 0u);
   EXPECT_TRUE(has(j, "\"result\":\"success\""));

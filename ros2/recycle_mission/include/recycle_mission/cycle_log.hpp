@@ -18,6 +18,7 @@ struct StageRecord
   double end = 0.0;
   std::string result;  // ok | fail | cancel
   std::string reason;
+  std::string code;    // 실패면 FailureCode 이름 (예: VLA_FAILED, ARM_FAILED), 아니면 "" (3단계에서 추가한 필드)
 };
 
 struct CycleRecord
@@ -33,6 +34,9 @@ struct CycleRecord
   bool success = false;
   std::string reason;
   int attempt = 1;  // 같은 목표의 몇 번째 시도인지
+  // 3단계에서 추가한 필드 (앞 필드 형식은 그대로):
+  std::string fail_code;  // 이 사이클을 실패시킨 FailureCode 이름 (VLA_FAILED · ARM_FAILED · GRASP_EMPTY …), 성공이면 ""
+  std::string retry;      // Fail 이 정한 다음 Task (SEARCH | PICK | PLACE | ERROR, retry_policy), 성공이면 ""
 };
 
 std::string to_json(const CycleRecord & r);

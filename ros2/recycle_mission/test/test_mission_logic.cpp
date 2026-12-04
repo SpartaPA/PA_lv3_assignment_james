@@ -6,6 +6,7 @@
 
 #include "recycle_mission/cycle_log.hpp"
 #include "recycle_mission/mission_logic.hpp"
+#include "recycle_interfaces/msg/failure_code.hpp"
 
 using namespace recycle_mission;
 
@@ -392,6 +393,241 @@ TEST(TaskMachine, FailRetryChain)
   EXPECT_EQ(next_task(e).mission, Mission::ERROR);
 }
 
+// ---------------- RetryPolicy (팀 설계 문서 4.7) ----------------
+// mission_logic 의 fc 값이 recycle_interfaces/msg/FailureCode.msg 와 같고, 이름이 상수 이름 그대로인지
+TEST(RetryPolicy, FailureCodesMatchMessage)
+{
+  using M = recycle_interfaces::msg::FailureCode;
+  const std::pair<uint16_t, uint16_t> same[] = {
+    {fc::NONE, M::NONE}, {fc::CANCELED, M::CANCELED}, {fc::BUSY, M::BUSY}, {fc::INVALID_GOAL, M::INVALID_GOAL},
+    {fc::STALE_INPUT, M::STALE_INPUT}, {fc::TF_FAIL, M::TF_FAIL}, {fc::TIMEOUT, M::TIMEOUT},
+    {fc::ODOM_LOST, M::ODOM_LOST}, {fc::SCAN_LOST, M::SCAN_LOST}, {fc::BLOCKED, M::BLOCKED},
+    {fc::NAV_FAILED, M::NAV_FAILED}, {fc::STALLED, M::STALLED}, {fc::DROPPED, M::DROPPED},
+    {fc::NO_TARGET, M::NO_TARGET}, {fc::HOLD, M::HOLD}, {fc::VLM_REJECTED, M::VLM_REJECTED},
+    {fc::VLM_ERROR, M::VLM_ERROR}, {fc::TARGET_MOVED, M::TARGET_MOVED}, {fc::ARM_FAILED, M::ARM_FAILED},
+    {fc::VLA_FAILED, M::VLA_FAILED}, {fc::GRASP_EMPTY, M::GRASP_EMPTY}, {fc::RELEASE_FAILED, M::RELEASE_FAILED},
+    {fc::NOT_IN_BIN, M::NOT_IN_BIN}, {fc::UNOBSERVED, M::UNOBSERVED}, {fc::SAFETY_STOP, M::SAFETY_STOP},
+    {fc::INTERLOCK, M::INTERLOCK}, {fc::LEASE_EXPIRED, M::LEASE_EXPIRED}, {fc::CONFIG_ERROR, M::CONFIG_ERROR}};
+  for (const auto & [a, b] : same) {
+    EXPECT_EQ(a, b);
+  }
+  EXPECT_EQ(failure_code_name(fc::NONE), "");
+  EXPECT_EQ(failure_code_name(M::VLA_FAILED), "VLA_FAILED");
+  EXPECT_EQ(failure_code_name(M::ARM_FAILED), "ARM_FAILED");
+  EXPECT_EQ(failure_code_name(M::CONFIG_ERROR), "CONFIG_ERROR");
+  EXPECT_EQ(failure_code_name(999), "CODE_999");
+}
+
+namespace
+{
+RetryInput fail_at(Task t, Action a, uint16_t code, bool holding = false)
+{
+  RetryInput in;
+  in.task = t;
+  in.action = a;
+  in.code = code;
+  in.holding = holding;
+  in.target_valid = true;
+  in.target_failures = 1;
+  in.max_retries = 2;
+  return in;
+}
+}  // namespace
+
+// 표 전부: 실패 (Task·Action·FailureCode·든 상태) → retry_target
+TEST(RetryPolicy, Table)
+{
+  struct Row
+  {
+    Task task;
+    Action action;
+    uint16_t code;
+    bool holding;
+    RetryTarget want;
+    const char * why;
+  };
+  const Row rows[] = {
+    // 빈손 집기 (같은 물체) → PICK
+    {Task::PICK, Action::CHECK_GRASP_SUCCESS, fc::GRASP_EMPTY, false, RetryTarget::PICK, "빈손 판정"},
+    {Task::PICK, Action::MOVE_ARM_TO_PREGRASP, fc::ARM_FAILED, false, RetryTarget::PICK, "계산 접근 pre-grasp 팔 실패"},
+    {Task::PICK, Action::CLOSE_GRIPPER, fc::ARM_FAILED, false, RetryTarget::PICK, "그리퍼 닫힘 실패"},
+    // 집기 실패인데 들고 있음 → PICK 아님
+    {Task::PICK, Action::LIFT_OBJECT, fc::ARM_FAILED, true, RetryTarget::SEARCH, "들고 있음"},
+    // VLA 실패는 표에 없음 → 그 밖 (SEARCH)
+    {Task::PICK, Action::MOVE_ARM_TO_PREGRASP, fc::VLA_FAILED, false, RetryTarget::SEARCH, "VLA 실패"},
+    // VLM 거부 → 그 물체 제외하고 SEARCH
+    {Task::PICK, Action::CONFIRM_TARGET, fc::VLM_REJECTED, false, RetryTarget::SEARCH, "VLM 거부"},
+    // 위치 바뀜·오래된 입력·주행 실패·막힘 → SEARCH
+    {Task::PICK, Action::CONFIRM_TARGET, fc::TARGET_MOVED, false, RetryTarget::SEARCH, "물체 흔들림"},
+    {Task::PICK, Action::CONFIRM_TARGET, fc::UNOBSERVED, false, RetryTarget::SEARCH, "재관측 프레임 부족"},
+    {Task::DRIVE, Action::FOLLOW_PATH, fc::STALE_INPUT, false, RetryTarget::SEARCH, "오래된 입력"},
+    {Task::DRIVE, Action::FOLLOW_PATH, fc::NAV_FAILED, false, RetryTarget::SEARCH, "주행 실패"},
+    {Task::DRIVE, Action::FOLLOW_PATH, fc::BLOCKED, false, RetryTarget::SEARCH, "전방 막힘 (OBJECT)"},
+    {Task::PICK, Action::ALIGN_BASE, fc::NAV_FAILED, false, RetryTarget::SEARCH, "차체 정렬 오차"},
+    {Task::PICK, Action::ALIGN_BASE, fc::BLOCKED, false, RetryTarget::SEARCH, "정렬 중 막힘"},
+    // 떨어뜨림 → SEARCH
+    {Task::DRIVE, Action::FOLLOW_PATH, fc::DROPPED, false, RetryTarget::SEARCH, "운반 중 떨어뜨림"},
+    {Task::PLACE, Action::MOVE_ARM_TO_PLACE_POSE, fc::DROPPED, false, RetryTarget::SEARCH, "놓기 전 빈손"},
+    // 놓기 팔 실패 (들고 있음) → PLACE 한 번
+    {Task::PLACE, Action::OPEN_GRIPPER, fc::RELEASE_FAILED, true, RetryTarget::PLACE, "놓기 팔 실패"},
+    {Task::PLACE, Action::MOVE_ARM_TO_PLACE_POSE, fc::ARM_FAILED, true, RetryTarget::PLACE, "놓기 팔 실패"},
+    {Task::PLACE, Action::MOVE_ARM_TO_PLACE_POSE, fc::INTERLOCK, true, RetryTarget::PLACE, "인터록"},
+    // 놓기 팔 실패인데 빈손 → SEARCH
+    {Task::PLACE, Action::OPEN_GRIPPER, fc::RELEASE_FAILED, false, RetryTarget::SEARCH, "놓기 실패·빈손"},
+    // 수거 확인 실패·관측 불가 → SEARCH
+    {Task::PLACE, Action::CONFIRM_IN_BIN, fc::NOT_IN_BIN, false, RetryTarget::SEARCH, "수거 확인 실패"},
+    {Task::PLACE, Action::CONFIRM_IN_BIN, fc::UNOBSERVED, false, RetryTarget::SEARCH, "수거 확인 관측 불가"},
+    // 안전·설정 → ERROR (어느 Task 든)
+    {Task::DRIVE, Action::FOLLOW_PATH, fc::SAFETY_STOP, false, RetryTarget::ERROR, "E-stop"},
+    {Task::PICK, Action::MOVE_ARM_TO_PREGRASP, fc::SAFETY_STOP, false, RetryTarget::ERROR, "E-stop (팔)"},
+    {Task::SEARCH, Action::DETECT_ITEMS, fc::LEASE_EXPIRED, false, RetryTarget::ERROR, "lease 만료"},
+    {Task::PLACE, Action::MOVE_ARM_TO_PLACE_POSE, fc::LEASE_EXPIRED, true, RetryTarget::ERROR, "lease 만료 (운반)"},
+    {Task::DRIVE, Action::SET_DRIVE_GOAL, fc::CONFIG_ERROR, false, RetryTarget::ERROR, "서버 없음"},
+    // 그 밖 → SEARCH
+    {Task::SEARCH, Action::DETECT_ITEMS, fc::TIMEOUT, false, RetryTarget::SEARCH, "시간 초과"},
+    {Task::SEARCH, Action::SELECT_TARGET, fc::VLM_ERROR, false, RetryTarget::SEARCH, "VLM 오류"},
+    {Task::DRIVE, Action::FOLLOW_PATH, fc::ODOM_LOST, false, RetryTarget::SEARCH, "odom 끊김"},
+    {Task::DRIVE, Action::FOLLOW_PATH, fc::INTERLOCK, false, RetryTarget::SEARCH, "주행 거부 (인터록)"},
+    {Task::PICK, Action::ALIGN_BASE, fc::BUSY, false, RetryTarget::SEARCH, "BUSY 거부"},
+    {Task::DRIVE, Action::SET_DRIVE_GOAL, fc::INVALID_GOAL, false, RetryTarget::SEARCH, "잘못된 goal"},
+    {Task::SEARCH, Action::SELECT_TARGET, fc::NONE, false, RetryTarget::SEARCH, "code 없음"},
+  };
+  for (const auto & r : rows) {
+    EXPECT_EQ(retry_policy(fail_at(r.task, r.action, r.code, r.holding)), r.want)
+      << r.why << " (" << to_string(r.task) << "/" << to_string(r.action) << " " << failure_code_name(r.code) << ")";
+  }
+}
+
+// 같은 물체 PICK 다시는 RetryBook 한도 (max_retries) 까지, 넘거나 제외·대상 없음이면 SEARCH
+TEST(RetryPolicy, PickRetryLimitedBySameTargetCount)
+{
+  RetryInput in = fail_at(Task::PICK, Action::CHECK_GRASP_SUCCESS, fc::GRASP_EMPTY);
+  in.max_retries = 2;
+  for (int n = 1; n <= 2; ++n) {
+    in.target_failures = n;
+    EXPECT_EQ(retry_policy(in), RetryTarget::PICK) << n;
+  }
+  in.target_failures = 3;  // 3 회 실패 > max_retries 2 → RetryBook 이 제외 → 다시 찾기
+  EXPECT_EQ(retry_policy(in), RetryTarget::SEARCH);
+  in.target_failures = RetryBook::kExcluded + 1;  // exclude() 된 목표
+  EXPECT_EQ(retry_policy(in), RetryTarget::SEARCH);
+  in.target_failures = 1;
+  in.target_valid = false;
+  EXPECT_EQ(retry_policy(in), RetryTarget::SEARCH);
+  in.target_valid = true;
+  in.max_retries = 0;  // 재시도 없음
+  EXPECT_EQ(retry_policy(in), RetryTarget::SEARCH);
+}
+
+// PLACE 다시는 한 번만, 그다음 ERROR (든 채 다시 찾으러 다니지 않음)
+TEST(RetryPolicy, PlaceRetryOnceThenError)
+{
+  RetryInput in = fail_at(Task::PLACE, Action::OPEN_GRIPPER, fc::RELEASE_FAILED, true);
+  in.place_retries = 0;
+  EXPECT_EQ(retry_policy(in), RetryTarget::PLACE);
+  in.place_retries = kPlaceRetryMax;
+  EXPECT_EQ(retry_policy(in), RetryTarget::ERROR);
+}
+
+// retry_policy.enabled=false → 예전처럼 항상 SEARCH (안전·설정 원인도 Retry 를 거쳐 SEARCH)
+TEST(RetryPolicy, DisabledAlwaysSearch)
+{
+  for (const uint16_t code : {fc::GRASP_EMPTY, fc::ARM_FAILED, fc::RELEASE_FAILED, fc::SAFETY_STOP, fc::LEASE_EXPIRED,
+      fc::CONFIG_ERROR, fc::VLM_REJECTED})
+  {
+    for (const bool holding : {false, true}) {
+      RetryInput in = fail_at(code == fc::RELEASE_FAILED ? Task::PLACE : Task::PICK, Action::OPEN_GRIPPER, code,
+          holding);
+      in.enabled = false;
+      EXPECT_EQ(retry_policy(in), RetryTarget::SEARCH) << failure_code_name(code);
+    }
+  }
+}
+
+// Recover 뒤 든 상태로 다시 맞춤
+TEST(RetryPolicy, AfterRecover)
+{
+  EXPECT_EQ(after_recover(RetryTarget::PLACE, true), RetryTarget::PLACE);
+  EXPECT_EQ(after_recover(RetryTarget::PLACE, false), RetryTarget::SEARCH);  // Recover 중 떨어뜨림
+  EXPECT_EQ(after_recover(RetryTarget::PICK, false), RetryTarget::PICK);
+  EXPECT_EQ(after_recover(RetryTarget::PICK, true), RetryTarget::SEARCH);
+  EXPECT_EQ(after_recover(RetryTarget::SEARCH, true), RetryTarget::SEARCH);
+  EXPECT_EQ(after_recover(RetryTarget::ERROR, false), RetryTarget::ERROR);
+  EXPECT_STREQ(to_string(RetryTarget::PICK), "PICK");
+  EXPECT_STREQ(to_string(RetryTarget::ERROR), "ERROR");
+}
+
+// next_task: FAIL → (ERROR | RETRY), RETRY 성공 → retry_target, 한도·Retry 실패는 예전과 같음
+TEST(TaskMachine, RetryTargetTransitions)
+{
+  TaskEnd f;
+  f.task = Task::FAIL;
+  for (const RetryTarget t : {RetryTarget::SEARCH, RetryTarget::PICK, RetryTarget::PLACE}) {
+    f.retry_target = t;
+    EXPECT_EQ(next_task(f).mission, Mission::RUN);
+    EXPECT_EQ(next_task(f).task, Task::RETRY);
+  }
+  f.retry_target = RetryTarget::ERROR;  // 복구하지 않을 원인: Retry (자동 팔·바퀴) 없이 ERROR
+  EXPECT_EQ(next_task(f).mission, Mission::ERROR);
+
+  TaskEnd r;
+  r.task = Task::RETRY;
+  r.retry_target = RetryTarget::PICK;
+  TaskNext n = next_task(r);
+  EXPECT_EQ(n.mission, Mission::RUN);
+  EXPECT_EQ(n.task, Task::PICK);
+  r.retry_target = RetryTarget::PLACE;
+  EXPECT_EQ(next_task(r).task, Task::PLACE);
+  r.retry_target = RetryTarget::SEARCH;
+  EXPECT_EQ(next_task(r).task, Task::SEARCH);
+  r.retry_target = RetryTarget::ERROR;  // FAIL 이 거르지만 방어
+  EXPECT_EQ(next_task(r).mission, Mission::ERROR);
+  // 한도는 retry_target 보다 먼저 (사이클 수 의미 그대로)
+  r.retry_target = RetryTarget::PICK;
+  r.cycle_limit = true;
+  n = next_task(r);
+  EXPECT_EQ(n.mission, Mission::COMPLETE);
+  EXPECT_EQ(n.result, MissionResult::CYCLE_LIMIT);
+  // Recover 실패는 retry_target 과 무관하게 ERROR
+  r.cycle_limit = false;
+  r.ok = false;
+  EXPECT_EQ(next_task(r).mission, Mission::ERROR);
+}
+
+// 빈손 흐름 전체: Pick 실패 (GRASP_EMPTY) → Fail (PICK) → Retry → Pick → … 한도 넘으면 Search
+TEST(TaskMachine, EmptyGraspRetriesPickThenSearch)
+{
+  RetryBook book(0.15);
+  const Vec2 obj{1.2, 0.3};
+  std::vector<Task> seq;
+  Task t = Task::PICK;
+  for (int i = 0; i < 12 && t != Task::SEARCH; ++i) {
+    seq.push_back(t);
+    TaskEnd e;
+    e.task = t;
+    e.ok = t != Task::PICK;  // Pick 은 늘 빈손
+    if (t == Task::FAIL) {
+      RetryInput in = fail_at(Task::PICK, Action::CHECK_GRASP_SUCCESS, fc::GRASP_EMPTY);
+      in.target_failures = book.record_failure("pet", obj);
+      e.retry_target = retry_policy(in);
+    }
+    if (t == Task::RETRY) {
+      RetryInput in = fail_at(Task::PICK, Action::CHECK_GRASP_SUCCESS, fc::GRASP_EMPTY);
+      in.target_failures = book.failures("pet", obj);
+      e.retry_target = retry_policy(in);
+    }
+    const TaskNext n = next_task(e);
+    ASSERT_EQ(n.mission, Mission::RUN);
+    t = n.task;
+  }
+  // max_retries 2: Pick 3 번 (처음 + 다시 2) 실패 뒤 Search
+  const std::vector<Task> want = {Task::PICK, Task::FAIL, Task::RETRY, Task::PICK, Task::FAIL, Task::RETRY,
+    Task::PICK, Task::FAIL, Task::RETRY};
+  EXPECT_EQ(seq, want);
+  EXPECT_EQ(t, Task::SEARCH);
+  EXPECT_EQ(book.failures("pet", obj), 3);
+}
+
 TEST(TaskMachine, StartRules)
 {
   EXPECT_TRUE(can_start(Mission::IDLE, false));
@@ -479,7 +715,7 @@ TEST(CycleLog, JsonLine)
   r.start = 10.0;
   r.end = 25.5;
   r.reason = "Pick/CHECK_GRASP_SUCCESS: 빈손";
-  r.stages.push_back({"Search", 10.0, 12.0, "ok", ""});
+  r.stages.push_back({"Search", 10.0, 12.0, "ok", "", ""});
   const std::string j = to_json(r);
   EXPECT_NE(j.find("\"cycle\":3"), std::string::npos);
   EXPECT_NE(j.find("\"cycle_time_s\":15.500"), std::string::npos);
@@ -487,6 +723,15 @@ TEST(CycleLog, JsonLine)
   EXPECT_NE(j.find("\"name\":\"Search\""), std::string::npos);
   EXPECT_NE(j.find("Pick/CHECK_GRASP_SUCCESS: 빈손"), std::string::npos);
   EXPECT_EQ(j.find('\n'), std::string::npos);
+  // 3단계: 필드 추가만 (fail_code · retry · stages[].code), 앞 필드 순서·형식은 그대로
+  EXPECT_NE(j.find("\"reason\":\"Pick/CHECK_GRASP_SUCCESS: 빈손\",\"fail_code\":\"\",\"retry\":\"\",\"stages\":["),
+    std::string::npos) << j;
+  r.fail_code = "VLA_FAILED";
+  r.retry = "SEARCH";
+  r.stages[0].code = "VLA_FAILED";
+  const std::string k = to_json(r);
+  EXPECT_NE(k.find("\"fail_code\":\"VLA_FAILED\",\"retry\":\"SEARCH\""), std::string::npos) << k;
+  EXPECT_NE(k.find("\"reason\":\"\",\"code\":\"VLA_FAILED\"}"), std::string::npos) << k;
 }
 
 TEST(RetryBookExclude, ExcludedTargetIsNotSelectedAgain)

@@ -2,8 +2,9 @@
 //   - Nav2 costmap footprint (빈손·운반), /speed_limit (carry_speed_scale), MPPI 가속 (az_max·ax_max·ax_min)
 //   - 떨어뜨린 위치 (손끝, map) — DriveServer 가 운반 중 /manipulation/holding false 를 보면 사유에 남김 (R2)
 // 옮겨 온 곳: mission_manager task_drive.cpp (publish_footprint·publish_speed_limit·apply_nav_accel·drop_point·set_picked).
-// 든 상태 = /manipulation/holding (arm_task_server). 미션 밖 (/mission/status 가 RUN·COMPLETE(보류 아님) 이 아님)
-// 에는 footprint 를 건드리지 않고 Nav2 가속은 빈손 값으로.
+// 든 상태 = /manipulation/holding (arm_task_server). 미션 밖에는 footprint 를 건드리지 않고 Nav2 가속은 빈손 값으로.
+// 미션 진행 여부는 ControlMaster::update_mission_active 가 정한다 (상태 문자열 비교 없이): mission 생존 신호 (lease) 가
+// 살아 있고, /mission/status 의 회차가 열려 있고 (run_active), 이 control 이 그 회차 (run_id) 의 goal 을 받은 뒤.
 #pragma once
 
 #include <optional>
