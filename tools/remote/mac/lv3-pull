@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# lv3-pull <데이터셋 이름>   PC ~/act_pick_data/lerobot/<이름> -> ~/lv3/data/<이름>
+# lv3-pull --base            PC 의 기준 체크포인트(030000) -> ~/lv3/models/act_030000 (이어 학습용)
+set -euo pipefail
+source "$(dirname "$0")/lv3-common"
+if [ "${1:-}" = "--base" ]; then
+  rsync -a -v "$PC:act_pick_env/act/pretrained_model/" ~/lv3/models/act_030000/; exit
+fi
+[ -n "${1:-}" ] || { ssh "$PC" 'ls ~/act_pick_data/lerobot'; echo "사용: lv3-pull <위 이름 중 하나>"; exit 1; }
+rsync -a -v --delete "$PC:act_pick_data/lerobot/$1/" ~/lv3/data/"$1"/

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# PC 의 tmux 세션 lv3 에 붙기 (빠져나오기: Ctrl-b d, 세션은 PC 에서 계속)
+source "$(dirname "$0")/lv3-common"
+exec ssh -t "$PC" '~/.local/bin/lv3'

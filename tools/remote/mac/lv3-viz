@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# lv3-viz <데이터셋> [에피소드 번호=0]   rerun 으로 손목 영상·관절·action 보기 (학습 전 검수)
+set -euo pipefail
+source "$(dirname "$0")/lv3-common"
+exec "$VENV/lerobot-dataset-viz" --repo-id "local/$1" --root "$HOME/lv3/data/$1" --episode-index "${2:-0}"

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# lv3-push <출력이름> [체크포인트=last]   맥 학습 결과 -> PC ~/act_pick_data/models/<출력이름>/ (act_runner --ckpt 로 사용)
+set -euo pipefail
+source "$(dirname "$0")/lv3-common"
+SRC="$HOME/lv3/outputs/$1/checkpoints/${2:-last}/pretrained_model/"
+[ -d "$SRC" ] || { echo "없음: $SRC"; exit 1; }
+ssh "$PC" "mkdir -p ~/act_pick_data/models/$1"
+rsync -a -v "$SRC" "$PC:act_pick_data/models/$1/"
+echo "PC 에서: python3 tools/act_pick/act_runner.py --ckpt ~/act_pick_data/models/$1 ..."

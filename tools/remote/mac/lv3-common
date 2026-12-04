@@ -1,0 +1,4 @@
+# lv3-* 공용 (source). PC 별칭: LV3_PC 로 바꿀 수 있음 (lv3-pc-ip, lv3-pc-ts)
+PC="${LV3_PC:-lv3-pc}"
+ssh -o ConnectTimeout=5 -O check "$PC" >/dev/null 2>&1 || ssh -o ConnectTimeout=8 "$PC" true 2>/dev/null || PC=lv3-pc-ip
+VENV="$HOME/lv3/train/.venv/bin"
