@@ -32,6 +32,13 @@ namespace robotis
 namespace recycle_hardware
 {
 auto logger = rclcpp::get_logger("recycle_bot");
+// 끌 때 마지막 목표를 보낸 뒤 모터가 실제로 도착할 때까지 기다리는 최대 시간과 허용 오차 [rad].
+// 기다리지 않고 바로 토크를 끄면 팔이 덜 돌아온 채로 힘이 빠진다 (12-02, 예전 Pi 드라이버)
+constexpr std::chrono::milliseconds kSettleTimeout{1000};
+constexpr double kSettleTolerance = 0.05;
+// heartbeat 를 보낸 뒤 펌웨어가 연결 상태를 갱신할 때까지 기다리는 시간
+constexpr std::chrono::milliseconds kWakeUpWait{100};
+
 hardware_interface::CallbackReturn RecycleSystemHardware::on_init(
   const hardware_interface::HardwareComponentInterfaceParams & params)
 {
@@ -78,6 +85,10 @@ hardware_interface::CallbackReturn RecycleSystemHardware::on_init(
   recover_profile_acceleration_ = stoi(param("startup_recover_profile_acceleration", "5"));
   recover_tolerance_ = stod(param("startup_recover_tolerance_rad", "0.03"));
   recover_timeout_s_ = stod(param("startup_recover_timeout_s", "8.0"));
+  // 기동 때 살짝 들기 (없으면 하지 않음)
+  lift_enabled_ = param("startup_lift", "false") == "true";
+  lift_bounds_.joint2_min = stod(param("startup_lift_joint2_min", "-1.74"));
+  lift_bounds_.joint3_max = stod(param("startup_lift_joint3_max", "1.33"));
   for (std::size_t j = 0; j < 4; ++j) {
     const auto it = info_.limits.find(info_.joints[j + 2].name);
     if (it != info_.limits.end() && it->second.has_position_limits) {
@@ -211,6 +222,20 @@ hardware_interface::CallbackReturn RecycleSystemHardware::on_activate(
     return hardware_interface::CallbackReturn::ERROR;
   }
   const auto positions = opencr_->get_joint_positions();
+  const int wrapped = find_wrapped_joint(positions);
+  if (wrapped >= 0) {
+    RCLCPP_FATAL(
+      logger, "joint%d is at %.2f rad (beyond +-180 deg). Not starting: writing this as the goal "
+      "would spin the joint almost a full turn. Turn the power off, rotate the arm by hand back "
+      "inside +-160 deg and relaunch.", wrapped + 1, positions[wrapped]);
+    return hardware_interface::CallbackReturn::ERROR;
+  }
+  start_joint_positions_ = positions;
+  has_start_pose_ = true;
+  RCLCPP_INFO(
+    logger, "Start pose [%.2f %.2f %.2f %.2f] rad",
+    positions[0], positions[1], positions[2], positions[3]);
+
   std::copy_n(positions.begin(), 4, dxl_joint_commands_.begin());
   dxl_gripper_commands_[0] = opencr_->get_gripper_position();
   std::fill(dxl_wheel_commands_.begin(), dxl_wheel_commands_.end(), 0.0);
@@ -223,6 +248,8 @@ hardware_interface::CallbackReturn RecycleSystemHardware::on_activate(
     opencr_->joints_torque(opencr::OFF);
     return hardware_interface::CallbackReturn::ERROR;
   }
+  // IMU 보정으로 3 s 쉬는 동안 heartbeat 가 끊겼으므로, 이 아래 팔 쓰기(복귀·profile)가 무시되지 않게 한다
+  wake_up_link();
   if (recover_enabled_ && !recover_joints_into_limits()) {
     // active_ 는 false 로 남겨 on_error → on_deactivate 가 토크를 끄지 않게 한다 (끄면 팔이 떨어짐)
     RCLCPP_FATAL(logger, "Startup recovery failed: joint torque kept ON, check the arm and restart");
@@ -230,7 +257,7 @@ hardware_interface::CallbackReturn RecycleSystemHardware::on_activate(
   }
   active_ = true;
 
-  opencr_->send_heartbeat(heartbeat_++);
+  wake_up_link();
   RCLCPP_INFO(logger, "Set profile acceleration and velocity to joints");
   opencr_->set_joint_profile_acceleration(joints_acceleration_);
   opencr_->set_joint_profile_velocity(joints_velocity_);
@@ -242,6 +269,10 @@ hardware_interface::CallbackReturn RecycleSystemHardware::on_activate(
   RCLCPP_INFO(logger, "Set goal current value to gripper");
   opencr_->set_gripper_current(gripper_goal_current_);
   RCLCPP_INFO(logger, "Gripper goal current %d (x2.69 mA)", gripper_goal_current_);
+
+  if (lift_enabled_) {
+    lift_arm_off_rest();
+  }
 
   RCLCPP_INFO(logger, "System starting");
   opencr_->play_sound(opencr::SOUND::ASCENDING);
@@ -270,21 +301,26 @@ bool RecycleSystemHardware::recover_joints_into_limits()
     return false;
   }
 
-  std::vector<double> cmd(q.begin(), q.end());
+  ArmPose cmd = q;
   for (const RecoverStep & step : plan.steps) {
     RCLCPP_WARN(
       logger, "Startup recovery: joint%zu %.3f -> %.3f rad (out of URDF limits)",
       step.joint + 1, step.from, step.target);
-    cmd[step.joint] = step.target;
-    if (!opencr_->set_joint_positions(cmd)) {
+    ArmPose next = cmd;
+    next[step.joint] = step.target;
+    if (!move_arm_smoothly(cmd, next)) {
       RCLCPP_FATAL(logger, "Startup recovery: failed to write joint goal");
       return false;
     }
+    cmd = next;
+    const std::vector<double> goal(cmd.begin(), cmd.end());
     const auto deadline = std::chrono::steady_clock::now() +
       std::chrono::duration<double>(recover_timeout_s_);
     while (true) {
       rclcpp::sleep_for(std::chrono::milliseconds(20));
       opencr_->send_heartbeat(heartbeat_++);
+      // 연결이 잠깐 끊겨 목표가 무시됐을 수 있으므로 기다리는 동안에도 목표를 다시 보낸다
+      opencr_->set_joint_positions(goal);
       if (!opencr_->read_all()) {
         RCLCPP_FATAL(logger, "Startup recovery: OpenCR feedback lost");
         return false;
@@ -296,7 +332,7 @@ bool RecycleSystemHardware::recover_joints_into_limits()
       if (std::chrono::steady_clock::now() > deadline) {
         // 그 자리에서 멈춤 (현재 위치를 목표로)
         std::copy(now_q.begin(), now_q.end(), cmd.begin());
-        opencr_->set_joint_positions(cmd);
+        opencr_->set_joint_positions(std::vector<double>(cmd.begin(), cmd.end()));
         RCLCPP_FATAL(
           logger, "Startup recovery: joint%zu timed out at %.3f rad (target %.3f)",
           step.joint + 1, now_q[step.joint], step.target);
@@ -325,6 +361,7 @@ hardware_interface::CallbackReturn RecycleSystemHardware::on_deactivate(
   }
   RCLCPP_INFO(logger, "Ready for stop");
   opencr_->set_wheel_velocities({0.0, 0.0});
+  return_arm_to_start_pose();
   opencr_->wheels_torque(opencr::OFF);
   opencr_->joints_torque(opencr::OFF);
   opencr_->play_sound(opencr::SOUND::DESCENDING);
@@ -339,6 +376,93 @@ hardware_interface::CallbackReturn RecycleSystemHardware::on_error(
   const rclcpp_lifecycle::State & state)
 {
   return on_deactivate(state);
+}
+
+hardware_interface::CallbackReturn RecycleSystemHardware::on_shutdown(
+  const rclcpp_lifecycle::State & previous_state)
+{
+  return on_deactivate(previous_state);
+}
+
+void RecycleSystemHardware::wake_up_link()
+{
+  opencr_->send_heartbeat(heartbeat_++);
+  rclcpp::sleep_for(kWakeUpWait);
+  opencr_->send_heartbeat(heartbeat_++);
+}
+
+bool RecycleSystemHardware::move_arm_smoothly(const ArmPose & from, const ArmPose & to)
+{
+  const int steps = smooth_step_count(from, to);
+  // 움직일 필요가 없으면(steps == 0) 아래 반복을 건너뛰고 to 가 그대로 명령값이 된다
+  std::vector<double> goal(to.begin(), to.end());
+  for (int step = 1; step <= steps; ++step) {
+    const ArmPose pose = smooth_pose(from, to, step, steps);
+    goal.assign(pose.begin(), pose.end());
+    // 펌웨어가 연결 끊김으로 보지 않게 5 걸음(5 x 20 ms = 100 ms)마다 heartbeat 를 보낸다
+    if (step % 5 == 1) {
+      opencr_->send_heartbeat(heartbeat_++);
+    }
+    if (!opencr_->set_joint_positions(goal)) {
+      return false;
+    }
+    rclcpp::sleep_for(std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::duration<double>(kSmoothStepSec)));
+  }
+  dxl_joint_commands_ = goal;
+  return true;
+}
+
+double RecycleSystemHardware::wait_arm_settled(const ArmPose & target)
+{
+  double error = max_joint_error(opencr_->get_joint_positions(), target);
+  const auto deadline = std::chrono::steady_clock::now() + kSettleTimeout;
+  while (std::chrono::steady_clock::now() < deadline) {
+    opencr_->send_heartbeat(heartbeat_++);
+    if (!opencr_->read_all()) {
+      break;
+    }
+    error = max_joint_error(opencr_->get_joint_positions(), target);
+    if (error < kSettleTolerance) {
+      break;
+    }
+    rclcpp::sleep_for(std::chrono::milliseconds(100));
+  }
+  return error;
+}
+
+void RecycleSystemHardware::lift_arm_off_rest()
+{
+  const ArmPose ready = lift_target(start_joint_positions_, lift_bounds_);
+  if (max_joint_error(ready, start_joint_positions_) < kSmoothSkip) {
+    return;
+  }
+  RCLCPP_INFO(
+    logger, "Lift arm off rest [%.2f %.2f %.2f %.2f] -> [%.2f %.2f %.2f %.2f] rad",
+    start_joint_positions_[0], start_joint_positions_[1], start_joint_positions_[2],
+    start_joint_positions_[3], ready[0], ready[1], ready[2], ready[3]);
+  if (!move_arm_smoothly(start_joint_positions_, ready)) {
+    RCLCPP_ERROR(logger, "Can't lift arm off rest");
+  }
+}
+
+void RecycleSystemHardware::return_arm_to_start_pose()
+{
+  // 통신이 끊긴 상태(on_error)면 읽기가 실패하므로 옮기지 않고 바로 토크를 끈다
+  if (!has_start_pose_ || !opencr_->read_all()) {
+    return;
+  }
+  // Ctrl+C 로 제어 루프가 먼저 멈췄으면 heartbeat 가 끊겨 있을 수 있다
+  wake_up_link();
+  const ArmPose target = return_target(start_joint_positions_);
+  RCLCPP_INFO(
+    logger, "Return arm to start pose [%.2f %.2f %.2f %.2f] rad before torque OFF",
+    target[0], target[1], target[2], target[3]);
+  if (!move_arm_smoothly(opencr_->get_joint_positions(), target)) {
+    RCLCPP_ERROR(logger, "Can't return arm to start pose");
+  }
+  const double error = wait_arm_settled(target);
+  RCLCPP_INFO(logger, "Arm settled (max error %.3f rad), torque OFF", error);
 }
 
 hardware_interface::return_type RecycleSystemHardware::read(
