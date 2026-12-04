@@ -55,6 +55,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_startup_recover test/test_startup_recover.cpp)
   target_include_directories(test_startup_recover PRIVATE include)
+  ament_add_gtest(test_arm_motion test/test_arm_motion.cpp)
+  target_include_directories(test_arm_motion PRIVATE include)
 endif()
 
 ################################################################################

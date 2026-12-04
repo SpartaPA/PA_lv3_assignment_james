@@ -8,7 +8,10 @@
 
 ### 1. 통신 오류 한 번에 팔 토크가 꺼져 팔이 떨어진다 (높음)
 - `recycle_system.cpp` 의 `on_error` 가 `on_deactivate` 를 불러 `joints_torque(OFF)` 를 한다.
-  시리얼 read/write 한 번 실패, 또는 정상 종료(Ctrl-C)에서도 같다.
+  시리얼 read/write 한 번 실패에서 같다.
+- 12-04: 정상 종료(Ctrl-C = `on_shutdown`)와 `set_hardware_component_state ... inactive` 는 예전 Pi 드라이버처럼
+  팔을 **기동 때 자세로 천천히(최대 3 s) 돌려놓은 뒤** 토크를 끈다. 통신이 끊긴 상태(읽기 실패)면 옮기지 않고 바로 끈다.
+  실물 미확인.
 - **안내:** 실물 실행 중 팔을 받칠 수 있는 사람이 옆에 있을 것. 종료 전에 팔을 낮은 자세로 내릴 것.
   팔 아래·앞(카메라)에 손이나 물건을 두지 말 것.
 - 고치려면 hardware interface 수정이 필요해서 이 저장소에서는 손대지 않았다.
@@ -38,6 +41,8 @@
 - 토크 OFF 휴식 자세 (j2, j3 ≈ -2.085, 1.517, 12-03 실측) 는 원래 URDF 한계 (j2 ≥ -1.79, j3 ≤ 1.38) **밖**이라
   ros2_control joint_limits 가 arm_controller 를 꺼 버린다. 기동 복귀(`startup_recover`)로 안쪽으로 옮기려 했으나
   실물에서 joint2 가 움직이지 않아 시간 초과로 기동이 실패했다.
+  12-04 원인 추정: 펌웨어는 heartbeat 가 500 ms 끊기면 팔 목표·profile 쓰기를 무시하는데, 드라이버가 IMU 보정(3 s) 직후
+  heartbeat 없이 목표를 한 번만 보냈다. 이제 쓰기 전에 heartbeat 를 보내고 목표를 계속 다시 보낸다 (실물 미확인, 그래서 아직 끔).
 - **지금:** `startup_recover` 끔. URDF limit 과 ros2_control min/max 를 joint2 하한 -2.15, joint3 상한 1.65 로 넓혀
   휴식 자세 그대로 켠다. joint4 하한(손목 D435 브라켓 충돌, -1.30)은 그대로.
 - 그리퍼 하한 -0.003 → -0.015: 완전히 닫힌 그리퍼가 -0.0139 로 읽혀 gripper_controller 가 기동 직후 꺼졌다

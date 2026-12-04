@@ -32,6 +32,7 @@
 #include "rclcpp_lifecycle/node_interfaces/lifecycle_node_interface.hpp"
 #include "rclcpp_lifecycle/state.hpp"
 
+#include "recycle_hardware/arm_motion.hpp"
 #include "recycle_hardware/opencr.hpp"
 #include "recycle_hardware/startup_recover.hpp"
 #include "recycle_hardware/visibility_control.h"
@@ -67,6 +68,11 @@ public:
   RECYCLE_HARDWARE_PUBLIC
   hardware_interface::CallbackReturn on_error(const rclcpp_lifecycle::State & state) override;
 
+  // launch 를 끄면(Ctrl+C) deactivate 없이 shutdown 이 오므로 여기서도 팔을 내려놓고 토크를 끈다
+  RECYCLE_HARDWARE_PUBLIC
+  hardware_interface::CallbackReturn on_shutdown(
+    const rclcpp_lifecycle::State & previous_state) override;
+
   RECYCLE_HARDWARE_PUBLIC
   hardware_interface::return_type read(
     const rclcpp::Time & time, const rclcpp::Duration & period) override;
@@ -78,6 +84,22 @@ public:
 private:
   // 범위 밖 관절을 한계 안으로 옮긴다 (startup_recover.hpp). 실패하면 false, 토크는 켠 채로 둔다.
   bool recover_joints_into_limits();
+
+  // 펌웨어는 heartbeat 가 500 ms 끊기면 팔 목표·profile 쓰기를 무시한다.
+  // 오래 쉰 뒤(IMU 보정 3 s 등) 팔에 쓰기 전에 heartbeat 를 보내 연결 상태를 되살린다.
+  void wake_up_link();
+
+  // from → to 로 팔을 천천히 옮긴다 (arm_motion.hpp 의 코사인 보간, 걸음마다 목표를 다시 보냄)
+  bool move_arm_smoothly(const ArmPose & from, const ArmPose & to);
+
+  // 팔이 target 에 닿을 때까지 최대 kSettleTimeout 기다린다. 마지막 최대 오차 [rad] 를 돌려준다
+  double wait_arm_settled(const ArmPose & target);
+
+  // 기동 때 joint2·joint3 를 판에서 살짝 띄운다 (예전 Pi 드라이버와 같은 목표, arm_motion.hpp lift_target)
+  void lift_arm_off_rest();
+
+  // 토크를 끄기 전에 팔을 기동 때 놓여 있던 자세로 천천히 돌려놓는다 (팔이 떨어지지 않게)
+  void return_arm_to_start_pose();
 
   uint8_t id_;
   std::string usb_port_;
@@ -96,6 +118,14 @@ private:
   double recover_tolerance_{0.03};            // [rad]
   double recover_timeout_s_{8.0};             // 관절 하나당
   std::array<JointBounds, 4> joint_bounds_{};
+
+  // 기동 때 읽은 팔 자세 (끌 때 여기로 돌아간다)
+  ArmPose start_joint_positions_{};
+  bool has_start_pose_{false};
+
+  // 기동 때 살짝 들기 (하드웨어 파라미터 startup_lift*)
+  bool lift_enabled_{false};
+  LiftBounds lift_bounds_;
 
   int32_t gripper_acceleration_;
   int32_t gripper_velocity_;
