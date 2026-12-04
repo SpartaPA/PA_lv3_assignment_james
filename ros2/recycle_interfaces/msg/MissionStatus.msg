@@ -13,7 +13,7 @@ string run_id          # 진행 중이거나 마지막 회차. 아직 없으면 
 bool run_active        # 회차 진행 중
 string run_outcome     # 진행 중이면 "", 끝나면 success | fail | unconfirmed | aborted | hold | cycle_limit
 uint32 interventions   # 이 회차의 사람 개입 수 (>0 이면 자율 성공에서 제외)
-# 3계층의 아래 둘 (뒤에 덧붙인 필드). state 가 RUN 이 아니면 셋 다 ""
-string task            # 중위 Task: PreSearch | Search | PlanPath | TrackingPath | Pick | Place | Recover
-string action          # 하위 Action: 예) DETECT_ITEMS, FOLLOW_PATH, APPROACH_PREGRASP, CONFIRM_IN_BIN (없으면 "")
-string path_goal       # PlanPath·TrackingPath 의 목표: OBJECT (물체 앞 standoff) | BIN (수거함 앞). 그 밖 Task 는 ""
+# 3계층의 Task·Action 과 Drive 목표 (뒤에 덧붙인 필드). state 가 RUN 이 아니면 셋 다 ""
+string task            # 중위 Task: Search | Drive | Pick | Place | Fail | Retry
+string action          # 하위 Action: 예) DETECT_ITEMS, FOLLOW_PATH, MOVE_ARM_TO_PREGRASP, CONFIRM_IN_BIN (없으면 "")
+string drive_target    # Drive 의 목표: OBJECT (물체 앞 standoff) | BIN (수거함 앞). 그 밖 Task 는 ""

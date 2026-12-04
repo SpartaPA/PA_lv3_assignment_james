@@ -94,7 +94,7 @@ def runs_from_run_log(msgs, warnings):
 def runs_from_status(msgs):
     """/mission/status 메시지들 (시간순) → {run_id: {start, end, outcome, interventions, states}}.
     status 는 상태가 바뀔 때 나오므로 시각은 근사값 (발행 시각).
-    states: 미션 3계층 RUN 중이면 Task 이름 (Search, PlanPath, ...), 그 밖은 상위 상태 (COMPLETE 등).
+    states: 미션 3계층 RUN 중이면 Task 이름 (Search, Drive, ...), 그 밖은 상위 상태 (COMPLETE 등).
     task 필드가 없는 옛 기록은 state 그대로."""
     out = collections.OrderedDict()
     for m in msgs:

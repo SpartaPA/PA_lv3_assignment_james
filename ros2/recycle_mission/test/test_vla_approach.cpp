@@ -324,7 +324,7 @@ TEST(VlaDecision, SettleNeedsFreshIdleStatusAndStillJoints)
 TEST(VlaDecision, ActionNames)
 {
   EXPECT_STREQ(to_string(ApproachAction::FALLBACK), "fallback");
-  EXPECT_STREQ(kVlaFailStage, "Pick/APPROACH_PREGRASP");
-  EXPECT_EQ(stage_name(Task::PICK, Action::APPROACH_PREGRASP), kVlaFailStage);  // 미션이 쓰는 이름과 같게
+  EXPECT_STREQ(kVlaFailStage, "Pick/MOVE_ARM_TO_PREGRASP");
+  EXPECT_EQ(stage_name(Task::PICK, Action::MOVE_ARM_TO_PREGRASP), kVlaFailStage);  // 미션이 쓰는 이름과 같게
   EXPECT_STREQ(kVlaFallbackKind, "vla_fallback");
 }

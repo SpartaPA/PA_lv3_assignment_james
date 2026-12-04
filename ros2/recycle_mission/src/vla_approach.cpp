@@ -449,7 +449,7 @@ Settle VlaApproach::settle(const std::string & run_id, std::string * json)
   if (s == Settle::WAIT) {
     return s;
   }
-  // 멈춤을 확인했을 때만 기다림을 끝낸다. 시간 초과면 계속 "기다림 필요" (RECOVER 가 HOME 을 보내지 않게), 시계만 다시
+  // 멈춤을 확인했을 때만 기다림을 끝낸다. 시간 초과면 계속 "기다림 필요" (Retry 가 HOME 을 보내지 않게), 시계만 다시
   settle_needed_ = s != Settle::OK;
   settle_since_ = t;
   if (json) {

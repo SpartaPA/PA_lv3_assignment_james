@@ -184,14 +184,16 @@ double sector_min_range(
   double range_max, double half_angle, double yaw_offset = 0.0);
 
 // ---------- 미션 3계층 (상위 Mission → 중위 Task → 하위 Action) ----------
+// 팀 설계 문서 (recycling_robot_master_state_task_architecture.md 4절·13절) 이름을 따른다.
 // 상위: 회차 하나의 상태. RUN 안에서 Task 가 차례로 돌고, 각 Task 는 Action 을 위에서 아래로 진행한다.
-// Task 의 마지막 Action 이 결과를 검사하고, 실패하면 Recover 로 간다 (따로 VERIFY 상태 없음).
+// 성공 확인은 Task 안 마지막 Action 이 한다 (PICK/CHECK_GRASP_SUCCESS, PLACE/CHECK_RELEASE_SUCCESS·CONFIRM_IN_BIN).
+// 따로 VERIFY 상태 없음. 일반 실패는 FAIL → RETRY 로 간다.
 enum class Mission
 {
-  IDLE,      // 지시 대기 (처음, 사람 정지·E-stop 뒤)
+  IDLE,      // 지시 대기 (처음, 사람 정지·E-stop 뒤). IDLE→RUN 시작 검사 안에서 수거함 위치를 준비한다 (지금은 yaml bin_pose)
   RUN,       // 회차 진행 중 (Task 가 돈다)
   COMPLETE,  // 회차 끝 (MissionResult: success · no_target · cycle_limit · hold). 새 지시를 받는다
-  ERROR      // 복구 불가 (Recover 실패 = 사람 확인 뒤 새 지시로 다시 시작 가능) · 설정 오류 (다시 시작 불가)
+  ERROR      // 복구 불가 (RETRY 실패 = 사람 확인 뒤 새 지시로 다시 시작 가능) · 설정 오류 (다시 시작 불가)
 };
 const char * to_string(Mission m);  // IDLE | RUN | COMPLETE | ERROR
 
@@ -208,86 +210,93 @@ const char * to_string(MissionResult r);  // "" | success | no_target | cycle_li
 
 enum class Task
 {
-  PRE_SEARCH,     // 수거함 위치 준비 (PR1: yaml bin_pose 그대로)
-  SEARCH,         // 제자리 회전 관측 → 후보 위치 → 대상 선택 (VLM 선택·보류)
-  PLAN_PATH,      // 목표(PathGoal) 자세를 정하고 경로 방식(Nav2 / odom 직선) 선택
-  TRACKING_PATH,  // 경로 따라가기 (전방 장애물·운반 중 낙하 감시) → 도착
-  PICK,           // 재관측·VLM 확인 → 차체 정렬 → (VLA) pre-grasp 접근 → 집어 들기
-  PLACE,          // 수거함 위로 → 그리퍼 열기 → 팔 거두기 → 수거함에 들어갔는지 확인
-  RECOVER         // 실패 분류(RetryBook) → 팔 안전 자세 → 다음 시도 선택 (PR1: 항상 Search)
+  SEARCH,  // 제자리 회전 관측 → 후보 위치 → 대상 선택 (VLM 선택·보류)
+  DRIVE,   // 목표(DriveTarget OBJECT·BIN)까지 베이스 이동. 같은 Task 를 목표만 바꿔 두 번 부른다
+  PICK,    // 재관측·VLM 확인 → 차체 정렬 → 팔 pre-grasp (VLA) → 접근·닫기·들기 → 집기 확인
+  PLACE,   // 팔을 놓을 자세로 → 그리퍼 열기 → 놓기 확인 → 팔 거두기 → 수거함에 들어갔는지 확인
+  FAIL,    // 실패 원인·재시도 횟수 판단 (RetryBook). 끝나면 항상 RETRY
+  RETRY    // 팔 안전 자세 → 다음 시도 선택 (지금은 항상 SEARCH). 복구 실패 → ERROR
 };
-const char * to_string(Task t);  // PreSearch | Search | PlanPath | TrackingPath | Pick | Place | Recover
+const char * to_string(Task t);  // Search | Drive | Pick | Place | Fail | Retry
 
 enum class Action
 {
   NONE,
-  // PreSearch
-  OBSERVE_POSE,       // 관측 자세 (PR2 — 아직 안 씀)
-  FIND_BINS,          // 수거함 탐지 (PR2 — 아직 안 씀)
-  STORE_BIN_POSES,    // 수거함 위치 저장 (PR1: yaml bin_pose 사용, 바로 성공)
-  // Search
-  DETECT_ITEMS,       // 제자리 회전하며 탐지 관측 모으기
-  ESTIMATE_POSE,      // 관측 묶음 → 후보 위치
-  SELECT_TARGET,      // 대상 선택 (규칙 또는 VLM SelectTarget)
-  // PlanPath
-  SET_GOAL,           // 목표 자세 (OBJECT: 물체 앞 standoff, BIN: bin_pose)
-  COMPUTE_PATH,       // 경로 방식 선택 (Nav2 / odom 직선)
-  // TrackingPath
-  FOLLOW_PATH,        // 이동 중
-  MONITOR,            // 전방 장애물로 멈춰 기다림 · 운반 중 낙하 감지
-  ARRIVE_CHECK,       // 도착 판정
-  // Pick
-  CONFIRM_TARGET,     // 재관측 (위치 흔들림) + VLM 종류 확인
-  ALIGN_BASE,         // 물체가 grasp_cell 에 오도록 차체 정렬
-  APPROACH_PREGRASP,  // VLA 접근 창 (spec §7 6단계)
-  GRASP_LIFT,         // 팔 PICK (집기·들기·빈손 판정)
-  // Place
-  MOVE_TO_PLACE,      // 팔을 놓을 자세로
-  OPEN_GRIPPER,       // 그리퍼 열기
-  RETRACT_ARM,        // 팔 거두기 (운반 자세)
-  CONFIRM_IN_BIN,     // 수거 확인 (verify_method)
-  // Recover
-  CLASSIFY_FAILURE,   // 실패 기록 (RetryBook)
-  SAFE_ARM,           // 팔 HOME (든 채면 CARRY)
-  SELECT_RETRY        // 다음 시도 준비 (물러나기). PR3 전까지 항상 Search
+  // SEARCH
+  DETECT_ITEMS,          // 제자리 회전하며 탐지 관측 모으기
+  ESTIMATE_POSE,         // 관측 묶음 → 후보 위치
+  SELECT_TARGET,         // 대상 선택 (규칙 또는 VLM SelectTarget)
+  // DRIVE (전방 장애물·운반 중 낙하 감시 PATH_MONITOR 는 Action 이 아니라 FOLLOW_PATH 중 상시 기능)
+  SET_DRIVE_GOAL,        // 목표 자세 (OBJECT: 물체 앞 standoff, BIN: bin_pose)
+  PLAN_PATH,             // 경로 방식 선택 (Nav2 / odom 직선)
+  PATH_CHECK,            // 경로 통과 검사: Nav2 경로는 Nav2 (planner·costmap) 에 맡기고, odom 직선은 FOLLOW_PATH 중 전방 scan 검사 → 통과 단계
+  FOLLOW_PATH,           // 이동 중 (전방 장애물이면 멈춰 기다림, 운반 중 낙하 감지)
+  RELOCALIZE,            // Nav2 로 수거함 앞 도착 뒤 AMCL 재보정 (bin_path_method nav2_approach)
+  ARRIVE_CHECK,          // 도착 판정
+  // PICK
+  CONFIRM_TARGET,        // 재관측 (위치 흔들림) + VLM 종류 확인 (다음 PR 에서 Perception 으로 옮김)
+  ALIGN_BASE,            // 물체가 grasp_cell 에 오도록 차체 정렬 (다음 PR 에서 Control 로 옮김)
+  MOVE_ARM_TO_PREGRASP,  // 팔 pre-grasp 까지: VLA 접근 창 (spec §7 6단계), VLA 를 안 쓰면 팔 PICK 의 pre-grasp 구간
+  APPROACH_OBJECT,       // 팔 PICK: pre-grasp → 물체로 내려감 (feedback descend·grasp)
+  CLOSE_GRIPPER,         // 팔 PICK: 그리퍼 닫기 (feedback close)
+  LIFT_OBJECT,           // 팔 PICK: 들어 올려 운반 자세로 (feedback lift·carry)
+  CHECK_GRASP_SUCCESS,   // 팔 PICK 결과 (arm_task_server 빈손 판정) → 든 채 이동 상태
+  // PLACE
+  MOVE_ARM_TO_PLACE_POSE,  // 팔을 놓을 자세로
+  OPEN_GRIPPER,          // 그리퍼 열기 (feedback release)
+  RETRACT_ARM,           // 팔 거두기 (운반 자세)
+  CHECK_RELEASE_SUCCESS,  // 팔 PLACE 결과 확인 → 빈손 상태로 (팔 결과가 거두기 뒤에 오므로 RETRACT_ARM 다음)
+  CONFIRM_IN_BIN,        // 수거 확인 (verify_method)
+  // FAIL
+  CLASSIFY_FAILURE,      // 실패 원인·재시도 횟수 기록 (RetryBook)
+  // RETRY
+  SAFE_ARM,              // 팔 HOME (든 채면 CARRY)
+  SELECT_RETRY           // 다음 시도 준비 (물러나기). 지금은 항상 SEARCH
 };
-const char * to_string(Action a);  // 이름 그대로 (예: APPROACH_PREGRASP), NONE 은 ""
+const char * to_string(Action a);  // 이름 그대로 (예: MOVE_ARM_TO_PREGRASP), NONE 은 ""
 
-// PlanPath·TrackingPath 의 목표 (같은 Task 를 목표만 바꿔 재사용)
-enum class PathGoal { NONE, OBJECT, BIN };
-const char * to_string(PathGoal g);  // "" | OBJECT | BIN
+// DRIVE 의 목표 (같은 Task 를 목표만 바꿔 재사용)
+enum class DriveTarget { NONE, OBJECT, BIN };
+const char * to_string(DriveTarget g);  // "" | OBJECT | BIN
 
 // 회차 기록·상태 표시용 위치 이름: "Task/ACTION" (Action 이 NONE 이면 "Task")
 std::string stage_name(Task t, Action a);
 
+// 팔 PICK feedback 단계 → PICK Action (앞으로만 간다). 단계 이름은 arm_task_server·arm_planner:
+//   open·fold·turn·above·pregrasp·pregrasp_align (pre-grasp 까지, 그대로) → descend·grasp → close → lift·carry
+Action pick_action_for_arm_stage(Action cur, const std::string & stage);
+// 팔 PICK 결과 → 실패를 기록할 PICK Action. 성공·빈손 판정 실패는 CHECK_GRASP_SUCCESS,
+// "그리퍼가 닫히지 않음" 은 CLOSE_GRIPPER (그 뒤 거두기 feedback 이 와도), 그 밖은 cur
+Action pick_action_for_arm_result(Action cur, bool ok, const std::string & msg);
+
 // 지금 Task 가 끝났을 때 (next_task 입력)
 struct TaskEnd
 {
-  Task task = Task::PRE_SEARCH;
+  Task task = Task::SEARCH;
   bool ok = true;
-  bool target_found = true;         // Search: 대상을 골랐나
-  bool cycle_limit = false;         // max_cycles 도달 (Place·Recover 성공 뒤에만 봄)
-  PathGoal goal = PathGoal::NONE;   // PlanPath·TrackingPath 의 목표
-  bool hold = false;                // Search: VLM 보류
-  bool collected = false;           // 이 회차에서 하나 이상 수거함 (Search 목표 없음 → success / no_target)
+  bool target_found = true;         // SEARCH: 대상을 골랐나
+  bool cycle_limit = false;         // max_cycles 도달 (PLACE·RETRY 성공 뒤에만 봄)
+  DriveTarget drive_target = DriveTarget::NONE;  // DRIVE 의 목표
+  bool hold = false;                // SEARCH: VLM 보류
+  bool collected = false;           // 이 회차에서 하나 이상 수거함 (SEARCH 목표 없음 → success / no_target)
 };
 
 struct TaskNext
 {
   Mission mission = Mission::RUN;
   Task task = Task::SEARCH;         // mission == RUN 일 때만 뜻이 있음
-  PathGoal goal = PathGoal::NONE;   // 다음 Task 가 PlanPath·TrackingPath 일 때
+  DriveTarget drive_target = DriveTarget::NONE;  // 다음 Task 가 DRIVE 일 때
   MissionResult result = MissionResult::NONE;  // mission == COMPLETE 일 때
 };
 
 // Task 결과 → 다음 (순수 함수).
-//  PreSearch → Search. Search: 보류 → COMPLETE(hold), 목표 없음 → COMPLETE(success|no_target), 있음 → PlanPath(OBJECT).
-//  PlanPath → TrackingPath (같은 목표). TrackingPath(OBJECT) → Pick, TrackingPath(BIN) → Place. Pick → PlanPath(BIN).
-//  Place → (한도 ? COMPLETE(cycle_limit) : Search). 어느 Task 든 실패 → Recover.
-//  Recover 성공 → (한도 ? COMPLETE(cycle_limit) : Search), 실패(팔 HOME 실패) → ERROR (사람 확인).
+//  SEARCH: 보류 → COMPLETE(hold), 목표 없음 → COMPLETE(success|no_target), 있음 → DRIVE(OBJECT).
+//  DRIVE(OBJECT) → PICK, DRIVE(BIN) → PLACE. PICK → DRIVE(BIN).
+//  PLACE → (한도 ? COMPLETE(cycle_limit) : SEARCH). 어느 Task 든 실패 → FAIL → RETRY.
+//  RETRY 성공 → (한도 ? COMPLETE(cycle_limit) : SEARCH), 실패(팔 HOME 실패 등) → ERROR (사람 확인).
 TaskNext next_task(const TaskEnd & e);
 
-// 새 지시로 회차를 시작할 수 있나: IDLE·COMPLETE 와 Recover 실패 ERROR 는 가능, RUN·설정 오류 ERROR 는 불가
+// 새 지시로 회차를 시작할 수 있나: IDLE·COMPLETE 와 RETRY 실패 ERROR 는 가능, RUN·설정 오류 ERROR 는 불가
 bool can_start(Mission m, bool config_error);
 
 }  // namespace recycle_mission

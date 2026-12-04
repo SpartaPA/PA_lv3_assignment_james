@@ -36,10 +36,10 @@ def end(rid, outcome, t_start, t_end, kind='eval', ivs=(), stage='', succeeded=N
             'interventions': list(ivs)}
 
 
-def cycle(rid, t0, t1, ok=True, attempt=1, fail_stage='Pick/GRASP_LIFT'):
+def cycle(rid, t0, t1, ok=True, attempt=1, fail_stage='Pick/CHECK_GRASP_SUCCESS'):
     return {'type': 'cycle', 'run_id': rid, 'cycle': 1, 'class': 'can', 'attempt': attempt, 'start': t0, 'end': t1,
             'cycle_time_s': t1 - t0, 'result': 'success' if ok else 'fail', 'reason': '',
-            'stages': [{'name': 'TrackingPath', 'result': 'ok'}, {'name': fail_stage, 'result': 'ok' if ok else 'fail'}]}
+            'stages': [{'name': 'Drive', 'result': 'ok'}, {'name': fail_stage, 'result': 'ok' if ok else 'fail'}]}
 
 
 def write_run(root, rid, lines, extra=None):
@@ -51,7 +51,7 @@ def write_run(root, rid, lines, extra=None):
 
 
 IV = {'t': 150.0, 'wall': '2026-12-05T10:00:50+0900', 'kind': 'reposition_object', 'reason': '넘어진 캔 세움',
-      'state': 'TrackingPath/FOLLOW_PATH'}
+      'state': 'Drive/FOLLOW_PATH'}
 
 
 @pytest.fixture
@@ -61,8 +61,8 @@ def root(tmp_path):
     write_run(tmp_path, 'E2', [start('E2', t=200.0), {'type': 'intervention', 'run_id': 'E2', **IV},
                                cycle('E2', 205, 250), end('E2', 'success', 200, 260, ivs=[IV])])
     write_run(tmp_path, 'E3', [start('E3', t=300.0), cycle('E3', 305, 330, ok=False),
-                               end('E3', 'fail', 300, 340, stage='Pick/GRASP_LIFT')])
-    write_run(tmp_path, 'E4', [start('E4', t=400.0), dict(end('E4', 'aborted', 400, 430, stage='TrackingPath/MONITOR'),
+                               end('E3', 'fail', 300, 340, stage='Pick/CHECK_GRASP_SUCCESS')])
+    write_run(tmp_path, 'E4', [start('E4', t=400.0), dict(end('E4', 'aborted', 400, 430, stage='Drive/FOLLOW_PATH'),
                                                           reason='node_shutdown')])
     write_run(tmp_path, 'E5', [start('E5', t=500.0), cycle('E5', 505, 525, ok=False)])  # SIGKILL: run_end 없음
     write_run(tmp_path, 'P1', [start('P1', kind='practice', t=600.0), end('P1', 'success', 600, 610, kind='practice')])
@@ -216,9 +216,9 @@ def test_vlm_vla_counts(root):
 
 def test_fail_stage_breakdown(root):
     m = full(metrics.compute(str(root)))
-    assert m['fail_stages'] == {'fail @ Pick/GRASP_LIFT': 1, 'aborted @ TrackingPath/MONITOR': 1, 'aborted @ -': 1,
+    assert m['fail_stages'] == {'fail @ Pick/CHECK_GRASP_SUCCESS': 1, 'aborted @ Drive/FOLLOW_PATH': 1, 'aborted @ -': 1,
                                'success(개입) @ -': 1}
-    assert m['cycles']['fail_at_stage'] == {'Pick/GRASP_LIFT': 2}
+    assert m['cycles']['fail_at_stage'] == {'Pick/CHECK_GRASP_SUCCESS': 2}
 
 
 def test_param_fingerprint(root, tmp_path):
@@ -332,9 +332,9 @@ def test_status_without_end_and_mid_run_start():
     # 미션 3계층: RUN 중에는 Task 이름, 같은 Task 안 Action 변화는 한 번만, 끝나면 상위 상태
     msgs = [dict(status('C', 1, True, state='RUN'), task='Search', action='DETECT_ITEMS'),
             dict(status('C', 2, True, state='RUN'), task='Search', action='SELECT_TARGET'),
-            dict(status('C', 3, True, state='RUN'), task='PlanPath', action='SET_GOAL', path_goal='OBJECT'),
+            dict(status('C', 3, True, state='RUN'), task='Drive', action='SET_DRIVE_GOAL', drive_target='OBJECT'),
             dict(status('C', 4, False, 'hold', state='COMPLETE'), task='', action='')]
-    assert replay_check.runs_from_status(msgs)['C']['states'] == ['Search', 'PlanPath', 'COMPLETE']
+    assert replay_check.runs_from_status(msgs)['C']['states'] == ['Search', 'Drive', 'COMPLETE']
     assert replay_check.stamp_s({}) is None
 
 

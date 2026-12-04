@@ -1,5 +1,5 @@
 // mission_manager 노드 시험 (같은 프로세스, 가짜 서비스·액션 서버): VLM 이 보류하면
-//   - /mission/status 가 COMPLETE · run_outcome hold 가 되고 (그 전에 RUN 의 PreSearch → Search/SELECT_TARGET 을 지남)
+//   - /mission/status 가 COMPLETE · run_outcome hold 가 되고 (그 전에 RUN 의 Search/DETECT_ITEMS → Search/SELECT_TARGET 을 지남)
 //   - 그 뒤 Nav2 목표 · /arm_task 목표 · 0 아닌 /cmd_vel 이 하나도 나가지 않는다.
 // 평가 회차에서 반사 필터를 끄면 시작을 거부하는지도 본다.
 // 노드는 실행 파일과 같은 라이브러리 (mission_node). 실물·시뮬레이션은 아님.
@@ -202,18 +202,17 @@ TEST_F(MissionHold, AmbiguousHoldsAndBlocksNavArmAndWheels)
   }
   ASSERT_TRUE(held_) << "COMPLETE(hold) 가 안 됨. 마지막 상태: " << last_status_.state << " / " << last_status_.message;
   EXPECT_EQ(vlm_calls_, 1);
-  // 3계층 상태: PreSearch(STORE_BIN_POSES) → Search(DETECT_ITEMS → … → SELECT_TARGET)
-  EXPECT_TRUE(seen_.count("PreSearch/STORE_BIN_POSES")) << seen_.size();
-  EXPECT_TRUE(seen_.count("Search/DETECT_ITEMS"));
+  // 3계층 상태: 시작 바로 Search(DETECT_ITEMS → … → SELECT_TARGET). 수거함 위치 준비는 시작 처리 안 (Task 아님)
+  EXPECT_TRUE(seen_.count("Search/DETECT_ITEMS")) << seen_.size();
   EXPECT_TRUE(seen_.count("Search/SELECT_TARGET"));
   for (const auto & t : seen_) {  // 보류 전에 이동·팔 Task 로 가지 않았다
-    EXPECT_TRUE(t.rfind("PreSearch/", 0) == 0 || t.rfind("Search/", 0) == 0) << t;
+    EXPECT_TRUE(t.rfind("Search/", 0) == 0) << t;
   }
   spin_for(2000ms);  // 보류 뒤에도 계속 관측·odom 이 들어온다
   EXPECT_EQ(last_status_.state, "COMPLETE");
   EXPECT_EQ(last_status_.task, "");
   EXPECT_EQ(last_status_.action, "");
-  EXPECT_EQ(last_status_.path_goal, "");
+  EXPECT_EQ(last_status_.drive_target, "");
   EXPECT_EQ(last_status_.run_outcome, "hold");
   EXPECT_FALSE(last_status_.run_active);
   EXPECT_NE(last_status_.message.find("ambiguous"), std::string::npos) << last_status_.message;

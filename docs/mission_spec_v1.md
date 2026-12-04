@@ -85,24 +85,25 @@
 
 위 단계는 명세의 공정 순서다. 구현은 상위 Mission (IDLE·RUN·COMPLETE·ERROR) → 중위 Task → 하위 Action 으로 나뉘고,
 회차 기록의 실패 단계 `fail_stage` 는 `"Task/ACTION"` 이다. 따로 확인 상태는 없고 각 Task 의 마지막 Action 이 결과를 검사한다.
-어느 Task 든 실패하면 `Recover` (실패 분류 → 팔 안전 자세 → 다시 Search), Recover 실패면 Mission `ERROR`.
+어느 Task 든 실패하면 `Fail` (실패 원인·재시도 횟수 판단) → `Retry` (팔 안전 자세 → 다시 Search), Retry 실패면 Mission `ERROR`.
+Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_architecture.md` 4절·13절) 를 따른다.
 
 | 명세 단계 · 옛 상태 이름 | 구현 Task / Action |
 |---|---|
-| 0 START | Mission `IDLE` → `RUN` (지시 수락), `PreSearch` / `STORE_BIN_POSES` (지금은 yaml 수거함 위치, 수거함 탐지는 다음 단계) |
+| 0 START | Mission `IDLE` → `RUN` (지시 수락). 시작 처리 안에서 수거함 위치 준비 (Task 아님. 지금은 yaml 수거함 위치, 수거함 탐지는 다음 단계) |
 | 1 OBSERVE · 옛 `SEARCH` | `Search` / `DETECT_ITEMS` → `ESTIMATE_POSE` |
 | 2 VLM_SELECT | `Search` / `SELECT_TARGET` (보류 → Mission `COMPLETE`, 결과 `hold`) |
 | 3 LOCATE_3D | `Search` / `ESTIMATE_POSE` (탐지기 3D 위치·관측 묶음) |
-| 4 NAV_TO_OBJECT · 옛 `STANDOFF` | `PlanPath(OBJECT)` / `SET_GOAL`·`COMPUTE_PATH` → `TrackingPath(OBJECT)` / `FOLLOW_PATH`·`MONITOR`·`ARRIVE_CHECK` |
+| 4 NAV_TO_OBJECT · 옛 `STANDOFF` | `Drive(OBJECT)` / `SET_DRIVE_GOAL` → `PLAN_PATH` → `PATH_CHECK` → `FOLLOW_PATH` → `ARRIVE_CHECK` |
 | 5 REOBSERVE | `Pick` / `CONFIRM_TARGET` (재관측 + VLM 종류 확인) |
 | 옛 `FINAL_MOVE` | `Pick` / `ALIGN_BASE` |
-| 6 VLA_APPROACH · 옛 `APPROACH_VLA` | `Pick` / `APPROACH_PREGRASP` |
-| 7 PICK | `Pick` / `GRASP_LIFT` |
-| 8 NAV_TO_BIN · 옛 `TO_BIN` | `PlanPath(BIN)` → `TrackingPath(BIN)` (`MONITOR` = 전방 장애물·운반 중 낙하) |
-| 9 PLACE | `Place` / `MOVE_TO_PLACE` → `OPEN_GRIPPER` → `RETRACT_ARM` |
+| 6 VLA_APPROACH · 옛 `APPROACH_VLA` | `Pick` / `MOVE_ARM_TO_PREGRASP` |
+| 7 PICK | `Pick` / `APPROACH_OBJECT` → `CLOSE_GRIPPER` → `LIFT_OBJECT` → `CHECK_GRASP_SUCCESS` (팔 PICK 하나, feedback 으로 표시) |
+| 8 NAV_TO_BIN · 옛 `TO_BIN` | `Drive(BIN)` (같은 Task, 목표만 BIN. 전방 장애물·운반 중 낙하 감시는 `FOLLOW_PATH` 중 상시) |
+| 9 PLACE | `Place` / `MOVE_ARM_TO_PLACE_POSE` → `OPEN_GRIPPER` → `RETRACT_ARM` → `CHECK_RELEASE_SUCCESS` |
 | 10 VERIFY | `Place` / `CONFIRM_IN_BIN` |
 | 11 DONE | Mission `COMPLETE` (success · no_target · cycle_limit) |
-| 옛 `RECOVER` | `Recover` / `CLASSIFY_FAILURE` → `SAFE_ARM` → `SELECT_RETRY` |
+| 옛 `RECOVER` | `Fail` / `CLASSIFY_FAILURE` → `Retry` / `SAFE_ARM` → `SELECT_RETRY` |
 | 옛 `CONFIG_ERROR` | Mission `ERROR` (설정 오류, 다시 시작 불가) |
 
 ## 8. VLA 담당 동작과 허용 범위
@@ -135,17 +136,17 @@
 1. **켜는 조건**: 평가 회차(`run_kind: eval`)는 **항상** VLA 접근을 쓴다 (`use_vla_approach` 무시). `/vla/enable` 서비스나
    pre-grasp 계산 준비(robot_description·arm_task_server 파라미터)가 없으면 평가 회차 시작을 거부한다.
    연습 회차는 `use_vla_approach` (기본 `false`) 를 따르고, 켰는데 `/vla/enable` 이 없으면 시작 때 경고만 한다.
-2. **목표**: `Pick/APPROACH_PREGRASP` 에 들어가면 `mission_manager` 가 PICK 목표(물품 중심, odom)를 최신 TF 로 `base_footprint` 로 바꾸고
+2. **목표**: `Pick/MOVE_ARM_TO_PREGRASP` 에 들어가면 `mission_manager` 가 PICK 목표(물품 중심, odom)를 최신 TF 로 `base_footprint` 로 바꾸고
    (TF 가 `tf_max_age_s` 0.5 s 보다 오래면 `target_error`), arm_task_server 와 **같은 함수**(`ArmPlanner::grasp_point` → `pregrasp_point`)로
    pre-grasp 손끝 목표를 구한다. 계산 값(`pregrasp_offset`·관절 여유·충돌 근사·`base_frame`)은 회차마다 `/arm_task_server`
    파라미터(= `manipulation.yaml`)를 다시 읽고, 읽은 값을 기록 줄 `arm_params` 에 남긴다.
 3. **창**: `/vla/enable` (role `approach`, 지시 `pick_and_place`, 목표, `pos_tolerance_m` 0.015, `timeout_s` 20,
-   창 run_id `<회차>-c<사이클>-a<시도>`)로 열고 `/vla/result` 를 기다린다. 실패 단계 이름은 `Pick/APPROACH_PREGRASP`.
+   창 run_id `<회차>-c<사이클>-a<시도>`)로 열고 `/vla/result` 를 기다린다. 실패 단계 이름은 `Pick/MOVE_ARM_TO_PREGRASP`.
    - 열기 응답이 `enable_response_timeout_s` 안에 없으면 닫기(`enable=false`)를 보내고, 늦게 성공 응답이 와도 다시 닫는다.
    - 결과·응답의 run_id 가 이 창과 다르면 `no_result` (사유에 두 run_id) 로 처리하고 닫는다.
-4. **멈춤 확인**: 창이 닫힌 뒤(결과가 무엇이든) 다음 팔 명령(PICK·재시도 전 HOME·Recover 의 HOME) 전에
+4. **멈춤 확인**: 창이 닫힌 뒤(결과가 무엇이든) 다음 팔 명령(PICK·재시도 전 HOME·Retry 의 HOME) 전에
    Safety Gate `arm_busy=false` (창이 닫힌 뒤 받은 `/safety/status`) 이고 팔 관절 |속도| ≤ `settle_max_joint_velocity` 가
-   `settle_hold_s` 동안 이어지기를 기다린다. `settle_timeout_s` 안에 안 되면 팔 명령을 보내지 않고 실패하며, Recover 도 HOME 없이 멈춘다 (Mission `ERROR`).
+   `settle_hold_s` 동안 이어지기를 기다린다. `settle_timeout_s` 안에 안 되면 팔 명령을 보내지 않고 실패하며, Retry 도 HOME 없이 멈춘다 (Mission `ERROR`).
    기다림 결과는 `{"type":"vla_settle",...}` 줄 (멈춘 뒤 손끝 ↔ pre-grasp 거리 `ee_error_after_settle_m` 포함).
 5. **결과 처리** (`decide_vla_approach`):
 
@@ -153,7 +154,7 @@
 |---|---|---|
 | `reached` | 멈춤 확인 → PICK (`start_from_pregrasp`: 접기·pregrasp 이동 없이 정렬 → 내려가 집기) | 같음 |
 | `timeout` (첫 창) | 멈춤 확인 → 팔을 관측 자세(ArmTask `home`, §12)로 → 창을 한 번 더 (`max_attempts` 2) | 같음 |
-| `timeout`(마지막)·`rejected`·`enable_refused`·`no_result` | **사이클 실패**, `fail_stage: Pick/APPROACH_PREGRASP`, 사유 기록. 대신하지 않음 | `vla_fallback_in_practice: true` 면 멈춤 확인 → 계산 접근으로 PICK + 개입 `vla_fallback` 기록(자율 아님). 기본 false = 실패 |
+| `timeout`(마지막)·`rejected`·`enable_refused`·`no_result` | **사이클 실패**, `fail_stage: Pick/MOVE_ARM_TO_PREGRASP`, 사유 기록. 대신하지 않음 | `vla_fallback_in_practice: true` 면 멈춤 확인 → 계산 접근으로 PICK + 개입 `vla_fallback` 기록(자율 아님). 기본 false = 실패 |
 | `stopped` (E-stop·창 닫힘)·`target_error` (TF·IK) | 사이클 실패 | 사이클 실패 (대신하지 않음) |
 
 6. **PICK 쪽 재확인** (`start_from_pregrasp`, arm_task_server): 다음 중 하나면 움직이지 않고 PICK 실패 —
@@ -163,7 +164,7 @@
 7. **측정**: 기록 줄 `vla_approach` 에 어댑터가 창을 닫을 때 잰 손끝 오차 `final_ee_error_m` 과 `pos_tolerance_m` 을,
    `vla_settle` 에 멈춘 뒤 미션이 FK 로 다시 잰 `ee_error_after_settle_m` 을 남긴다 — 정책이 실제로 얼마나 가까이 가는지 본다.
    15 mm 허용 오차를 바꾸거나 계산 보정 단계를 넣는 것은 **[TBD — 사용자 결정]** (지금은 넣지 않음).
-8. 운반 중 떨어뜨린 물품은 `Recover` 뒤 다음 `Search` 가 다시 찾고, 같은 Pick 경로 (VLA 접근 → PICK) 를 지난다.
+8. 운반 중 떨어뜨린 물품은 `Fail` → `Retry` 뒤 다음 `Search` 가 다시 찾고, 같은 Pick 경로 (VLA 접근 → PICK) 를 지난다.
 
 ## 9. 정상 · 모호 · 부재 판정 (VLM)
 

@@ -13,7 +13,7 @@
 namespace recycle_mission
 {
 
-constexpr const char * kVlaFailStage = "Pick/APPROACH_PREGRASP";  // 회차 결과 fail_stage (= stage_name(PICK, APPROACH_PREGRASP))
+constexpr const char * kVlaFailStage = "Pick/MOVE_ARM_TO_PREGRASP";  // 회차 결과 fail_stage (= stage_name(PICK, MOVE_ARM_TO_PREGRASP))
 constexpr const char * kVlaFallbackKind = "vla_fallback";  // 연습 회차 계산 경로 대신 = 개입 (자율 아님)
 
 // outcome: 어댑터 /vla/result 의 reached | timeout | stopped | rejected, 그리고 미션 쪽에서 만든 것
@@ -24,7 +24,7 @@ enum class ApproachAction
   PICK_FROM_PREGRASP,  // reached → PICK (start_from_pregrasp: 접기·pregrasp 이동 없이 내려감)
   RETRY,               // 같은 PICK 단계에서 창을 다시 연다 (spec §7: 시간 초과 → 재시도 1회)
   FALLBACK,            // 연습 회차 + vla_fallback_in_practice: 계산 접근으로 PICK, 개입 vla_fallback 기록
-  FAIL                 // 사이클 실패 (fail_stage Pick/APPROACH_PREGRASP)
+  FAIL                 // 사이클 실패 (fail_stage Pick/MOVE_ARM_TO_PREGRASP)
 };
 const char * to_string(ApproachAction a);
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 운반 중 떨어뜨림 → 감지 (TrackingPath/MONITOR 실패) → Recover → 다시 Search 흐름을 Isaac 에서 확인한다.
+# 운반 중 떨어뜨림 → 감지 (Drive/FOLLOW_PATH 실패, 주행 중 상시 감시) → Fail → Retry → 다시 Search 흐름을 Isaac 에서 확인한다.
 # (받침대 모드의 바닥 재탐색은 삭제됨 — 떨어진 물품은 다음 Search 가 바닥에서 다시 찾는다)
 # 이 스크립트는 지시를 보내지 않는다. 지시는 사람이 명령 창에 말로 (VLM 이 해석한 작업만 미션이 수행).
 #   1) TRUTH_HZ=10 sim/console.sh          # Isaac 창 + 명령 창 (VLM 은 sim.env VLM_MODEL)
@@ -42,12 +42,12 @@ T0=$(date +%s)
 elapsed() { echo $(( $(date +%s) - T0 )); }
 
 if [ "$DROP" = 1 ]; then
-  log "명령 창에서 수거를 지시하세요. 물품을 들고 수거함으로 운반(TrackingPath, path_goal BIN)을 시작할 때까지 기다림..."
+  log "명령 창에서 수거를 지시하세요. 물품을 들고 수거함으로 운반(Drive, drive_target BIN)을 시작할 때까지 기다림..."
   while :; do
     [ "$(elapsed)" -gt "$TIMEOUT" ] && { log "시간 초과 (운반까지 가지 못함)"; break; }
     st=$(field /mission/status state)
-    [ "$st" = RUN ] && [ "$(field /mission/status task)" = TrackingPath ] \
-      && [ "$(field /mission/status path_goal)" = BIN ] && st=CARRY_TO_BIN
+    [ "$st" = RUN ] && [ "$(field /mission/status task)" = Drive ] \
+      && [ "$(field /mission/status drive_target)" = BIN ] && st=CARRY_TO_BIN
     case "$st" in
       CARRY_TO_BIN)
         if [ "$(field /manipulation/holding data)" = True ]; then

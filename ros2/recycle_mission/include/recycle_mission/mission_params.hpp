@@ -63,7 +63,7 @@ struct MissionParams
   double nav_linear_accel_mps2 = 0.0;  // 빈손일 때 되돌릴 Nav2 ax_max (controller_server 에서 못 읽을 때만 씀)
   std::string nav_ax_param = "FollowPath.ax_max";
   std::string nav_ax_min_param = "FollowPath.ax_min";
-  // 운반 중 떨어뜨림: arm_task_server 의 holding 이 false 가 되면 TrackingPath 실패 → Recover (빈손 footprint·속도)
+  // 운반 중 떨어뜨림: arm_task_server 의 holding 이 false 가 되면 Drive 실패 → Fail → Retry (빈손 footprint·속도)
   bool drop_recover = true;
   std::string holding_topic = "/manipulation/holding";
   std::string ee_frame = "end_effector_link";  // 떨어뜨린 위치 (손끝, map) 를 사유에 남김
@@ -77,7 +77,7 @@ struct MissionParams
   bool use_nav2 = false;
   std::string nav2_action = "navigate_to_pose";
   double nav2_timeout_s = 180.0;
-  // PlanPath(BIN) 경로 방식. direct = use_nav2 이고 서버가 있으면 Nav2 로 bin_pose, 아니면 odom 직선 (기본).
+  // Drive(BIN) 경로 방식. direct = use_nav2 이고 서버가 있으면 Nav2 로 bin_pose, 아니면 odom 직선 (기본).
   // nav2_approach = Nav2 로 수거함 앞(클래스 bin_approach_pose, 없으면 bin_pose 뒤 final_pre_m) → AMCL 재보정 →
   // 마지막은 odom 직선으로 bin_pose (둘 다 bin_frame). 이웃 수거함 옆에서 footprint 가 걸릴 때 (예전 stations 흐름)
   std::string bin_path_method = "direct";

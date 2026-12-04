@@ -357,13 +357,12 @@ const char * to_string(MissionResult r)
 const char * to_string(Task t)
 {
   switch (t) {
-    case Task::PRE_SEARCH: return "PreSearch";
     case Task::SEARCH: return "Search";
-    case Task::PLAN_PATH: return "PlanPath";
-    case Task::TRACKING_PATH: return "TrackingPath";
+    case Task::DRIVE: return "Drive";
     case Task::PICK: return "Pick";
     case Task::PLACE: return "Place";
-    case Task::RECOVER: return "Recover";
+    case Task::FAIL: return "Fail";
+    case Task::RETRY: return "Retry";
   }
   return "?";
 }
@@ -372,24 +371,26 @@ const char * to_string(Action a)
 {
   switch (a) {
     case Action::NONE: return "";
-    case Action::OBSERVE_POSE: return "OBSERVE_POSE";
-    case Action::FIND_BINS: return "FIND_BINS";
-    case Action::STORE_BIN_POSES: return "STORE_BIN_POSES";
     case Action::DETECT_ITEMS: return "DETECT_ITEMS";
     case Action::ESTIMATE_POSE: return "ESTIMATE_POSE";
     case Action::SELECT_TARGET: return "SELECT_TARGET";
-    case Action::SET_GOAL: return "SET_GOAL";
-    case Action::COMPUTE_PATH: return "COMPUTE_PATH";
+    case Action::SET_DRIVE_GOAL: return "SET_DRIVE_GOAL";
+    case Action::PLAN_PATH: return "PLAN_PATH";
+    case Action::PATH_CHECK: return "PATH_CHECK";
     case Action::FOLLOW_PATH: return "FOLLOW_PATH";
-    case Action::MONITOR: return "MONITOR";
+    case Action::RELOCALIZE: return "RELOCALIZE";
     case Action::ARRIVE_CHECK: return "ARRIVE_CHECK";
     case Action::CONFIRM_TARGET: return "CONFIRM_TARGET";
     case Action::ALIGN_BASE: return "ALIGN_BASE";
-    case Action::APPROACH_PREGRASP: return "APPROACH_PREGRASP";
-    case Action::GRASP_LIFT: return "GRASP_LIFT";
-    case Action::MOVE_TO_PLACE: return "MOVE_TO_PLACE";
+    case Action::MOVE_ARM_TO_PREGRASP: return "MOVE_ARM_TO_PREGRASP";
+    case Action::APPROACH_OBJECT: return "APPROACH_OBJECT";
+    case Action::CLOSE_GRIPPER: return "CLOSE_GRIPPER";
+    case Action::LIFT_OBJECT: return "LIFT_OBJECT";
+    case Action::CHECK_GRASP_SUCCESS: return "CHECK_GRASP_SUCCESS";
+    case Action::MOVE_ARM_TO_PLACE_POSE: return "MOVE_ARM_TO_PLACE_POSE";
     case Action::OPEN_GRIPPER: return "OPEN_GRIPPER";
     case Action::RETRACT_ARM: return "RETRACT_ARM";
+    case Action::CHECK_RELEASE_SUCCESS: return "CHECK_RELEASE_SUCCESS";
     case Action::CONFIRM_IN_BIN: return "CONFIRM_IN_BIN";
     case Action::CLASSIFY_FAILURE: return "CLASSIFY_FAILURE";
     case Action::SAFE_ARM: return "SAFE_ARM";
@@ -398,12 +399,12 @@ const char * to_string(Action a)
   return "";
 }
 
-const char * to_string(PathGoal g)
+const char * to_string(DriveTarget g)
 {
   switch (g) {
-    case PathGoal::NONE: return "";
-    case PathGoal::OBJECT: return "OBJECT";
-    case PathGoal::BIN: return "BIN";
+    case DriveTarget::NONE: return "";
+    case DriveTarget::OBJECT: return "OBJECT";
+    case DriveTarget::BIN: return "BIN";
   }
   return "";
 }
@@ -414,13 +415,59 @@ std::string stage_name(Task t, Action a)
   return act.empty() ? std::string(to_string(t)) : std::string(to_string(t)) + "/" + act;
 }
 
+namespace
+{
+// 팔 PICK 안 순서 (앞으로만 간다). PICK 의 팔 구간이 아니면 0
+int pick_arm_rank(Action a)
+{
+  switch (a) {
+    case Action::MOVE_ARM_TO_PREGRASP: return 1;
+    case Action::APPROACH_OBJECT: return 2;
+    case Action::CLOSE_GRIPPER: return 3;
+    case Action::LIFT_OBJECT: return 4;
+    case Action::CHECK_GRASP_SUCCESS: return 5;
+    default: return 0;
+  }
+}
+}  // namespace
+
+Action pick_action_for_arm_stage(Action cur, const std::string & stage)
+{
+  if (pick_arm_rank(cur) == 0) {
+    return cur;  // 팔 PICK 중이 아님
+  }
+  Action to = cur;
+  if (stage == "descend" || stage == "grasp") {
+    to = Action::APPROACH_OBJECT;
+  } else if (stage == "close") {
+    to = Action::CLOSE_GRIPPER;
+  } else if (stage == "lift" || stage == "carry") {
+    to = Action::LIFT_OBJECT;
+  }
+  return pick_arm_rank(to) > pick_arm_rank(cur) ? to : cur;
+}
+
+Action pick_action_for_arm_result(Action cur, bool ok, const std::string & msg)
+{
+  if (pick_arm_rank(cur) == 0) {
+    return cur;
+  }
+  if (ok || msg.find("빈손") != std::string::npos) {  // arm_task_server 빈손 판정 (닫은 뒤·들어 올린 뒤)
+    return Action::CHECK_GRASP_SUCCESS;
+  }
+  if (msg.find("그리퍼가 닫히지 않음") != std::string::npos) {
+    return Action::CLOSE_GRIPPER;
+  }
+  return cur;
+}
+
 TaskNext next_task(const TaskEnd & e)
 {
   TaskNext n;
-  auto run = [&n](Task t, PathGoal g = PathGoal::NONE) {
+  auto run = [&n](Task t, DriveTarget g = DriveTarget::NONE) {
       n.mission = Mission::RUN;
       n.task = t;
-      n.goal = g;
+      n.drive_target = g;
       return n;
     };
   auto complete = [&n](MissionResult r) {
@@ -431,7 +478,14 @@ TaskNext next_task(const TaskEnd & e)
   if (e.task == Task::SEARCH && e.hold) {
     return complete(MissionResult::HOLD);
   }
-  if (e.task == Task::RECOVER) {
+  if (e.task == Task::FAIL) {
+    if (!e.ok) {
+      n.mission = Mission::ERROR;  // 원인 판단은 실패하지 않는다 (방어)
+      return n;
+    }
+    return run(Task::RETRY);
+  }
+  if (e.task == Task::RETRY) {
     if (!e.ok) {
       n.mission = Mission::ERROR;  // 팔을 안전 자세로 못 둠 → 사람 확인
       return n;
@@ -439,27 +493,26 @@ TaskNext next_task(const TaskEnd & e)
     return e.cycle_limit ? complete(MissionResult::CYCLE_LIMIT) : run(Task::SEARCH);
   }
   if (!e.ok) {
-    return run(Task::RECOVER);
+    return run(Task::FAIL);
   }
   switch (e.task) {
-    case Task::PRE_SEARCH: return run(Task::SEARCH);
     case Task::SEARCH:
       if (!e.target_found) {
         return complete(e.collected ? MissionResult::SUCCESS : MissionResult::NO_TARGET);
       }
-      return run(Task::PLAN_PATH, PathGoal::OBJECT);
-    case Task::PLAN_PATH:
-      return e.goal == PathGoal::NONE ? run(Task::RECOVER) : run(Task::TRACKING_PATH, e.goal);
-    case Task::TRACKING_PATH:
-      if (e.goal == PathGoal::OBJECT) {
+      return run(Task::DRIVE, DriveTarget::OBJECT);
+    case Task::DRIVE:
+      if (e.drive_target == DriveTarget::OBJECT) {
         return run(Task::PICK);
       }
-      return e.goal == PathGoal::BIN ? run(Task::PLACE) : run(Task::RECOVER);
-    case Task::PICK: return run(Task::PLAN_PATH, PathGoal::BIN);
+      return e.drive_target == DriveTarget::BIN ? run(Task::PLACE) : run(Task::FAIL);
+    case Task::PICK: return run(Task::DRIVE, DriveTarget::BIN);
     case Task::PLACE: return e.cycle_limit ? complete(MissionResult::CYCLE_LIMIT) : run(Task::SEARCH);
-    case Task::RECOVER: break;  // 위에서 처리
+    case Task::FAIL:
+    case Task::RETRY:
+      break;  // 위에서 처리
   }
-  return run(Task::RECOVER);
+  return run(Task::FAIL);
 }
 
 bool can_start(Mission m, bool config_error)

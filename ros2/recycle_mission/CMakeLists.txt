@@ -44,8 +44,8 @@ target_link_libraries(mission_vla PUBLIC mission_logic rclcpp::rclcpp tf2_ros::t
 
 # mission_manager 노드 (클래스 하나를 Task 별 파일로 나눔, 선언 src/mission_manager.hpp).
 # 실행 파일과 test_mission_hold 가 같이 쓴다
-add_library(mission_node STATIC src/mission_manager.cpp src/task_search.cpp src/task_path.cpp src/task_pick.cpp
-  src/task_place.cpp src/task_recover.cpp)
+add_library(mission_node STATIC src/mission_manager.cpp src/task_search.cpp src/task_drive.cpp src/task_pick.cpp
+  src/task_place.cpp src/task_fail_retry.cpp)
 target_include_directories(mission_node PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
 target_link_libraries(mission_node PUBLIC mission_params target_select_step mission_vla
   rclcpp_action::rclcpp_action tf2::tf2 tf2_ros::tf2_ros tf2_geometry_msgs::tf2_geometry_msgs

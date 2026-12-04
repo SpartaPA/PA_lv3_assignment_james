@@ -125,7 +125,7 @@ while true; do
     :상태|:status)
       echo "다음 회차 종류: [$RUN_KIND]"
       ros "timeout 5 ros2 topic echo /mission/status --once" \
-        | grep -E '^(state|task|action|path_goal|message|run_id|run_active|run_outcome|interventions):'
+        | grep -E '^(state|task|action|drive_target|message|run_id|run_active|run_outcome|interventions):'
       ros_cat mission.log | grep -E '→|대기|집을' | tail -5 \
         | sed -E 's/^\[[A-Z]+\] \[[0-9.]+\] \[mission_manager\]: /  /' ;;
     :로그|:log)

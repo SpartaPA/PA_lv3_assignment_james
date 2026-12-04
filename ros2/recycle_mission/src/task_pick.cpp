@@ -1,9 +1,15 @@
 // Task Pick (MissionManager 멤버, 선언은 mission_manager.hpp). Action 을 위에서 아래로:
-//   CONFIRM_TARGET    재관측 (위치 흔들림) + VLM 종류 확인 (use_vlm)
-//   ALIGN_BASE        물체가 grasp_cell 에 오도록 차체 정렬 (pre-pose → 진행 방향 직진), cell 오차 검사
-//   APPROACH_PREGRASP VLA 접근 창 (spec §7 6단계·§8-1, 클라이언트는 vla_approach.cpp). 이 회차에서 안 쓰면 건너뜀
-//   GRASP_LIFT        팔 PICK (arm_task_server: 집기·들기·빈손 판정). 성공 → PlanPath(BIN)
-// 어느 Action 이든 실패 → Recover (fail_stage "Pick/<ACTION>").
+//   CONFIRM_TARGET        재관측 (위치 흔들림) + VLM 종류 확인 (use_vlm). 다음 PR 에서 Perception 쪽으로 옮김
+//   ALIGN_BASE            물체가 grasp_cell 에 오도록 차체 정렬 (pre-pose → 진행 방향 직진), cell 오차 검사.
+//                         다음 PR 에서 Control 쪽으로 옮김
+//   MOVE_ARM_TO_PREGRASP  팔 pre-grasp 까지: VLA 접근 창 (spec §7 6단계·§8-1, 클라이언트는 vla_approach.cpp).
+//                         이 회차에서 VLA 를 안 쓰면 팔 PICK 하나가 pre-grasp 까지 간다 (feedback open·fold·turn·above·pregrasp)
+//   APPROACH_OBJECT       팔 PICK: 물체로 내려감 (feedback descend·grasp)
+//   CLOSE_GRIPPER         팔 PICK: 그리퍼 닫기 (feedback close)
+//   LIFT_OBJECT           팔 PICK: 들어 올려 운반 자세로 (feedback lift·carry)
+//   CHECK_GRASP_SUCCESS   팔 PICK 결과 (arm_task_server 빈손 판정). 성공 → Drive(BIN)
+// 팔 PICK 은 한 번의 /arm_task 요청이다. 표시는 feedback 에 맞춰 바꾼다 (mission_logic pick_action_for_arm_stage).
+// 어느 Action 이든 실패 → Fail → Retry (fail_stage "Pick/<ACTION>").
 #include "mission_manager.hpp"
 
 #include <cmath>
@@ -27,13 +33,21 @@ void MissionManager::tick_pick()
   switch (action_) {
     case Action::CONFIRM_TARGET: tick_confirm_target(); break;
     case Action::ALIGN_BASE: tick_align_base(); break;
-    case Action::APPROACH_PREGRASP: tick_vla_approach(); break;
-    case Action::GRASP_LIFT: {
+    case Action::MOVE_ARM_TO_PREGRASP:
+      if (tick_vla_approach()) {  // VLA 창·멈춤 확인·재시도 자세 중
+        break;
+      }
+      [[fallthrough]];  // VLA 를 안 쓰거나 계산 접근으로 대신: 팔 PICK 결과 대기
+    case Action::APPROACH_OBJECT:
+    case Action::CLOSE_GRIPPER:
+    case Action::LIFT_OBJECT:
+    case Action::CHECK_GRASP_SUCCESS: {
         bool ok = false;
         std::string msg;
         if (poll_arm("팔 작업", ok, msg)) {
+          set_action(pick_action_for_arm_result(action_, ok, msg));  // 성공·빈손 판정 → CHECK_GRASP_SUCCESS
           if (ok) {
-            set_picked(true);  // 든 채 이동: 넓은 footprint·느린 속도 (Recover 는 HOME 대신 CARRY)
+            set_picked(true);  // 든 채 이동: 넓은 footprint·느린 속도 (Retry 는 HOME 대신 CARRY)
           }
           finish(ok, msg);
         }
@@ -174,7 +188,7 @@ void MissionManager::tick_align_base()
   }
 }
 
-// ---------------- APPROACH_PREGRASP · GRASP_LIFT ----------------
+// ---------------- MOVE_ARM_TO_PREGRASP → … → CHECK_GRASP_SUCCESS (팔 PICK) ----------------
 // 팔 PICK 목표: 물체 중심에서 팔 방향 안쪽으로 grasp_inward_m (joint1 축 위치는 현재 odom 자세로 계산)
 void MissionManager::begin_grasp(const std::string & note)
 {
@@ -194,17 +208,17 @@ void MissionManager::begin_grasp(const std::string & note)
 }
 
 // 팔 PICK 앞에 VLA 접근 창. 이 회차에서 VLA 를 안 쓰면(연습 + use_vla_approach=false) 기존 계산 경로 그대로
+// (팔 PICK 하나가 pre-grasp 까지 가므로 MOVE_ARM_TO_PREGRASP 로 시작해 feedback 으로 진행)
 void MissionManager::start_pick(const ArmTask::Goal & g, const std::string & note)
 {
   pick_goal_ = g;
   vla_attempt_ = 0;
+  set_action(Action::MOVE_ARM_TO_PREGRASP, note);
   if (!vla_->use_for_run()) {
     vla_phase_ = VlaPhase::OFF;
-    set_action(Action::GRASP_LIFT, note);
     send_arm(g);
     return;
   }
-  set_action(Action::APPROACH_PREGRASP, note);
   open_vla_window();
 }
 
@@ -217,7 +231,8 @@ void MissionManager::open_vla_window()
     run_.instruction().text);
 }
 
-// VLA 접근 중이면 true. 창 결과 → (팔이 멈춘 뒤) GRASP_LIFT · 관측 자세로 되돌려 재시도 · 연습 대신 · 실패
+// VLA 접근 중이면 true. 창 결과 → (팔이 멈춘 뒤) 팔 PICK (pre-grasp 에서 APPROACH_OBJECT 부터, 연습 대신이면
+// MOVE_ARM_TO_PREGRASP 부터) · 관측 자세로 되돌려 재시도 · 실패
 bool MissionManager::tick_vla_approach()
 {
   switch (vla_phase_) {
@@ -235,7 +250,7 @@ bool MissionManager::tick_vla_approach()
         RCLCPP_INFO(get_logger(), "%s → %s", vla_next_.reason.c_str(), to_string(vla_next_.action));
         if (vla_next_.action == ApproachAction::FAIL) {
           vla_phase_ = VlaPhase::OFF;
-          finish(false, vla_next_.reason);  // fail_stage Pick/APPROACH_PREGRASP. Recover 가 팔이 멈춘 뒤 HOME
+          finish(false, vla_next_.reason);  // fail_stage Pick/MOVE_ARM_TO_PREGRASP. Retry 가 팔이 멈춘 뒤 HOME
           return true;
         }
         vla_phase_ = VlaPhase::SETTLE;
@@ -254,17 +269,20 @@ bool MissionManager::tick_vla_approach()
           return true;
         }
         ArmTask::Goal g = pick_goal_;
+        vla_phase_ = VlaPhase::OFF;
         if (vla_next_.action == ApproachAction::FALLBACK) {  // 연습 회차만: 개입으로 남겨 자율 성공에서 뺀다
           const Intervention iv{now().seconds(), wall_iso(std::time(nullptr)), kVlaFallbackKind, vla_next_.reason,
             kVlaFailStage};
           run_.add_intervention(iv);
           log_line(run_.intervention_json(iv));
+          // 계산 접근: 팔 PICK 이 pre-grasp 까지 간다 → MOVE_ARM_TO_PREGRASP 그대로 (feedback 으로 진행)
+          message_ = "계산 접근으로 대신: " + vla_next_.reason;
+          RCLCPP_INFO(get_logger(), "%s: %s", where().c_str(), message_.c_str());
+          publish_status();
         } else {
-          g.start_from_pregrasp = true;
+          g.start_from_pregrasp = true;  // 이미 pre-grasp → 물체로 내려가기부터
+          set_action(Action::APPROACH_OBJECT, vla_next_.reason);
         }
-        vla_phase_ = VlaPhase::OFF;
-        set_action(Action::GRASP_LIFT, (vla_next_.action == ApproachAction::FALLBACK ? "계산 접근으로 대신: " : "") +
-          vla_next_.reason);
         send_arm(g);
         return true;
       }
@@ -300,9 +318,9 @@ bool MissionManager::vla_settled()
   }
   if (s == Settle::TIMEOUT) {
     vla_phase_ = VlaPhase::OFF;
-    recover_settling_ = false;
+    retry_settling_ = false;
     const std::string why = "VLA 창 뒤 팔이 멈추지 않음 (settle_timeout_s) — 다음 팔 명령을 보내지 않음";
-    // Pick 안이면 사이클 실패 (Pick/APPROACH_PREGRASP) → Recover 가 다시 기다림. Recover 안이면 복구 실패 → ERROR
+    // Pick 안이면 사이클 실패 (Pick/MOVE_ARM_TO_PREGRASP) → Retry 가 다시 기다림. Retry 안이면 복구 실패 → ERROR
     finish(false, why);
     return false;
   }

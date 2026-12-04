@@ -255,29 +255,27 @@ TEST(Scan, FrontSector)
   EXPECT_NEAR(sector_min_range(r2, amin, inc, 0.1, 10, 10 * M_PI / 180, M_PI), 0.2, 1e-6);
 }
 
-// 정상 흐름: IDLE →(시작) RUN: PreSearch → Search → PlanPath(OBJECT) → TrackingPath(OBJECT) → Pick
-//   → PlanPath(BIN) → TrackingPath(BIN) → Place → Search
+// 정상 흐름 (팀 설계 4.2): IDLE →(시작) RUN: Search → Drive(OBJECT) → Pick → Drive(BIN) → Place → Search
 TEST(TaskMachine, HappyPath)
 {
   TaskEnd e;
-  e.task = Task::PRE_SEARCH;
+  e.task = Task::SEARCH;
   struct Want
   {
     Task task;
-    PathGoal goal;
+    DriveTarget target;
   };
-  const Want seq[] = {{Task::SEARCH, PathGoal::NONE}, {Task::PLAN_PATH, PathGoal::OBJECT},
-    {Task::TRACKING_PATH, PathGoal::OBJECT}, {Task::PICK, PathGoal::NONE}, {Task::PLAN_PATH, PathGoal::BIN},
-    {Task::TRACKING_PATH, PathGoal::BIN}, {Task::PLACE, PathGoal::NONE}, {Task::SEARCH, PathGoal::NONE}};
+  const Want seq[] = {{Task::DRIVE, DriveTarget::OBJECT}, {Task::PICK, DriveTarget::NONE},
+    {Task::DRIVE, DriveTarget::BIN}, {Task::PLACE, DriveTarget::NONE}, {Task::SEARCH, DriveTarget::NONE}};
   for (const auto & w : seq) {
     const TaskNext n = next_task(e);
     EXPECT_EQ(n.mission, Mission::RUN) << to_string(e.task);
     EXPECT_EQ(n.task, w.task) << to_string(e.task);
-    EXPECT_EQ(n.goal, w.goal) << to_string(e.task);
+    EXPECT_EQ(n.drive_target, w.target) << to_string(e.task);
     EXPECT_EQ(n.result, MissionResult::NONE);
     e = TaskEnd{};
     e.task = n.task;
-    e.goal = n.goal;
+    e.drive_target = n.drive_target;
   }
 }
 
@@ -306,33 +304,42 @@ TEST(TaskMachine, SearchOutcomes)
   TaskEnd p;
   p.task = Task::PICK;
   p.hold = true;
-  EXPECT_EQ(next_task(p).task, Task::PLAN_PATH);
+  EXPECT_EQ(next_task(p).task, Task::DRIVE);
+  EXPECT_EQ(next_task(p).drive_target, DriveTarget::BIN);
 }
 
-TEST(TaskMachine, EveryFailureGoesToRecover)
+// 일반 실패는 모두 FAIL → RETRY (팀 설계 4.7)
+TEST(TaskMachine, EveryFailureGoesToFailThenRetry)
 {
-  for (const Task t : {Task::PRE_SEARCH, Task::SEARCH, Task::PLAN_PATH, Task::TRACKING_PATH, Task::PICK, Task::PLACE}) {
-    for (const PathGoal g : {PathGoal::NONE, PathGoal::OBJECT, PathGoal::BIN}) {
+  for (const Task t : {Task::SEARCH, Task::DRIVE, Task::PICK, Task::PLACE}) {
+    for (const DriveTarget g : {DriveTarget::NONE, DriveTarget::OBJECT, DriveTarget::BIN}) {
       TaskEnd e;
       e.task = t;
-      e.goal = g;
+      e.drive_target = g;
       e.ok = false;
-      e.cycle_limit = true;  // 실패는 한도와 무관하게 Recover 먼저
+      e.cycle_limit = true;  // 실패는 한도와 무관하게 Fail 먼저
       const TaskNext n = next_task(e);
       EXPECT_EQ(n.mission, Mission::RUN) << to_string(t);
-      EXPECT_EQ(n.task, Task::RECOVER) << to_string(t);
-      EXPECT_EQ(n.goal, PathGoal::NONE);
+      EXPECT_EQ(n.task, Task::FAIL) << to_string(t);
+      EXPECT_EQ(n.drive_target, DriveTarget::NONE);
     }
   }
-  // 목표가 없는 PlanPath·TrackingPath 는 잘못된 호출 → Recover
-  for (const Task t : {Task::PLAN_PATH, Task::TRACKING_PATH}) {
-    TaskEnd e;
-    e.task = t;
-    EXPECT_EQ(next_task(e).task, Task::RECOVER) << to_string(t);
+  // 목표가 없는 Drive 는 잘못된 호출 → Fail
+  TaskEnd d;
+  d.task = Task::DRIVE;
+  EXPECT_EQ(next_task(d).task, Task::FAIL);
+  // Fail (원인 판단) 은 한도와 무관하게 항상 Retry
+  for (const bool lim : {false, true}) {
+    TaskEnd f;
+    f.task = Task::FAIL;
+    f.cycle_limit = lim;
+    const TaskNext n = next_task(f);
+    EXPECT_EQ(n.mission, Mission::RUN);
+    EXPECT_EQ(n.task, Task::RETRY);
   }
 }
 
-TEST(TaskMachine, CycleLimitAndRecover)
+TEST(TaskMachine, CycleLimitAndRetry)
 {
   TaskEnd e;
   e.task = Task::PLACE;
@@ -340,20 +347,23 @@ TEST(TaskMachine, CycleLimitAndRecover)
   TaskNext n = next_task(e);
   EXPECT_EQ(n.mission, Mission::COMPLETE);
   EXPECT_EQ(n.result, MissionResult::CYCLE_LIMIT);
-  // 한도는 Place·Recover 뒤에만 본다 (중간 Task 는 그대로 진행)
+  // 한도는 Place·Retry 뒤에만 본다 (중간 Task 는 그대로 진행)
   e.task = Task::PICK;
-  EXPECT_EQ(next_task(e).task, Task::PLAN_PATH);
+  EXPECT_EQ(next_task(e).task, Task::DRIVE);
+  e.task = Task::DRIVE;
+  e.drive_target = DriveTarget::OBJECT;
+  EXPECT_EQ(next_task(e).task, Task::PICK);
 
   TaskEnd r;
-  r.task = Task::RECOVER;
+  r.task = Task::RETRY;
   n = next_task(r);
   EXPECT_EQ(n.mission, Mission::RUN);
-  EXPECT_EQ(n.task, Task::SEARCH);  // PR3 전까지 항상 Search 로 다시
+  EXPECT_EQ(n.task, Task::SEARCH);  // SELECT_RETRY: 지금은 항상 Search 로 다시
   r.cycle_limit = true;
   n = next_task(r);
   EXPECT_EQ(n.mission, Mission::COMPLETE);
   EXPECT_EQ(n.result, MissionResult::CYCLE_LIMIT);
-  // Recover 실패 (팔 HOME 실패) → ERROR (한도와 무관)
+  // Retry 실패 (팔 HOME 실패) → ERROR (한도와 무관)
   for (const bool lim : {false, true}) {
     r.ok = false;
     r.cycle_limit = lim;
@@ -363,26 +373,87 @@ TEST(TaskMachine, CycleLimitAndRecover)
   }
 }
 
+// 실패 흐름 전체: Pick 실패 → Fail → Retry → Search, Retry 실패면 ERROR
+TEST(TaskMachine, FailRetryChain)
+{
+  TaskEnd e;
+  e.task = Task::PICK;
+  e.ok = false;
+  TaskNext n = next_task(e);
+  ASSERT_EQ(n.task, Task::FAIL);
+  e = TaskEnd{};
+  e.task = n.task;
+  n = next_task(e);
+  ASSERT_EQ(n.task, Task::RETRY);
+  e = TaskEnd{};
+  e.task = n.task;
+  EXPECT_EQ(next_task(e).task, Task::SEARCH);
+  e.ok = false;
+  EXPECT_EQ(next_task(e).mission, Mission::ERROR);
+}
+
 TEST(TaskMachine, StartRules)
 {
   EXPECT_TRUE(can_start(Mission::IDLE, false));
   EXPECT_TRUE(can_start(Mission::COMPLETE, false));
   EXPECT_FALSE(can_start(Mission::RUN, false));
-  EXPECT_TRUE(can_start(Mission::ERROR, false));   // Recover 실패: 사람 확인 뒤 새 지시로 다시
+  EXPECT_TRUE(can_start(Mission::ERROR, false));   // Retry 실패: 사람 확인 뒤 새 지시로 다시
   EXPECT_FALSE(can_start(Mission::ERROR, true));   // 설정 오류: 다시 시작 불가
 }
 
 TEST(TaskMachine, Names)
 {
   EXPECT_STREQ(to_string(Mission::COMPLETE), "COMPLETE");
-  EXPECT_STREQ(to_string(Task::TRACKING_PATH), "TrackingPath");
-  EXPECT_STREQ(to_string(Action::APPROACH_PREGRASP), "APPROACH_PREGRASP");
+  EXPECT_STREQ(to_string(Task::DRIVE), "Drive");
+  EXPECT_STREQ(to_string(Task::FAIL), "Fail");
+  EXPECT_STREQ(to_string(Task::RETRY), "Retry");
+  EXPECT_STREQ(to_string(Action::MOVE_ARM_TO_PREGRASP), "MOVE_ARM_TO_PREGRASP");
+  EXPECT_STREQ(to_string(Action::CHECK_RELEASE_SUCCESS), "CHECK_RELEASE_SUCCESS");
   EXPECT_STREQ(to_string(Action::NONE), "");
-  EXPECT_STREQ(to_string(PathGoal::BIN), "BIN");
-  EXPECT_STREQ(to_string(PathGoal::NONE), "");
+  EXPECT_STREQ(to_string(DriveTarget::BIN), "BIN");
+  EXPECT_STREQ(to_string(DriveTarget::NONE), "");
   EXPECT_STREQ(to_string(MissionResult::NO_TARGET), "no_target");
-  EXPECT_EQ(stage_name(Task::PICK, Action::APPROACH_PREGRASP), "Pick/APPROACH_PREGRASP");
+  EXPECT_EQ(stage_name(Task::PICK, Action::MOVE_ARM_TO_PREGRASP), "Pick/MOVE_ARM_TO_PREGRASP");
+  EXPECT_EQ(stage_name(Task::DRIVE, Action::FOLLOW_PATH), "Drive/FOLLOW_PATH");
   EXPECT_EQ(stage_name(Task::SEARCH, Action::NONE), "Search");
+}
+
+// 팔 PICK feedback (arm_task_server·arm_planner 단계 이름) → Pick Action. 앞으로만 간다
+TEST(TaskMachine, PickArmStages)
+{
+  // 계산 접근: MOVE_ARM_TO_PREGRASP 에서 시작
+  Action a = Action::MOVE_ARM_TO_PREGRASP;
+  for (const char * s : {"open", "fold", "turn", "above", "pregrasp"}) {
+    a = pick_action_for_arm_stage(a, s);
+    EXPECT_EQ(a, Action::MOVE_ARM_TO_PREGRASP) << s;
+  }
+  a = pick_action_for_arm_stage(a, "descend");
+  EXPECT_EQ(a, Action::APPROACH_OBJECT);
+  a = pick_action_for_arm_stage(a, "grasp");
+  EXPECT_EQ(a, Action::APPROACH_OBJECT);
+  a = pick_action_for_arm_stage(a, "close");
+  EXPECT_EQ(a, Action::CLOSE_GRIPPER);
+  a = pick_action_for_arm_stage(a, "lift");
+  EXPECT_EQ(a, Action::LIFT_OBJECT);
+  a = pick_action_for_arm_stage(a, "carry");
+  EXPECT_EQ(a, Action::LIFT_OBJECT);
+  // VLA 뒤 pre-grasp 에서 시작 (APPROACH_OBJECT): open·pregrasp_align 은 뒤로 돌리지 않는다
+  EXPECT_EQ(pick_action_for_arm_stage(Action::APPROACH_OBJECT, "open"), Action::APPROACH_OBJECT);
+  EXPECT_EQ(pick_action_for_arm_stage(Action::APPROACH_OBJECT, "pregrasp_align"), Action::APPROACH_OBJECT);
+  EXPECT_EQ(pick_action_for_arm_stage(Action::LIFT_OBJECT, "descend"), Action::LIFT_OBJECT);
+  // 팔 PICK 밖이면 그대로
+  EXPECT_EQ(pick_action_for_arm_stage(Action::ALIGN_BASE, "close"), Action::ALIGN_BASE);
+  EXPECT_EQ(pick_action_for_arm_stage(Action::CONFIRM_IN_BIN, "release"), Action::CONFIRM_IN_BIN);
+
+  // 결과: 성공·빈손 판정 → CHECK_GRASP_SUCCESS, 닫힘 실패 → CLOSE_GRIPPER, 그 밖은 그대로
+  EXPECT_EQ(pick_action_for_arm_result(Action::LIFT_OBJECT, true, "집음"), Action::CHECK_GRASP_SUCCESS);
+  EXPECT_EQ(pick_action_for_arm_result(Action::LIFT_OBJECT, false, "arm_task 실패: 들어 올린 뒤 빈손 (물체가 빠짐)"),
+    Action::CHECK_GRASP_SUCCESS);
+  EXPECT_EQ(pick_action_for_arm_result(Action::LIFT_OBJECT, false, "arm_task 실패: 그리퍼가 닫히지 않음"),
+    Action::CLOSE_GRIPPER);
+  EXPECT_EQ(pick_action_for_arm_result(Action::MOVE_ARM_TO_PREGRASP, false, "arm_task 실패: IK 해 없음"),
+    Action::MOVE_ARM_TO_PREGRASP);
+  EXPECT_EQ(pick_action_for_arm_result(Action::ALIGN_BASE, true, ""), Action::ALIGN_BASE);
 }
 
 TEST(CycleLog, JsonLine)
@@ -394,14 +465,14 @@ TEST(CycleLog, JsonLine)
   r.x = 1.0;
   r.start = 10.0;
   r.end = 25.5;
-  r.reason = "Pick/GRASP_LIFT: 빈손";
+  r.reason = "Pick/CHECK_GRASP_SUCCESS: 빈손";
   r.stages.push_back({"Search", 10.0, 12.0, "ok", ""});
   const std::string j = to_json(r);
   EXPECT_NE(j.find("\"cycle\":3"), std::string::npos);
   EXPECT_NE(j.find("\"cycle_time_s\":15.500"), std::string::npos);
   EXPECT_NE(j.find("\"result\":\"fail\""), std::string::npos);
   EXPECT_NE(j.find("\"name\":\"Search\""), std::string::npos);
-  EXPECT_NE(j.find("Pick/GRASP_LIFT: 빈손"), std::string::npos);
+  EXPECT_NE(j.find("Pick/CHECK_GRASP_SUCCESS: 빈손"), std::string::npos);
   EXPECT_EQ(j.find('\n'), std::string::npos);
 }
 

@@ -1,8 +1,10 @@
-// Task PlanPath · TrackingPath 와 이동 공용 (MissionManager 멤버, 선언은 mission_manager.hpp).
-//   PlanPath(goal):     SET_GOAL (OBJECT = 물체 앞 standoff, BIN = 클래스 bin_pose + bin_frame TF)
-//                       → COMPUTE_PATH (경로 방식: use_nav2 이고 서버 있으면 Nav2, 아니면 odom 직선. bin_path_method)
-//   TrackingPath(goal): FOLLOW_PATH ↔ MONITOR (전방 장애물 대기·운반 중 낙하) → ARRIVE_CHECK.
-//                       OBJECT 도착 → Pick, BIN 도착 → Place (next_task)
+// Task Drive 와 이동 공용 (MissionManager 멤버, 선언은 mission_manager.hpp). 같은 Task 를 목표만 바꿔 두 번 부른다.
+//   Drive(target): SET_DRIVE_GOAL (OBJECT = 물체 앞 standoff, BIN = 클래스 bin_pose + bin_frame TF)
+//                  → PLAN_PATH (경로 방식: use_nav2 이고 서버 있으면 Nav2, 아니면 odom 직선. bin_path_method)
+//                  → PATH_CHECK (통과 단계: Nav2 경로는 Nav2 planner·costmap 에 맡기고, odom 직선은 FOLLOW_PATH 중 전방 scan 검사)
+//                  → FOLLOW_PATH [→ RELOCALIZE → FOLLOW_PATH (nav2_approach)] → ARRIVE_CHECK.
+//                  PATH_MONITOR (전방 장애물 정지·대기, 운반 중 낙하 감지) 는 Action 이 아니라 FOLLOW_PATH 중 상시 기능.
+//                  OBJECT 도착 → Pick, BIN 도착 → Place (next_task)
 // 그 밖: odom 직선 이동 (회전 → 직진 → 회전), Nav2 목표, Nav2 footprint·속도 제한·운반 중 가속 제한, AMCL 재보정.
 #include "mission_manager.hpp"
 
@@ -125,29 +127,30 @@ MissionManager::MoveResult MissionManager::tick_motion(std::string & why)
   return MoveResult::RUNNING;
 }
 
-// ---------------- PlanPath ----------------
-// 목표 자세와 경로 방식을 정한다 (움직이지 않음). 끝나면 다음 tick 에 TrackingPath (같은 목표)
-void MissionManager::enter_plan_path()
+// ---------------- Drive: SET_DRIVE_GOAL · PLAN_PATH ----------------
+// 목표 자세와 경로 방식을 정한다. 정해지면 같은 호출 안에서 PATH_CHECK → FOLLOW_PATH. 실패는 다음 tick 에 (pending_fail_)
+void MissionManager::enter_drive()
 {
-  set_action(Action::SET_GOAL);
+  set_action(Action::SET_DRIVE_GOAL);
   plan_ = PathPlan();
+  plan_note_.clear();
   const double front = p_.front_half_angle_deg * kDeg;
   char note[160];
-  if (goal_ == PathGoal::OBJECT) {
+  if (drive_target_ == DriveTarget::OBJECT) {
     if (!odom_fresh()) {
       pending_fail_ = odom_lost();
       return;
     }
     const Pose2d g = standoff_pose(*pose_, target_.p, p_.standoff_m);
-    set_action(Action::COMPUTE_PATH);
+    set_action(Action::PLAN_PATH);
     plan_.route = Route::ODOM;
     plan_.segs = {Segment{g, false, front}};
     std::snprintf(note, sizeof(note), "물체 앞 standoff (%.3f, %.3f, %.0f°) %s, odom 직선", g.x, g.y, g.yaw / kDeg,
       p_.odom_frame.c_str());
-    pending_ok_ = note;
+    begin_follow_path(note);
     return;
   }
-  if (goal_ != PathGoal::BIN) {
+  if (drive_target_ != DriveTarget::BIN) {
     pending_fail_ = "경로 목표 없음";
     return;
   }
@@ -157,7 +160,7 @@ void MissionManager::enter_plan_path()
     return;
   }
   const Pose2d bin{cp.bin_pose[0], cp.bin_pose[1], cp.bin_pose[2]};
-  set_action(Action::COMPUTE_PATH);
+  set_action(Action::PLAN_PATH);
   if (p_.bin_path_method == "nav2_approach") {
     // Nav2 로 수거함 앞까지 (이웃 수거함 옆이면 footprint 가 걸리므로 옆으로 떨어진 bin_approach_pose), 마지막은 odom 직선
     if (!nav_client_->action_server_is_ready()) {
@@ -168,14 +171,14 @@ void MissionManager::enter_plan_path()
     plan_.route = Route::NAV2_APPROACH;
     plan_.nav_goal = stamped(p_.bin_frame, a.size() == 3 ? Pose2d{a[0], a[1], a[2]} : pre_pose(bin, p_.final_pre_m));
     plan_.final = bin;
-    pending_ok_ = "Nav2 로 수거함 앞 (" + p_.bin_frame + ") → AMCL 재보정 → odom 직선";
+    begin_follow_path("Nav2 로 수거함 앞 (" + p_.bin_frame + ") → AMCL 재보정 → odom 직선");
     return;
   }
   geometry_msgs::msg::PoseStamped goal = stamped(p_.bin_frame, bin);
   if (p_.use_nav2 && nav_client_->action_server_is_ready()) {
     plan_.route = Route::NAV2;
     plan_.nav_goal = goal;
-    pending_ok_ = "Nav2 로 수거함 (" + p_.bin_frame + ")";
+    begin_follow_path("Nav2 로 수거함 (" + p_.bin_frame + ")");
     return;
   }
   if (p_.use_nav2) {
@@ -195,12 +198,16 @@ void MissionManager::enter_plan_path()
   plan_.route = Route::ODOM;
   plan_.segs = {Segment{
       Pose2d{goal.pose.position.x, goal.pose.position.y, tf2::getYaw(goal.pose.orientation)}, false, front}};
-  pending_ok_ = "수거함까지 odom 직선";
+  begin_follow_path("수거함까지 odom 직선");
 }
 
-// ---------------- TrackingPath ----------------
-void MissionManager::enter_tracking_path()
+// ---------------- Drive: PATH_CHECK · FOLLOW_PATH ----------------
+// PATH_CHECK 는 지금 통과 단계: Nav2 경로의 장애물·통과 가능 여부는 Nav2 (planner·costmap) 가 보고,
+// odom 직선은 따로 미리 검사하지 않고 FOLLOW_PATH 중 전방 scan 섹터로 막힘을 본다 (tick_motion).
+void MissionManager::begin_follow_path(const std::string & note)
 {
+  plan_note_ = note;
+  set_action(Action::PATH_CHECK, note);
   set_action(Action::FOLLOW_PATH);
   nav_active_ = false;
   nav_result_.reset();
@@ -213,9 +220,9 @@ void MissionManager::enter_tracking_path()
   send_nav(plan_.nav_goal);
 }
 
-void MissionManager::tick_tracking_path()
+void MissionManager::tick_drive()
 {
-  if (check_drop()) {  // 운반 중 낙하 (TrackingPath/MONITOR 실패)
+  if (check_drop()) {  // 운반 중 낙하 (PATH_MONITOR — FOLLOW_PATH 중 상시 감시)
     return;
   }
   const bool by_nav = plan_.route != Route::ODOM && track_phase_ == TrackPhase::MOVE;
@@ -233,6 +240,7 @@ void MissionManager::tick_tracking_path()
         return;
       }
       track_phase_ = TrackPhase::RELOCALIZE;  // 수거함 위치(bin_frame)로 odom 직선 목표를 만들기 전에 위치를 다시 맞춘다
+      set_action(Action::RELOCALIZE);
       start_relocalize();
       return;
     }
@@ -253,11 +261,11 @@ void MissionManager::tick_tracking_path()
     }
     start_motion({Segment{*g, false, p_.final_front_half_angle_deg * kDeg}});
     track_phase_ = TrackPhase::FINAL;
+    set_action(Action::FOLLOW_PATH);
     return;
   }
   std::string why;
-  const MoveResult r = tick_motion(why);
-  set_action(motion_.blocked_since ? Action::MONITOR : Action::FOLLOW_PATH);  // 전방 장애물로 멈춰 기다림
+  const MoveResult r = tick_motion(why);  // 전방 장애물이면 FOLLOW_PATH 안에서 멈춰 기다린다 (PATH_MONITOR)
   switch (r) {
     case MoveResult::DONE: arrive(""); break;
     case MoveResult::FAILED: finish(false, why); break;
@@ -265,11 +273,11 @@ void MissionManager::tick_tracking_path()
   }
 }
 
-// 도착 판정: odom 구간 완료 또는 Nav2 SUCCEEDED (TrackingPath 의 마지막 Action)
+// 도착 판정: odom 구간 완료 또는 Nav2 SUCCEEDED (Drive 의 마지막 Action). 단계 기록 reason = 경로 설명 + 도착 메모
 void MissionManager::arrive(const std::string & note)
 {
   set_action(Action::ARRIVE_CHECK);
-  finish(true, note);
+  finish(true, note.empty() ? plan_note_ : plan_note_ + " / " + note);
 }
 
 // ---------------- Nav2 ----------------
@@ -502,8 +510,8 @@ bool MissionManager::tick_relocalize()
   return false;
 }
 
-// ---------------- 운반 중 떨어뜨림 (TrackingPath/MONITOR) ----------------
-// 이번 Pick 뒤 holding 이 true 였다가 false 가 되면 떨어뜨린 것 → TrackingPath 실패 → Recover
+// ---------------- 운반 중 떨어뜨림 (Drive/FOLLOW_PATH 중 상시 감시) ----------------
+// 이번 Pick 뒤 holding 이 true 였다가 false 가 되면 떨어뜨린 것 → Drive 실패 → Fail → Retry
 // (사유에 "떨어뜨림" → 빈손 footprint·속도). 손끝 위치(map)는 사유에만 남긴다.
 bool MissionManager::check_drop()
 {
@@ -511,7 +519,6 @@ bool MissionManager::check_drop()
     return false;
   }
   holding_seen_true_ = false;
-  set_action(Action::MONITOR);
   char buf[160];
   if (const auto at = drop_point()) {
     std::snprintf(buf, sizeof(buf), "운반 중 떨어뜨림 (그리퍼 빈손 감지, 손끝 map (%.2f, %.2f))", at->x, at->y);

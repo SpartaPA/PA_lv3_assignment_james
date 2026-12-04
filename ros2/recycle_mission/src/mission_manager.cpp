@@ -1,6 +1,6 @@
 // mission_manager: 노드 생성·입력·서비스·회차 기록·Task 전이·tick·팔 공용 (클래스 선언은 mission_manager.hpp).
-// 회차 흐름: IDLE →(지시) RUN: PreSearch → Search → PlanPath(OBJECT) → TrackingPath(OBJECT) → Pick
-//   → PlanPath(BIN) → TrackingPath(BIN) → Place → (한도 ? COMPLETE : Search). 실패 → Recover (mission_logic next_task).
+// 회차 흐름: IDLE →(지시·시작 검사·수거함 위치 준비) RUN: Search → Drive(OBJECT) → Pick → Drive(BIN) → Place
+//   → (한도 ? COMPLETE : Search). 실패 → Fail → Retry → (Search | ERROR) (mission_logic next_task).
 #include "mission_manager.hpp"
 
 #include <algorithm>
@@ -45,7 +45,7 @@ MissionManager::MissionManager(const rclcpp::NodeOptions & options)
     RCLCPP_FATAL(get_logger(), "파라미터 오류: %s", e.what());
     throw;
   }
-  vla_ = std::make_unique<VlaApproach>(*this, *tf_buffer_, declare_vla_approach(*this));  // Pick/APPROACH_PREGRASP
+  vla_ = std::make_unique<VlaApproach>(*this, *tf_buffer_, declare_vla_approach(*this));  // Pick/MOVE_ARM_TO_PREGRASP
 
   cmd_pub_ = create_publisher<geometry_msgs::msg::TwistStamped>("/cmd_vel", 10);
   hb_pub_ = create_publisher<std_msgs::msg::Empty>("/safety/heartbeat", 10);
@@ -416,9 +416,17 @@ bool MissionManager::start_mission(const Job & job, std::string & msg)
   msg = "시작 (수거 대상: " + what + "). 회차 " + run_.run_id() + ". 기록: " +
     (log_.is_open() ? log_.path() : std::string("(기록 실패)"));
   RCLCPP_INFO(get_logger(), "%s", msg.c_str());
+  // 수거함 위치 준비 (IDLE→RUN 시작 처리 안). 아직 탐지하지 않는다 (다음 단계: 관측 자세 → 수거함 탐지 → 저장).
+  // 지금은 클래스별 yaml bin_pose (bin_frame) 를 쓴다
+  std::size_t known = 0;
+  for (const auto & c : p_.classes) {
+    known += c.bin_pose.size() == 3 ? 1 : 0;
+  }
+  RCLCPP_INFO(get_logger(), "수거함 위치: yaml bin_pose %zu/%zu 클래스 (%s)", known, p_.classes.size(),
+    p_.bin_frame.c_str());
   mission_ = Mission::RUN;
   result_ = MissionResult::NONE;
-  enter_task(Task::PRE_SEARCH, PathGoal::NONE, "시작 (" + what + ")");
+  enter_task(Task::SEARCH, DriveTarget::NONE, "시작 (" + what + ")");
   publish_footprint();  // 빈손 footprint 로 시작
   return true;
 }
@@ -565,7 +573,6 @@ void MissionManager::on_intervention(const recycle_interfaces::srv::Intervention
 // 이전 미션 단계가 남긴 완료 표시 (정지 직후 다시 시작하면 새 미션의 첫 tick 이 이것을 소비한다)
 void MissionManager::clear_pending()
 {
-  pending_ok_.clear();
   pending_fail_.clear();
   nav_result_.reset();
 }
@@ -638,7 +645,7 @@ void MissionManager::publish_status()
   const bool run = mission_ == Mission::RUN;
   s.task = run ? to_string(task_) : "";
   s.action = run ? to_string(action_) : "";
-  s.path_goal = run ? to_string(goal_) : "";
+  s.drive_target = run ? to_string(drive_target_) : "";
   s.target_class = target_valid_ ? target_.cls : "";
   s.cycle = cycle_;
   s.succeeded = succeeded_;
@@ -675,30 +682,31 @@ void MissionManager::set_action(Action a, const std::string & why)
   publish_status();
 }
 
-// 다음 Task 로 (Mission 은 RUN). goal 은 PlanPath·TrackingPath 에서만 쓴다
-void MissionManager::enter_task(Task next, PathGoal goal, const std::string & why)
+// 다음 Task 로 (Mission 은 RUN). target 은 Drive 에서만 쓴다
+void MissionManager::enter_task(Task next, DriveTarget target, const std::string & why)
 {
   const std::string prev = where();
   task_ = next;
-  goal_ = next == Task::PLAN_PATH || next == Task::TRACKING_PATH ? goal : PathGoal::NONE;
+  drive_target_ = next == Task::DRIVE ? target : DriveTarget::NONE;
   action_ = Action::NONE;
   action_since_ = now();
   observing_ = false;
   pending_fail_.clear();
-  pending_ok_.clear();
   message_ = why;
-  RCLCPP_INFO(get_logger(), "%s → %s%s%s%s (%s)", prev.c_str(), to_string(next), goal_ == PathGoal::NONE ? "" : "(",
-    to_string(goal_), goal_ == PathGoal::NONE ? "" : ")", why.c_str());
+  RCLCPP_INFO(get_logger(), "%s → %s%s%s%s (%s)", prev.c_str(), to_string(next),
+    drive_target_ == DriveTarget::NONE ? "" : "(", to_string(drive_target_),
+    drive_target_ == DriveTarget::NONE ? "" : ")", why.c_str());
   stage_ = StageRecord{to_string(next), now().seconds(), 0.0, "", ""};
   stage_open_ = true;
   switch (next) {
-    case Task::PRE_SEARCH: enter_pre_search(); break;
     case Task::SEARCH: enter_search(); break;
-    case Task::PLAN_PATH: enter_plan_path(); break;
-    case Task::TRACKING_PATH: enter_tracking_path(); break;
+    case Task::DRIVE: enter_drive(); break;
     case Task::PICK: enter_pick(); break;
     case Task::PLACE: enter_place(); break;
-    case Task::RECOVER: enter_recover(); break;
+    case Task::FAIL:  // 원인 판단 뒤 같은 호출 안에서 Retry 로 (finish 를 다시 부른다 → 안쪽 enter_task 가 발행)
+      enter_fail();
+      return;
+    case Task::RETRY: enter_retry(); break;
   }
   publish_status();
 }
@@ -719,7 +727,7 @@ void MissionManager::close_stage(const std::string & result, const std::string &
   stage_open_ = false;
 }
 
-// 지금 Task 끝. 다음을 정하고 (next_task) 사이클 기록·회차 끝 처리. 재시도 기록은 Recover/CLASSIFY_FAILURE
+// 지금 Task 끝. 다음을 정하고 (next_task) 사이클 기록·회차 끝 처리. 재시도 기록은 Fail/CLASSIFY_FAILURE
 void MissionManager::finish(bool ok, const std::string & reason, bool target_found)
 {
   if (mission_ != Mission::RUN) {
@@ -739,7 +747,7 @@ void MissionManager::finish(bool ok, const std::string & reason, bool target_fou
   }
   if (!ok) {
     RCLCPP_WARN(get_logger(), "%s 실패: %s", at.c_str(), reason.c_str());
-    if (cur != Task::RECOVER) {
+    if (cur != Task::FAIL && cur != Task::RETRY) {
       fail_stage_ = at;
       fail_reason_ = at + ": " + reason;
       fail_vlm_rejected_ = vlm_rejected;
@@ -748,12 +756,12 @@ void MissionManager::finish(bool ok, const std::string & reason, bool target_fou
   if (cur == Task::PLACE && ok) {
     finish_cycle(true, "");
   }
-  if (cur == Task::RECOVER) {
+  if (cur == Task::RETRY) {
     if (cycle_open_) {
-      finish_cycle(false, fail_reason_ + (ok ? "" : " / Recover: " + reason));
+      finish_cycle(false, fail_reason_ + (ok ? "" : " / Retry: " + reason));
     }
     if (!ok) {
-      write_mission_end("Recover 실패: " + reason, RunEnd::RECOVER_FAILED, fail_stage_);
+      write_mission_end("Retry 실패: " + reason, RunEnd::RECOVER_FAILED, fail_stage_);
     }
   }
   TaskEnd e;
@@ -761,12 +769,12 @@ void MissionManager::finish(bool ok, const std::string & reason, bool target_fou
   e.ok = ok;
   e.target_found = target_found;
   e.cycle_limit = p_.max_cycles > 0 && cycle_ >= static_cast<unsigned>(p_.max_cycles);
-  e.goal = goal_;
+  e.drive_target = drive_target_;
   e.collected = succeeded_ > 0;
   const TaskNext n = next_task(e);
   const std::string why = ok ? std::string(to_string(cur)) + " 완료" : reason;
   switch (n.mission) {
-    case Mission::RUN: enter_task(n.task, n.goal, why); break;
+    case Mission::RUN: enter_task(n.task, n.drive_target, why); break;
     case Mission::COMPLETE: complete_mission(n.result, why); break;
     case Mission::ERROR: error_mission(why); break;
     case Mission::IDLE: break;  // next_task 는 IDLE 을 돌려주지 않는다
@@ -794,7 +802,7 @@ void MissionManager::complete_mission(MissionResult r, const std::string & why)
   publish_status();
 }
 
-// 복구 불가 (Recover 실패 = 팔을 안전 자세로 못 둠). 사람 확인 뒤 새 지시로 다시 시작할 수 있다 (설정 오류와 다름)
+// 복구 불가 (Retry 실패 = 팔을 안전 자세로 못 둠). 사람 확인 뒤 새 지시로 다시 시작할 수 있다 (설정 오류와 다름)
 void MissionManager::error_mission(const std::string & why)
 {
   const std::string prev = where();
@@ -882,20 +890,15 @@ void MissionManager::tick()
     const std::string why = pending_fail_;
     pending_fail_.clear();
     finish(false, why);
-  } else if (!pending_ok_.empty()) {
-    const std::string why = pending_ok_;
-    pending_ok_.clear();
-    finish(true, why);
   }
   if (mission_ == Mission::RUN) {
     switch (task_) {
       case Task::SEARCH: tick_search(); break;
-      case Task::TRACKING_PATH: tick_tracking_path(); break;
+      case Task::DRIVE: tick_drive(); break;
       case Task::PICK: tick_pick(); break;
       case Task::PLACE: tick_place(); break;
-      case Task::RECOVER: tick_recover(); break;
-      case Task::PRE_SEARCH:  // 들어갈 때 끝남 (pending_ok_)
-      case Task::PLAN_PATH:
+      case Task::RETRY: tick_retry(); break;
+      case Task::FAIL:  // 들어갈 때 끝남 (원인 판단 → Retry)
         break;
     }
   }
@@ -937,7 +940,7 @@ void MissionManager::tick_queue()
   publish_status();
 }
 
-// ---------------- 팔 (Pick·Place·Recover 공용) ----------------
+// ---------------- 팔 (Pick·Place·Retry 공용) ----------------
 void MissionManager::send_arm(const ArmTask::Goal & goal)
 {
   arm_result_.reset();
@@ -964,7 +967,7 @@ void MissionManager::send_arm(const ArmTask::Goal & goal)
       const std::shared_ptr<const ArmTask::Feedback> fb) {
       if (seq == arm_seq_) {
         message_ = "팔: " + fb->stage;
-        on_arm_stage(fb->stage);  // Place: 진행에 맞춰 Action 표시
+        on_arm_stage(fb->stage);  // Pick·Place: 진행에 맞춰 Action 표시
       }
     };
   o.result_callback = [this, seq](const rclcpp_action::ClientGoalHandle<ArmTask>::WrappedResult & r) {

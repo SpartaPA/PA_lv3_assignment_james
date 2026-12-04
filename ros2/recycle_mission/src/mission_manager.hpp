@@ -1,16 +1,16 @@
 // mission_manager: 분리수거 회차 하나를 돌리는 3계층 상태기계 (ROS 노드 하나).
-//   상위 Mission (IDLE · RUN · COMPLETE · ERROR) → 중위 Task (PreSearch · Search · PlanPath · TrackingPath · Pick ·
-//   Place · Recover) → 하위 Action. 전이 규칙은 mission_logic next_task (순수 함수, gtest).
+//   상위 Mission (IDLE · RUN · COMPLETE · ERROR) → 중위 Task (Search · Drive · Pick · Place · Fail · Retry)
+//   → 하위 Action. 전이 규칙은 mission_logic next_task (순수 함수, gtest). 이름은 팀 설계 문서 4절·13절.
 // 모터에 직접 명령하지 않는다. 바퀴는 /cmd_vel (Safety Gate 가 검사), 팔은 /arm_task 액션만 쓴다.
 // 타이머 + 비동기 콜백 (단일 스레드 executor). 블로킹 호출 없음.
 //
 // 클래스 하나를 파일로만 나눴다 (노드는 하나):
-//   mission_manager.cpp  노드 생성·입력·서비스·회차 기록·Task 전이·tick·팔 공용
-//   task_search.cpp      PreSearch · Search (관측·VLM 대상 선택·보류)
-//   task_path.cpp        PlanPath · TrackingPath (odom 이동·Nav2·footprint·운반 중 가속 제한·낙하 감시)
-//   task_pick.cpp        Pick (재관측·VLM 확인·차체 정렬·VLA 접근·집기)
-//   task_place.cpp       Place (놓기·수거 확인)
-//   task_recover.cpp     Recover (실패 분류·팔 안전 자세·물러나기)
+//   mission_manager.cpp    노드 생성·입력·서비스·회차 시작 검사 (수거함 위치 준비)·회차 기록·Task 전이·tick·팔 공용
+//   task_search.cpp        Search (관측·VLM 대상 선택·보류)
+//   task_drive.cpp         Drive (목표·경로 방식·odom 이동·Nav2·footprint·운반 중 가속 제한·낙하 감시)
+//   task_pick.cpp          Pick (재관측·VLM 확인·차체 정렬·VLA 접근·집기)
+//   task_place.cpp         Place (놓기·수거 확인)
+//   task_fail_retry.cpp    Fail (실패 분류) · Retry (팔 안전 자세·물러나기)
 #pragma once
 
 #include <chrono>
@@ -92,7 +92,7 @@ private:
     double z = 0.0;
   };
 
-  // ---------------- odom 이동 (task_path.cpp) ----------------
+  // ---------------- odom 이동 (task_drive.cpp) ----------------
   struct Segment
   {
     Pose2d goal;
@@ -112,7 +112,7 @@ private:
   };
   enum class MoveResult { RUNNING, DONE, FAILED };
 
-  // PlanPath 가 정하고 TrackingPath 가 따라가는 경로
+  // Drive/PLAN_PATH 가 정하고 Drive/FOLLOW_PATH 가 따라가는 경로
   enum class Route
   {
     ODOM,           // odom 직선 구간 (segs)
@@ -129,7 +129,7 @@ private:
   enum class TrackPhase { MOVE, RELOCALIZE, FINAL };
   // Place/CONFIRM_IN_BIN 안 단계
   enum class VerifyPhase { MOVE, RELOCALIZE, OBSERVE };
-  // Pick/APPROACH_PREGRASP: 창 → 멈춤 확인 → (재시도: 관측 자세)
+  // Pick/MOVE_ARM_TO_PREGRASP (VLA): 창 → 멈춤 확인 → (재시도: 관측 자세)
   enum class VlaPhase { OFF, WINDOW, SETTLE, RESET };
 
   // ================ mission_manager.cpp ================
@@ -161,7 +161,7 @@ private:
   // 전이
   std::string where() const;
   void set_action(Action a, const std::string & why = "");
-  void enter_task(Task next, PathGoal goal, const std::string & why);
+  void enter_task(Task next, DriveTarget target, const std::string & why);
   void close_stage(const std::string & result, const std::string & reason);
   void finish(bool ok, const std::string & reason, bool target_found = true);
   void complete_mission(MissionResult r, const std::string & why);
@@ -174,13 +174,12 @@ private:
   void tick();
   void tick_queue();
   double in_action() const { return (now() - action_since_).seconds(); }
-  // 팔 (Pick·Place·Recover 공용)
+  // 팔 (Pick·Place·Retry 공용)
   void send_arm(const ArmTask::Goal & goal);
   void cancel_arm();
   bool poll_arm(const char * what, bool & ok, std::string & msg);
 
   // ================ task_search.cpp ================
-  void enter_pre_search();
   void enter_search();
   void tick_search();
   void begin_select();
@@ -188,14 +187,14 @@ private:
   void hold_mission(const std::string & reason, const std::string & detail);
   void select_and_finish(std::optional<size_t> chosen = std::nullopt);
 
-  // ================ task_path.cpp ================
+  // ================ task_drive.cpp ================
   void start_motion(std::vector<Segment> segs);
   void begin_segment();
   bool scan_fresh() const;
   MoveResult tick_motion(std::string & why);
-  void enter_plan_path();
-  void enter_tracking_path();
-  void tick_tracking_path();
+  void enter_drive();
+  void begin_follow_path(const std::string & note);
+  void tick_drive();
   void arrive(const std::string & note);
   void send_nav(const geometry_msgs::msg::PoseStamped & pose);
   void cancel_nav();
@@ -230,16 +229,17 @@ private:
   // ================ task_place.cpp ================
   void enter_place();
   void tick_place();
-  void on_arm_stage(const std::string & stage);
+  void on_arm_stage(const std::string & stage);  // Pick·Place 의 팔 feedback → Action 표시
   void begin_confirm_in_bin(const std::string & note);
   void tick_confirm_in_bin();
   void on_bin_objects(const recycle_interfaces::msg::DetectedObjectArray & m);
 
-  // ================ task_recover.cpp ================
-  void enter_recover();
+  // ================ task_fail_retry.cpp ================
+  void enter_fail();
   void classify_failure();
-  void tick_recover();
-  bool recover_after_vla(const ArmTask::Goal & g);
+  void enter_retry();
+  void tick_retry();
+  bool retry_after_vla(const ArmTask::Goal & g);
 
   // ---------------- 멤버 ----------------
   MissionParams p_;
@@ -248,13 +248,12 @@ private:
   Mission mission_ = Mission::IDLE;
   MissionResult result_ = MissionResult::NONE;  // COMPLETE 의 이유
   bool config_error_ = false;                    // ERROR 가 설정 오류 (grasp_cell 검사 실패) — 다시 시작 불가
-  Task task_ = Task::PRE_SEARCH;
+  Task task_ = Task::SEARCH;
   Action action_ = Action::NONE;
-  PathGoal goal_ = PathGoal::NONE;
+  DriveTarget drive_target_ = DriveTarget::NONE;
   rclcpp::Time action_since_{0, 0, RCL_ROS_TIME};  // 동작 시간은 ROS 시계 (시뮬레이션 시간 기준)
   std::string message_;
   std::string pending_fail_;  // enter_*·begin_* 에서 바로 실패할 때, 다음 tick 에서 finish(false)
-  std::string pending_ok_;    // enter_* 에서 바로 끝날 때 (PreSearch·PlanPath), 다음 tick 에서 finish(true)
   bool grasp_checked_ = false;
 
   std::optional<Pose2d> pose_;
@@ -286,14 +285,14 @@ private:
   bool stage_open_ = false;
   std::string fail_reason_;
   std::string fail_stage_;      // 마지막으로 실패한 단계 "Task/ACTION" (회차 결과의 fail_stage)
-  bool fail_vlm_rejected_ = false;  // 마지막 실패가 VLM 의 "대상 아님" 거부 (Recover/CLASSIFY_FAILURE 가 씀)
-  std::unique_ptr<VlaApproach> vla_;  // Pick/APPROACH_PREGRASP VLA 접근 (vla_approach.cpp)
+  bool fail_vlm_rejected_ = false;  // 마지막 실패가 VLM 의 "대상 아님" 거부 (Fail/CLASSIFY_FAILURE 가 씀)
+  std::unique_ptr<VlaApproach> vla_;  // Pick/MOVE_ARM_TO_PREGRASP VLA 접근 (vla_approach.cpp)
   ArmTask::Goal pick_goal_;           // VLA 접근 뒤 보낼 PICK
   int vla_attempt_ = 0;
   VlaPhase vla_phase_ = VlaPhase::OFF;
   ApproachDecision vla_next_;
-  ArmTask::Goal recover_goal_;        // Recover: VLA 창 뒤 멈춤 확인 후 보낼 HOME/CARRY
-  bool recover_settling_ = false;     // Recover/SAFE_ARM: VLA 창 뒤 팔 멈춤 기다림
+  ArmTask::Goal retry_goal_;          // Retry: VLA 창 뒤 멈춤 확인 후 보낼 HOME/CARRY
+  bool retry_settling_ = false;       // Retry/SAFE_ARM: VLA 창 뒤 팔 멈춤 기다림
   unsigned remaining_ = 0;      // 이번 회차에서 재시도 한도·갈 수 없음으로 남긴 목표 수 (회차 결과 판정)
   unsigned unconfirmed_ = 0;    // CONFIRM_IN_BIN 에서 관측을 못 해 (프레임 부족·시간 초과) 실패한 사이클 수
   bool verify_unobserved_ = false;  // 다음 finish(false) 가 CONFIRM_IN_BIN 관측 불가
@@ -307,6 +306,7 @@ private:
 
   Motion motion_;
   PathPlan plan_;
+  std::string plan_note_;  // Drive/PLAN_PATH 가 고른 경로 설명 (Drive 단계 기록 reason 앞에 붙인다)
   TrackPhase track_phase_ = TrackPhase::MOVE;
   int stop_left_ = 0;
   double last_w_ = 0.0;  // 마지막으로 보낸 회전 명령 (운반 중 각가속 제한)
@@ -373,8 +373,8 @@ private:
   static constexpr int kQueueRetryMax = 10;  // 대기 작업 시작 재시도 (1 s 간격)
   int queue_retries_ = 0;
   rclcpp::Time queue_retry_at_{0, 0, RCL_STEADY_TIME};
-  bool picked_ = false;             // 물체를 들고 있음 (Recover 때 HOME 대신 CARRY)
-  // 운반 중 떨어뜨림 (TrackingPath/MONITOR)
+  bool picked_ = false;             // 물체를 들고 있음 (Retry 때 HOME 대신 CARRY)
+  // 운반 중 떨어뜨림 (Drive/FOLLOW_PATH 중 상시 감시)
   std::optional<bool> holding_;
   bool holding_seen_true_ = false;  // 이번 Pick 뒤 holding=true 를 받음
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr holding_sub_;

@@ -1,6 +1,6 @@
-// Task PreSearch · Search (MissionManager 멤버, 선언은 mission_manager.hpp).
-//   PreSearch: [OBSERVE_POSE · FIND_BINS — PR2] → STORE_BIN_POSES (PR1: yaml bin_pose 그대로, 바로 성공)
-//   Search:    DETECT_ITEMS (제자리 회전하며 관측) → ESTIMATE_POSE (관측 묶음) → SELECT_TARGET (규칙 또는 VLM 선택·보류)
+// Task Search (MissionManager 멤버, 선언은 mission_manager.hpp).
+//   DETECT_ITEMS (제자리 회전하며 관측) → ESTIMATE_POSE (관측 묶음) → SELECT_TARGET (규칙 또는 VLM 선택·보류)
+// 수거함 위치 준비는 Task 가 아니라 IDLE→RUN 시작 처리 안 (mission_manager.cpp start_mission).
 #include "mission_manager.hpp"
 
 #include <cmath>
@@ -8,19 +8,6 @@
 
 namespace recycle_mission
 {
-
-// ---------------- PreSearch ----------------
-// 수거함 위치는 아직 탐지하지 않는다 (PR2: 관측 자세 → 수거함 탐지 → 저장). 지금은 클래스별 yaml bin_pose (bin_frame) 를 쓴다
-void MissionManager::enter_pre_search()
-{
-  set_action(Action::STORE_BIN_POSES);
-  std::size_t known = 0;
-  for (const auto & c : p_.classes) {
-    known += c.bin_pose.size() == 3 ? 1 : 0;
-  }
-  pending_ok_ = "수거함 위치: yaml bin_pose " + std::to_string(known) + "/" + std::to_string(p_.classes.size()) +
-    " 클래스 (" + p_.bin_frame + ")";
-}
 
 // ---------------- Search ----------------
 void MissionManager::enter_search()

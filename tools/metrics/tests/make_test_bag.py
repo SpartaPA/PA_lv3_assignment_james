@@ -21,7 +21,7 @@ import shutil
 DEFAULT_URDF = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'models', 'robot',
                             'recycle_bot.urdf')
 WALL = '2026-12-05T10:00:00+0900'
-IV = {'t': 250.0, 'wall': WALL, 'kind': 'reposition_object', 'reason': '넘어진 캔 세움', 'state': 'TrackingPath/FOLLOW_PATH'}
+IV = {'t': 250.0, 'wall': WALL, 'kind': 'reposition_object', 'reason': '넘어진 캔 세움', 'state': 'Drive/FOLLOW_PATH'}
 
 
 def _start(rid, t, test_type='full'):
@@ -64,8 +64,8 @@ def scenario():
                                                  state='RUN', task='Search', action='DETECT_ITEMS')))
         if iv:
             events.append((IV['t'] + 0.05, 'status', dict(run_id=rid, run_active=True, run_outcome='',
-                                                            interventions=1, state='RUN', task='TrackingPath',
-                                                            action='FOLLOW_PATH', path_goal='OBJECT')))
+                                                            interventions=1, state='RUN', task='Drive',
+                                                            action='FOLLOW_PATH', drive_target='OBJECT')))
         events.append((s1 + 0.1, 'status', dict(run_id=rid, run_active=False, run_outcome=recs[-1]['outcome'],
                                                  interventions=iv, state='COMPLETE')))
     events += [(120.0, 'safety', dict(channel='arm', verdict='accept')),
