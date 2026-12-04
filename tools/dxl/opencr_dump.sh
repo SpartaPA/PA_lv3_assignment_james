@@ -2,9 +2,12 @@
 # U2D2 없이 모터 설정 읽기: OpenCR 를 잠깐 중계(usb_to_dxl)로 바꿔 dump 하고, 끝나면(실패해도) 로봇 펌웨어 V261126F3 로 되돌린다.
 # 로봇 컴퓨터(Pi·Jetson, arm64)나 OpenCR 를 꽂은 노트북(x86) 어디서든. 로봇 기동은 끄고, 배터리 12V 켜고, 팔을 접어 둔다.
 #
-#   tools/dxl/opencr_dump.sh <로봇이름> [포트=/dev/ttyACM0]    → tools/dxl/robots/<로봇이름>.json
+#   tools/dxl/opencr_dump.sh setup $(hostname) [포트]   팀 기준(tools/dxl/standard.json)으로 맞추고 robots/<호스트>.json 저장
+#   tools/dxl/opencr_dump.sh $(hostname) [포트]         읽기만 → robots/<호스트>.json
 set -u
-name=${1:?사용: tools/dxl/opencr_dump.sh <로봇이름> [포트]}
+cmd=dump
+if [ "${1:-}" = setup ]; then cmd=setup; shift; fi
+name=${1:?사용: tools/dxl/opencr_dump.sh [setup] <호스트이름> [포트]}
 port=${2:-/dev/ttyACM0}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 fw=$root/ros2/opencr_fw
@@ -36,5 +39,5 @@ trap restore EXIT
 
 echo "== 중계 펌웨어 올리기"
 flash "$relay_fw"
-echo "== 모터 설정 읽기"
-python3 -I "$root/tools/dxl/dxl_check.py" dump --name "$name" --port "$port"
+echo "== 모터 설정 ($cmd)"
+python3 -I "$root/tools/dxl/dxl_check.py" "$cmd" --name "$name" --port "$port" "${@:3}"

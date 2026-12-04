@@ -27,12 +27,24 @@ class Check(unittest.TestCase):
         self.assertIn((12, 'Current Limit'), names)          # 12 는 c 에만 있음 → '없음' 과 다름
         self.assertNotIn((11, 'Current Limit'), names)
 
-    def test_plan_eeprom_only_and_homing_opt_in(self):
-        ref = {'11': motor(), '15': motor()}
-        mine = {'11': motor(Velocity_Limit=300, Homing_Offset=-20, Position_P_Gain=900), '1': motor()}
-        plan = d.plan_writes(ref, mine)
-        self.assertEqual(plan, [(11, 'Velocity Limit', 300, 230)])  # RAM 게인·영점·한쪽에만 있는 모터 제외
-        self.assertIn((11, 'Homing Offset', -20, 0), d.plan_writes(ref, mine, with_homing=True))
+    def test_check_against_standard(self):
+        std = {'11': {'Velocity Limit': 230, 'Return Delay Time': 0}, '15': {'Position P Gain': 4700}}
+        robot = {'11': motor(Velocity_Limit=300, Return_Delay_Time=0), '15': motor(Position_P_Gain=4700)}
+        self.assertEqual(d.check_against(std, robot), [(11, 'Velocity Limit', 300, 230)])
+        self.assertEqual(d.check_against(std, {'11': robot['11'] | {'Velocity Limit': 230}}), [(15, '모터 없음', None, None)])
+
+    def test_committed_standard(self):
+        import json
+        std = json.load(open(d.STANDARD))
+        self.assertEqual(sorted(std, key=int), ['1', '2', '11', '12', '13', '14', '15'])
+        self.assertEqual((std['15']['Position P Gain'], std['15']['Position D Gain']), (4700, 0))
+        self.assertEqual(std['15']['Startup Configuration'] & 2, 2)   # 그리퍼 게인은 켤 때 복원
+        self.assertTrue(all(set(v) - set(d.GAINS) <= d.WRITABLE | {'Baud Rate'} for v in std.values()))
+
+    def test_backup_packet(self):
+        pkt = d.backup_packet(15)
+        self.assertEqual(pkt[4:13], [15, 8, 0, 0x20, 0x01, ord('C'), ord('T'), ord('R'), ord('L')])
+        self.assertEqual(len(pkt), 15)   # SDK 가 헤더·CRC 를 채움 (길이 8 = 명령 1 + 파라미터 5 + CRC 2)
 
 
 if __name__ == '__main__':
