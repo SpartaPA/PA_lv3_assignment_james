@@ -55,6 +55,8 @@ TEST_F(Config, GraspCellsReachable)
   gp.tip_floor_clearance = p.tip_floor_clearance_m;
   gp.finger_floor_clearance = p.finger_floor_clearance_m;
   gp.finger_keepout_margin = p.finger_keepout_margin_m;
+  gp.wrist_floor_clearance = p.wrist_floor_clearance_m;
+  gp.wrist_keepout_margin = p.wrist_keepout_margin_m;
   gp.segment_step = p.segment_step_m;
   gp.limit_margin = p.ik_limit_margin_rad;
   gp.tolerance = p.grasp_check_tolerance_m;

@@ -234,6 +234,8 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.tip_floor_clearance_m = d("tip_floor_clearance_m", p.tip_floor_clearance_m);
   p.finger_floor_clearance_m = d("finger_floor_clearance_m", p.finger_floor_clearance_m);
   p.finger_keepout_margin_m = d("finger_keepout_margin_m", p.finger_keepout_margin_m);
+  p.wrist_floor_clearance_m = d("wrist_floor_clearance_m", p.wrist_floor_clearance_m);
+  p.wrist_keepout_margin_m = d("wrist_keepout_margin_m", p.wrist_keepout_margin_m);
   p.segment_step_m = d("segment_step_m", p.segment_step_m);
   p.ik_limit_margin_rad = d("ik_limit_margin_rad", p.ik_limit_margin_rad);
   p.grasp_check_tolerance_m = d("grasp_check_tolerance_m", p.grasp_check_tolerance_m);

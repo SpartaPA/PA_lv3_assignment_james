@@ -50,6 +50,8 @@ bool ArmPlanner::collides(const JointValues & q, std::string * why) const
   c.tip_floor_clearance = config_.tip_floor_clearance;
   c.finger_floor_clearance = config_.finger_floor_clearance;
   c.finger_keepout_margin = config_.finger_keepout_margin;
+  c.wrist_floor_clearance = config_.wrist_floor_clearance;
+  c.wrist_keepout_margin = config_.wrist_keepout_margin;
   c.segment_step = config_.segment_step;
   const std::string hit = arm_.collision(q, &keepout_, c);
   if (!hit.empty() && why) {

@@ -38,6 +38,8 @@ struct PlannerConfig
   double tip_floor_clearance = 0.02;      // m, end_effector_link
   double finger_floor_clearance = 0.005;  // m, 손가락 윤곽 점
   double finger_keepout_margin = 0.01;    // m, 손가락 윤곽과 keepout 상자 원래 크기 사이
+  double wrist_floor_clearance = 0.01;    // m, 손목 D435·브라켓 윤곽 점
+  double wrist_keepout_margin = 0.01;     // m, 손목 윤곽과 keepout 상자 원래 크기 사이
   double segment_step = 0.01;             // m, 링크 선분·손가락 윤곽 샘플 간격
   std::vector<std::string> keepout_links{"base_link"};
   double keepout_margin = 0.025;
