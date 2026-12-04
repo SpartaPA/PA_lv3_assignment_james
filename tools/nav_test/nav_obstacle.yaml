@@ -6,7 +6,7 @@
 #   {value: X, source: "..."}             설정 파일에서 찾은 값 또는 팀 리뷰에서 정한 값 (출처 표시)
 #   {value: TBD, proposed: X, ...}        팀이 정할 값. 판정은 proposed 로 계산하고 결과에 provisional 표시
 # 출처 약어:
-#   nav2.yaml  = ros2/turtlebot3_manipulation_bringup/config/nav2.yaml (저장소 안)
+#   nav2.yaml  = ros2/recycle_bringup/config/nav2.yaml (저장소 안)
 #   nav.launch = ros2/recycle_bringup/launch/navigation.launch.py
 #   리뷰       = 2026-12-02 팀 리뷰 (Safety Reviewer · Devil's Advocate) 결정
 

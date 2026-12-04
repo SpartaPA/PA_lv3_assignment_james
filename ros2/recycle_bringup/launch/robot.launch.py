@@ -52,7 +52,7 @@ def start(context):
         # 팀 수정 URDF (12-02): D435 는 손목 브라켓 (true, 기본). false 면 예전 차체 앞 카메라 (camera_mount_*)
         'wrist_d435': str(arg('wrist_d435').lower() in ('true', '1')).lower(),
     }).toxml()
-    controller_config = str(Path(share('turtlebot3_manipulation_bringup')) / 'config/hardware_controller_manager.yaml')
+    controller_config = str(Path(share('recycle_bringup')) / 'config/hardware_controller_manager.yaml')
     controllers = ['joint_state_broadcaster', 'diff_drive_controller', 'arm_controller', 'gripper_controller']
     remaps = [
         f"/diff_drive_controller/cmd_vel:={INTERNAL['cmd_vel']}",

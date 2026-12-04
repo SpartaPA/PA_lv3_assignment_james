@@ -371,7 +371,7 @@ def cmd_odom(a) -> int:
         r.close()
         return 1
     print("이 도구는 로봇을 움직이지 않습니다. 다른 터미널에서 텔레옵(Gate 경유)으로 움직이세요:")
-    print("  ros2 run turtlebot3_manipulation_bringup teleop")
+    print("  ros2 run recycle_bringup teleop")
     print("직진: 바닥 테이프 시작선에 차체 앞 모서리를 맞추고 1 m 이상 곧게. 회전: 제자리 360°.\n")
     lines = {"straight": [], "rotation": []}
     try:

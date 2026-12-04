@@ -30,10 +30,9 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 | `recycle_perception` | C++ | 받침대·수거함 위 물체 위치·종류 (깊이 기반) |
 | `recycle_perception_py` | Python | VLM 물체 확인 (Ollama) |
 | `recycle_mission` | C++ | 미션: 대기열 · 받침대 선택 · 집기 · 운반 · 확인 |
-| `recycle_bringup` | launch·설정 | 로봇 / Nav2 / 기록 launch, 지도, **주행 속도(`config/drive_speed.yaml`)** |
+| `recycle_bringup` | launch·설정 | 로봇 / Nav2 / 기록 launch, 지도, **주행 속도(`config/drive_speed.yaml`)**, 컨트롤러 설정(`hardware_controller_manager.yaml`: 바퀴·팔·그리퍼), `nav2.yaml`, 텔레옵 |
 | `turtlebot3_manipulation_description` | URDF·메시 | 로봇 모델 (팀 URDF 12-02: 손목 D435, Onshape 팔·그리퍼, LDS-03) |
 | `turtlebot3_manipulation_hardware` | C++ | ros2_control 하드웨어 플러그인 (OpenCR·다이나믹셀) |
-| `turtlebot3_manipulation_bringup` | 설정 | 컨트롤러 설정(`hardware_controller_manager.yaml`: 바퀴·팔·그리퍼), `nav2.yaml`, 텔레옵 |
 | `dynamixel_sdk` · `coin_d4_driver` · `topic_based_ros2_control` | C++ | 다이나믹셀 통신 · LDS-03 LiDAR · Isaac↔ros2_control |
 
 ## 설치 (docker 없이, PC 에 직접)

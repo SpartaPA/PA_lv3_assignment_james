@@ -6,7 +6,6 @@
   <maintainer email="developlcy@gmail.com">James</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
-  <exec_depend>turtlebot3_manipulation_bringup</exec_depend>
   <exec_depend>turtlebot3_manipulation_description</exec_depend>
   <exec_depend>turtlebot3_manipulation_hardware</exec_depend>
   <exec_depend>coin_d4_driver</exec_depend>
@@ -20,6 +19,8 @@
   <exec_depend>rclpy</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>      <!-- teleop -->
+  <exec_depend>trajectory_msgs</exec_depend>
   <exec_depend>recycle_safety_gate</exec_depend>
   <exec_depend>recycle_manipulation</exec_depend>
   <export><build_type>ament_cmake</build_type></export>
