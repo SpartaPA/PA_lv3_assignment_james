@@ -26,6 +26,8 @@ VLA가 맡는 동작은 **접근**(관측 자세 → pre-grasp)뿐입니다.
 ## 실물에서 실행 (approach 역할만 허용)
 
 **ros_policy 는 반드시 `--execute` 없이, 그리고 명령 토픽을 `/vla/blocked/*` 로 돌려서 띄운다.**
+카메라는 기본으로 `/camera/color/image_raw/compressed` 를 받는다 (Wi-Fi 대역. Isaac 에서만 `--raw`).
+어댑터도 실물(`use_sim_time` false)이면 `compressed:=auto` 로 `/compressed` 를 받아 첫 걸음·거부 영상을 `.jpg` 그대로 저장한다 (시뮬은 raw → `.ppm`).
 `--execute`가 없어도 ros_policy는 `cmd_vel`과 `arm_controller/joint_trajectory` 발행자를 만듭니다.
 그래서 remap이 없으면 어댑터가 창 열기를 거부합니다. 창을 열기 전에 명령 토픽의 발행자를 검사하기 때문입니다.
 

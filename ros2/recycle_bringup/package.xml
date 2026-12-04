@@ -12,6 +12,7 @@
   <exec_depend>coin_d4_driver</exec_depend>
   <exec_depend>recycle_navigation</exec_depend>  <!-- 실물 SLAM 지도 (navigation.launch.py 기본) -->
   <exec_depend>realsense2_camera</exec_depend>
+  <exec_depend>compressed_image_transport</exec_depend>  <!-- realsense /camera/color/image_raw/compressed (VLM·VLA 가 Wi-Fi 로 받음) -->
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>ros2_controllers</exec_depend>

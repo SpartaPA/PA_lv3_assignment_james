@@ -4,6 +4,7 @@ vla_adapter:
   ros__parameters:
     action_topic: /learning/predicted_action   # upstream ros_policy.py (--execute 없이) 의 원출력
     image_topic: /camera/color/image_raw       # 첫 걸음·거부 때 입력 영상 저장
+    use_compressed: false      # true 면 <image_topic>/compressed 를 받아 JPEG 그대로 저장. launch 가 덮어씀 (compressed:=auto → 실물 true · 시뮬 false)
     save_images: true
     arm_action: /safety/arm/follow_joint_trajectory          # Gate 입력만 허용 (/safety/ 로 시작하지 않으면 시작 거부)
     gripper_action: /safety/gripper/follow_joint_trajectory

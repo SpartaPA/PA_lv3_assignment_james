@@ -5,6 +5,11 @@
   # 시뮬레이션: 색상 탐지 + VLM (Ollama) 기록만
   ros2 launch recycle_perception perception.launch.py detector:=sim_color vlm:=true vlm_enforce:=false use_sim_time:=true
 
+VLM 영상 입력 (vlm_compressed): 기본 auto = 실물(use_sim_time false)이면 <image_topic>/compressed (JPEG),
+시뮬레이션이면 raw. 실물은 Pi(realsense) → 노트북(VLM) Wi-Fi 라 raw 640x480x15 fps ≈ 14 MB/s 를 못 보낸다
+(8.7 MB/s 에서 이미 막힘 — recycle_navigation navigation.launch.py 머리 주석). Isaac 은 /compressed 를 내지 않는다.
+Pi 에 ros-lyrical-image-transport-plugins 가 있어야 realsense 가 /compressed 를 낸다.
+
 2D 탐지기(실물용)는 아직 정하지 않았다 (todo.md #3). detector:=none 이면 /recycle/detections_2d 를 다른 곳에서 받는다.
 """
 import os
@@ -35,7 +40,10 @@ def _setup(context):
         nodes.append(Node(package='recycle_perception_py', executable='sim_color_detector',
                           name='sim_color_detector', output='screen', parameters=[params, common]))
     if arg('vlm') == 'true':
-        over = {'enforce': arg('vlm_enforce') == 'true'}
+        compressed = arg('vlm_compressed')
+        if compressed == 'auto':
+            compressed = 'false' if common['use_sim_time'] else 'true'
+        over = {'enforce': arg('vlm_enforce') == 'true', 'use_compressed': compressed == 'true'}
         if arg('vlm_model'):
             over['model'] = arg('vlm_model')
         if arg('ollama_url'):
@@ -60,6 +68,8 @@ def generate_launch_description():
         DeclareLaunchArgument('target_frame', default_value=''),
         DeclareLaunchArgument('vlm', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('vlm_enforce', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('vlm_compressed', default_value='auto', choices=['auto', 'true', 'false'],
+                              description='VLM 영상 <image_topic>/compressed 구독. auto = 실물 true · use_sim_time 이면 false'),
         DeclareLaunchArgument('vlm_model', default_value=''),
         DeclareLaunchArgument('ollama_url', default_value=''),
         DeclareLaunchArgument('vlm_log_dir', default_value='',
