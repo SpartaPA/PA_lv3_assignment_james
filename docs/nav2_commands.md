@@ -124,7 +124,7 @@ Nav2 본체(`component_container`)는 Ctrl+C 뒤 완전히 꺼지기까지 최�
 
 | 증상 | 원인 → 해결 |
 |---|---|
-| Pi launch 에서 `There is no status packet!` 반복, `Deactivating ... TurtleBot3ManipulationSystem`, `diff_drive_controller` 활성화 실패 | 배터리 부족 (곧 Pi 도 꺼짐) → 충전한 배터리로 교체 |
+| Pi launch 에서 `There is no status packet!` 반복, `Deactivating ... RecycleSystem`, `diff_drive_controller` 활성화 실패 | 배터리 부족 (곧 Pi 도 꺼짐) → 충전한 배터리로 교체 |
 | Nav2 는 뜨는데 RViz 창이 안 뜸 | `rviz:=trueclear` 처럼 다른 글자가 붙음. 값이 정확히 `true` 여야 켜진다 |
 | RViz 위치와 실제가 몇 cm 다르고 벽에 붙어 멈춤 | AMCL 위치 어긋남 → 3번 `relocalize.py --publish`. 벽에 갇혔으면 손으로 10~15 cm 떼고 다시 실행 |
 | `relocalize.py --global` 이 "대칭 경기장" 경고로 안 보냄 | 경기장 좌우 대칭이라 반대편과 구별 못 함 → RViz `2D Pose Estimate` 로 대략 찍고 `--global` 없이 실행 |

@@ -87,19 +87,19 @@ if(BUILD_TESTING)
   ament_add_gtest(test_vla_approach test/test_vla_approach.cpp)
   target_link_libraries(test_vla_approach mission_logic)
   target_compile_definitions(test_vla_approach PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_wrist_d435.urdf"
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf"
     MANIPULATION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../recycle_bringup/config/manipulation.yaml")
   # VLA 접근 클라이언트 + 가짜 /vla/enable·/vla/result·/safety/status·arm_task_server 파라미터 (한 프로세스)
   ament_add_gtest(test_vla_approach_node test/test_vla_approach_node.cpp TIMEOUT 120)
   target_link_libraries(test_vla_approach_node mission_vla)
   target_compile_definitions(test_vla_approach_node PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_wrist_d435.urdf")
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf")
 
   # config/mission.yaml 의 grasp_cell 이 고정 커밋 URDF 에서 IK·KeepOut 검사를 통과하는지
   ament_add_gtest(test_mission_config test/test_mission_config.cpp)
   target_link_libraries(test_mission_config mission_params)
   target_compile_definitions(test_mission_config PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_wrist_d435.urdf"
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf"
     MISSION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/mission.yaml")
 endif()
 

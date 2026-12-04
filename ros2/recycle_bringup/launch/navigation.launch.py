@@ -81,7 +81,7 @@ def generate_launch_description():
         DeclareLaunchArgument('map', default_value='',
                               description='지도 yaml. 비우면 실물 = SLAM 지도, use_sim_time:=true = 에셋 지도 maps/project3.yaml'),
         DeclareLaunchArgument('params_file', default_value=str(
-            Path(share('turtlebot3_manipulation_bringup')) / 'config/nav2.yaml')),
+            Path(share('recycle_bringup')) / 'config/nav2.yaml')),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('initial_pose', default_value='',
                               description='x y yaw(rad), map 기준. 비우면 실물 0 0 0 (SLAM 원점), Isaac 0.55 0.55 0'),

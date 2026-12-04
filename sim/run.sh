@@ -254,8 +254,8 @@ if [ "$SIM_MODE" = native ]; then
 else
   log "Isaac 컨테이너에 장면 파일 복사"
   # (작성자 docker 모드, 미검증) 메시 경로를 Isaac 컨테이너 쪽 복사본으로
-  docker exec "$ROSC" sed -i "s#[^\"]*/turtlebot3_manipulation_description/#$ISAAC_WORK/robot/turtlebot3_manipulation_description/#g" "$ROS_WORK/robot_isaac.urdf"
-  tar -C "$ROOT/ros2" -c turtlebot3_manipulation_description | isaac_untar robot
+  docker exec "$ROSC" sed -i "s#[^\"]*/recycle_description/#$ISAAC_WORK/robot/recycle_description/#g" "$ROS_WORK/robot_isaac.urdf"
+  tar -C "$ROOT/ros2" -c recycle_description | isaac_untar robot
   tar -C "$ROOT" -c sim/isaac_bridge sim/recycle_scene.py sim/p3_assets.py sim/objects.json sim/scenarios | isaac_untar .
   if grep -q '"world": *"project3"' "$SCENARIO_FILE"; then  # 발제 에셋 (USD·텍스처) 복사
     [ -d "$P3_ASSETS/usd" ] || die "발제 에셋 없음: $P3_ASSETS (sim/sim.env 의 P3_ASSETS)"

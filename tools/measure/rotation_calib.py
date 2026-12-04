@@ -27,7 +27,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-SCAN_XY_URDF = (-0.024, 0.0)   # models/robot/turtlebot3_manipulation_wrist_d435.urdf scan_joint (TF 없을 때만)
+SCAN_XY_URDF = (-0.024, 0.0)   # models/robot/recycle_bot.urdf scan_joint (TF 없을 때만)
 FIELDS = ["k", "target_deg", "imu_deg", "lidar_deg", "odom_deg", "gyro_scale", "icp_tx_mm", "icp_ty_mm",
           "icp_rmse_mm", "icp_pairs", "icr_x_mm", "icr_y_mm", "base_shift_mm", "turn_s", "peak_rate",
           "stop_err_deg", "fix_n", "fix_s"]

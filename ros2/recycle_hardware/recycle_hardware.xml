@@ -1,0 +1,9 @@
+<library path="recycle_hardware">
+  <class name="recycle_hardware/RecycleSystemHardware"
+         type="robotis::recycle_hardware::RecycleSystemHardware"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>
+      Add description
+    </description>
+  </class>
+</library>
