@@ -72,7 +72,7 @@ def start(context):
              parameters=[clock, {'robot_description': ParameterValue(model, value_type=str)}],
              remappings=[('joint_states', 'joint_states_full')]),
         # 그리퍼 크랭크·로드 각 (손가락 위치로 계산) → /joint_states_full (RSP 만 읽음, Gate·팔은 /joint_states 그대로)
-        Node(package='turtlebot3_manipulation_description', executable='gripper_linkage_state.py',
+        Node(package='turtlebot3_manipulation_description', executable='gripper_linkage_state',
              parameters=[clock], respawn=True),
         Node(package='controller_manager', executable='ros2_control_node', parameters=[clock, controller_config]),
         Node(package='recycle_safety_gate', executable='safety_gate', output='screen',
@@ -127,7 +127,8 @@ def generate_launch_description():
         DeclareLaunchArgument('wrist_d435', default_value='true',
                               description='D435 위치: true 손목 브라켓 (팀 URDF 12-02) / false 차체 앞 (camera_mount_*)'),
         DeclareLaunchArgument('require_heartbeat', default_value='false', choices=['true', 'false'],
-                              description='true 면 /safety/heartbeat 가 끊길 때 정지 (mission 이 발행)'),
+                              description='true 면 /safety/heartbeat 가 끊길 때 정지 (mission 이 발행). 실물 평가 회차는 true 필수 '
+                                          '(미션이 시작 거부). 텔레옵·측정처럼 미션 없이 쓸 때는 false'),
         DeclareLaunchArgument('drive_speed', default_value=drive_speed.default_path(),
                               description='주행 속도 파일 (Gate·Nav2·mission 공통)'),
         DeclareLaunchArgument('safety_stream', default_value='false', choices=['true', 'false'],

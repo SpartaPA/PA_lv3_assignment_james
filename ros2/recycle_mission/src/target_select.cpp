@@ -289,6 +289,24 @@ SelectDecision require_marked(const SelectDecision & d, int selected_id, const s
   return h;
 }
 
+std::string eval_heartbeat_violation(const std::string & run_kind, bool sim, bool gate_status, bool heartbeat_required,
+  bool publish_heartbeat)
+{
+  if (run_kind != "eval" || sim) {
+    return "";
+  }
+  if (!gate_status) {
+    return "실물 평가 회차인데 Safety Gate 상태(/safety/status) 를 받지 못함";
+  }
+  if (!heartbeat_required) {
+    return "실물 평가 회차는 Safety Gate require_heartbeat:=true 로 띄워야 함 (robot.launch.py require_heartbeat:=true)";
+  }
+  if (!publish_heartbeat) {
+    return "실물 평가 회차인데 publish_heartbeat=false — Gate 가 바로 멈춤";
+  }
+  return "";
+}
+
 bool vlm_select_required(bool enabled_param, const std::string & run_kind)
 {
   return enabled_param || run_kind == "eval";

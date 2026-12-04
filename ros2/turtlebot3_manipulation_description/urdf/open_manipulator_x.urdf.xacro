@@ -293,7 +293,7 @@
       </xacro:unless>
     </link>
 
-    <!-- crank + two rods: angles come from gripper_linkage_state.py (gripper_left_joint -> crank / rods) -->
+    <!-- crank + two rods: angles come from gripper_linkage_state (gripper_left_joint -> crank / rods) -->
     <xacro:if value="${gripper_linkage}">
       <joint name="${prefix}gripper_crank_joint" type="revolute">
         <parent link="${prefix}link5"/>

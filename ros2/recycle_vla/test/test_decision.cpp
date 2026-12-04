@@ -238,6 +238,22 @@ TEST_F(Decide, StaleRejected)
   EXPECT_EQ(run(in).verdict, "accept");
 }
 
+TEST_F(Decide, DuplicateOrOlderStampRejected)
+{
+  auto in = input({0.0, 0.0, 0.1, -1.0, 0.7, 0.3, 0.015});
+  in.last_stamp = in.raw.stamp;  // 같은 관측이 다시 옴 (중복)
+  auto d = run(in);
+  EXPECT_EQ(d.verdict, "reject");
+  EXPECT_FALSE(d.send);
+  EXPECT_NE(d.reason.find("중복·역순"), std::string::npos);
+  in.last_stamp = in.raw.stamp + 0.05;  // 더 옛 관측이 나중에 옴 (역순)
+  EXPECT_EQ(run(in).verdict, "reject");
+  in.last_stamp = in.raw.stamp - 0.05;  // 새 관측
+  EXPECT_EQ(run(in).verdict, "accept");
+  in.last_stamp.reset();  // 창의 첫 관측
+  EXPECT_EQ(run(in).verdict, "accept");
+}
+
 TEST_F(Decide, StaleJointStatesRejected)
 {
   auto in = input({0.0, 0.0, 0.1, -1.0, 0.7, 0.3, 0.015});

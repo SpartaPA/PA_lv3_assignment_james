@@ -132,6 +132,11 @@ SelectDecision require_marked(const SelectDecision & d, int selected_id, const s
 bool vlm_select_required(bool enabled_param, const std::string & run_kind);
 // 평가 회차에서 필터를 약하게 한 설정이면 사유 (회차 시작 거부), 아니면 "".
 std::string eval_select_violation(const std::string & run_kind, bool arena_enabled, bool detector_guard);
+// 실물(use_sim_time=false) 평가 회차는 Safety Gate 가 heartbeat 를 요구해야 한다 (미션·통신이 죽으면 정지).
+// gate_status = 최근 /safety/status 를 받았나, heartbeat_required = 그 값, publish_heartbeat = 미션이 보내나.
+// 시뮬레이션·연습 회차는 "" (연습은 경고만 — 호출 쪽). 위반이면 사유
+std::string eval_heartbeat_violation(const std::string & run_kind, bool sim, bool gate_status, bool heartbeat_required,
+  bool publish_heartbeat);
 // test_type 이 VLM 단위 시험인가 (unit_vlm, unit_vlm_normal, unit_vlm_ambiguous, unit_vlm_absent)
 bool is_vlm_unit_test(const std::string & test_type);
 

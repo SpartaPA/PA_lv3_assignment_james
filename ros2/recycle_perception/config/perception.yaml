@@ -18,7 +18,7 @@ vlm_verifier:
     enforce: true              # false 면 판단을 기록만 하고 항상 통과
     crop_size_m: 0.25
     image_topic: /camera/color/image_raw
-    use_compressed: false
+    use_compressed: false      # perception.launch.py 가 덮어씀 (vlm_compressed:=auto → 실물 true · 시뮬 false). 노드 단독 실행 때만 이 값
     camera_info_topic: /camera/color/camera_info
     save_crops_dir: ""         # 예: ~/.ros/recycle_logs/vlm_crops (예전 방식. 회차별 기록은 아래 log_dir)
     # ---- 대상 선택 /recycle/vlm_select (Nav 전, set-of-mark) ----

@@ -122,8 +122,12 @@ def test_polygon_sha_matches_cpp_format():
 
 def test_legacy_record_filled_from_params():
     sel = recompute_vlm.load_select_params(recompute_vlm.REPO_PARAMS)
-    filled_rec, filled, warns = recompute_vlm.fill_from_params(rec(SELECT_RAW, [CAN], legacy=True), sel)
-    assert filled_rec['arena']['polygon'] == POLY and not warns
+    # 저장소 mission.yaml 의 다각형 (실물 SLAM 지도 경기장, #35) 으로 실행한 옛 기록이라고 본다
+    poly = list(sel['arena']['polygon'])
+    legacy = rec(SELECT_RAW, [CAN], legacy=True)
+    legacy['arena']['polygon_sha256'] = recompute_vlm.polygon_sha256(poly)
+    filled_rec, filled, warns = recompute_vlm.fill_from_params(legacy, sel)
+    assert filled_rec['arena']['polygon'] == poly and not warns
     assert 'no_depth_hold_frames' in filled and filled_rec['no_depth_hold_frames'] == 3
     other = rec(SELECT_RAW, [CAN], legacy=True)
     other['arena']['polygon_sha256'] = 'f' * 64
