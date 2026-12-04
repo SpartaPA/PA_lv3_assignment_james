@@ -127,7 +127,8 @@ def generate_launch_description():
         DeclareLaunchArgument('wrist_d435', default_value='true',
                               description='D435 위치: true 손목 브라켓 (팀 URDF 12-02) / false 차체 앞 (camera_mount_*)'),
         DeclareLaunchArgument('require_heartbeat', default_value='false', choices=['true', 'false'],
-                              description='true 면 /safety/heartbeat 가 끊길 때 정지 (mission 이 발행)'),
+                              description='true 면 /safety/heartbeat 가 끊길 때 정지 (mission 이 발행). 실물 평가 회차는 true 필수 '
+                                          '(미션이 시작 거부). 텔레옵·측정처럼 미션 없이 쓸 때는 false'),
         DeclareLaunchArgument('drive_speed', default_value=drive_speed.default_path(),
                               description='주행 속도 파일 (Gate·Nav2·mission 공통)'),
         DeclareLaunchArgument('safety_stream', default_value='false', choices=['true', 'false'],
