@@ -172,6 +172,8 @@ void VlaApproach::fetch_arm_params()
           else if (n == "tip_floor_clearance") {c.tip_floor_clearance = x.as_double();}
           else if (n == "finger_floor_clearance") {c.finger_floor_clearance = x.as_double();}
           else if (n == "finger_keepout_margin") {c.finger_keepout_margin = x.as_double();}
+          else if (n == "wrist_floor_clearance") {c.wrist_floor_clearance = x.as_double();}
+          else if (n == "wrist_keepout_margin") {c.wrist_keepout_margin = x.as_double();}
           else if (n == "segment_step") {c.segment_step = x.as_double();}
           else if (n == "keepout_links") {c.keepout_links = x.as_string_array();}
           else if (n == "keepout_margin") {c.keepout_margin = x.as_double();}

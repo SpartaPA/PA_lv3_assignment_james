@@ -59,7 +59,7 @@ inline const std::vector<std::string> & planner_param_names()
 {
   static const std::vector<std::string> names{"carry_pose", "pregrasp_offset", "lift_height", "max_speed",
     "carry_speed", "min_segment_time", "limit_margin", "floor_clearance", "tip_floor_clearance",
-    "finger_floor_clearance", "finger_keepout_margin", "segment_step", "keepout_links", "keepout_margin",
+    "finger_floor_clearance", "finger_keepout_margin", "wrist_floor_clearance", "wrist_keepout_margin", "segment_step", "keepout_links", "keepout_margin",
     "base_frame"};
   return names;
 }

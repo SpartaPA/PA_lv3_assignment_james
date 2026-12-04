@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 #include <thread>
@@ -68,6 +69,8 @@ protected:
     arm->declare_parameter("tip_floor_clearance", c.tip_floor_clearance);
     arm->declare_parameter("finger_floor_clearance", c.finger_floor_clearance);
     arm->declare_parameter("finger_keepout_margin", c.finger_keepout_margin);
+    arm->declare_parameter("wrist_floor_clearance", c.wrist_floor_clearance);
+    arm->declare_parameter("wrist_keepout_margin", c.wrist_keepout_margin);
     arm->declare_parameter("segment_step", c.segment_step);
     arm->declare_parameter("keepout_links", c.keepout_links);
     arm->declare_parameter("keepout_margin", c.keepout_margin);
@@ -145,10 +148,10 @@ protected:
     VlaApproach::ArmTask::Goal g;
     g.task = VlaApproach::ArmTask::Goal::PICK;
     g.target.header.frame_id = "odom";  // odom = base_footprint (항등 변환)
-    g.target.point.x = -0.03;           // 받침대 옆 수평 파지 (test_vla_approach 와 같은 점)
-    g.target.point.y = 0.26;
-    g.target.point.z = 0.145;
-    g.approach_pitch_rad = 0.0;
+    g.target.point.x = -0.06;           // 바닥에 누운 캔을 위에서 (test_vla_approach kCases[0], mission.yaml can)
+    g.target.point.y = 0.23;
+    g.target.point.z = 0.025;
+    g.approach_pitch_rad = M_PI / 2;
     return g;
   }
 

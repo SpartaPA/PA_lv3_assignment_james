@@ -61,6 +61,8 @@ protected:
     c.tip_floor_clearance = yaml_number("tip_floor_clearance");
     c.finger_floor_clearance = yaml_number("finger_floor_clearance");
     c.finger_keepout_margin = yaml_number("finger_keepout_margin");
+    c.wrist_floor_clearance = yaml_number("wrist_floor_clearance");
+    c.wrist_keepout_margin = yaml_number("wrist_keepout_margin");
     planner = std::make_unique<ArmPlanner>(*model, c);
   }
   static PregraspStart yaml_start()
@@ -87,12 +89,14 @@ struct Case
   double depth;
 };
 
-// 받침대 옆 수평 파지 (sim/p3_assets stations), 바닥 위에서 파지 (mission.yaml grasp_cell), 깊이를 준 경우
+// 바닥에 누운 물품을 위에서 파지 (mission.yaml grasp_cell·grasp_inward_m·grasp_height_m: 캔·페트·종이팩), 깊이를 준 경우.
+// 받침대 옆 수평 파지(-0.03, 0.26, 0.145, pitch 0)는 발제에서 받침대가 없어지고 손목 D435 URDF(#15)로 도달 불가라 뺐다
+// (test_arm_planner StationSideGraspFullSequence 와 같은 이유)
 const std::vector<Case> kCases{
-  {{-0.03, 0.26, 0.145}, 0.0, 0.0},
-  {{-0.03, 0.27, 0.145}, 0.0, 0.0},
-  {{-0.06, 0.23, 0.033}, M_PI / 2, 0.0},
-  {{-0.03, 0.255, 0.145}, 0.0, 0.01},   // 깊이: 접근 방향(바깥)으로 0.01 m
+  {{-0.06, 0.23, 0.025}, M_PI / 2, 0.0},
+  {{-0.06, 0.23, 0.024}, M_PI / 2, 0.0},    // 페트: grasp_cell y 0.27 에서 grasp_inward_m 0.04 안쪽
+  {{-0.06, 0.225, 0.022}, M_PI / 2, 0.0},
+  {{-0.06, 0.23, 0.04}, M_PI / 2, 0.01},   // 깊이: 접근 방향(아래)으로 0.01 m
 };
 
 // arm_task_server PICK 과 같은 순서로 계산한 "pregrasp" 경유점의 손끝 위치와 미션이 VLA 에 주는 목표가 같다
@@ -190,6 +194,7 @@ TEST_F(VlaTarget, PickFromPregraspKeepsCurrentBranch)
   PlannerConfig loose = planner->config();
   loose.keepout_links.clear();
   loose.floor_clearance = loose.tip_floor_clearance = loose.finger_floor_clearance = -1.0;
+  loose.wrist_floor_clearance = -1.0;
   const ArmPlanner lp(*model, loose);
   const PregraspStart st = yaml_start();
   int other_branch = 0;
