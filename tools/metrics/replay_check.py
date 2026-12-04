@@ -69,9 +69,10 @@ def _t(st):
 
 
 def msg_time(m):
-    """header.stamp, 없으면 bag 에 기록된 받은 시각 (_bag_t)."""
+    """header.stamp, 없거나 0 이면 bag 에 기록된 받은 시각 (_bag_t).
+    팔 궤적 명령은 header.stamp 를 0 으로 두는 경우가 많다 (0 = '바로 실행') → 회차 창에서 빠지지 않게."""
     t = stamp_s(m)
-    return t if t is not None else m.get('_bag_t')
+    return t if t else m.get('_bag_t')
 
 
 # ---------------- 무결성 (같은 결과가 두 곳에 같게 남았나) ----------------

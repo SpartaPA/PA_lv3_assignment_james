@@ -29,7 +29,7 @@ def start(context):
         return LaunchConfiguration(name).perform(context)
 
     # 주행 속도는 config/drive_speed.yaml (인자로 따로 주면 그 값)
-    speed = drive_speed.load(arg('drive_speed'))
+    speed = drive_speed.load(arg('drive_speed'), real=arg('use_sim_time').lower() != 'true')
 
     def lim(name, key):
         v = arg(name)

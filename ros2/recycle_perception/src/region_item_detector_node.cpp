@@ -56,6 +56,14 @@ public:
     params_.floor_exclude_margin = declare_parameter("floor_exclude_margin_m", params_.floor_exclude_margin);
     params_.floor_cluster_cell = declare_parameter("floor_cluster_cell_m", params_.floor_cluster_cell);
     floor_clearance_ = declare_parameter("floor_map_clearance_m", 0.05);
+    // 잘못된 값은 조용히 아무것도 못 찾거나 0 으로 나누므로 시작 때 거부
+    const bool ok = max_range_ > min_range_ && min_range_ >= 0.0 && depth_unit_ > 0.0 && std::isfinite(period_) &&
+      period_ > 0.0 && params_.min_points >= 1 && params_.floor_cluster_cell > 0.0 && floor_clearance_ >= 0.0;
+    if (!ok) {
+      throw std::invalid_argument(
+              "파라미터 범위 오류: max_range_m > min_range_m >= 0, depth_unit_m > 0, max_rate_hz > 0, "
+              "min_points >= 1, floor_cluster_cell_m > 0, floor_map_clearance_m >= 0");
+    }
     for (const auto & s : declare_parameter("regions", std::vector<std::string>{})) {
       const auto r = parse_region(s);
       if (!r) {
@@ -161,8 +169,15 @@ private:
   void on_depth(const sensor_msgs::msg::Image::ConstSharedPtr & msg)
   {
     const rclcpp::Time stamp(msg->header.stamp, get_clock()->get_clock_type());
-    if (last_ && (stamp - *last_).seconds() < period_) {
-      return;
+    if (last_) {
+      const double dt = (stamp - *last_).seconds();
+      if (dt < 0.0) {
+        // bag 다시 재생·sim 재시작으로 시간이 뒤로 가면 last_ 가 미래에 남아 영원히 건너뛰던 것 → 다시 시작
+        RCLCPP_WARN(get_logger(), "깊이 영상 시각이 %.2f s 뒤로 감 → 주기 기준을 다시 잡음", -dt);
+        last_.reset();
+      } else if (dt < period_) {
+        return;
+      }
     }
     sensor_msgs::msg::CameraInfo::ConstSharedPtr info;
     nav_msgs::msg::OccupancyGrid::ConstSharedPtr map;
