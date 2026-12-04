@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """팀원 로봇 Dynamixel 설정 맞추기 (바퀴 ID 1·2, 팔 11~14, 그리퍼 15 — X 시리즈, Protocol 2.0).
 
-연결: Dynamixel Wizard 를 쓸 때와 같은 연결 (U2D2, 또는 OpenCR 를 DXL 중계로). ROS 기동은 꺼 둔다.
+연결: U2D2 가 없으면 tools/dxl/opencr_dump.sh <로봇이름> 하나로 (OpenCR 를 잠깐 중계로 바꿔 읽고 로봇 펌웨어로 되돌림,
+      로봇 컴퓨터에 ssh 로 들어가 실행하면 됨 — 노트북 연결 불필요). ROS 기동은 꺼 둔다.
+<로봇이름>: 각 로봇 컴퓨터 호스트 이름 (papimon, pa05 …). robots/<로봇이름>.json 파일 이름이자 compare 표의 열 이름.
 
   python3 tools/dxl/dxl_check.py dump --name <이름>   # 1) 각자: 내 로봇 값 읽기 → tools/dxl/robots/<이름>.json (커밋해서 공유)
   python3 tools/dxl/dxl_check.py compare              # 2) 누구나: robots/*.json 중 서로 다른 값만 표로
