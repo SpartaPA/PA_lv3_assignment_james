@@ -472,14 +472,14 @@ bool OpenCR::set_home_pose()
   return set_joint_positions(home_pose);
 }
 
-bool OpenCR::set_gripper_current()
+bool OpenCR::set_gripper_current(int16_t goal_current)
 {
   union Data {
     int16_t word[1];
     uint8_t byte[1 * 2];
   } data;
 
-  data.word[0] = opencr::grippers::GOAL_CURRENT;
+  data.word[0] = goal_current;
 
   uint8_t * p_data = &data.byte[0];
   bool comm_result = dxl_sdk_wrapper_->write(

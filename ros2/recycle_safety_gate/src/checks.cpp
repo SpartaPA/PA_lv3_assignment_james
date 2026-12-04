@@ -226,7 +226,9 @@ TrajectoryDecision TrajectoryChecker::check(
   // 현재 자세 → 점들: 구간 평균 속도와 보간 충돌 검사
   recycle_kinematics::JointValues from = current;
   double t0 = 0.0;
-  bool start_in_collision = collision(from).has_value();
+  // 2026-12-03: check_collision=false 이면 시작 자세 충돌도 보지 않는다 (아래 escaped 갱신이 check_collision 일 때만
+  // 일어나므로, 시작 자세만 검사하면 충돌 영역에서 시작하는 궤적이 무조건 거부됐다)
+  bool start_in_collision = arm_ && limits_.check_collision && collision(from).has_value();
   bool escaped = !start_in_collision;
   for (size_t k = 0; k < poses.size(); ++k) {
     const auto & to = poses[k];

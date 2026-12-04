@@ -58,6 +58,12 @@ hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_init
 
   gripper_acceleration_ = stoi(info_.hardware_parameters["dxl_gripper_profile_acceleration"]);
   gripper_velocity_ = stoi(info_.hardware_parameters["dxl_gripper_profile_velocity"]);
+  // 2026-12-03: gripper grip force (current-based position mode). Optional; default keeps the old constant.
+  {
+    const auto it = info_.hardware_parameters.find("dxl_gripper_goal_current");
+    gripper_goal_current_ = it == info_.hardware_parameters.end() ?
+      opencr::grippers::GOAL_CURRENT : static_cast<int16_t>(stoi(it->second));
+  }
 
   opencr_ = std::make_unique<OpenCR>(id_);
   if (opencr_->open_port(usb_port_)) {
@@ -209,7 +215,8 @@ hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_acti
   opencr_->set_gripper_profile_velocity(gripper_velocity_);
 
   RCLCPP_INFO(logger, "Set goal current value to gripper");
-  opencr_->set_gripper_current();
+  opencr_->set_gripper_current(gripper_goal_current_);
+  RCLCPP_INFO(logger, "Gripper goal current %d (x2.69 mA)", gripper_goal_current_);
 
   RCLCPP_INFO(logger, "System starting");
   opencr_->play_sound(opencr::SOUND::ASCENDING);
