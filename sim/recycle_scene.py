@@ -47,6 +47,13 @@ from ros_io import RosIO  # noqa: E402  (sim/isaac_bridge)
 SCENARIO = json.loads(args.scenario.read_text())
 SHAPES = json.loads(args.objects.read_text())
 PROJECT3 = SCENARIO.get('world') == 'project3'
+ACT_DATA = SCENARIO.get('world') == 'act_data'  # ACT 학습 데이터 장면 (sim/act_data/, 2026-12-04)
+ASSETS = Path(__file__).resolve().parent / 'assets'
+# 학습 데이터 장면의 물체 풀: 실물과 같은 제품 에셋. 쓰지 않는 것은 멀리 치워 둔다 (/sim/act_data/reset 으로 배치)
+ACT_POOL = (['cola_can'] + [f'coke_{i}' for i in range(6)] + ['pokemon_bottle', 'chocoemon', 'matchaemon'])
+ACT_POOL_FILE = {'cola_can': 'cola_can/can.usda', 'pokemon_bottle': 'pokemon_bottle/bottle.usda',
+                 'chocoemon': 'chocoemon/carton.usda', 'matchaemon': 'matchaemon/carton.usda',
+                 **{f'coke_{i}': f'coke/coke_{i}.usda' for i in range(6)}}
 if PROJECT3:  # 발제 경기장: 좌표·물품은 에셋 기준 (sim/p3_assets.py)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import p3_assets  # noqa: E402
@@ -63,12 +70,12 @@ if PROJECT3:  # 발제 경기장: 좌표·물품은 에셋 기준 (sim/p3_assets
 
 
 # ---------------------------------------------------------------- upstream scene.py 와 같은 함수
-def fixed_transform(frame):
+def fixed_link(frame):
+    """frame 에서 fixed 관절만 따라 올라가 닿는 링크와 그 링크 기준 변환. 손목 D435 는 link5 에서 멈춘다."""
     joints = {j.find('child').get('link'): j for j in ET.parse(args.urdf).findall('joint')}
     matrix = Gf.Matrix4d(1)
-    while frame in joints:
+    while frame in joints and joints[frame].get('type') == 'fixed':
         joint = joints[frame]
-        assert joint.get('type') == 'fixed'
         origin = joint.find('origin')
         xyz = [float(v) for v in origin.get('xyz', '0 0 0').split()]
         r, p, y = [math.degrees(float(v)) for v in origin.get('rpy', '0 0 0').split()]
@@ -79,6 +86,13 @@ def fixed_transform(frame):
         transform.SetTranslateOnly(Gf.Vec3d(*xyz))
         matrix *= transform
         frame = joint.find('parent').get('link')
+    return frame, matrix
+
+
+def fixed_transform(frame):
+    """base_footprint 기준 변환 (그 사이가 모두 fixed 관절이어야 함)."""
+    link, matrix = fixed_link(frame)
+    assert link == 'base_footprint', f'{frame} 는 {link} 에 움직이는 관절로 붙어 있음'
     return matrix
 
 
@@ -111,13 +125,20 @@ def bind_contacts(stage, prims, base):
 
 def camera_reader(stage, base, stream):
     frame = f'camera_{stream}_optical_frame'
-    cam = UsdGeom.Camera.Define(stage, base + '/sensor_' + stream)
+    # 카메라가 붙은 링크(손목 D435 면 link5) 아래에 두어 팔과 함께 움직이게 한다. merge_fixed_joints 로
+    # wrist_bracket 등은 link5 에 합쳐지므로 그 링크 prim 의 좌표계가 URDF 링크 좌표계와 같다.
+    link, transform = fixed_link(frame)
+    parent = base if link == 'base_footprint' else next(
+        str(p.GetPath()) for p in Usd.PrimRange(stage.GetPrimAtPath(base)) if p.GetName() == link)
+    cam = UsdGeom.Camera.Define(stage, parent + '/sensor_' + stream)
     flip = Gf.Matrix4d(1).SetRotate(Gf.Rotation(Gf.Vec3d.XAxis(), 180))
-    cam.AddTransformOp().Set(flip * fixed_transform(frame))
+    cam.AddTransformOp().Set(flip * transform)
     cam.CreateClippingRangeAttr(Gf.Vec2f(.01, 100.0))
     cam.CreateHorizontalApertureAttr(20.0)
     cam.CreateVerticalApertureAttr(15.0)
-    cam.CreateFocalLengthAttr(14.3 if stream == 'color' else 10.5)
+    # color_fx: 실물 D435 컬러 카메라 fx (640x480 px). 학습 데이터 장면은 실물과 같은 화각이어야 한다 (실물 606.4)
+    color_focal = SCENARIO.get('color_fx', 457.6) * 20.0 / 640
+    cam.CreateFocalLengthAttr(color_focal if stream == 'color' else 10.5)
     product = rep.create.render_product(str(cam.GetPath()), (640, 480))
     annotator = rep.AnnotatorRegistry.get_annotator('distance_to_image_plane' if stream == 'depth' else 'rgb')
     annotator.attach(product)
@@ -215,6 +236,136 @@ def add_project3(stage):
     print(f'[recycle_scene] 발제 경기장: 물품 {len(ITEMS)}, 장애물 {SCENARIO.get("obstacle", "none")}', flush=True)
 
 
+# ---------------------------------------------------------------- ACT 학습 데이터 장면
+class ActData:
+    """바닥(질감 교체) + 물체 풀 + 조명. /sim/act_data/reset (std_msgs/String JSON) 으로 에피소드마다 다시 배치:
+      {"poses": {이름: [x, y, z, qw, qx, qy, qz]}, "floor": 번호, "dome": 세기, "sun": [세기, 고도°, 방위°],
+       "tint": [r, g, b], "seq": n}
+    poses 에 없는 풀 물체는 멀리 치운다. 적용 후 물체가 가라앉도록 몇 프레임 지나 /sim/act_data/ready 에 seq 를 돌려준다.
+    """
+
+    def __init__(self, stage):
+        self.stage = stage
+        self.floors = sorted((ASSETS / 'floor').glob('floor_*.png'))
+        static_box(stage, '/World/Floor', (0, 0, -.05), (8, 8, .1))  # 충돌용 (보이지 않게 질감 판을 위에 덮음)
+        mesh = UsdGeom.Mesh.Define(stage, '/World/FloorLook')
+        h, rep_m = 4.0, 0.6  # 4 m 반경, 질감 한 장 = 0.6 m
+        mesh.CreatePointsAttr([(-h, -h, 0.0005), (h, -h, 0.0005), (h, h, 0.0005), (-h, h, 0.0005)])
+        mesh.CreateFaceVertexCountsAttr([4])
+        mesh.CreateFaceVertexIndicesAttr([0, 1, 2, 3])
+        mesh.CreateNormalsAttr([(0, 0, 1)] * 4)
+        st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar('st', Sdf.ValueTypeNames.TexCoord2fArray,
+                                                     UsdGeom.Tokens.vertex)
+        n = 2 * h / rep_m
+        st.Set([(0, 0), (n, 0), (n, n), (0, n)])
+        self.mesh = mesh
+        self.materials = []
+        for i, f in enumerate(self.floors):
+            mat = UsdShade.Material.Define(stage, f'/World/Looks/floor_{i}')
+            sh = UsdShade.Shader.Define(stage, f'/World/Looks/floor_{i}/pbr')
+            sh.CreateIdAttr('UsdPreviewSurface')
+            sh.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(0.9)
+            tex = UsdShade.Shader.Define(stage, f'/World/Looks/floor_{i}/tex')
+            tex.CreateIdAttr('UsdUVTexture')
+            tex.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(str(f))
+            tex.CreateInput('wrapS', Sdf.ValueTypeNames.Token).Set('repeat')
+            tex.CreateInput('wrapT', Sdf.ValueTypeNames.Token).Set('repeat')
+            reader = UsdShade.Shader.Define(stage, f'/World/Looks/floor_{i}/st')
+            reader.CreateIdAttr('UsdPrimvarReader_float2')
+            reader.CreateInput('varname', Sdf.ValueTypeNames.Token).Set('st')
+            tex.CreateInput('st', Sdf.ValueTypeNames.Float2).ConnectToSource(reader.ConnectableAPI(), 'result')
+            sh.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(tex.ConnectableAPI(), 'rgb')
+            mat.CreateSurfaceOutput().ConnectToSource(sh.ConnectableAPI(), 'surface')
+            self.materials.append(mat)
+        self.set_floor(0)
+        self.sun = UsdLux.DistantLight.Define(stage, '/World/Sun')
+        self.sun.CreateIntensityAttr(0.0)
+        self.sun.CreateAngleAttr(1.0)
+        self.sun_xf = UsdGeom.Xformable(self.sun)
+        self.sun_rot = self.sun_xf.AddRotateXYZOp()
+        self.dome = UsdLux.DomeLight(stage.GetPrimAtPath('/World/Light'))
+        physics = SHAPES.get('physics', {})
+        grip = contact_material(stage, 'item', physics.get('grip_friction', 1.0), 'max')
+        self.paths = []
+        for i, name in enumerate(ACT_POOL):
+            prim = stage.DefinePrim(f'/World/Objects/{name}', 'Xform')
+            prim.GetReferences().AddReference(str(ASSETS / ACT_POOL_FILE[name]))
+            xf = UsdGeom.Xformable(prim)
+            xf.ClearXformOpOrder()
+            xf.AddTranslateOp().Set(Gf.Vec3d(*self.parked(i)))
+            xf.AddOrientOp().Set(Gf.Quatf(1, 0, 0, 0))
+            rb = PhysxSchema.PhysxRigidBodyAPI.Apply(prim)
+            rb.CreateMaxDepenetrationVelocityAttr(physics.get('max_depenetration_velocity', 1.0))
+            rb.CreateSolverPositionIterationCountAttr(physics.get('solver_position_iterations', 32))
+            UsdShade.MaterialBindingAPI.Apply(prim).Bind(grip, UsdShade.Tokens.strongerThanDescendants, 'physics')
+            self.paths.append(f'/World/Objects/{name}')
+        self.pending, self.settle, self.seq, self.ready_pub, self.bodies = None, 0, -1, None, None
+
+    @staticmethod
+    def parked(i):
+        return (-3.0, -3.0 + 0.4 * i, 0.002)  # 바닥(±4 m) 안, 로봇에서 멀리
+
+    @staticmethod
+    def dress_robot(stage, robot_prims):
+        """실물처럼 보이게: 손목·그리퍼(실물은 검은 3D 프린트)는 어둡게, URDF 의 1 cm 끝점 표시 상자는 숨김."""
+        dark = UsdShade.Material.Define(stage, '/World/Looks/robot_dark')
+        sh = UsdShade.Shader.Define(stage, '/World/Looks/robot_dark/pbr')
+        sh.CreateIdAttr('UsdPreviewSurface')
+        sh.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(0.04, 0.04, 0.045))
+        sh.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(0.7)
+        dark.CreateSurfaceOutput().ConnectToSource(sh.ConnectableAPI(), 'surface')
+        for prim in robot_prims:
+            name, parent = prim.GetName(), prim.GetParent().GetName()
+            if prim.IsA(UsdGeom.Cube) and parent == 'link5':
+                cube = UsdGeom.Cube(prim)
+                if cube.GetSizeAttr().Get() == 1 and any(
+                        op.GetOpName() == 'xformOp:scale' and max(op.Get()) <= 0.011 for op in cube.GetOrderedXformOps()):
+                    UsdGeom.Imageable(prim).MakeInvisible()  # end_effector 표시 상자
+            elif prim.IsA(UsdGeom.Mesh) and parent in ('link5', 'gripper_left_link', 'gripper_right_link') \
+                    and 'D435' not in name and '_col' not in name:
+                UsdShade.MaterialBindingAPI.Apply(prim).Bind(dark, UsdShade.Tokens.strongerThanDescendants)
+
+    def set_floor(self, i):
+        UsdShade.MaterialBindingAPI.Apply(self.mesh.GetPrim()).Bind(self.materials[i % len(self.materials)])
+
+    def connect(self, node):
+        from isaacsim.core.experimental.prims import RigidPrim
+        from std_msgs.msg import String, Int32
+        self.bodies = RigidPrim(self.paths)
+        self.ready_pub = node.create_publisher(Int32, '/sim/act_data/ready', 10)
+        self.Int32 = Int32
+        node.create_subscription(String, '/sim/act_data/reset', lambda m: setattr(self, 'pending', m.data), 10)
+
+    def step(self):
+        import numpy as np
+        if self.pending is not None:
+            req, self.pending = json.loads(self.pending), None
+            poses = req.get('poses', {})
+            pos, quat = [], []
+            for i, name in enumerate(ACT_POOL):
+                p = poses.get(name)
+                pos.append(p[:3] if p else self.parked(i))
+                quat.append(p[3:7] if p else [1, 0, 0, 0])
+            self.bodies.set_world_poses(np.array(pos, dtype=np.float32), np.array(quat, dtype=np.float32))
+            z = np.zeros((len(ACT_POOL), 3), dtype=np.float32)
+            self.bodies.set_velocities(z, z)
+            if 'floor' in req:
+                self.set_floor(int(req['floor']))
+            if 'dome' in req:
+                self.dome.GetIntensityAttr().Set(float(req['dome']))
+            if 'tint' in req:
+                self.dome.GetColorAttr().Set(Gf.Vec3f(*req['tint']))
+            if 'sun' in req:
+                inten, elev, azim = req['sun']
+                self.sun.GetIntensityAttr().Set(float(inten))
+                self.sun_rot.Set(Gf.Vec3f(0.0, 90.0 - float(elev), float(azim)))
+            self.seq, self.settle = int(req.get('seq', 0)), 30  # 약 0.5 s 가라앉힘
+        elif self.settle > 0:
+            self.settle -= 1
+            if self.settle == 0:
+                self.ready_pub.publish(self.Int32(data=self.seq))
+
+
 # ---------------------------------------------------------------- 평가용 실제 위치
 class GroundTruth:
     """시뮬레이션 실제 위치 (world = 시작 odom). 오도메트리 오차·배치 오차 평가용. 로봇 제어에는 쓰지 않는다.
@@ -229,10 +380,11 @@ class GroundTruth:
         from isaacsim.core.experimental.prims import XformPrim
         from std_msgs.msg import String
         self.PoseStamped, self.String, self.body, self.names = PoseStamped, String, body, names
-        base = '/World/Project3/Items/' if PROJECT3 else '/World/Objects/'
+        base = '/World/Project3/Items/' if PROJECT3 else '/World/Objects/'  # ACT_DATA 도 /World/Objects
         self.objects = XformPrim([base + n for n in names])
         self.base_pub = node.create_publisher(PoseStamped, '/sim/ground_truth/base', 10)
         self.obj_pub = node.create_publisher(String, '/sim/ground_truth/objects', 10)
+        self.pose_pub = node.create_publisher(String, '/sim/ground_truth/object_poses', 10)  # [x,y,z,qw,qx,qy,qz]
 
     def publish(self, now):
         from builtin_interfaces.msg import Time
@@ -244,9 +396,12 @@ class GroundTruth:
         msg.pose.position.x, msg.pose.position.y, msg.pose.position.z = x, y, z
         msg.pose.orientation.w, msg.pose.orientation.x, msg.pose.orientation.y, msg.pose.orientation.z = w, qx, qy, qz
         self.base_pub.publish(msg)
-        opos, _ = self.objects.get_world_poses()
+        opos, oquat = self.objects.get_world_poses()
         objs = {n: [round(float(v), 4) for v in p] for n, p in zip(self.names, opos.numpy())}
         self.obj_pub.publish(self.String(data=json.dumps(objs)))
+        poses = {n: [round(float(v), 4) for v in list(p) + list(q)]
+                 for n, p, q in zip(self.names, opos.numpy(), oquat.numpy())}
+        self.pose_pub.publish(self.String(data=json.dumps(poses)))
 
 
 # ---------------------------------------------------------------- 장면
@@ -258,10 +413,11 @@ def build():
     grip_k = SHAPES.get('physics', {}).get('gripper_stiffness', 150.)
     robot_usd = URDFImporter(URDFImporterConfig(
         urdf_path=str(args.urdf.resolve()), usd_path=str(args.output.resolve() / 'converted'),
-        merge_fixed_joints=True, fix_base=False, run_asset_transformer=False,
+        merge_fixed_joints=True, fix_base=ACT_DATA, run_asset_transformer=False,  # ACT_DATA: 차체 고정 (팔 반동에 밀림)
         joint_target_type={'wheel_.*': 'velocity', 'joint[1-4]': 'position', 'gripper_left_joint': 'position'},
-        override_joint_stiffness={'wheel_.*': 0., 'joint[1-4]': 20., 'gripper_left_joint': grip_k},
-        override_joint_damping={'wheel_.*': 1., 'joint[1-4]': 1., 'gripper_left_joint': 5.})).import_urdf()
+        override_joint_stiffness={'wheel_.*': 0., 'joint[1-4]': 200. if ACT_DATA else 20., 'gripper_left_joint': grip_k},
+        override_joint_damping={'wheel_.*': 1., 'joint[1-4]': 10. if ACT_DATA else 1., 'gripper_left_joint': 5.})).import_urdf()
+    # ACT_DATA: 관절 강성 20 이면 팔을 뻗을 때 중력으로 끝이 약 2 cm 처짐 (실물 서보는 거의 안 처짐) → 200
     asset = args.output.resolve() / 'waffle.usda'
     Sdf.Layer.FindOrOpen(robot_usd).Export(str(asset))
     ctx = omni.usd.get_context()
@@ -304,8 +460,12 @@ def build():
             UsdShade.MaterialBindingAPI.Apply(prim).Bind(finger, UsdShade.Tokens.strongerThanDescendants, 'physics')
             print(f'[recycle_scene] {prim.GetPath()} 마찰 {SHAPES.get("physics", {}).get("grip_friction", 1.0)}', flush=True)
     UsdLux.DomeLight.Define(stage, '/World/Light').CreateIntensityAttr(800)
+    act_data = None
     if PROJECT3:
         add_project3(stage)
+    elif ACT_DATA:
+        act_data = ActData(stage)
+        ActData.dress_robot(stage, list(Usd.PrimRange(robot)))
     else:
         for name, xyz, size in [('Floor', (0, 0, -.05), (6, 6, .1)), ('Back', (-2, 0, .22), (.1, 4, .44)),
                                 ('Front', (2, 0, .22), (.1, 4, .44)), ('Left', (0, 2, .22), (4, .1, .44)),
@@ -328,7 +488,10 @@ def build():
         app.update()
     body = Articulation(str(root.GetPath()))
     bridge = RosIO(body, cameras, fixed_transform('base_scan'))
-    truth = GroundTruth(bridge.node, body, [o['name'] for o in SCENARIO['objects']])
+    names = ACT_POOL if ACT_DATA else [o['name'] for o in SCENARIO['objects']]
+    truth = GroundTruth(bridge.node, body, names)
+    if act_data is not None:
+        act_data.connect(bridge.node)
     print('[recycle_scene] 준비 완료: 물체 %d, 수거함 %d' % (len(SCENARIO['objects']), len(SCENARIO['bins'])),
           flush=True)
     count = 0
@@ -336,6 +499,8 @@ def build():
         while app.is_running() and (args.steps == 0 or count < args.steps):
             app.update()
             bridge.step(timeline.get_current_time(), count)
+            if act_data is not None:
+                act_data.step()
             if count % 6 == 0:  # 약 10 Hz
                 truth.publish(timeline.get_current_time())
             count += 1

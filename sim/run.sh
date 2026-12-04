@@ -19,6 +19,8 @@
 #   --pick-test       팔 단독 파지 시험: 인식·이동 없이 실제 물체 위치로 PICK (sim/pick_test.py)
 #                     예) sim/run.sh --pick-test --scenario pick_pet --trials 5 --offsets 0,0.005,-0.005
 #   환경 변수 SAFETY_STREAM=1   Safety Gate 연속 스트림 모드 켜기 (VLA 실행기 시험용, 기본 꺼짐)
+#   환경 변수 SIM_SAFETY_PARAMS=<yaml>  Safety Gate 설정 파일 바꾸기 (예: ACT 학습 데이터 수집은 실물과 같은
+#                               tools/act_pick/cfg/safety_gate_nocollision.yaml, sim/act_data/README.md)
 #   환경 변수 VLA_APPROACH=1    연습 회차도 PICK 앞 VLA 접근 (mission use_vla_approach, 기본 꺼짐. 평가 회차는 항상). VLA 실행기·어댑터는
 #                               따로 띄운다: sim/vla.sh --serve (sim/README.md "미션에서 VLA 접근")
 #
@@ -317,7 +319,8 @@ log "Isaac 준비 완료"
 start_robot() {  # pitch
   ros_bg robot "ros2 launch recycle_bringup robot.launch.py mode:=isaac camera_mount_rpy:='0 $1 0' \
     require_heartbeat:=$([ "$PICKTEST" = 1 ] && echo false || echo true) \
-    safety_stream:=$([ "${SAFETY_STREAM:-0}" = 1 ] && echo true || echo false)"
+    safety_stream:=$([ "${SAFETY_STREAM:-0}" = 1 ] && echo true || echo false) \
+    ${SIM_SAFETY_PARAMS:+safety_params:=$SIM_SAFETY_PARAMS}"
   for _ in $(seq 1 90); do ros_has '팔 모델 준비' robot.log && break; sleep 2; done
 }
 # 팔 HOME (Gate·컨트롤러가 막 떠서 처음 요청이 거부될 수 있음 → 재시도). 성공하면 0
