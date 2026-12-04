@@ -4,10 +4,11 @@
 #
 #   tools/dxl/opencr_dump.sh setup $(hostname) [포트]   팀 기준(tools/dxl/standard.json)으로 맞추고 robots/<호스트>.json 저장
 #   tools/dxl/opencr_dump.sh $(hostname) [포트]         읽기만 → robots/<호스트>.json
+#   tools/dxl/opencr_dump.sh zero $(hostname) [포트]    관절 영점 확인 (팔을 ㄱ자로 잡고 Enter)
 set -u
 cmd=dump
-if [ "${1:-}" = setup ]; then cmd=setup; shift; fi
-name=${1:?사용: tools/dxl/opencr_dump.sh [setup] <호스트이름> [포트]}
+case ${1:-} in setup|zero) cmd=$1; shift ;; esac
+name=${1:?사용: tools/dxl/opencr_dump.sh [setup|zero] <호스트이름> [포트]}
 port=${2:-/dev/ttyACM0}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 fw=$root/ros2/opencr_fw

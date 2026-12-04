@@ -7,6 +7,7 @@
   tools/dxl/opencr_dump.sh $(hostname)         # 읽기만
   python3 tools/dxl/dxl_check.py check --name <호스트>   # 하드웨어 없이: 저장된 실측이 기준과 같은지 (빌드 때 자동)
   python3 tools/dxl/dxl_check.py compare                 # robots/*.json 끼리 다른 값만 표로
+  tools/dxl/opencr_dump.sh zero $(hostname)    # 관절 영점: 팔을 ㄱ자로 잡고 읽은 값이 0 근처인지 (토크 OFF, 쓰기 없음)
 
 opencr_dump.sh 는 OpenCR 를 잠깐 중계(usb_to_dxl)로 바꿨다가 끝나면(실패해도) 로봇 펌웨어 V261126F3 로 되돌린다 (U2D2 불필요).
 setup: 쓸 모터만 토크 OFF (팔이 처질 수 있음) → EEPROM 쓰기 → 그리퍼 게인(RAM)은 모터 백업 + Startup Configuration
@@ -257,6 +258,38 @@ def store_gains(ph, pk, i, p, d):
     return steps
 
 
+ARM = (11, 12, 13, 14)
+PRESENT_POSITION = 132
+TICK_RAD = 3.141592653589793 / 2048   # recycle_hardware opencr.cpp: rad = (tick - 2048) * pi / 2048
+ZERO_TOL = 0.05                       # rad (~3 deg). 넘으면 혼 조립 각도 확인
+
+
+def zero_report(ticks, homing):
+    """ㄱ자 자세에서 읽은 Present Position(평균 tick) → [(id, rad, 판정, Homing Offset 을 0 으로 바꿀 때 joint_states 변화 rad)]."""
+    return [(i, (ticks[i] - 2048) * TICK_RAD, abs((ticks[i] - 2048) * TICK_RAD) <= ZERO_TOL, -homing[i] * TICK_RAD)
+            for i in ARM]
+
+
+def cmd_zero(a):
+    ph, pk = open_bus(a.port, a.baud)
+    homing = {i: to_signed(rw(pk, ph, i, 20, 4) or 0, 4) for i in ARM}
+    for i in ARM:
+        rw(pk, ph, i, TORQUE_ENABLE, 1, 0)
+    print('팔 토크 OFF. 직각자를 대고 팔을 ㄱ자(모든 관절 0 — joint2 수직, joint3·4 수평 전방)로 손으로 잡은 채 Enter (q: 끝)')
+    while input('> ').strip() != 'q':
+        samples = [[rw(pk, ph, i, PRESENT_POSITION, 4) for i in ARM] for _ in range(20)]
+        if any(v is None for s in samples for v in s):
+            print('  읽기 실패 (전원·연결 확인) — 다시 Enter')
+            continue
+        samples = [[to_signed(v, 4) for v in s] for s in samples]
+        ticks = dict(zip(ARM, [sum(c) / len(c) for c in zip(*samples)]))
+        print('  관절     읽은 값(rad)   판정      Homing Offset   HO→0 이면 joint_states 변화')
+        for i, rad, ok, shift in zero_report(ticks, homing):
+            print(f'  {NAMES[i]:7s} {rad:+8.3f}      {"OK" if ok else "확인 필요"}   {homing[i]:+6d}        {shift:+.3f} rad')
+        print(f'  기준 ±{ZERO_TOL} rad. HO 가 0 이 아니면 setup 이 0 으로 바꾼다 → 그 전에 모은 ACT 데이터는 위 변화값만큼 변환')
+    ph.closePort()
+
+
 def cmd_setup(a):
     std = json.load(open(STANDARD))
     ph, pk = open_bus(a.port, a.baud)
@@ -308,11 +341,11 @@ def cmd_setup(a):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     s = p.add_subparsers(dest='cmd', required=True)
-    for name in ('dump', 'compare', 'check', 'setup'):
+    for name in ('dump', 'compare', 'check', 'setup', 'zero'):
         q = s.add_parser(name)
         q.add_argument('--port')
         q.add_argument('--baud', type=int, default=1000000)
-        if name in ('dump', 'setup'):
+        if name in ('dump', 'setup', 'zero'):
             q.add_argument('--name', required=True, help='로봇 호스트 이름 (robots/<이름>.json)')
         if name == 'check':
             q.add_argument('--name', help='기본: 이 컴퓨터 호스트 이름')
@@ -320,7 +353,7 @@ def main(argv=None):
         if name == 'setup':
             q.add_argument('--yes', action='store_true', help='확인 없이 쓰기')
     a = p.parse_args(argv)
-    {'dump': cmd_dump, 'compare': cmd_compare, 'check': cmd_check, 'setup': cmd_setup}[a.cmd](a)
+    {'dump': cmd_dump, 'compare': cmd_compare, 'check': cmd_check, 'setup': cmd_setup, 'zero': cmd_zero}[a.cmd](a)
 
 
 if __name__ == '__main__':

@@ -50,6 +50,20 @@ git add tools/dxl/robots/$(hostname).json && git commit -m "모터 설정 실측
 - Homing Offset(관절 영점)도 기준(0)으로 쓴다. 일부러 영점을 보정해 둔 로봇이면 'yes' 전에 확인.
 - 읽기만: `tools/dxl/opencr_dump.sh $(hostname)`. 로봇끼리 비교: `python3 tools/dxl/dxl_check.py compare`.
 
+## 2-1. 관절 영점 확인 (setup 전후 각 한 번)
+
+영점 = 팔을 ㄱ자(joint2 수직, joint3·4 수평 전방)로 세웠을 때 `/joint_states` 가 0, 0, 0, 0.
+드라이버는 보정 없이 `rad = (모터 Present Position − 2048) × π/2048` (`recycle_hardware/src/opencr.cpp`) 이므로
+영점을 바꾸는 곳은 **모터 Homing Offset(위자드 값)** 과 **혼 조립 각도(기구)** 둘뿐이다. Drive Mode 역방향 비트는 부호를 바꾼다(기준표로 통일).
+
+```bash
+tools/dxl/opencr_dump.sh zero $(hostname)    # 팔 토크 OFF → 직각자로 ㄱ자를 잡고 Enter, 여러 번 가능, q 로 끝
+```
+- 관절마다 읽은 값(rad), 판정(±0.05 rad), 현재 Homing Offset, **HO 를 0 으로 바꿀 때 joint_states 변화량**을 보여준다. 모터에 쓰지 않는다.
+- **setup 전에 먼저 실행해 변화량을 기록**한다. 그 로봇으로 모은 ACT 데이터는 이 값만큼 변환한다
+  (`tools/act_pick/data_tools/episodes_to_lerobot.py --joint-offset`).
+- setup 뒤 다시 실행해 모두 OK 면 확정. HO 가 0 인데도 0.05 rad 를 넘으면 혼 조립 각도 문제 → 다시 조립하거나 팀에서 보정 방식을 정한다.
+
 ## 3. 빌드할 때 자동 확인
 
 OpenCR 가 꽂힌 로봇 컴퓨터에서 `colcon build` 하면 `recycle_bringup` 이 매번 `dxl_check.py check --warn` 을 돌린다:

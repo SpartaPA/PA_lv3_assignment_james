@@ -41,6 +41,14 @@ class Check(unittest.TestCase):
         self.assertEqual(std['15']['Startup Configuration'] & 2, 2)   # 그리퍼 게인은 켤 때 복원
         self.assertTrue(all(set(v) - set(d.GAINS) <= d.WRITABLE | {'Baud Rate'} for v in std.values()))
 
+    def test_zero_report(self):
+        # papimon 처럼 HO 0, ㄱ자에서 2048 근처 → OK / ACT 로봇 가설처럼 HO 512 면 +0.785 rad 로 읽히고 HO→0 변화 -0.785
+        rows = d.zero_report({11: 2048 + 512, 12: 2050, 13: 2048, 14: 2020}, {11: 512, 12: 0, 13: 0, 14: 0})
+        self.assertFalse(rows[0][2])
+        self.assertAlmostEqual(rows[0][1], 0.7854, places=3)
+        self.assertAlmostEqual(rows[0][3], -0.7854, places=3)
+        self.assertEqual([r[2] for r in rows[1:]], [True, True, True])
+
     def test_backup_packet(self):
         pkt = d.backup_packet(15)
         self.assertEqual(pkt[4:13], [15, 8, 0, 0x20, 0x01, ord('C'), ord('T'), ord('R'), ord('L')])
