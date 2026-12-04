@@ -13,12 +13,12 @@ find_package(ament_cmake REQUIRED)
 # Install
 ################################################################################
 install(
-  DIRECTORY launch config rviz
+  DIRECTORY config rviz
   DESTINATION share/${PROJECT_NAME}
 )
 
 ################################################################################
 # Macro for ament package
 ################################################################################
-install(PROGRAMS scripts/teleop scripts/gpu_inputs scripts/gpu_h264 DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS scripts/teleop DESTINATION lib/${PROJECT_NAME})
 ament_package()

@@ -20,11 +20,18 @@ Pi 의 `~/.bashrc` 가 `ROS_DOMAIN_ID=16` 과 `source ~/waffle_mpx/src/tools/lyr
 
 ```bash
 export ROS_STATIC_PEERS=10.2.150.177      # 노트북 IP (ip -4 addr 로 확인)
-ros2 launch turtlebot3_manipulation_bringup robot.launch.py project3_cameras:=true
+ros2 launch recycle_bringup robot.launch.py            # 카메라 기본 켜짐. 주행만 하면 camera:=false
 ```
 
+> 2026-12-04: 예전 `ros2 launch turtlebot3_manipulation_bringup robot.launch.py project3_cameras:=true` 는 삭제됐다
+> (진입점은 `recycle_bringup` 하나). Pi 워크스페이스에 이 저장소 develop 을 받아 다시 빌드한 뒤 위 명령을 쓴다.
+> 새 진입점은 **Safety Gate 를 거친다** — Nav2 `/cmd_vel` 을 Gate 가 받아 `config/drive_speed.yaml` 상한
+> (직진 0.26 m/s, 회전 1.0 rad/s, 가속 1.5 m/s²·2.0 rad/s²) 으로 자른 뒤 바퀴로 보낸다.
+> `recycle_navigation` 의 collision_monitor 출력은 `cmd_vel` 이라 그대로 Gate 로 들어간다 (`nav2_params.yaml` `cmd_vel_out_topic`, 12-04 확인).
+> 확인: `ros2 topic info /cmd_vel -v` 에 collision_monitor publisher 와 `safety_gate` subscriber 가 같이 보인다.
+
 정상이면 `Configured and activated all the parsed controllers list : [... 'imu_broadcaster']` 가 나온다.
-아래 메시지는 무시해도 된다 (2026-12-03 확인):
+아래 메시지는 무시해도 된다 (2026-12-03, 예전 launch 로 확인):
 - `Parameter 'lidar_port' is not supported` / `Could not enable FIFO RT scheduling policy`
 - 시작 때 한 번 `[DynamixelSDKWrapper] There is no status packet!`
 - `camera: Depth stream start failure` — D435 깊이 스트림 문제. Nav2 와는 무관 (인식에는 영향)
@@ -53,7 +60,7 @@ ros2 launch recycle_navigation navigation.launch.py map:=$MAP rviz:=true
 |---|---|---|
 | `map` | (필수) | 지도 yaml 절대 경로. `~/project3/results/maps/` 에는 211815·212617 이 없다 |
 | `x` `y` `yaw` | `0 0 0` | 초기 위치. SLAM 출발 자리·방향에 두면 그대로 |
-| `max_speed` / `max_turn` | `0.22` / `1.82` | m/s, rad/s (2026-12-03 직진 0.15 → 0.22, 회전 0.4 → 1.82 = 로봇 상한). 라이다 10 Hz라 빨리 돌면 위치가 번질 수 있다 → 위치가 자주 어긋나면 `max_turn:=0.6` 처럼 낮춘다 |
+| `max_speed` / `max_turn` | `0.22` / `1.82` | m/s, rad/s (2026-12-03 직진 0.15 → 0.22, 회전 0.4 → 1.82 = 로봇 상한). 라이다 10 Hz라 빨리 돌면 위치가 번질 수 있다 → 위치가 자주 어긋나면 `max_turn:=0.6` 처럼 낮춘다. `recycle_bringup` 으로 띄우면 Gate 가 회전을 1.0 rad/s 로 자르므로 1.0 보다 크게 줘도 효과가 없다 |
 | `clearance_weight` | `8.0` | 클수록 장애물에서 멀리 돈다 |
 | `footprint_padding` | `0.03` | footprint 여유 (m). costmap 하늘색 띠 = 0.125 m + 이 값. 0 으로 달리니 AMCL 위치가 5 cm 어긋났을 때 벽에 붙어 갇혀서 0.03 으로 되돌림 (2026-12-03) |
 | `rviz` | `false` | `true` 면 NVIDIA 로 RViz 실행 (`recycle_navigation/config/navigation.rviz`) |
