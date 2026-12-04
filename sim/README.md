@@ -46,6 +46,7 @@ sim/run.sh --scenario p3_round001 --no-mission   # 띄워만 두고 직접 시�
 sim/console.sh                   # VLA 시험: 다른 터미널에서 sim/vla.sh (어댑터 경유, 스트림 모드 불필요)
 SAFETY_STREAM=1 sim/console.sh   # 예전 직접 모드 sim/vla.sh --direct 용 (Gate 연속 스트림 모드)
 TRUTH_HZ=10 sim/console.sh       # 물품 실제 위치를 10 Hz 로 기록 (운반 중 낙하 분석)
+VLA_APPROACH=1 sim/console.sh    # 미션에서 VLA 접근 (아래 "미션에서 VLA 접근")
 sim/drop_test.sh                 # (console.sh 를 띄운 뒤 다른 터미널) 지시는 보내지 않음 — 명령 창에서 말로 지시하면
                                  #   운반 중 일부러 떨어뜨리고 감지·바닥 재탐색·다시 집기 과정과 실제 위치 출력. --no-drop: 지켜보기만
 ```
@@ -55,6 +56,22 @@ VLM 없이 해석만 시험: `sim/say.sh --dry-run "페트병 수거해줘"` (Ol
 
 **docker 없는 실행은 작성자 PC 의 docker 실행과 같은 단계를 그대로 옮긴 것으로, 처음부터 끝까지 돌려 본 것은 아직 없습니다.**
 막히면 `sim/runs/<시각>/` 의 로그(`run.log`, `scene.log`, `robot.log` …)와 함께 알려 주세요.
+
+### 미션에서 VLA 접근
+
+PICK 직전에 미션이 VLA 접근 창을 열게 하려면 (docs/mission_spec_v1.md §8-1):
+
+```bash
+VLA_APPROACH=1 sim/console.sh    # 1) 연습 회차도 VLA 접근 (평가 회차는 VLA_APPROACH 없이도 항상 VLA)
+sim/vla.sh --serve               # 2) 다른 터미널, "준비됨" 이 뜬 뒤. 실행기(원출력만)+어댑터만 띄우고 창은 미션이 연다
+# 3) 명령 창에서 지시 (예: 종이팩 수거해줘). 결과: sim/runs/<시각>/<회차>/mission.jsonl 의 "vla_approach" 줄, 같은 폴더 vla.jsonl
+```
+
+- 연습 회차에서 VLA 가 실패해도 계산 접근으로 이어 보려면 `ros2 param set /mission_manager vla_fallback_in_practice true`
+  (개입 `vla_fallback` 으로 기록 → 자율 성공 아님). 평가 회차(`:평가`)는 대신하지 않고 사이클 실패 (`APPROACH_VLA`).
+- 평가 회차(`:평가`)는 `VLA_APPROACH` 와 상관없이 VLA 접근을 쓴다. `sim/vla.sh --serve` 가 떠 있지 않으면 회차 시작이 거부된다.
+- 창이 닫히면 팔이 멈춘 것을 확인한 뒤(Gate `arm_busy`·관절 속도) 다음 팔 명령을 보낸다. timeout 이면 팔을 관측 자세로 되돌린 뒤 한 번 더.
+- GPU 8 GB: vla.sh 가 Ollama 모델을 내리지만 VLM 질문(명령 해석·대상 확인) 때 다시 올라와 VLA 와 겹칠 수 있다 (시험 안 해 봄).
 
 ### 팔 단독 파지 시험 (`--pick-test`)
 
