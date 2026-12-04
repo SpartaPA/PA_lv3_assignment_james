@@ -412,7 +412,7 @@ ros_bg mission "ros2 run recycle_mission mission_manager --ros-args \
 
 for _ in $(seq 1 90); do
   ros_has '검사 통과|검사를 건너뜀' mission.log && break
-  ros_has 'CONFIG_ERROR' mission.log && die "미션 설정 오류 (mission.log)"
+  ros_has '파라미터 오류' mission.log && die "미션 설정 오류 (mission.log)"
   sleep 2
 done
 ros_has '검사 통과|검사를 건너뜀' mission.log || die "미션 노드가 준비되지 않음 (robot.log, mission.log)"
@@ -435,7 +435,7 @@ while :; do
     printf '%s\n' "$lines" | tail -n +"$((seen + 1))" | sed -E 's/^\[[A-Z]+\] \[[0-9.]+\] \[mission_manager\]: /  /' | tee -a "$RUN/run.log"
     seen=$total
   fi
-  printf '%s\n' "$lines" | grep -qE '→ (DONE|IDLE)' && break
+  printf '%s\n' "$lines" | grep -qE '→ (COMPLETE|ERROR|IDLE)' && break  # 미션 3계층: 회차 끝 (보류 포함·복구 실패·VLM 불일치 정지)
   [ $(( $(date +%s) - start )) -gt "$TIMEOUT" ] && { log "시간 초과"; break; }
   sleep 5
 done

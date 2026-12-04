@@ -212,7 +212,6 @@ const char * to_string(SelectAction a)
   switch (a) {
     case SelectAction::GO: return "go";
     case SelectAction::HOLD: return "hold";
-    case SelectAction::NEXT_PLACE: return "next_place";
     case SelectAction::DONE: return "done";
   }
   return "hold";
@@ -259,11 +258,6 @@ SelectDecision decide_select(const std::string & vlm_verdict, int selected_id,
     case Verdict::UNMARKED:
       return hold("filter_conflict", "VLM: 지시에 맞는 물품이 보이지만 번호 상자가 없음 (탐지·필터가 놓침)");
     case Verdict::ABSENT:
-      if (ctx.allow_next_place && ctx.more_places) {
-        d.action = SelectAction::NEXT_PLACE;
-        d.detail = "VLM 판단 부재 → 남은 받침대 관측";
-        return d;
-      }
       if (ctx.first_selection) {
         return hold("absent", "VLM 판단 부재 (지시에 맞는 물품 없음)");
       }
@@ -411,8 +405,6 @@ std::string to_json(const SelectRecord & r)
     << ",\"final_action\":" << q(to_string(r.decision.action)) << ",\"selected_id\":" << r.decision.id
     << ",\"hold_reason\":" << q(r.decision.hold_reason) << ",\"detail\":" << q(r.decision.detail)
     << ",\"first_selection\":" << (r.ctx.first_selection ? "true" : "false")
-    << ",\"more_places\":" << (r.ctx.more_places ? "true" : "false")
-    << ",\"allow_next_place\":" << (r.ctx.allow_next_place ? "true" : "false")
     << ",\"detector_guard\":" << (r.ctx.detector_guard ? "true" : "false")
     << ",\"filter_conflict\":" << q(r.ctx.filter_conflict) << "}";
   return o.str();

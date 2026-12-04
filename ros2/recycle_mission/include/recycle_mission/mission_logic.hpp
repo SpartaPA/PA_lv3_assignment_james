@@ -125,14 +125,6 @@ struct SelectParams
   std::vector<std::string> classes;  // 비어 있으면 전부 허용
 };
 
-// ---------- 받침대 방문 순서 ----------
-// 경로 점들의 길이 [m]
-double path_length(const std::vector<Vec2> & pts);
-// 다음 받침대: 후보마다 Nav2 경로 길이(없으면 nullopt = 경로 계획 실패·미응답)와 직선거리.
-// 경로 길이가 있는 후보 중 가장 짧은 것. 하나도 없으면 직선거리가 가장 짧은 것. 후보가 없으면 nullopt.
-std::optional<std::size_t> nearest_station(
-  const std::vector<std::optional<double>> & path_len, const std::vector<double> & straight);
-
 // VLM 답으로 집어도 되나. accepted = vlm_verifier 판정 (enforce 꺼지면 항상 true).
 // 대상 지정 수거(only 가 비지 않음)에서는 답이 요청 종류 cls 와 같아야 한다. answer "error" 는 판단 불가 → false.
 bool vlm_allows(bool accepted, const std::string & answer, const std::string & cls,
@@ -191,43 +183,111 @@ double sector_min_range(
   const std::vector<float> & ranges, double angle_min, double angle_increment, double range_min,
   double range_max, double half_angle, double yaw_offset = 0.0);
 
-// ---------- 상태 ----------
-// ---------- stations 모드: 받침대 옆 파지 자세 ----------
-// 받침대(중심 stand, 파지 때 로봇 방향 heading)가 로봇 왼쪽에 오고, 물체(item)가 base 기준 (grasp_x, y) 에 오도록.
-// y = max(y_min, wheel_clear + stand_half − (물체가 받침대 중심보다 로봇 쪽으로 나온 거리)).
-// y + depth 가 y_reach 를 넘으면 nullopt (팔이 닿지 않음). sim/p3_assets.py grasp_pose 와 같은 규칙.
-struct StationGrasp
+// ---------- 미션 3계층 (상위 Mission → 중위 Task → 하위 Action) ----------
+// 상위: 회차 하나의 상태. RUN 안에서 Task 가 차례로 돌고, 각 Task 는 Action 을 위에서 아래로 진행한다.
+// Task 의 마지막 Action 이 결과를 검사하고, 실패하면 Recover 로 간다 (따로 VERIFY 상태 없음).
+enum class Mission
 {
-  Pose2d robot;
-  double y = 0.0;
+  IDLE,      // 지시 대기 (처음, 사람 정지·E-stop 뒤)
+  RUN,       // 회차 진행 중 (Task 가 돈다)
+  COMPLETE,  // 회차 끝 (MissionResult: success · no_target · cycle_limit · hold). 새 지시를 받는다
+  ERROR      // 복구 불가 (Recover 실패 = 사람 확인 뒤 새 지시로 다시 시작 가능) · 설정 오류 (다시 시작 불가)
 };
-std::optional<StationGrasp> station_grasp_pose(
-  const Vec2 & item, const Vec2 & stand, double heading, double stand_half, double wheel_clear,
-  double y_min, double y_reach, double depth, double grasp_x, std::string * why = nullptr);
+const char * to_string(Mission m);  // IDLE | RUN | COMPLETE | ERROR
 
-// ---------- 바닥에 떨어진 물체 다시 집기 ----------
-// 누운 물체(중심 center, 축 방향 axis_yaw)를 위에서 집는 차체 자세 후보 2개.
-// 손목 회전이 없어 손가락은 팔 방향(joint1 축 → 파지점)에 수직으로 닫힌다 → 물체 축이 팔 방향이어야 한다.
-// cell = 물체 중심이 올 base_footprint 위치, joint1_x = joint1 축의 base x.
-// θ + atan2(cell.y, cell.x − joint1_x) ≡ axis (mod π), p = center − R(θ)·cell. 두 번째 후보는 반대 방향(θ+π).
-std::vector<Pose2d> floor_grasp_poses(const Vec2 & center, double axis_yaw, const Vec2 & cell, double joint1_x);
-// target 을 dist 거리에서 바라보는 자세 n 개 (둘레에 고르게). robot 쪽 자리부터 둘레를 따라 한 방향으로
-// (가까운 순으로 좌우를 오가면 자리 사이 이동이 가운데 물체 위를 지난다).
-std::vector<Pose2d> observe_poses_around(const Vec2 & target, double dist, int n, const Pose2d & robot);
-// 축 방향(180° 주기)의 평균. 결과는 [-π/2, π/2). 비면 nullopt
-std::optional<double> axis_mean(const std::vector<double> & yaws);
-// 축 방향이 얼마나 모여 있나 [0, 1] (두 배 각 단위벡터 평균의 길이). 1 = 모두 같은 축, 비면 0
-double axis_consistency(const std::vector<double> & yaws);
-
-enum class State
+// COMPLETE 의 이유 (회차 결과 run_outcome 은 run_record decide_outcome 이 따로 정한다)
+enum class MissionResult
 {
-  IDLE, SEARCH, STANDOFF, REOBSERVE, FINAL_MOVE, PICK, TO_BIN, PLACE, VERIFY, RECOVER, DONE, CONFIG_ERROR
+  NONE,         // COMPLETE 가 아님
+  SUCCESS,      // 남은 대상 없음 (이 회차에서 하나 이상 수거함)
+  NO_TARGET,    // 처음부터 대상 없음
+  CYCLE_LIMIT,  // max_cycles 도달
+  HOLD          // VLM 대상 선택 보류 (모호·부재·VLM 오류) — 이동·팔 없이 멈춤
 };
-const char * to_string(State s);
+const char * to_string(MissionResult r);  // "" | success | no_target | cycle_limit | hold
 
-// 단계 결과에 따른 다음 상태.
-//  - 성공: 정해진 순서. VERIFY 성공 → (cycle_limit_reached ? DONE : SEARCH). SEARCH 에서 목표 없음은 found=false.
-//  - 실패: RECOVER. RECOVER 성공 → (cycle_limit_reached ? DONE : SEARCH), 실패(팔 HOME 실패) → IDLE (사람 확인).
-State next_state(State s, bool ok, bool target_found = true, bool cycle_limit_reached = false);
+enum class Task
+{
+  PRE_SEARCH,     // 수거함 위치 준비 (PR1: yaml bin_pose 그대로)
+  SEARCH,         // 제자리 회전 관측 → 후보 위치 → 대상 선택 (VLM 선택·보류)
+  PLAN_PATH,      // 목표(PathGoal) 자세를 정하고 경로 방식(Nav2 / odom 직선) 선택
+  TRACKING_PATH,  // 경로 따라가기 (전방 장애물·운반 중 낙하 감시) → 도착
+  PICK,           // 재관측·VLM 확인 → 차체 정렬 → (VLA) pre-grasp 접근 → 집어 들기
+  PLACE,          // 수거함 위로 → 그리퍼 열기 → 팔 거두기 → 수거함에 들어갔는지 확인
+  RECOVER         // 실패 분류(RetryBook) → 팔 안전 자세 → 다음 시도 선택 (PR1: 항상 Search)
+};
+const char * to_string(Task t);  // PreSearch | Search | PlanPath | TrackingPath | Pick | Place | Recover
+
+enum class Action
+{
+  NONE,
+  // PreSearch
+  OBSERVE_POSE,       // 관측 자세 (PR2 — 아직 안 씀)
+  FIND_BINS,          // 수거함 탐지 (PR2 — 아직 안 씀)
+  STORE_BIN_POSES,    // 수거함 위치 저장 (PR1: yaml bin_pose 사용, 바로 성공)
+  // Search
+  DETECT_ITEMS,       // 제자리 회전하며 탐지 관측 모으기
+  ESTIMATE_POSE,      // 관측 묶음 → 후보 위치
+  SELECT_TARGET,      // 대상 선택 (규칙 또는 VLM SelectTarget)
+  // PlanPath
+  SET_GOAL,           // 목표 자세 (OBJECT: 물체 앞 standoff, BIN: bin_pose)
+  COMPUTE_PATH,       // 경로 방식 선택 (Nav2 / odom 직선)
+  // TrackingPath
+  FOLLOW_PATH,        // 이동 중
+  MONITOR,            // 전방 장애물로 멈춰 기다림 · 운반 중 낙하 감지
+  ARRIVE_CHECK,       // 도착 판정
+  // Pick
+  CONFIRM_TARGET,     // 재관측 (위치 흔들림) + VLM 종류 확인
+  ALIGN_BASE,         // 물체가 grasp_cell 에 오도록 차체 정렬
+  APPROACH_PREGRASP,  // VLA 접근 창 (spec §7 6단계)
+  GRASP_LIFT,         // 팔 PICK (집기·들기·빈손 판정)
+  // Place
+  MOVE_TO_PLACE,      // 팔을 놓을 자세로
+  OPEN_GRIPPER,       // 그리퍼 열기
+  RETRACT_ARM,        // 팔 거두기 (운반 자세)
+  CONFIRM_IN_BIN,     // 수거 확인 (verify_method)
+  // Recover
+  CLASSIFY_FAILURE,   // 실패 기록 (RetryBook)
+  SAFE_ARM,           // 팔 HOME (든 채면 CARRY)
+  SELECT_RETRY        // 다음 시도 준비 (물러나기). PR3 전까지 항상 Search
+};
+const char * to_string(Action a);  // 이름 그대로 (예: APPROACH_PREGRASP), NONE 은 ""
+
+// PlanPath·TrackingPath 의 목표 (같은 Task 를 목표만 바꿔 재사용)
+enum class PathGoal { NONE, OBJECT, BIN };
+const char * to_string(PathGoal g);  // "" | OBJECT | BIN
+
+// 회차 기록·상태 표시용 위치 이름: "Task/ACTION" (Action 이 NONE 이면 "Task")
+std::string stage_name(Task t, Action a);
+
+// 지금 Task 가 끝났을 때 (next_task 입력)
+struct TaskEnd
+{
+  Task task = Task::PRE_SEARCH;
+  bool ok = true;
+  bool target_found = true;         // Search: 대상을 골랐나
+  bool cycle_limit = false;         // max_cycles 도달 (Place·Recover 성공 뒤에만 봄)
+  PathGoal goal = PathGoal::NONE;   // PlanPath·TrackingPath 의 목표
+  bool hold = false;                // Search: VLM 보류
+  bool collected = false;           // 이 회차에서 하나 이상 수거함 (Search 목표 없음 → success / no_target)
+};
+
+struct TaskNext
+{
+  Mission mission = Mission::RUN;
+  Task task = Task::SEARCH;         // mission == RUN 일 때만 뜻이 있음
+  PathGoal goal = PathGoal::NONE;   // 다음 Task 가 PlanPath·TrackingPath 일 때
+  MissionResult result = MissionResult::NONE;  // mission == COMPLETE 일 때
+};
+
+// Task 결과 → 다음 (순수 함수).
+//  PreSearch → Search. Search: 보류 → COMPLETE(hold), 목표 없음 → COMPLETE(success|no_target), 있음 → PlanPath(OBJECT).
+//  PlanPath → TrackingPath (같은 목표). TrackingPath(OBJECT) → Pick, TrackingPath(BIN) → Place. Pick → PlanPath(BIN).
+//  Place → (한도 ? COMPLETE(cycle_limit) : Search). 어느 Task 든 실패 → Recover.
+//  Recover 성공 → (한도 ? COMPLETE(cycle_limit) : Search), 실패(팔 HOME 실패) → ERROR (사람 확인).
+TaskNext next_task(const TaskEnd & e);
+
+// 새 지시로 회차를 시작할 수 있나: IDLE·COMPLETE 와 Recover 실패 ERROR 는 가능, RUN·설정 오류 ERROR 는 불가
+bool can_start(Mission m, bool config_error);
 
 }  // namespace recycle_mission

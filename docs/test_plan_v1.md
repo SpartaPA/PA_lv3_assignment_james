@@ -96,7 +96,7 @@ VLM 장면 유형(정상·모호·부재)은 `test_type` 뒤에 붙여 기록한
 - **투명 페트 깊이 없음 장면**: 지시 대상 X = 페트, 깊이가 잘 안 나오는 투명 페트 1개. 기대: 3D 위치가 있으면 `select`,
   깊이 없는 탐지가 `no_depth_hold_frames` 프레임 이상이면 `filter_conflict` 보류 (이동 없음). 어느 쪽이었는지 기록한다.
 - 방법: 미션 노드를 켠 채 지시 입력 → VLM 최초 판단 기록 → 보류 시 Nav 목표·`/arm_task` goal·0 아닌 `/cmd_vel` 이 **없었는지** bag 으로 확인.
-  보류 뒤 `/mission/status` 는 `state: HOLD`, `run_outcome: hold`.
+  보류 뒤 `/mission/status` 는 `state: COMPLETE`, `run_outcome: hold`.
 - 기록: 입력 영상, 지시, 정답, VLM 원출력, 최초 판단, 실행/차단 여부.
 - **채점은 mission run_log (`<run>/mission.jsonl`, `/mission/run_log`) 의 `type: vlm_select` 기록만 쓴다.**
   vlm_verifier 의 `vlm_log.jsonl` 은 모델 입출력 보관용 (`vlm_verdict` 는 같지만 최종 행동 `final_action` 은 mission 기록에만 있다).

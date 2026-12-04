@@ -26,7 +26,7 @@
 | `/safety/arm/follow_joint_trajectory` | control_msgs/FollowJointTrajectory (action) | safety_gate | arm_task_server | 검사 후 `/arm_controller/follow_joint_trajectory` 로 전달 |
 | `/safety/gripper/follow_joint_trajectory` | 〃 | safety_gate | arm_task_server | 검사 후 `/gripper_controller/follow_joint_trajectory` 로 |
 | `/arm_task` | recycle_interfaces/ArmTask (action) | arm_task_server | mission_manager | pick / place / home / carry. `start_from_pregrasp` = VLA 접근 뒤 pre-grasp 에서 바로 집기 |
-| `/vla/enable` | recycle_interfaces/VlaEnable (srv) | vla_adapter | mission_manager (PICK 직전), sim/vla.sh | VLA 접근 창. 어댑터가 VLA 원출력을 검사해 `/safety/arm/...` 로만 보냄 |
+| `/vla/enable` | recycle_interfaces/VlaEnable (srv) | vla_adapter | mission_manager (Pick/APPROACH_PREGRASP), sim/vla.sh | VLA 접근 창. 어댑터가 VLA 원출력을 검사해 `/safety/arm/...` 로만 보냄 |
 | `/vla/result` | recycle_interfaces/VlaResult | vla_adapter | mission_manager | 창 결과 reached / timeout / stopped / rejected |
 
 ### 안전
@@ -48,7 +48,7 @@
 | `/camera/color/camera_info` | sensor_msgs/CameraInfo | |
 | `/recycle/detections_2d` | vision_msgs/Detection2DArray | 2D 탐지기 (시뮬레이션: sim_color_detector). `results[0].hypothesis.class_id` = can/pet/carton |
 | `/recycle/vlm_check` | recycle_interfaces/CheckObject (srv) | vlm_verifier. mission 이 재관측 후 호출 |
-| `/recycle/vlm_select` | recycle_interfaces/SelectTarget (srv) | vlm_verifier. mission 이 Nav 로 물품에 가기 전 호출 (반사 필터 → set-of-mark 선택, 모호·부재면 HOLD) |
+| `/recycle/vlm_select` | recycle_interfaces/SelectTarget (srv) | vlm_verifier. mission 이 Nav 로 물품에 가기 전 호출 (반사 필터 → set-of-mark 선택, 모호·부재면 보류 → COMPLETE(hold)) |
 | `/recycle/vlm_log` | std_msgs/String (JSON) | VLM 요청·원출력·판단 기록. `run_id`·지시·입력 영상 토픽·영상 시각(`image_stamp`)·저장한 입력 JPEG 경로(`crop_path`) 포함. 같은 내용을 `<log_dir>/<run_id>/vlm_log.jsonl`, 입력 JPEG 를 `<log_dir>/<run_id>/vlm/` 에 (`log_dir` 기본 `$LV3_RUN_DIR` 또는 `~/lv3_runs`) |
 | `/recycle/objects` | recycle_interfaces/DetectedObjectArray | object_localizer. frame 은 파라미터 (기본 `odom`) |
 
@@ -60,24 +60,60 @@
 | `/mission/collect` | recycle_interfaces/Collect | 대상 지정 수거. `instruction`(원문)·`interpretation`(해석기 원출력) 은 선택. 바로 시작하면 응답에 `run_id` |
 | `/mission/stop` | std_srvs/Trigger | 즉시 정지 (바퀴 0, 팔 현재 위치 유지). 회차 결과 `aborted` |
 | `/mission/intervention` | recycle_interfaces/Intervention | 사람 개입 기록 (종류·사유). 지금 회차를 자율 성공에서 뺀다. 로봇은 건드리지 않음. 회차 밖(끝난 뒤·시작 전)이면 거부하고 `run_id: "none"` 으로 `<log_dir>/no_run/interventions.jsonl` 에만 남긴다 (끝난 회차·다음 회차에 넣지 않음) |
-| `/mission/status` | recycle_interfaces/MissionStatus | 상태 + 회차 (`run_id`, `run_active`, `run_outcome`, `interventions`). 회차 조건·설정 지문은 `/mission/run_log` 의 `run_start` 줄에만 |
+| `/mission/status` | recycle_interfaces/MissionStatus | 상태 (`state` = Mission IDLE·RUN·COMPLETE·ERROR, `task`·`action`·`path_goal`) + 회차 (`run_id`, `run_active`, `run_outcome`, `interventions`). 회차 조건·설정 지문은 `/mission/run_log` 의 `run_start` 줄에만 |
 | `/mission/instruction` | std_msgs/String (JSON, transient_local) | 회차를 시작한 지시: 원문·해석 원출력·종류·구역·회차 조건 |
 | `/mission/run_log` | std_msgs/String (JSON) | 기록 파일 `<log_dir>/<run_id>/mission.jsonl` 과 같은 줄 (`run_start`, `cycle`, `intervention`, `mission_end`, `run_end`) — bag 재현용 |
 
-#### PICK 단계의 VLA 접근 (평가 회차는 항상, 연습은 `use_vla_approach`; mission_spec §8-1)
+#### 미션 상태기계 (3계층)
+
+`mission_manager` 는 노드 하나에서 상위 **Mission** → 중위 **Task** → 하위 **Action** 3계층으로 돈다
+(전이 규칙은 `mission_logic.hpp` `next_task`, 순수 함수·gtest). 구현은 Task 별 파일 (`src/task_*.cpp`).
+
+- **Mission**: `IDLE` (지시 대기) · `RUN` · `COMPLETE` (이유 success·no_target·cycle_limit·hold — 회차 결과는 `run_outcome`)
+  · `ERROR` (Recover 실패 = 사람 확인 뒤 새 지시로 다시 시작 가능 / grasp_cell 설정 오류 = 다시 시작 불가)
+- **Task 흐름**: 시작 → `PreSearch` → `Search` → `PlanPath(OBJECT)` → `TrackingPath(OBJECT)` → `Pick` → `PlanPath(BIN)`
+  → `TrackingPath(BIN)` → `Place` → (사이클 한도 ? `COMPLETE` : `Search`). Search 에서 목표 없음 → `COMPLETE`
+  (success/no_target), VLM 보류 → `COMPLETE(hold)`. **어느 Task 든 실패 → `Recover`** → (한도 ? `COMPLETE` : `Search`),
+  Recover 실패 → `ERROR`. 따로 확인(VERIFY) 상태는 없다 — 각 Task 의 마지막 Action 이 결과를 검사한다.
+- `PlanPath`·`TrackingPath` 는 목표(`path_goal` OBJECT = 물체 앞 standoff, BIN = 수거함 앞)만 바꿔 다시 쓴다.
+- 회차 기록: 사이클 `stages[].name` = Task 이름, 실패한 단계와 `fail_stage` = `"Task/ACTION"` (예: `Pick/APPROACH_PREGRASP`).
+- `/mission/status`: `state` = Mission, `task` · `action` · `path_goal` (RUN 이 아니면 "").
+
+| 옛 상태 (PR1 전) | 새 Task / Action |
+|---|---|
+| `IDLE` | Mission `IDLE` |
+| — (새로) | `PreSearch` / `STORE_BIN_POSES` (yaml `bin_pose` 사용, 통과 단계. `OBSERVE_POSE`·`FIND_BINS` 는 PR2) |
+| `SEARCH` (회전 관측·대상 선택) | `Search` / `DETECT_ITEMS` → `ESTIMATE_POSE` → `SELECT_TARGET` (VLM 대상 선택·보류 포함) |
+| `STANDOFF` | `PlanPath(OBJECT)` / `SET_GOAL` → `COMPUTE_PATH`, `TrackingPath(OBJECT)` / `FOLLOW_PATH` ↔ `MONITOR` → `ARRIVE_CHECK` |
+| `REOBSERVE` (+ VLM 종류 확인) | `Pick` / `CONFIRM_TARGET` |
+| `FINAL_MOVE` | `Pick` / `ALIGN_BASE` |
+| `PICK` 안 VLA 접근 (`APPROACH_VLA`) | `Pick` / `APPROACH_PREGRASP` |
+| `PICK` (팔 집기·빈손 판정) | `Pick` / `GRASP_LIFT` |
+| `TO_BIN` | `PlanPath(BIN)` / `SET_GOAL` → `COMPUTE_PATH`, `TrackingPath(BIN)` / `FOLLOW_PATH` ↔ `MONITOR` (전방 장애물·운반 중 낙하) → `ARRIVE_CHECK` |
+| `PLACE` (팔 작업 하나) | `Place` / `MOVE_TO_PLACE` → `OPEN_GRIPPER` → `RETRACT_ARM` (팔 feedback `release` 에 맞춰 표시) |
+| `VERIFY` | `Place` / `CONFIRM_IN_BIN` (`verify_method`: `spot_empty` 기본 · `bin_region`) |
+| `RECOVER` | `Recover` / `CLASSIFY_FAILURE` (RetryBook) → `SAFE_ARM` (HOME·CARRY) → `SELECT_RETRY` (물러나기, PR3 전까지 항상 Search) |
+| `DONE` | Mission `COMPLETE` (success · no_target · cycle_limit) |
+| `HOLD` (VLM 보류, 안에서는 IDLE) | Mission `COMPLETE` (hold) |
+| RECOVER 실패 → `IDLE` | Mission `ERROR` (다시 시작 가능) |
+| `CONFIG_ERROR` | Mission `ERROR` (설정 오류, 다시 시작 불가) |
+
+받침대(stations) 모드는 삭제했다 (발제는 바닥 수거). `Collect.srv` 의 `stations` 는 호환용으로 남아 있고 무시된다.
+
+#### Pick 의 VLA 접근 (평가 회차는 항상, 연습은 `use_vla_approach`; mission_spec §8-1)
 
 ```
-FINAL_MOVE → PICK ┬ [APPROACH_VLA] pre-grasp 목표 계산 (ArmPlanner, 회차마다 읽은 /arm_task_server 파라미터, TF ≤ 0.5 s)
+Pick/ALIGN_BASE → ┬ [APPROACH_PREGRASP] pre-grasp 목표 계산 (ArmPlanner, 회차마다 읽은 /arm_task_server 파라미터, TF ≤ 0.5 s)
                   │   → /vla/enable (approach, pick_and_place) → /vla/result (run_id 대조)
                   │   → 멈춤 확인 (/safety/status arm_busy=false + /joint_states 속도 ≈ 0)
-                  │       reached        → /arm_task PICK (start_from_pregrasp) → TO_BIN …
+                  │       reached        → [GRASP_LIFT] /arm_task PICK (start_from_pregrasp) → PlanPath(BIN) …
                   │       timeout (1회)  → /arm_task HOME (관측 자세) → 창 다시
-                  │       그 밖 · eval   → 사이클 실패 (fail_stage APPROACH_VLA) → RECOVER (멈춤 확인 뒤 HOME)
-                  │       그 밖 · practice + vla_fallback_in_practice → 개입 vla_fallback 기록 → /arm_task PICK (계산 접근)
-                  └ 연습 + use_vla_approach=false → /arm_task PICK (계산 접근)
+                  │       그 밖 · eval   → 사이클 실패 (fail_stage Pick/APPROACH_PREGRASP) → Recover (멈춤 확인 뒤 HOME)
+                  │       그 밖 · practice + vla_fallback_in_practice → 개입 vla_fallback 기록 → [GRASP_LIFT] /arm_task PICK (계산 접근)
+                  └ 연습 + use_vla_approach=false → [GRASP_LIFT] /arm_task PICK (계산 접근)
 ```
 
-미션 정지·RECOVER 는 열린 창을 `/vla/enable(enable=false)` 로 닫는다. 열기 응답이 늦으면 닫기를 보내고, 늦게 열린 창도 닫는다.
+미션 정지·Recover 는 열린 창을 `/vla/enable(enable=false)` 로 닫는다. 열기 응답이 늦으면 닫기를 보내고, 늦게 열린 창도 닫는다.
 VLA 정책은 `pick_and_place` 단일 작업 — 무엇을 집을지는 VLM 선택과 pre-grasp 목표가 정한다. VLA 실행기·어댑터 실행은 `ros2/recycle_vla/README.md`.
 
 ### 회차 (run)
@@ -97,15 +133,15 @@ live_camera|sim_camera|recorded|test_input — `env`·`input_source` 를 비우�
 
 | 결과 | 언제 | 자율 성공에 넣나 |
 |---|---|---|
-| `success` | 더 찾을 대상이 없어 끝났고 (요청 대상 모두 수거·VERIFY 확인), 남긴 대상 0, 실패 사이클이 `success_allowed_retries` (기본 0) 이하, 관측 못 한 사이클 0 | 개입 0건일 때만 |
-| `fail` | 남긴 대상이 있음 (재시도 한도·갈 수 없음), 허용보다 많은 실패, 성공 0 에 실패만, 복구(RECOVER) 실패, 자율 동작 실패로 스스로 멈춤 (떨어뜨린 물품 다시 집기 실패·시간 초과, 대상 지정 수거에서 재관측 뒤 VLM 확인 불일치 — `fail_stage: REOBSERVE`) | 아니오 |
-| `unconfirmed` | 최종 관측을 못 해 완료를 판단할 수 없음 (VERIFY 프레임 부족·시간 초과). 다른 실패가 없을 때만 (mission_spec_v1 10절) | 아니오 |
+| `success` | 더 찾을 대상이 없어 끝났고 (요청 대상 모두 수거·Place/CONFIRM_IN_BIN 확인), 남긴 대상 0, 실패 사이클이 `success_allowed_retries` (기본 0) 이하, 관측 못 한 사이클 0 | 개입 0건일 때만 |
+| `fail` | 남긴 대상이 있음 (재시도 한도·갈 수 없음), 허용보다 많은 실패, 성공 0 에 실패만, 복구(Recover) 실패 (Mission `ERROR`), 자율 동작 실패로 스스로 멈춤 (대상 지정 수거에서 재관측 뒤 VLM 확인 불일치 — `fail_stage: Pick/CONFIRM_TARGET`) | 아니오 |
+| `unconfirmed` | 최종 관측을 못 해 완료를 판단할 수 없음 (Place/CONFIRM_IN_BIN 프레임 부족·시간 초과). 다른 실패가 없을 때만 (mission_spec_v1 10절) | 아니오 |
 | `no_target` | 요청 대상을 하나도 찾지 못하고 끝남 (성공·실패 사이클 0. 전부 수거에서 VLM 이 모두 "대상 아님" 으로 거른 경우 포함) | 아니오 |
 | `aborted` | 사람이 멈춤 (`/mission/stop`, 사람이 보낸 `/safety/estop`) 또는 노드 종료 (`reason: node_shutdown`) | 아니오 |
-| `hold` | VLM 이 대상 선택 단계에서 보류 (모호·부재·VLM 오류, 이동·팔 명령 미전송). `aborted` 와 별도. `/mission/status` state=`HOLD` | 아니오 (VLM 단위 시험에서는 모호·부재 정답 판정 근거) |
+| `hold` | VLM 이 대상 선택 단계에서 보류 (모호·부재·VLM 오류, 이동·팔 명령 미전송). `aborted` 와 별도. `/mission/status` state=`COMPLETE`, run_outcome=`hold` | 아니오 (VLM 단위 시험에서는 모호·부재 정답 판정 근거) |
 | `cycle_limit` | `max_cycles` 에 닿아 끝남 (남은 목표가 있을 수 있음). 남긴 목표가 있으면 `fail` | 아니오 |
 
-`fail_stage` 는 실패·중단·보류한 단계. 개입이 한 건이라도 있으면 `autonomous_success=false`.
+`fail_stage` 는 실패·중단·보류한 단계 (`"Task/ACTION"`, 예: `Search/SELECT_TARGET`). 개입이 한 건이라도 있으면 `autonomous_success=false`.
 노드가 Ctrl-C·SIGTERM 으로 끝나면 열린 회차를 `aborted` (`node_shutdown`) 로 닫는다. SIGKILL·전원 차단은
 `run_end` 가 남지 않으므로 `sim/summarize.py` 는 회차를 `run_start` 로 세고, `run_end` 가 없으면 `aborted` (사유 모름) 로 센다.
 (`/safety/estop` 은 지금 사람·say.py 만 보낸다. Safety Gate 의 자동 정지는 미션을 멈추지 않으므로 회차 결과에 들어가지 않는다.)
@@ -145,9 +181,9 @@ live_camera|sim_camera|recorded|test_input — `env`·`input_source` 를 비우�
 
 D435 시야(x ≥ 약 0.40 m)와 팔 도달 영역이 겹치지 않으므로 (tools/analysis/reach_fov.py):
 
-1. 탐색: 제자리 회전하며 `/recycle/objects` 수집 → 목표 선택
-2. 대기점: 물체 정면 `standoff_m` (기본 0.55 m) 에 정지
-3. 재관측: N 프레임 평균으로 odom 기준 위치 확정
-4. 최종 이동: 물체가 base_footprint 기준 `grasp_cell` (차체 옆, 클래스별 설정) 에 오도록 odom 으로만 이동
-5. 집기: arm_task PICK → 그리퍼 닫힌 값으로 빈손 판정
-6. 수거함 이동 → PLACE → 원래 자리를 다시 보고 물체가 사라졌는지 확인
+1. 탐색 (Search): 제자리 회전하며 `/recycle/objects` 수집 → 목표 선택
+2. 대기점 (PlanPath·TrackingPath OBJECT): 물체 정면 `standoff_m` (기본 0.55 m) 에 정지
+3. 재관측 (Pick/CONFIRM_TARGET): N 프레임 평균으로 odom 기준 위치 확정
+4. 최종 이동 (Pick/ALIGN_BASE): 물체가 base_footprint 기준 `grasp_cell` (차체 옆, 클래스별 설정) 에 오도록 odom 으로만 이동
+5. 집기 (Pick/GRASP_LIFT): arm_task PICK → 그리퍼 닫힌 값으로 빈손 판정
+6. 수거함 이동 (PlanPath·TrackingPath BIN) → 놓기 (Place) → 원래 자리를 다시 보고 물체가 사라졌는지 확인 (Place/CONFIRM_IN_BIN)

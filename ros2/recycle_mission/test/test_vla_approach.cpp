@@ -7,6 +7,7 @@
 #include <regex>
 #include <sstream>
 
+#include "recycle_mission/mission_logic.hpp"
 #include "recycle_mission/vla_approach_logic.hpp"
 
 using namespace recycle_mission;
@@ -323,6 +324,7 @@ TEST(VlaDecision, SettleNeedsFreshIdleStatusAndStillJoints)
 TEST(VlaDecision, ActionNames)
 {
   EXPECT_STREQ(to_string(ApproachAction::FALLBACK), "fallback");
-  EXPECT_STREQ(kVlaFailStage, "APPROACH_VLA");
+  EXPECT_STREQ(kVlaFailStage, "Pick/APPROACH_PREGRASP");
+  EXPECT_EQ(stage_name(Task::PICK, Action::APPROACH_PREGRASP), kVlaFailStage);  // 미션이 쓰는 이름과 같게
   EXPECT_STREQ(kVlaFallbackKind, "vla_fallback");
 }

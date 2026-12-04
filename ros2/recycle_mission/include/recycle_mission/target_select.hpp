@@ -2,7 +2,7 @@
 //   1) 아크릴 벽 반사 필터: 경기장 다각형 밖으로 margin 보다 멀리 · 깊이 없음 · (선택) 바닥 높이 아님 → 번호 상자 후보에서 뺀다
 //   2) 판단은 VLM 이 한다. 필터는 번호 상자를 그릴 후보만 줄이고, 탐지기 수는 보류 쪽으로만 쓴다
 //      (detector_guard · filter_conflict). 탐지기 수 때문에 이동하는 경우는 없다.
-//   3) VLM 답 → 행동 (GO = 그 후보로 진행 / HOLD = 이동·팔 차단 / NEXT_PLACE = 다른 받침대 관측 / DONE = 더 없음)
+//   3) VLM 답 → 행동 (GO = 그 후보로 진행 / HOLD = 이동·팔 차단 / DONE = 더 없음)
 // docs/mission_spec_v1.md 9절, project3overview ④. "답이 이상하니 그냥 간다" 는 없다.
 #pragma once
 
@@ -89,17 +89,13 @@ Verdict parse_verdict(const std::string & s);  // 모르는 값은 ERROR
 std::size_t count_requested(const std::vector<SelectCandidate> & kept, const std::vector<std::string> & requested);
 Verdict count_verdict(const std::vector<SelectCandidate> & kept, const std::vector<std::string> & requested);
 
-enum class SelectAction { GO, HOLD, NEXT_PLACE, DONE };
-const char * to_string(SelectAction a);  // go | hold | next_place | done
+enum class SelectAction { GO, HOLD, DONE };
+const char * to_string(SelectAction a);  // go | hold | done
 
 struct SelectContext
 {
-  // 이 회차에서 아직 대상을 수거(VERIFY 성공)한 적 없음. 이때의 부재는 항상 보류 (또는 아래 NEXT_PLACE)
+  // 이 회차에서 아직 대상을 수거(Place/CONFIRM_IN_BIN 성공)한 적 없음. 이때의 부재는 항상 보류
   bool first_selection = true;
-  bool more_places = false;      // stations: 아직 안 본 받침대가 있음
-  // 부재일 때 다른 받침대로 가도 되나: test_type 이 정확히 full 이고 stations 모드일 때만 (mission 이 정함).
-  // 그 밖 (unit_vlm*, 빈 값, 모르는 값) 은 그 자리에서 보류.
-  bool allow_next_place = false;
   bool detector_guard = true;    // VLM 이 select 해도 탐지기 수가 1 이 아니면 보류 (요청 종류가 있을 때만)
   std::string filter_conflict;   // 비어 있지 않으면 VLM 답과 관계없이 HOLD(filter_conflict)
 };
@@ -121,7 +117,7 @@ struct SelectDecision
 //   select: id 가 후보에 없음 → HOLD(invalid_id) / 요청 종류 아님 → HOLD(class_mismatch)
 //           / detector_guard 이고 요청 종류 수가 1 이 아님 → HOLD(detector_disagree) / 그 밖 → GO
 //   ambiguous → HOLD(ambiguous)
-//   absent: allow_next_place && more_places → NEXT_PLACE / first_selection → HOLD(absent) / 그 밖 → DONE
+//   absent: first_selection → HOLD(absent) / 그 밖 → DONE
 SelectDecision decide_select(const std::string & vlm_verdict, int selected_id,
   const std::vector<SelectCandidate> & kept, const std::vector<std::string> & requested, const SelectContext & ctx);
 // GO 인데 고른 번호가 영상에 그린 번호(marked_ids) 가 아니면 HOLD(invalid_id) — 모델이 본 적 없는 후보.

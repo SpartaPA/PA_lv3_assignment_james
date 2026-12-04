@@ -36,10 +36,10 @@ def end(rid, outcome, t_start, t_end, kind='eval', ivs=(), stage='', succeeded=N
             'interventions': list(ivs)}
 
 
-def cycle(rid, t0, t1, ok=True, attempt=1, fail_stage='PICK'):
+def cycle(rid, t0, t1, ok=True, attempt=1, fail_stage='Pick/GRASP_LIFT'):
     return {'type': 'cycle', 'run_id': rid, 'cycle': 1, 'class': 'can', 'attempt': attempt, 'start': t0, 'end': t1,
             'cycle_time_s': t1 - t0, 'result': 'success' if ok else 'fail', 'reason': '',
-            'stages': [{'name': 'NAV', 'result': 'ok'}, {'name': fail_stage, 'result': 'ok' if ok else 'fail'}]}
+            'stages': [{'name': 'TrackingPath', 'result': 'ok'}, {'name': fail_stage, 'result': 'ok' if ok else 'fail'}]}
 
 
 def write_run(root, rid, lines, extra=None):
@@ -51,7 +51,7 @@ def write_run(root, rid, lines, extra=None):
 
 
 IV = {'t': 150.0, 'wall': '2026-12-05T10:00:50+0900', 'kind': 'reposition_object', 'reason': '넘어진 캔 세움',
-      'state': 'NAV_TO_OBJECT'}
+      'state': 'TrackingPath/FOLLOW_PATH'}
 
 
 @pytest.fixture
@@ -61,13 +61,13 @@ def root(tmp_path):
     write_run(tmp_path, 'E2', [start('E2', t=200.0), {'type': 'intervention', 'run_id': 'E2', **IV},
                                cycle('E2', 205, 250), end('E2', 'success', 200, 260, ivs=[IV])])
     write_run(tmp_path, 'E3', [start('E3', t=300.0), cycle('E3', 305, 330, ok=False),
-                               end('E3', 'fail', 300, 340, stage='PICK')])
-    write_run(tmp_path, 'E4', [start('E4', t=400.0), dict(end('E4', 'aborted', 400, 430, stage='NAV_TO_BIN'),
+                               end('E3', 'fail', 300, 340, stage='Pick/GRASP_LIFT')])
+    write_run(tmp_path, 'E4', [start('E4', t=400.0), dict(end('E4', 'aborted', 400, 430, stage='TrackingPath/MONITOR'),
                                                           reason='node_shutdown')])
     write_run(tmp_path, 'E5', [start('E5', t=500.0), cycle('E5', 505, 525, ok=False)])  # SIGKILL: run_end 없음
     write_run(tmp_path, 'P1', [start('P1', kind='practice', t=600.0), end('P1', 'success', 600, 610, kind='practice')])
     write_run(tmp_path, 'U1', [start('U1', t=700.0, test_type='unit_vlm'),
-                               end('U1', 'hold', 700, 705, stage='VLM_SELECT', test_type='unit_vlm')],
+                               end('U1', 'hold', 700, 705, stage='Search/SELECT_TARGET', test_type='unit_vlm')],
               extra={'vlm_log.jsonl': [{'answer': 'can', 'accepted': True, 'vlm_verdict': 'ambiguous',
                                         'vlm_hold_reason': '캔이 두 개'}]})
     write_run(tmp_path, 'E1', [start('E1', t=100.0, received=98.0), cycle('E1', 105, 160),
@@ -216,8 +216,9 @@ def test_vlm_vla_counts(root):
 
 def test_fail_stage_breakdown(root):
     m = full(metrics.compute(str(root)))
-    assert m['fail_stages'] == {'fail @ PICK': 1, 'aborted @ NAV_TO_BIN': 1, 'aborted @ -': 1, 'success(개입) @ -': 1}
-    assert m['cycles']['fail_at_stage'] == {'PICK': 2}
+    assert m['fail_stages'] == {'fail @ Pick/GRASP_LIFT': 1, 'aborted @ TrackingPath/MONITOR': 1, 'aborted @ -': 1,
+                               'success(개입) @ -': 1}
+    assert m['cycles']['fail_at_stage'] == {'Pick/GRASP_LIFT': 2}
 
 
 def test_param_fingerprint(root, tmp_path):
@@ -274,7 +275,7 @@ def ev(t, channel, verdict):
 
 def folder_and_bag():
     lines = [start('A', t=100.0, received=99.0), cycle('A', 101, 150), end('A', 'success', 100, 160),
-             start('H', t=200.0), end('H', 'hold', 200, 205, stage='VLM_SELECT')]
+             start('H', t=200.0), end('H', 'hold', 200, 205, stage='Search/SELECT_TARGET')]
     folder = runrec.build_runs(lines)
     return lines, folder
 
@@ -295,7 +296,7 @@ def test_replay_all_match():
 def test_replay_detects_outcome_and_time_mismatch():
     lines, folder = folder_and_bag()
     bag_lines = [dict(x) for x in lines]
-    bag_lines[2] = end('A', 'fail', 100, 170, stage='PLACE')   # bag 에는 다른 결과·시각
+    bag_lines[2] = end('A', 'fail', 100, 170, stage='Place/CONFIRM_IN_BIN')   # bag 에는 다른 결과·시각
     bag = replay_check.runs_from_run_log(runlog(bag_lines), [])
     st = replay_check.runs_from_status([status('A', 100.0, True), status('A', 175.0, False, 'fail', iv=1)])
     rows = replay_check.compare(folder, bag, st, [])
@@ -328,6 +329,12 @@ def test_status_without_end_and_mid_run_start():
     assert st['A']['start'] is None and st['A']['end'] == 10 and st['A']['outcome'] == 'success'
     st = replay_check.runs_from_status([status('B', 1, True), status('B', 2, True, state='PICK')])
     assert st['B']['end'] is None and st['B']['states'] == ['NAV', 'PICK']
+    # 미션 3계층: RUN 중에는 Task 이름, 같은 Task 안 Action 변화는 한 번만, 끝나면 상위 상태
+    msgs = [dict(status('C', 1, True, state='RUN'), task='Search', action='DETECT_ITEMS'),
+            dict(status('C', 2, True, state='RUN'), task='Search', action='SELECT_TARGET'),
+            dict(status('C', 3, True, state='RUN'), task='PlanPath', action='SET_GOAL', path_goal='OBJECT'),
+            dict(status('C', 4, False, 'hold', state='COMPLETE'), task='', action='')]
+    assert replay_check.runs_from_status(msgs)['C']['states'] == ['Search', 'PlanPath', 'COMPLETE']
     assert replay_check.stamp_s({}) is None
 
 
@@ -443,7 +450,7 @@ def tw(t, vx):
 
 
 def hold_run():
-    return runrec.build_runs([start('H', t=200.0), end('H', 'hold', 200, 205, stage='VLM_SELECT')])[0]
+    return runrec.build_runs([start('H', t=200.0), end('H', 'hold', 200, 205, stage='Search/SELECT_TARGET')])[0]
 
 
 def test_hold_block_clean():
@@ -523,7 +530,7 @@ def test_check_without_vla_binary_warns(tmp_path):
 # ---------------- 시험 리뷰 지적 ----------------
 
 def test_hold_window_ends_at_next_run_start():
-    runs = runrec.build_runs([start('H', t=200.0), end('H', 'hold', 200, 205, stage='VLM_SELECT'),
+    runs = runrec.build_runs([start('H', t=200.0), end('H', 'hold', 200, 205, stage='Search/SELECT_TARGET'),
                               start('N', t=207.0), end('N', 'success', 207, 260)])
     assert replay_check.hold_window(runs[0], runs, 5.0) == (205.0, 207.0)   # 다음 회차 시작이 먼저
     assert replay_check.hold_window(runs[0], runs[:1], 5.0) == (205.0, 210.0)

@@ -90,7 +90,7 @@ def write_arena_params(a, path):
     regions = [f'{st["name"]}:stand:{st["xy"][0]:.4f},{st["xy"][1]:.4f},{st["yaw_deg"]},{sh},{sh},{sz}'
                for st in a['stands']]
     # 수거함은 벽(높이 0.16 m) 에서 BIN_MARGIN 안쪽만 본다. 벽 안쪽 면에 딱 맞추면 위치 추정 오차 몇 cm 로
-    # 벽 점이 영역에 들어와 빈 수거함을 "물체 있음" 으로 봤다 (Isaac VERIFY 오탐).
+    # 벽 점이 영역에 들어와 빈 수거함을 "물체 있음" 으로 봤다 (Isaac 수거 확인 Place/CONFIRM_IN_BIN 오탐).
     m = b['wall'] + BIN_MARGIN
     regions += [f'{bn["name"]}:bin:{bn["xy"][0]:.4f},{bn["xy"][1]:.4f},0,{b["depth"] / 2 - m:.4f},'
                 f'{b["width"] / 2 - m:.4f},{b["wall"]}' for bn in a['bins']]

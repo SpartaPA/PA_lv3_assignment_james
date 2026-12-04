@@ -1,14 +1,15 @@
 // mission_manager 노드 시험 (같은 프로세스, 가짜 서비스·액션 서버): VLM 이 보류하면
-//   - /mission/status 가 HOLD · run_outcome hold 가 되고
+//   - /mission/status 가 COMPLETE · run_outcome hold 가 되고 (그 전에 RUN 의 PreSearch → Search/SELECT_TARGET 을 지남)
 //   - 그 뒤 Nav2 목표 · /arm_task 목표 · 0 아닌 /cmd_vel 이 하나도 나가지 않는다.
 // 평가 회차에서 반사 필터를 끄면 시작을 거부하는지도 본다.
-// mission_manager.cpp 를 main 이름만 바꿔 (-Dmain=mission_manager_main) 그대로 넣었다. 실물·시뮬레이션은 아님.
+// 노드는 실행 파일과 같은 라이브러리 (mission_node). 실물·시뮬레이션은 아님.
 #include <gtest/gtest.h>
 
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <set>
 #include <string>
 #include <thread>
 #include <unistd.h>
@@ -26,9 +27,7 @@
 #include "recycle_interfaces/msg/mission_status.hpp"
 #include "recycle_interfaces/srv/select_target.hpp"
 
-#define main mission_manager_main
-#include "../src/mission_manager.cpp"
-#undef main
+#include "mission_manager.hpp"
 
 using namespace std::chrono_literals;
 using ArmTaskT = recycle_interfaces::action::ArmTask;
@@ -79,7 +78,10 @@ protected:
     status_sub_ = fake_->create_subscription<recycle_interfaces::msg::MissionStatus>("/mission/status", 10,
         [this](recycle_interfaces::msg::MissionStatus::ConstSharedPtr m) {
           last_status_ = *m;
-          if (m->state == "HOLD") {
+          if (m->state == "RUN") {
+            seen_.insert(m->task + "/" + m->action);
+          }
+          if (m->state == "COMPLETE" && m->run_outcome == "hold") {
             held_ = true;
           }
         });
@@ -181,6 +183,7 @@ protected:
   rclcpp::Service<SelectTargetT>::SharedPtr vlm_srv_;
   rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr start_client_;
   recycle_interfaces::msg::MissionStatus last_status_;
+  std::set<std::string> seen_;  // RUN 중 받은 "task/action"
   std::atomic<bool> held_{false};
   int cmd_after_hold_ = 0, arm_goals_ = 0, nav_goals_ = 0, vlm_calls_ = 0;
 };
@@ -197,10 +200,20 @@ TEST_F(MissionHold, AmbiguousHoldsAndBlocksNavArmAndWheels)
   while (!held_ && std::chrono::steady_clock::now() < until) {
     spin_for(100ms);
   }
-  ASSERT_TRUE(held_) << "HOLD 가 안 됨. 마지막 상태: " << last_status_.state << " / " << last_status_.message;
+  ASSERT_TRUE(held_) << "COMPLETE(hold) 가 안 됨. 마지막 상태: " << last_status_.state << " / " << last_status_.message;
   EXPECT_EQ(vlm_calls_, 1);
+  // 3계층 상태: PreSearch(STORE_BIN_POSES) → Search(DETECT_ITEMS → … → SELECT_TARGET)
+  EXPECT_TRUE(seen_.count("PreSearch/STORE_BIN_POSES")) << seen_.size();
+  EXPECT_TRUE(seen_.count("Search/DETECT_ITEMS"));
+  EXPECT_TRUE(seen_.count("Search/SELECT_TARGET"));
+  for (const auto & t : seen_) {  // 보류 전에 이동·팔 Task 로 가지 않았다
+    EXPECT_TRUE(t.rfind("PreSearch/", 0) == 0 || t.rfind("Search/", 0) == 0) << t;
+  }
   spin_for(2000ms);  // 보류 뒤에도 계속 관측·odom 이 들어온다
-  EXPECT_EQ(last_status_.state, "HOLD");
+  EXPECT_EQ(last_status_.state, "COMPLETE");
+  EXPECT_EQ(last_status_.task, "");
+  EXPECT_EQ(last_status_.action, "");
+  EXPECT_EQ(last_status_.path_goal, "");
   EXPECT_EQ(last_status_.run_outcome, "hold");
   EXPECT_FALSE(last_status_.run_active);
   EXPECT_NE(last_status_.message.find("ambiguous"), std::string::npos) << last_status_.message;

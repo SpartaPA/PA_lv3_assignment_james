@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 운반 중 떨어뜨림 → 감지 → 바닥에서 다시 찾기·집기 → 수거함 흐름을 Isaac 에서 확인한다.
+# 운반 중 떨어뜨림 → 감지 (TrackingPath/MONITOR 실패) → Recover → 다시 Search 흐름을 Isaac 에서 확인한다.
+# (받침대 모드의 바닥 재탐색은 삭제됨 — 떨어진 물품은 다음 Search 가 바닥에서 다시 찾는다)
 # 이 스크립트는 지시를 보내지 않는다. 지시는 사람이 명령 창에 말로 (VLM 이 해석한 작업만 미션이 수행).
 #   1) TRUTH_HZ=10 sim/console.sh          # Isaac 창 + 명령 창 (VLM 은 sim.env VLM_MODEL)
 #   2) 다른 터미널: sim/drop_test.sh        # 운반이 시작되면 2 s 뒤 일부러 떨어뜨리고 결과까지 보여 줌
@@ -41,12 +42,14 @@ T0=$(date +%s)
 elapsed() { echo $(( $(date +%s) - T0 )); }
 
 if [ "$DROP" = 1 ]; then
-  log "명령 창에서 수거를 지시하세요. 물품을 들고 운반(TO_BIN)을 시작할 때까지 기다림..."
+  log "명령 창에서 수거를 지시하세요. 물품을 들고 수거함으로 운반(TrackingPath, path_goal BIN)을 시작할 때까지 기다림..."
   while :; do
     [ "$(elapsed)" -gt "$TIMEOUT" ] && { log "시간 초과 (운반까지 가지 못함)"; break; }
     st=$(field /mission/status state)
+    [ "$st" = RUN ] && [ "$(field /mission/status task)" = TrackingPath ] \
+      && [ "$(field /mission/status path_goal)" = BIN ] && st=CARRY_TO_BIN
     case "$st" in
-      TO_BIN)
+      CARRY_TO_BIN)
         if [ "$(field /manipulation/holding data)" = True ]; then
           log "운반 중 (holding true). ${AFTER} s 뒤 그리퍼를 열었다 닫아 떨어뜨림"
           sleep "$AFTER"
@@ -59,7 +62,7 @@ if [ "$DROP" = 1 ]; then
             | grep -E 'accepted|rejected|status' | tail -1
           break
         fi ;;
-      IDLE|DONE)
+      IDLE|COMPLETE|ERROR)
         # 지시 전 대기(IDLE)는 계속 기다리고, 미션이 한 번 돌았다가 끝났으면 멈춘다
         if [ "${ran:-0}" = 1 ]; then log "운반 전에 미션이 끝남 ($st)"; break; fi ;;
       *) ran=1 ;;
@@ -68,7 +71,7 @@ if [ "$DROP" = 1 ]; then
   done
 fi
 
-log "미션 진행 (떨어뜨림·바닥·상태 전환만, 끝나면 멈춤):"
+log "미션 진행 (떨어뜨림·상태 전환만, 끝나면 멈춤):"
 seen=$START_LINES
 while :; do
   lines=$(ros_cat mission.log | tail -n +"$((seen + 1))")
@@ -78,7 +81,7 @@ while :; do
       | sed -E 's/^\[([A-Z]+)\] \[[0-9.]+\] \[mission_manager\]: /  [\1] /'
   fi
   st=$(field /mission/status state)
-  if [ "$st" = IDLE ] || [ "$st" = DONE ]; then
+  if [ "$st" = IDLE ] || [ "$st" = COMPLETE ] || [ "$st" = ERROR ]; then
     [ "${ran:-0}" = 1 ] && break
   else
     ran=1
@@ -87,7 +90,7 @@ while :; do
   sleep 2
 done
 
-log "결과: $(field /mission/status state) — $(field /mission/status message)"
+log "결과: $(field /mission/status state) ($(field /mission/status run_outcome)) — $(field /mission/status message)"
 log "물품 실제 위치 (truth.jsonl 마지막 줄, map 기준 x y z):"
 ros_cat truth.jsonl | tail -1 | python3 -c '
 import json, sys

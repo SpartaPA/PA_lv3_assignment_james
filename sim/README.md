@@ -59,7 +59,7 @@ VLM 없이 해석만 시험: `sim/say.sh --dry-run "페트병 수거해줘"` (Ol
 
 ### 미션에서 VLA 접근
 
-PICK 직전에 미션이 VLA 접근 창을 열게 하려면 (docs/mission_spec_v1.md §8-1):
+팔 PICK 직전 (`Pick/APPROACH_PREGRASP`) 에 미션이 VLA 접근 창을 열게 하려면 (docs/mission_spec_v1.md §8-1):
 
 ```bash
 VLA_APPROACH=1 sim/console.sh    # 1) 연습 회차도 VLA 접근 (평가 회차는 VLA_APPROACH 없이도 항상 VLA)
@@ -68,7 +68,7 @@ sim/vla.sh --serve               # 2) 다른 터미널, "준비됨" 이 뜬 뒤.
 ```
 
 - 연습 회차에서 VLA 가 실패해도 계산 접근으로 이어 보려면 `ros2 param set /mission_manager vla_fallback_in_practice true`
-  (개입 `vla_fallback` 으로 기록 → 자율 성공 아님). 평가 회차(`:평가`)는 대신하지 않고 사이클 실패 (`APPROACH_VLA`).
+  (개입 `vla_fallback` 으로 기록 → 자율 성공 아님). 평가 회차(`:평가`)는 대신하지 않고 사이클 실패 (`Pick/APPROACH_PREGRASP`).
 - 평가 회차(`:평가`)는 `VLA_APPROACH` 와 상관없이 VLA 접근을 쓴다. `sim/vla.sh --serve` 가 떠 있지 않으면 회차 시작이 거부된다.
 - 창이 닫히면 팔이 멈춘 것을 확인한 뒤(Gate `arm_busy`·관절 속도) 다음 팔 명령을 보낸다. timeout 이면 팔을 관측 자세로 되돌린 뒤 한 번 더.
 - GPU 8 GB: vla.sh 가 Ollama 모델을 내리지만 VLM 질문(명령 해석·대상 확인) 때 다시 올라와 VLA 와 겹칠 수 있다 (시험 안 해 봄).

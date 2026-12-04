@@ -14,7 +14,7 @@ namespace recycle_mission
 // 회차 결과 (docs/mission_spec_v1 10절). 전체 공정 자율 성공률의 분자는 SUCCESS 이면서 개입이 없는 회차만.
 //   SUCCESS     = 요청 대상을 모두 수거하고 새 관측으로 확인, 허용 재시도를 넘는 실패 없음
 //   FAIL        = 자율 동작이 실패해 끝남 (남긴 대상, 재시도 초과, 복구 실패, 떨어뜨린 물품 다시 집기 실패 등)
-//   UNCONFIRMED = 최종 관측을 못 해 (VERIFY 프레임 부족·시간 초과) 완료를 판단할 수 없음
+//   UNCONFIRMED = 최종 관측을 못 해 (Place/CONFIRM_IN_BIN 프레임 부족·시간 초과) 완료를 판단할 수 없음
 //   NO_TARGET   = 요청 대상을 하나도 찾지 못하고 끝남 (실패한 사이클도 없음)
 //   ABORTED     = 사람이 멈춤 (/mission/stop, 사람이 보낸 /safety/estop) 또는 노드 종료
 //   HOLD        = VLM 이 대상 선택 단계에서 보류 (모호·부재, 후속 동작 차단). VLM SelectTarget 이 쓴다
@@ -25,7 +25,7 @@ const char * to_string(Outcome o);
 // 회차가 어떻게 끝났는지 (mission_manager 의 종료 지점)
 enum class RunEnd
 {
-  DONE,            // 더 할 목표 없음 (SEARCH 가 목표를 못 찾음)
+  DONE,            // 더 할 목표 없음 (Search 가 목표를 못 찾음)
   CYCLE_LIMIT,     // max_cycles 에 닿아 끝남
   ABORTED,         // 사람이 멈춤 (/mission/stop, /safety/estop) 또는 노드 종료
   HELD,            // VLM 이 대상 선택에서 보류 (모호·부재) — VLM SelectTarget 용
@@ -36,9 +36,9 @@ enum class RunEnd
 // 회차 동안의 사이클 집계
 struct RunTally
 {
-  unsigned succeeded = 0;    // VERIFY 까지 확인한 사이클
+  unsigned succeeded = 0;    // CONFIRM_IN_BIN 까지 확인한 사이클
   unsigned failed = 0;       // 실패한 사이클 (unconfirmed 포함)
-  unsigned unconfirmed = 0;  // 그중 VERIFY 에서 관측을 못 해 실패한 사이클
+  unsigned unconfirmed = 0;  // 그중 CONFIRM_IN_BIN 에서 관측을 못 해 실패한 사이클
   unsigned remaining = 0;    // 재시도 한도·갈 수 없음으로 수거하지 못하고 남긴 대상 수
   unsigned allowed_retries = 0;  // 성공으로 인정하는 실패 사이클 수 (미션 명세서의 허용 재시도. 기본 0)
 };

@@ -182,30 +182,6 @@ void RetryBook::exclude(const std::string & cls, const Vec2 & p)
   entries_.push_back({cls, p, kExcluded});
 }
 
-double path_length(const std::vector<Vec2> & pts)
-{
-  double len = 0.0;
-  for (std::size_t i = 1; i < pts.size(); ++i) {
-    len += distance(pts[i - 1], pts[i]);
-  }
-  return len;
-}
-
-std::optional<std::size_t> nearest_station(
-  const std::vector<std::optional<double>> & path_len, const std::vector<double> & straight)
-{
-  std::optional<std::size_t> by_path, by_line;
-  for (std::size_t i = 0; i < straight.size(); ++i) {
-    if (i < path_len.size() && path_len[i] && (!by_path || *path_len[i] < *path_len[*by_path])) {
-      by_path = i;
-    }
-    if (!by_line || straight[i] < straight[*by_line]) {
-      by_line = i;
-    }
-  }
-  return by_path ? by_path : by_line;
-}
-
 bool vlm_allows(bool accepted, const std::string & answer, const std::string & cls,
   const std::vector<std::string> & only)
 {
@@ -354,125 +330,150 @@ double sector_min_range(
   return best;
 }
 
-// ---------- 상태 ----------
-const char * to_string(State s)
+// ---------- 미션 3계층 ----------
+const char * to_string(Mission m)
 {
-  switch (s) {
-    case State::IDLE: return "IDLE";
-    case State::SEARCH: return "SEARCH";
-    case State::STANDOFF: return "STANDOFF";
-    case State::REOBSERVE: return "REOBSERVE";
-    case State::FINAL_MOVE: return "FINAL_MOVE";
-    case State::PICK: return "PICK";
-    case State::TO_BIN: return "TO_BIN";
-    case State::PLACE: return "PLACE";
-    case State::VERIFY: return "VERIFY";
-    case State::RECOVER: return "RECOVER";
-    case State::DONE: return "DONE";
-    case State::CONFIG_ERROR: return "CONFIG_ERROR";
+  switch (m) {
+    case Mission::IDLE: return "IDLE";
+    case Mission::RUN: return "RUN";
+    case Mission::COMPLETE: return "COMPLETE";
+    case Mission::ERROR: return "ERROR";
   }
   return "?";
 }
 
-std::optional<StationGrasp> station_grasp_pose(
-  const Vec2 & item, const Vec2 & stand, double heading, double stand_half, double wheel_clear,
-  double y_min, double y_reach, double depth, double grasp_x, std::string * why)
+const char * to_string(MissionResult r)
 {
-  const double c = std::cos(heading), s = std::sin(heading);
-  const Vec2 left{-s, c};
-  const double toward_robot = -((item.x - stand.x) * left.x + (item.y - stand.y) * left.y);
-  const double y = std::max(y_min, wheel_clear + stand_half - toward_robot);
-  if (y + depth > y_reach) {
-    if (why) {
-      char buf[128];
-      std::snprintf(buf, sizeof(buf), "물체가 받침대 안쪽 깊이 있어 팔이 닿지 않음 (EE y %.3f > %.3f)", y + depth, y_reach);
-      *why = buf;
+  switch (r) {
+    case MissionResult::NONE: return "";
+    case MissionResult::SUCCESS: return "success";
+    case MissionResult::NO_TARGET: return "no_target";
+    case MissionResult::CYCLE_LIMIT: return "cycle_limit";
+    case MissionResult::HOLD: return "hold";
+  }
+  return "";
+}
+
+const char * to_string(Task t)
+{
+  switch (t) {
+    case Task::PRE_SEARCH: return "PreSearch";
+    case Task::SEARCH: return "Search";
+    case Task::PLAN_PATH: return "PlanPath";
+    case Task::TRACKING_PATH: return "TrackingPath";
+    case Task::PICK: return "Pick";
+    case Task::PLACE: return "Place";
+    case Task::RECOVER: return "Recover";
+  }
+  return "?";
+}
+
+const char * to_string(Action a)
+{
+  switch (a) {
+    case Action::NONE: return "";
+    case Action::OBSERVE_POSE: return "OBSERVE_POSE";
+    case Action::FIND_BINS: return "FIND_BINS";
+    case Action::STORE_BIN_POSES: return "STORE_BIN_POSES";
+    case Action::DETECT_ITEMS: return "DETECT_ITEMS";
+    case Action::ESTIMATE_POSE: return "ESTIMATE_POSE";
+    case Action::SELECT_TARGET: return "SELECT_TARGET";
+    case Action::SET_GOAL: return "SET_GOAL";
+    case Action::COMPUTE_PATH: return "COMPUTE_PATH";
+    case Action::FOLLOW_PATH: return "FOLLOW_PATH";
+    case Action::MONITOR: return "MONITOR";
+    case Action::ARRIVE_CHECK: return "ARRIVE_CHECK";
+    case Action::CONFIRM_TARGET: return "CONFIRM_TARGET";
+    case Action::ALIGN_BASE: return "ALIGN_BASE";
+    case Action::APPROACH_PREGRASP: return "APPROACH_PREGRASP";
+    case Action::GRASP_LIFT: return "GRASP_LIFT";
+    case Action::MOVE_TO_PLACE: return "MOVE_TO_PLACE";
+    case Action::OPEN_GRIPPER: return "OPEN_GRIPPER";
+    case Action::RETRACT_ARM: return "RETRACT_ARM";
+    case Action::CONFIRM_IN_BIN: return "CONFIRM_IN_BIN";
+    case Action::CLASSIFY_FAILURE: return "CLASSIFY_FAILURE";
+    case Action::SAFE_ARM: return "SAFE_ARM";
+    case Action::SELECT_RETRY: return "SELECT_RETRY";
+  }
+  return "";
+}
+
+const char * to_string(PathGoal g)
+{
+  switch (g) {
+    case PathGoal::NONE: return "";
+    case PathGoal::OBJECT: return "OBJECT";
+    case PathGoal::BIN: return "BIN";
+  }
+  return "";
+}
+
+std::string stage_name(Task t, Action a)
+{
+  const std::string act = to_string(a);
+  return act.empty() ? std::string(to_string(t)) : std::string(to_string(t)) + "/" + act;
+}
+
+TaskNext next_task(const TaskEnd & e)
+{
+  TaskNext n;
+  auto run = [&n](Task t, PathGoal g = PathGoal::NONE) {
+      n.mission = Mission::RUN;
+      n.task = t;
+      n.goal = g;
+      return n;
+    };
+  auto complete = [&n](MissionResult r) {
+      n.mission = Mission::COMPLETE;
+      n.result = r;
+      return n;
+    };
+  if (e.task == Task::SEARCH && e.hold) {
+    return complete(MissionResult::HOLD);
+  }
+  if (e.task == Task::RECOVER) {
+    if (!e.ok) {
+      n.mission = Mission::ERROR;  // 팔을 안전 자세로 못 둠 → 사람 확인
+      return n;
     }
-    return std::nullopt;
+    return e.cycle_limit ? complete(MissionResult::CYCLE_LIMIT) : run(Task::SEARCH);
   }
-  StationGrasp g;
-  g.y = y;
-  g.robot = Pose2d{item.x - (c * grasp_x - s * y), item.y - (s * grasp_x + c * y), heading};
-  return g;
+  if (!e.ok) {
+    return run(Task::RECOVER);
+  }
+  switch (e.task) {
+    case Task::PRE_SEARCH: return run(Task::SEARCH);
+    case Task::SEARCH:
+      if (!e.target_found) {
+        return complete(e.collected ? MissionResult::SUCCESS : MissionResult::NO_TARGET);
+      }
+      return run(Task::PLAN_PATH, PathGoal::OBJECT);
+    case Task::PLAN_PATH:
+      return e.goal == PathGoal::NONE ? run(Task::RECOVER) : run(Task::TRACKING_PATH, e.goal);
+    case Task::TRACKING_PATH:
+      if (e.goal == PathGoal::OBJECT) {
+        return run(Task::PICK);
+      }
+      return e.goal == PathGoal::BIN ? run(Task::PLACE) : run(Task::RECOVER);
+    case Task::PICK: return run(Task::PLAN_PATH, PathGoal::BIN);
+    case Task::PLACE: return e.cycle_limit ? complete(MissionResult::CYCLE_LIMIT) : run(Task::SEARCH);
+    case Task::RECOVER: break;  // 위에서 처리
+  }
+  return run(Task::RECOVER);
 }
 
-std::vector<Pose2d> floor_grasp_poses(const Vec2 & center, double axis_yaw, const Vec2 & cell, double joint1_x)
+bool can_start(Mission m, bool config_error)
 {
-  const double phi = std::atan2(cell.y, cell.x - joint1_x);  // base 에서 본 팔 방향
-  std::vector<Pose2d> out;
-  for (const double th0 : {axis_yaw - phi, axis_yaw + M_PI - phi}) {
-    const double th = wrap_angle(th0);
-    const double c = std::cos(th), s = std::sin(th);
-    out.push_back({center.x - (c * cell.x - s * cell.y), center.y - (s * cell.x + c * cell.y), th});
+  switch (m) {
+    case Mission::IDLE:
+    case Mission::COMPLETE:
+      return true;
+    case Mission::ERROR:
+      return !config_error;
+    case Mission::RUN:
+      return false;
   }
-  return out;
-}
-
-std::vector<Pose2d> observe_poses_around(const Vec2 & target, double dist, int n, const Pose2d & robot)
-{
-  std::vector<Pose2d> out;
-  const double start = std::atan2(robot.y - target.y, robot.x - target.x);  // 로봇 쪽부터
-  for (int k = 0; k < n; ++k) {
-    const double a = start + 2.0 * M_PI * k / std::max(1, n);
-    const Vec2 p{target.x + dist * std::cos(a), target.y + dist * std::sin(a)};
-    out.push_back({p.x, p.y, wrap_angle(a + M_PI)});
-  }
-  return out;
-}
-
-std::optional<double> axis_mean(const std::vector<double> & yaws)
-{
-  if (yaws.empty()) {
-    return std::nullopt;
-  }
-  double c = 0.0, s = 0.0;
-  for (const double y : yaws) {
-    c += std::cos(2.0 * y);
-    s += std::sin(2.0 * y);
-  }
-  double a = 0.5 * std::atan2(s, c);
-  if (a >= M_PI / 2) {
-    a -= M_PI;
-  }
-  return a;
-}
-
-double axis_consistency(const std::vector<double> & yaws)
-{
-  if (yaws.empty()) {
-    return 0.0;
-  }
-  double c = 0.0, s = 0.0;
-  for (const double y : yaws) {
-    c += std::cos(2.0 * y);
-    s += std::sin(2.0 * y);
-  }
-  return std::hypot(c, s) / static_cast<double>(yaws.size());
-}
-
-State next_state(State s, bool ok, bool target_found, bool cycle_limit_reached)
-{
-  switch (s) {
-    case State::IDLE: return ok ? State::SEARCH : State::IDLE;
-    case State::DONE: return ok ? State::SEARCH : State::DONE;
-    case State::CONFIG_ERROR: return State::CONFIG_ERROR;
-    case State::RECOVER: return ok ? (cycle_limit_reached ? State::DONE : State::SEARCH) : State::IDLE;
-    default: break;
-  }
-  if (!ok) {
-    return State::RECOVER;
-  }
-  switch (s) {
-    case State::SEARCH: return target_found ? State::STANDOFF : State::DONE;
-    case State::STANDOFF: return State::REOBSERVE;
-    case State::REOBSERVE: return State::FINAL_MOVE;
-    case State::FINAL_MOVE: return State::PICK;
-    case State::PICK: return State::TO_BIN;
-    case State::TO_BIN: return State::PLACE;
-    case State::PLACE: return State::VERIFY;
-    case State::VERIFY: return cycle_limit_reached ? State::DONE : State::SEARCH;
-    default: return State::RECOVER;
-  }
+  return false;
 }
 
 }  // namespace recycle_mission
