@@ -35,6 +35,7 @@ FIELDS = [
     (6, 1, 'Firmware Version', 'info', False, None),
     (8, 1, 'Baud Rate', 'info', False, lambda v: BAUD.get(v, v)),
     (12, 1, 'Secondary ID', 'info', False, None),
+    (13, 1, 'Protocol Type', 'info', False, None),
     (9, 1, 'Return Delay Time', 'eeprom', False, lambda v: f'{v * 2} us'),
     (10, 1, 'Drive Mode', 'eeprom', False,
      lambda v: f"0x{v:02x} ({'역방향' if v & 1 else '정방향'}, {'시간' if v & 4 else '속도'}기준 프로파일)"),
@@ -49,6 +50,9 @@ FIELDS = [
     (44, 4, 'Velocity Limit', 'eeprom', False, lambda v: f'{v * 0.229 * 0.10472:.2f} rad/s'),
     (48, 4, 'Max Position Limit', 'eeprom', False, lambda v: f'{(v - 2048) * 0.088:.1f} deg'),
     (52, 4, 'Min Position Limit', 'eeprom', False, lambda v: f'{(v - 2048) * 0.088:.1f} deg'),
+    (60, 1, 'Startup Configuration', 'eeprom', False,  # 펌웨어 v46+: bit0 켜질 때 토크 ON, bit1 RAM 백업값 복원
+     lambda v: f"0x{v:02x} (토크ON {'예' if v & 1 else '아니오'}, RAM복원 {'예' if v & 2 else '아니오'})"),
+    (62, 1, 'PWM Slope', 'eeprom', False, None),
     (63, 1, 'Shutdown', 'eeprom', False, lambda v: f'0x{v:02x}'),
     (68, 1, 'Status Return Level', 'ram', False, None),
     (76, 2, 'Velocity I Gain', 'ram', False, None),
