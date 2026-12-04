@@ -5,14 +5,14 @@
   source /opt/ros/lyrical/setup.bash && source <team ws>/install/setup.bash
   export ROS_DOMAIN_ID=22 ROS_STATIC_PEERS=<Pi IP>
   python3 act_runner.py --command "캔을 집어" --ckpt <pretrained_model> --gripper-closed 0.105            # dry run
-  python3 act_runner.py --command "캔을 집어" --ckpt <pretrained_model> --gripper-closed 0.105 --execute  # moves
+  python3 act_runner.py --command "캔을 집어" --ckpt <pretrained_model> --execute  # moves
 
 Processes: this ROS node (system python) + lens_server.py (Lens-0 venv) + act_server.py (act_test venv).
 Arm commands go through the Safety Gate topic /arm_controller/joint_trajectory (bringup with the
 no-collision Gate config, because the demos start from the folded rest pose).
 Loop: newest wrist jpeg + joint_states -> ACT chunk (20 x joint1..4) -> first --exec-steps points sent as one
 trajectory (slowed by --speed, every segment <= --vmax) -> wait -> repeat, until the chunk barely moves
-(--converge-tol, twice) or --max-cycles. Then gripper close (closed + 0.004) and optional lift.
+(--converge-tol, twice) or --max-cycles. Then gripper close and optional lift.
 """
 import argparse
 import os
@@ -25,6 +25,8 @@ import time
 from pathlib import Path
 
 import numpy as np
+
+from replay_episode import resolve_gripper_calibration
 
 HERE = Path(__file__).resolve().parent
 ACT_PY = os.environ.get("ACT_PY", os.path.expanduser("~/waffle_ex/act_test/.venv/bin/python"))
@@ -106,7 +108,10 @@ def main():
     ap.add_argument("--ckpt", default=os.environ.get("ACT_CKPT"), required=not os.environ.get("ACT_CKPT"),
                     help=".../pretrained_model (default: $ACT_CKPT)")
     ap.add_argument("--execute", action="store_true")
-    ap.add_argument("--gripper-closed", type=float, help="gripper value closed by hand this session")
+    ap.add_argument("--gripper-closed", type=float,
+                    help="closed raw value for this session (default: /gripper_calib)")
+    ap.add_argument("--gripper-open-sign", type=int, choices=[1, -1], metavar="{+1,-1}",
+                    help="opening direction override (default: /gripper_calib)")
     ap.add_argument("--open-span", type=float, default=0.026)
     ap.add_argument("--no-aim", action="store_true", help="skip turning joint1 toward the Lens-0 target first")
     ap.add_argument("--no-lens", action="store_true", help="skip Lens-0 (ACT only)")
@@ -131,8 +136,6 @@ def main():
     cls = a.cls or infer_class(a.command)
     if cls is None:
         ap.error("could not tell can/pet/carton from --command; add --class")
-    if a.execute and a.gripper_closed is None:
-        ap.error("--execute needs --gripper-closed (read it with the gripper closed by hand)")
 
     import rclpy
     from rclpy.qos import qos_profile_sensor_data
@@ -230,6 +233,12 @@ def main():
     lens = act = None
     status = "ERROR"
     try:
+        if a.execute:
+            try:
+                a.gripper_closed, a.gripper_open_sign = resolve_gripper_calibration(
+                    node, a.gripper_closed, a.gripper_open_sign)
+            except ValueError as exc:
+                ap.error(str(exc))
         spin(1.0)
         img, js = fresh_frame(0.0, timeout=8.0)
         if img is None:
@@ -282,7 +291,7 @@ def main():
 
         # 3) open the gripper
         if a.execute:
-            gripper(a.gripper_closed - a.open_span, "open")
+            gripper(a.gripper_closed + a.gripper_open_sign * a.open_span, "open")
 
         # 4) ACT loop
         env = env_vector(cls)
@@ -346,8 +355,8 @@ def main():
 
         # 5) close the gripper (current-limited; stops on the object)
         if a.execute:
-            got = gripper(a.gripper_closed + 0.004, "close")
-            holding = got is not None and got < a.gripper_closed - 0.004
+            got = gripper(a.gripper_closed - a.gripper_open_sign * 0.004, "close")
+            holding = got is not None and a.gripper_open_sign * (got - a.gripper_closed) > 0.004
             print("HOLDING object" if holding else "EMPTY (gripper reached closed)")
             status = "DONE(holding)" if holding else "DONE(empty)"
             if a.lift > 0:

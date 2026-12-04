@@ -1,0 +1,10 @@
+# lens 로봇 실측·결정 값, 근거 tools/act_pick/docs/urdf_issues.md
+joint1_lower: -1.570796
+joint1_upper: 1.570796
+joint2_lower: -2.95
+joint2_upper: 1.570796
+joint3_lower: -1.75
+joint3_upper: 1.382301
+gripper_lower: -0.10
+gripper_upper: 0.15
+gripper_goal_current: 120

@@ -1,6 +1,9 @@
 <?xml version="1.0"?>
 <!-- recycle_bot: TurtleBot3 Waffle Pi + OpenManipulator-X, 손목 D435 -->
 <robot name="recycle_bot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="joint_limits" default="$(find recycle_description)/config/joint_limits/team.yaml"/>
+  <xacro:property name="joint_limits_path" value="$(arg joint_limits)"/>
+  <xacro:property name="joint_limits" value="${xacro.load_yaml(joint_limits_path)}"/>
   <xacro:arg name="prefix" default="" />
   <xacro:arg name="use_sim" default="false" />
 
@@ -65,11 +68,11 @@
   <xacro:property name="joint4_lower"
     value="${-1.30 if '$(arg wrist_d435)'.lower() in ('true', '1') else -pi*0.57}"/>
 
-  <xacro:open_manipulator_x prefix="$(arg prefix)" joint4_lower="${joint4_lower}"
+  <xacro:open_manipulator_x joint_limits="${joint_limits}" prefix="$(arg prefix)" joint4_lower="${joint4_lower}"
     gripper_linkage="${'$(arg gripper_linkage)' == 'true' and '$(arg use_sim)' != 'true'}" />
 
   <xacro:recycle_bot_system
-    name="RecycleSystem" prefix="$(arg prefix)" use_sim="$(arg use_sim)" joint4_lower="${joint4_lower}"
+    name="RecycleSystem" joint_limits="${joint_limits}" prefix="$(arg prefix)" use_sim="$(arg use_sim)" joint4_lower="${joint4_lower}"
     use_fake_hardware="$(arg use_fake_hardware)"
     fake_sensor_commands="$(arg fake_sensor_commands)"/>
 

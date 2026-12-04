@@ -1,0 +1,9 @@
+joint1_lower: -2.827433  # -0.9*pi
+joint1_upper: 2.827433  # 0.9*pi
+joint2_lower: -2.15
+joint2_upper: 1.570796  # 0.5*pi
+joint3_lower: -0.942478  # -0.3*pi
+joint3_upper: 1.65
+gripper_lower: -0.015
+gripper_upper: 0.020
+gripper_goal_current: null

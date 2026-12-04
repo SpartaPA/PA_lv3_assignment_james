@@ -25,7 +25,7 @@ target_link_libraries(gripper_linkage_state rclcpp::rclcpp ${sensor_msgs_TARGETS
 ################################################################################
 # Install
 ################################################################################
-install(DIRECTORY launch rviz urdf meshes ros2_control gazebo
+install(DIRECTORY launch rviz urdf meshes ros2_control gazebo config
   DESTINATION share/${PROJECT_NAME}
 )
 install(TARGETS gripper_linkage_state

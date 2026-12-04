@@ -8,7 +8,7 @@
 
 Plan: current pose -> first recorded pose (approach), then recorded 10 Hz points, slowed by --speed and
 further slowed automatically so every segment stays under --vmax (Gate rejects > 0.6 rad/s).
-No clipping: any point outside the joint limits aborts. Gripper is never commanded.
+No clipping: any point outside the joint limits aborts. Gripper motion is optional.
 Requires the hardware ACTIVE (torque on): bringup running, not set to inactive.
 """
 import argparse
@@ -70,6 +70,42 @@ def plan(q_now, t, q, speed, vmax, approach_min):
     return times
 
 
+def resolve_gripper_calibration(node, closed, open_sign):
+    if closed is not None and not math.isfinite(closed):
+        raise ValueError("--gripper-closed must be finite")
+    if closed is not None and open_sign is not None:
+        return closed, open_sign
+
+    import rclpy
+    from rclpy.qos import DurabilityPolicy, QoSProfile
+    from std_msgs.msg import Float64MultiArray
+
+    received = None
+
+    def on_calibration(msg):
+        nonlocal received
+        if len(msg.data) == 2 and math.isfinite(msg.data[0]) and msg.data[1] in (-1, 1):
+            received = msg.data[0], int(msg.data[1])
+
+    subscription = node.create_subscription(
+        Float64MultiArray, "/gripper_calib", on_calibration,
+        QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL),
+    )
+    try:
+        deadline = time.monotonic() + 5.0
+        while received is None and rclpy.ok() and (remaining := deadline - time.monotonic()) > 0:
+            rclpy.spin_once(node, timeout_sec=min(remaining, 0.05))
+    finally:
+        node.destroy_subscription(subscription)
+    if received is None:
+        raise ValueError("gripper calibration requires /gripper_calib or both "
+                         "--gripper-closed and --gripper-open-sign (no valid /gripper_calib within 5 s)")
+    closed_raw, calibrated_sign = received
+    print(f"/gripper_calib received: closed_raw={closed_raw:.6f}, open_sign={calibrated_sign:+d}")
+    return (closed_raw if closed is None else closed,
+            calibrated_sign if open_sign is None else open_sign)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("episode")
@@ -89,13 +125,13 @@ def main():
                    help="play the whole path backwards to the folded start pose (needs no-collision Gate)")
     p.add_argument("--stop-j2", type=float, default=-2.0,
                    help="with --reverse: stop at the earliest recorded point with joint2 >= this (rad)")
-    # Gripper value has a per-boot offset (2026-12-03: closed 0.071 one session, 0.108 another; width ~0.036,
-    # larger = more closed). So commands are relative to the closed value measured this session.
-    p.add_argument("--gripper-closed", type=float, default=None,
-                   help="gripper_left_joint value with the gripper closed by hand this session")
-    p.add_argument("--open-before", action="store_true", help="open the gripper (closed - --open-span) first")
-    p.add_argument("--close-after", action="store_true", help="close the gripper (closed + 0.004) at the end")
-    p.add_argument("--open-span", type=float, default=0.026, help="opening below the closed value (full ~0.036)")
+    p.add_argument("--gripper-closed", type=float,
+                   help="closed raw value for this session (default: /gripper_calib)")
+    p.add_argument("--gripper-open-sign", type=int, choices=[1, -1], metavar="{+1,-1}",
+                   help="opening direction override (default: /gripper_calib)")
+    p.add_argument("--open-before", action="store_true", help="open the gripper first")
+    p.add_argument("--close-after", action="store_true", help="close the gripper at the end")
+    p.add_argument("--open-span", type=float, default=0.026, help="opening distance from closed (full ~0.036)")
     a = p.parse_args()
     if not (0 < a.speed <= 1.0) or not (0 < a.vmax <= 0.55):
         p.error("--speed in (0,1], --vmax in (0,0.55]")
@@ -142,6 +178,16 @@ def main():
         end = time.monotonic() + sec
         while time.monotonic() < end:
             rclpy.spin_once(node, timeout_sec=0.05)
+
+    if a.execute and (a.close_after or (a.open_before and not (a.reverse or a.to_rest))):
+        try:
+            a.gripper_closed, a.gripper_open_sign = resolve_gripper_calibration(
+                node, a.gripper_closed, a.gripper_open_sign)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            node.destroy_node()
+            rclpy.try_shutdown()
+            return 2
 
     deadline = time.monotonic() + 5
     while not all(j in state for j in JOINTS) and time.monotonic() < deadline:
@@ -197,14 +243,11 @@ def main():
         spin(dur + 1.0)
         print(f"  gripper now {state.get('gripper_left_joint', float('nan')):.4f}")
 
-    if (a.open_before or a.close_after) and a.gripper_closed is None:
-        print("--open-before/--close-after need --gripper-closed (value with the gripper closed by hand)")
-        return 2
     if a.open_before and (a.reverse or a.to_rest):
         # 2026-12-03: reverse = coming back, possibly holding the object -> never open here.
         print("REVERSE: --open-before ignored (gripper stays as it is)")
     elif a.open_before:
-        gripper(a.gripper_closed - a.open_span, "open")
+        gripper(a.gripper_closed + a.gripper_open_sign * a.open_span, "open")
     msg = JointTrajectory()
     msg.joint_names = JOINTS
     for ti, qi in zip(times, q):
@@ -229,10 +272,11 @@ def main():
     final = np.array([state[j] for j in JOINTS])
     print(f"final {np.round(final, 3)}  error vs last {np.round(final - q[-1], 3)}")
     if a.close_after:
-        gripper(a.gripper_closed + 0.004, "close")
+        gripper(a.gripper_closed - a.gripper_open_sign * 0.004, "close")
         got = state.get("gripper_left_joint", float("nan"))
+        holding = a.gripper_open_sign * (got - a.gripper_closed) > 0.004
         print(f"  holding? closed-ref {a.gripper_closed:.4f}, now {got:.4f} "
-              f"({'stopped before closed: object between fingers' if got < a.gripper_closed - 0.004 else 'reached closed: EMPTY'})")
+              f"({'stopped before closed: object between fingers' if holding else 'reached closed: EMPTY'})")
     out = Path(a.episode) / f"replay_{time.strftime('%H%M%S')}.json"
     out.write_text(json.dumps({"args": vars(a), "times": times.tolist(),
                                "gate": [{"verdict": e.verdict, "reason": e.reason} for e in events],

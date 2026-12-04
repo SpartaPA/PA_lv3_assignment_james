@@ -1,5 +1,5 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
-  <xacro:macro name="recycle_bot_system" params="name prefix use_sim:=^|false use_fake_hardware:=^|false fake_sensor_commands:=^|false joint4_lower:=${-pi*0.57}">
+  <xacro:macro name="recycle_bot_system" params="name prefix joint_limits use_sim:=^|false use_fake_hardware:=^|false fake_sensor_commands:=^|false joint4_lower:=${-pi*0.57}">
     <xacro:unless value="${use_sim}">
       <ros2_control name="${name}" type="system">
         <hardware>
@@ -18,6 +18,9 @@
             <param name="dxl_joints_profile_velocity">80</param>  <!-- about 1.9 rad/s; low acceleration keeps it smooth like the parking move -->
             <param name="dxl_gripper_profile_acceleration">20</param>
             <param name="dxl_gripper_profile_velocity">200</param>
+            <xacro:if value="${joint_limits.gripper_goal_current is not None}">
+              <param name="dxl_gripper_goal_current">${joint_limits.gripper_goal_current}</param>
+            </xacro:if>
             <!-- 기동 복귀: 토크 OFF 휴식 자세(joint2/joint3 가 URDF 범위 밖)에서 켜면, 범위 밖 관절만 한계+여유까지 저속으로 옮김.
                  ros2_control joint_limits 가 실제 위치가 범위 밖이면 arm_controller 를 꺼 버리기 때문 (recycle_hardware/startup_recover.hpp)
                  12-03: 끔. 실물에서 joint2 가 -2.085 에서 움직이지 않아 시간 초과 → 기동 실패. 대신 joint2 하한·joint3 상한을
@@ -78,7 +81,7 @@
             <param name="initial_value">0.0</param>
           </state_interface>
         </sensor>
-        <xacro:arm_interfaces prefix="${prefix}" joint4_lower="${joint4_lower}"/>
+        <xacro:arm_interfaces joint_limits="${joint_limits}" prefix="${prefix}" joint4_lower="${joint4_lower}"/>
         <joint name="${prefix}gripper_right_joint">
           <state_interface name="position">
             <param name="initial_value">0.0</param>
@@ -106,7 +109,7 @@
           <param name="joint_states_topic">/isaac/joint_states</param>
           <param name="trigger_joint_command_threshold">-1</param>
         </hardware>
-        <xacro:arm_interfaces prefix="${prefix}" joint4_lower="${joint4_lower}"/>
+        <xacro:arm_interfaces joint_limits="${joint_limits}" prefix="${prefix}" joint4_lower="${joint4_lower}"/>
       </ros2_control>
     </xacro:if>
   </xacro:macro>
@@ -136,11 +139,11 @@
       </state_interface>
     </joint>
   </xacro:macro>
-  <xacro:macro name="arm_interfaces" params="prefix joint4_lower">
+  <xacro:macro name="arm_interfaces" params="prefix joint4_lower joint_limits">
     <joint name="${prefix}joint1">
       <command_interface name="position">
-        <param name="min">${-pi*0.9}</param>
-        <param name="max">${pi*0.9}</param>
+        <param name="min">${joint_limits.joint1_lower}</param>
+        <param name="max">${joint_limits.joint1_upper}</param>
       </command_interface>
       <state_interface name="position">
         <param name="initial_value">0.0</param>
@@ -151,8 +154,8 @@
     </joint>
     <joint name="${prefix}joint2">
       <command_interface name="position">
-        <param name="min">-2.15</param>
-        <param name="max">${pi*0.5}</param>
+        <param name="min">${joint_limits.joint2_lower}</param>
+        <param name="max">${joint_limits.joint2_upper}</param>
       </command_interface>
       <state_interface name="position">
         <param name="initial_value">0.0</param>
@@ -163,8 +166,8 @@
     </joint>
     <joint name="${prefix}joint3">
       <command_interface name="position">
-        <param name="min">${-pi*0.3}</param>
-        <param name="max">1.65</param>
+        <param name="min">${joint_limits.joint3_lower}</param>
+        <param name="max">${joint_limits.joint3_upper}</param>
       </command_interface>
       <state_interface name="position">
         <param name="initial_value">0.0</param>
@@ -187,8 +190,8 @@
     </joint>
     <joint name="${prefix}gripper_left_joint">
       <command_interface name="position">
-        <param name="min">-0.015</param>
-        <param name="max">0.020</param>
+        <param name="min">${joint_limits.gripper_lower}</param>
+        <param name="max">${joint_limits.gripper_upper}</param>
       </command_interface>
       <state_interface name="position">
         <param name="initial_value">0.0</param>

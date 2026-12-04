@@ -43,7 +43,13 @@ def start(context):
         raise RuntimeError('safety_stream:=true 는 mode:=isaac/mock 에서만 쓸 수 있음 (실물 hardware 에서 거부)')
     clock = {'use_sim_time': sim}
     description = Path(share('recycle_description'))
+    profile = arg('robot_profile')
+    profiles = description / 'config/joint_limits'
+    available = sorted(path.stem for path in profiles.glob('*.yaml') if path.is_file())
+    if profile not in available:
+        raise RuntimeError(f"Unknown robot_profile {profile!r}. Available profiles: {', '.join(available)}")
     model = xacro.process_file(str(description / 'urdf/recycle_bot.urdf.xacro'), mappings={
+        'joint_limits': str(profiles / f'{profile}.yaml'),
         'use_sim': str(sim).lower(),
         'use_fake_hardware': str(mode == 'mock').lower(),
         'opencr_port': arg('opencr_port'),
@@ -93,6 +99,9 @@ def start(context):
              parameters=[arg('manipulation_params'), clock]),
     ]
     if mode == 'hardware':
+        if arg('auto_home') == 'true':
+            nodes.append(Node(package='recycle_bringup', executable='startup_home.py',
+                              name='startup_home', output='screen', parameters=[arg('home_params')]))
         controllers.append('imu_broadcaster')
         nodes.append(Node(package='coin_d4_driver', executable='single_coin_d4_node',
                           parameters=[str(Path(share('coin_d4_driver')) / 'params/single_lidar_node.yaml'),
@@ -117,6 +126,9 @@ def generate_launch_description():
     bringup = Path(share('recycle_bringup')) / 'config'
     return LaunchDescription([
         DeclareLaunchArgument('mode', default_value='hardware', choices=['hardware', 'mock', 'isaac']),
+        DeclareLaunchArgument('robot_profile', default_value='team'),
+        DeclareLaunchArgument('auto_home', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('home_params', default_value=str(bringup / 'startup_home_lens.yaml')),
         DeclareLaunchArgument('opencr_port', default_value='/dev/ttyACM0'),
         DeclareLaunchArgument('lidar_port', default_value='/dev/ttyUSB0'),
         DeclareLaunchArgument('camera', default_value='true', choices=['true', 'false']),
