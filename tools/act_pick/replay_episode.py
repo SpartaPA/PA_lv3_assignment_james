@@ -22,12 +22,12 @@ import numpy as np
 
 JOINTS = ["joint1", "joint2", "joint3", "joint4"]
 # Same as the robot URDF on 2026-12-03 (joint1 +-90 deg wiring, joint2 lower -2.95). joint3/joint4 = team URDF.
-LIMITS = {"joint1": (-1.5708, 1.5708), "joint2": (-2.95, 1.5708),
+LIMITS = {"joint1": (-4.7124, -1.5708), "joint2": (-2.95, 1.5708),
           "joint3": (-1.75, 1.3823), "joint4": (-1.30, 2.0420)}
 MARGIN = 0.05  # Gate limit_margin
 # Observation ("basic") pose, joint1~4 as read on this robot: half-folded, wrist camera looking ahead.
 # Taken from ep004 where joint2 first passes -2.0 (2026-12-03). Outside the Gate's folded collision region.
-OBSERVE_POSE = [0.774, -1.96, -0.25, 0.918]
+OBSERVE_POSE = [-2.3676, -1.96, -0.25, 0.918]
 
 
 def load(ep, start_s, end_s, smooth):

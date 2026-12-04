@@ -1,6 +1,7 @@
 # lens 로봇 실측·결정 값, 근거 tools/act_pick/docs/urdf_issues.md
-joint1_lower: -1.570796
-joint1_upper: 1.570796
+# 2026-12-04 joint1 모터 180° 재조립(정면 -2.36): joint1 은 이전 값 -π. 범위 [-1.5π, -0.5π] = 이전 ±90° 배선 보호와 같은 실제 범위
+joint1_lower: -4.712389
+joint1_upper: -1.570796
 joint2_lower: -2.95
 joint2_upper: 1.570796
 joint3_lower: -1.75

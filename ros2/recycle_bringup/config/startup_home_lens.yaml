@@ -1,7 +1,7 @@
 startup_home:
   ros__parameters:
     # lens 접힌 휴식 자세. joint2는 기구 끝(-2.879)보다 약간 안쪽.
-    home_pose: [0.78, -2.85, 0.73, 0.65]
+    home_pose: [-2.36, -2.85, 0.73, 0.65]
     arm_vmax: 0.3
     arm_min_duration: 3.0
     gripper_probe: 0.004

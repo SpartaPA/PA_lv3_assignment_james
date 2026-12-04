@@ -35,13 +35,13 @@ LENS_PY = os.environ.get("LENS_PY", str(LENS_ROOT / ".venv" / "bin" / "python"))
 RUNS_DIR = Path(os.environ.get("ACT_RUNS", str(HERE / "act_runs")))
 JOINTS = ["joint1", "joint2", "joint3", "joint4"]
 # Robot URDF limits used on this robot (2026-12-03): joint1 +-90 deg, joint2 lower -2.95; Gate margin 0.05
-LIMITS = {"joint1": (-1.5708, 1.5708), "joint2": (-2.95, 1.5708),
+LIMITS = {"joint1": (-4.7124, -1.5708), "joint2": (-2.95, 1.5708),
           "joint3": (-1.75, 1.3823), "joint4": (-1.30, 2.0420)}
 MARGIN = 0.05
 CLASSES = ["can", "pet", "carton"]
 # Carry pose (joint1~4 as read on this robot): half-folded, camera ahead. Same as replay_episode OBSERVE_POSE;
 # reached with a can held on 2026-12-03 (replay --reverse). Verified on the robot, not computed from the URDF.
-CARRY_POSE = [0.774, -1.96, -0.25, 0.918]
+CARRY_POSE = [-2.3676, -1.96, -0.25, 0.918]
 KEYWORDS = {"can": ["캔", "can", "콜라", "음료캔"], "pet": ["페트", "병", "bottle", "pet"],
             "carton": ["종이팩", "우유팩", "팩", "carton", "milk"]}
 
