@@ -46,6 +46,16 @@ def load_episode(folder, meta):
     return task, paths, state, action, env
 
 
+def trim_idle(states, tol):
+    """앞뒤 정지 구간 자르기: 첫 프레임에서 tol 이상 움직이기 직전 ~ 마지막 프레임과 tol 이상 다른 마지막 프레임 다음까지."""
+    arm = states[:, :4]
+    moved = np.flatnonzero(np.abs(arm - arm[0]).max(axis=1) > tol)
+    settled = np.flatnonzero(np.abs(arm - arm[-1]).max(axis=1) > tol)
+    if not moved.size:
+        return slice(0, len(states))
+    return slice(max(moved[0] - 1, 0), min(settled[-1] + 2, len(states)))
+
+
 def convert(args):
     if args.root.exists() or args.root.is_symlink():
         return 3
@@ -68,6 +78,16 @@ def convert(args):
         "action": {"dtype": "float32", "shape": (4 if args.arm_only else 5,),
                    "names": JOINT_NAMES[:4] if args.arm_only else JOINT_NAMES},
     }
+    if args.joint_offset is not None:
+        # 관절 영점 변경(예: Homing Offset → 0) 전에 모은 데이터를 새 영점 기준으로: state·action 관절 1~4 에 더함
+        shift = np.asarray(args.joint_offset, np.float32)
+        episodes = [(task, paths, states + np.r_[shift, 0], actions + np.r_[shift, 0], env)
+                    for task, paths, states, actions, env in episodes]
+    if args.trim_idle > 0:
+        cut = [trim_idle(item[2], args.trim_idle) for item in episodes]
+        print("trim-idle frames kept:", [f"{c.start}-{c.stop}/{len(item[1])}" for c, item in zip(cut, episodes)])
+        episodes = [(task, paths[c], states[c], actions[c], env[c])
+                    for c, (task, paths, states, actions, env) in zip(cut, episodes)]
     if args.zero_gripper_state:
         # 2026-12-03: gripper reading has a per-boot offset and flops with torque off -> not a usable input
         episodes = [(task, paths, np.concatenate([states[:, :4], np.zeros((len(states), 1), np.float32)], axis=1),
@@ -111,7 +131,13 @@ def main():
                         help="set observation.state[4] (gripper) to 0 (gripper reading not reliable)")
     parser.add_argument("--arm-only", action="store_true",
                         help="action = joint1~4 only (gripper excluded from learning)")
+    parser.add_argument("--joint-offset", type=lambda v: [float(x) for x in v.split(",")],
+                        help="j1,j2,j3,j4 rad added to state/action (영점 변경 반영; tools/dxl/opencr_dump.sh zero 의 변화값)")
+    parser.add_argument("--trim-idle", type=float, default=0.0,
+                        help="rad: drop leading/trailing frames where the arm moved less than this (0 = off, 0.01 권장)")
     args = parser.parse_args()
+    if args.joint_offset is not None and len(args.joint_offset) != 4:
+        parser.error("--joint-offset needs 4 values")
     if args.fps <= 0:
         parser.error("fps must be positive")
     try:

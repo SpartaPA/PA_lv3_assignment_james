@@ -152,6 +152,7 @@ def main():
         logf.write(json.dumps(kw, ensure_ascii=False) + "\n")
         logf.flush()
 
+    log(event="start", command=a.command, cls=cls, execute=a.execute, ckpt=str(a.ckpt))
     rclpy.init()
     node = rclpy.create_node("act_runner")
     st = {"js": None, "img": None, "img_t": 0.0, "info": None, "events": []}
