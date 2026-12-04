@@ -25,7 +25,7 @@ cleanup() {
 }
 trap cleanup EXIT
 timeout 90 ros2 topic echo /isaac/joint_states sensor_msgs/msg/JointState --once --field name >"$mpx_results/simulator-joints.txt"
-setsid ros2 launch turtlebot3_manipulation_bringup robot.launch.py mode:=isaac >"$mpx_results/control.log" 2>&1 &
+setsid ros2 launch recycle_bringup robot.launch.py mode:=isaac >"$mpx_results/control.log" 2>&1 &
 control_pid=$!
 export PYTHONPATH="$ws/.learning-deps:$PYTHONPATH:/usr/lib/python3/dist-packages"
 timeout 150 "$lab_python" "$src/learning/ros_policy.py" --policy "$checkpoint" --instruction pick_and_place --execute --frames 32 --hz 4 --raw --trace "$mpx_results/trace.jsonl" --ros-args -p use_sim_time:=true

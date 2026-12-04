@@ -19,8 +19,8 @@ D435 는 차체 앞이 아니라 손목(link5 위 브라켓)에 달려 있다. `
 - `launch/model.launch.py` 는 `wrist_d435:=...` 를 넘긴다.
 - (팀 zip 기준 메모) **bringup·MoveIt 쪽 두 파일도 고쳐야 한다** — `turtlebot3_manipulation_bringup` 은 이 저장소에 고친 것이 들어 있음. 안 고치면 로봇 모델은 손목형인데 MoveIt SRDF 는 차체형이라
   시작 자세부터 `link5-wrist_bracket` 자기충돌로 막힌다.
-  - `turtlebot3_manipulation_bringup/launch/robot.launch.py`: `DeclareLaunchArgument('wrist_d435', default_value='true')`
-    추가, xacro mappings 에 `'wrist_d435': str(arg('wrist_d435').lower() in ('true', '1')).lower()`.
+  - 로봇 기동: `recycle_bringup/launch/robot.launch.py` 가 `wrist_d435` 인자(기본 true)를 xacro 에 넘긴다
+    (예전 `turtlebot3_manipulation_bringup/launch/robot.launch.py` 는 12-04 삭제, 진입점은 recycle_bringup 하나).
   - `turtlebot3_manipulation_moveit_config/launch/move_group.launch.py`: 같은 인자를 선언하고,
     `config.pop('robot_description', None)` 바로 뒤에:
 
