@@ -467,7 +467,7 @@ VLA 는 '접근' 담당, 수량 1·수거함 고정.
 
   측정법: 두 바퀴 중심 아래 바닥 점 L·R, 렌즈 다림추 점 P → 로봇 치우고 w·dL·dR → y=(dR²−dL²)/(2w), x=±√(dL²−(w/2−y)²)
 - 다시 재서 차이가 남으면 바꿀 곳:
-  - `ros2/turtlebot3_manipulation_description/urdf/wrist_d435.xacro` — `sensor_d435` origin xyz `0.03254423 0 0.05809733`, rpy `0.0279 0.4851 0` (pitch 27.8° 는 12-02 깊이 바닥면 실측, 수평계 값과 다르면 C-3 오차로 어느 쪽이 맞는지 판정)
+  - `ros2/recycle_description/urdf/wrist_d435.xacro` — `sensor_d435` origin xyz `0.03254423 0 0.05809733`, rpy `0.0279 0.4851 0` (pitch 27.8° 는 12-02 깊이 바닥면 실측, 수평계 값과 다르면 C-3 오차로 어느 쪽이 맞는지 판정)
   - 바꾼 뒤 `tools/expand_urdf.sh` 로 `models/robot/turtlebot3_manipulation_wrist_d435.urdf` 재생성, Isaac 용 `tools/export_urdf.py`
   - `check_measurements.py` 가 출력하는 "link5→camera_link 를 xyz … rpy … 로" 값을 그대로 사용
 - 최종 판정: C-3 바닥 물체 3곳 이상 (줄자 vs `measure_ros.py point`) 오차 ≤ 20 mm

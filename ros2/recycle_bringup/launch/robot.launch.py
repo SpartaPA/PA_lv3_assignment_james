@@ -42,7 +42,7 @@ def start(context):
         # 스트림 모드는 첫 점 시간 하한을 낮춘다 → 실물에서는 시작 자체를 거부 (Gate 도 use_sim_time 없이는 거부)
         raise RuntimeError('safety_stream:=true 는 mode:=isaac/mock 에서만 쓸 수 있음 (실물 hardware 에서 거부)')
     clock = {'use_sim_time': sim}
-    description = Path(share('turtlebot3_manipulation_description'))
+    description = Path(share('recycle_description'))
     model = xacro.process_file(str(description / 'urdf/turtlebot3_manipulation.urdf.xacro'), mappings={
         'use_sim': str(sim).lower(),
         'use_fake_hardware': str(mode == 'mock').lower(),
@@ -72,7 +72,7 @@ def start(context):
              parameters=[clock, {'robot_description': ParameterValue(model, value_type=str)}],
              remappings=[('joint_states', 'joint_states_full')]),
         # 그리퍼 크랭크·로드 각 (손가락 위치로 계산) → /joint_states_full (RSP 만 읽음, Gate·팔은 /joint_states 그대로)
-        Node(package='turtlebot3_manipulation_description', executable='gripper_linkage_state',
+        Node(package='recycle_description', executable='gripper_linkage_state',
              parameters=[clock], respawn=True),
         Node(package='controller_manager', executable='ros2_control_node', parameters=[clock, controller_config]),
         Node(package='recycle_safety_gate', executable='safety_gate', output='screen',

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 저장소 안 ros2/turtlebot3_manipulation_description 의 xacro 를 펼쳐 URDF 한 파일로 만든다 (테스트·분석이 쓰는 한 벌).
+# 저장소 안 ros2/recycle_description 의 xacro 를 펼쳐 URDF 한 파일로 만든다 (테스트·분석이 쓰는 한 벌).
 #
 # 사용법:
 #   tools/expand_urdf.sh [출력.urdf] [xacro 인자 ...]
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-pkg=turtlebot3_manipulation_description
+pkg=recycle_description
 src="$here/ros2/$pkg"
 out="${1:-$here/models/robot/turtlebot3_manipulation_wrist_d435.urdf}"
 shift || true

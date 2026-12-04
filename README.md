@@ -19,7 +19,7 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 | `docs/` | 팀 공유 문서(overview2.html), 실물 시험 절차, 구조 |
 | `tools/` | 보조: 실물 터미널 환경(`robot_env.bash`), URDF 펼치기, mock 시험, 오프라인 분석과 그 입력(카메라·물품 치수, `tools/analysis/`) |
 | `models/arena/` | 발제 경기장 에셋 (미로·수거함·바닥 물품·회차, project3_isaac_assets 12-03 판의 미로 부분. 로봇 파일 제외) |
-| `models/robot/` | 로봇 URDF (`ros2/turtlebot3_manipulation_description` 을 펼친 한 벌, 테스트·분석용) |
+| `models/robot/` | 로봇 URDF (`ros2/recycle_description` 을 펼친 한 벌, 테스트·분석용) |
 
 | 패키지 | 언어 | 역할 |
 |---|---|---|
@@ -31,8 +31,8 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 | `recycle_perception_py` | Python | VLM 물체 확인 (Ollama) |
 | `recycle_mission` | C++ | 미션: 대기열 · 받침대 선택 · 집기 · 운반 · 확인 |
 | `recycle_bringup` | launch·설정 | 로봇 / Nav2 / 기록 launch, 지도, **주행 속도(`config/drive_speed.yaml`)**, 컨트롤러 설정(`hardware_controller_manager.yaml`: 바퀴·팔·그리퍼), `nav2.yaml`, 텔레옵 |
-| `turtlebot3_manipulation_description` | URDF·메시 | 로봇 모델 (팀 URDF 12-02: 손목 D435, Onshape 팔·그리퍼, LDS-03) |
-| `turtlebot3_manipulation_hardware` | C++ | ros2_control 하드웨어 플러그인 (OpenCR·다이나믹셀) |
+| `recycle_description` | URDF·메시 | 로봇 모델 (팀 URDF 12-02: 손목 D435, Onshape 팔·그리퍼, LDS-03) |
+| `recycle_hardware` | C++ | ros2_control 하드웨어 플러그인 (OpenCR·다이나믹셀) |
 | `dynamixel_sdk` · `coin_d4_driver` · `topic_based_ros2_control` | C++ | 다이나믹셀 통신 · LDS-03 LiDAR · Isaac↔ros2_control |
 
 ## 설치 (docker 없이, PC 에 직접)
@@ -55,7 +55,7 @@ ollama pull qwen3-vl:4b                     # 기본 VLM (다른 모델로 바�
 - **`Killed signal terminated program cc1plus`** (라즈베리파이 등 메모리 부족): `MAKEFLAGS=-j1 colcon build --executor sequential ...`
 - **라즈베리파이**: 확인된 순서와 증상별 해결은 아래 [실물 로봇 (Pi)](#실물-로봇-pi) 의 "빌드"
 
-**로봇 URDF**: xacro·메시는 `ros2/turtlebot3_manipulation_description/` (팀 URDF 12-02, 손목 D435).
+**로봇 URDF**: xacro·메시는 `ros2/recycle_description/` (팀 URDF 12-02, 손목 D435).
 `models/robot/turtlebot3_manipulation_wrist_d435.urdf` 는 그것을 펼친 한 벌 (`tools/expand_urdf.sh`). 저장소 하나만 받으면 모든 PC 가 같은 로봇이 됩니다.
 
 경로가 다르면 `PA_lv3_assignment_james/sim/sim.env` 를 고칩니다: `LV3_WS` (워크스페이스), `ISAAC_PYTHON` (Isaac Sim 파이썬).
