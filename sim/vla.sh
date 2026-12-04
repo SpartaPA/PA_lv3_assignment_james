@@ -165,7 +165,8 @@ if [ "$DIRECT" = 0 ]; then
   RUN_ID="vla_$(date +%Y%m%d_%H%M%S)"
   LOGDIR="$ROS_WORK"   # mission 과 같은 기록 뿌리 (sim/run.sh log_dir). 창 기록은 $LOGDIR/no_run/vla.jsonl
   # --execute 없음: ros_policy 는 원출력만 낸다. 그래도 명령 토픽은 모두 막힌 이름으로 돌려 둔다 (이중 안전)
-  SHADOW_ARGS="--policy checkpoints/waffle-hf-vla.pt --instruction '$INSTRUCTION' --hz 5 --trace $TRACE \
+  # --raw: ros_policy 기본은 실물용 /compressed 구독인데 Isaac 은 raw 만 낸다
+  SHADOW_ARGS="--policy checkpoints/waffle-hf-vla.pt --instruction '$INSTRUCTION' --hz 5 --raw --trace $TRACE \
     --ros-args -p use_sim_time:=true -r cmd_vel:=/vla/blocked/cmd_vel \
     -r arm_controller/joint_trajectory:=/vla/blocked/arm -r gripper_controller/joint_trajectory:=/vla/blocked/gripper"
   ADAPTER_CMD="ros2 launch recycle_vla vla_adapter.launch.py use_sim_time:=true instruction:='$INSTRUCTION' log_dir:=$LOGDIR"
@@ -233,7 +234,7 @@ fi
 BASE_REMAP='-r cmd_vel:=/vla/cmd_vel_blocked'
 # --allow-base 는 위에서 use_sim_time=true (시뮬레이션) 를 확인한 뒤에만 여기까지 온다
 [ "$ALLOW_BASE" = 1 ] && { BASE_REMAP=''; echo "주의: VLA 바퀴 명령을 Gate 로 보냄 (sim 전용, 장애물 검사 없음)"; }
-POLICY_ARGS="--policy checkpoints/waffle-hf-vla.pt --instruction '$INSTRUCTION' --execute --hz 5 --trace $TRACE \
+POLICY_ARGS="--policy checkpoints/waffle-hf-vla.pt --instruction '$INSTRUCTION' --execute --hz 5 --raw --trace $TRACE \
   --ros-args -p use_sim_time:=true $BASE_REMAP"
 if [ "$SIM_MODE" = native ]; then
   # 자기 프로세스 그룹으로 띄워 Ctrl-C·시간 초과 때 그룹째 끈다 (ros_policy 는 INT 를 받으면 바퀴 0 을 보내고 끝남)

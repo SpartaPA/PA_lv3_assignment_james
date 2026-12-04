@@ -6,6 +6,8 @@
       pregrasp_target: {x: 0.25, y: 0.0, z: 0.12}, pos_tolerance_m: 0.015, timeout_s: 20.0, enable: true}"
 
 VLA 실행기(upstream learning/ros_policy.py)는 --execute 없이 따로 띄운다 (sim/vla.sh 가 둘 다 띄움).
+영상 저장 입력 (compressed): auto = 실물(use_sim_time false)이면 <image_topic>/compressed (Wi-Fi 대역, JPEG 그대로 저장),
+시뮬레이션이면 raw (Isaac 은 /compressed 를 내지 않음, PPM 저장).
 """
 from pathlib import Path
 
@@ -41,7 +43,11 @@ def gate_params(path):
 def start(context):
     def arg(name):
         return LaunchConfiguration(name).perform(context)
-    overrides = {'use_sim_time': arg('use_sim_time') == 'true', 'policy_instruction': arg('instruction')}
+    compressed = arg('compressed')
+    if compressed == 'auto':
+        compressed = 'false' if arg('use_sim_time') == 'true' else 'true'
+    overrides = {'use_sim_time': arg('use_sim_time') == 'true', 'policy_instruction': arg('instruction'),
+                 'use_compressed': compressed == 'true'}
     if arg('log_dir'):
         overrides['log_dir'] = arg('log_dir')
     return [Node(package='recycle_vla', executable='vla_adapter', output='screen',
@@ -53,6 +59,8 @@ def generate_launch_description():
         DeclareLaunchArgument('use_sim_time', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('instruction', default_value='pick_and_place',
                               description='기본 지시문 (/vla/enable 의 instruction 이 비면 이 값). ros_policy.py --instruction 과 같아야 함'),
+        DeclareLaunchArgument('compressed', default_value='auto', choices=['auto', 'true', 'false'],
+                              description='영상 <image_topic>/compressed 구독. auto = 실물 true · use_sim_time 이면 false'),
         DeclareLaunchArgument('log_dir', default_value='', description='기록 뿌리 폴더 (mission log_dir 과 같게, 비면 yaml 값 → $LV3_RUN_DIR → ~/lv3_runs)'),
         DeclareLaunchArgument('params', default_value=str(Path(share('recycle_vla')) / 'config/vla_adapter.yaml')),
         DeclareLaunchArgument('safety_params', default_value=str(
