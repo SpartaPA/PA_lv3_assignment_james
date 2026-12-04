@@ -661,6 +661,7 @@ private:
     s.header.stamp = now();
     s.estop_latched = estop_latched_;
     s.heartbeat_ok = heartbeat_ok();
+    s.heartbeat_required = require_heartbeat_;
     s.joint_state_ok = (now() - joint_state_time_).seconds() <= joint_state_timeout_;
     s.arm_busy = arm_.busy || gripper_.busy;
     s.last_reason = last_reason_;

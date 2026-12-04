@@ -50,18 +50,19 @@ RT-2에서 참고한 부분은 웹의 이미지·언어 지식과 로봇 시연�
 ## 직접 시연을 모아 모방학습
 
 Isaac Sim과 `mode:=isaac` 제어기를 실행한 뒤 아래 명령으로 한 에피소드를 기록합니다. 다른 터미널에서 기존 키보드 텔레옵으로 조작하고 기록기는 Ctrl+C로 종료합니다. 다음 시연은 다른 디렉터리 이름으로 기록합니다. 실물은 `mode:=hardware`와 시스템 시계를 사용합니다.
+카메라 입력은 기본이 `/camera/color/image_raw/compressed`(JPEG, `sensor_msgs/CompressedImage`)입니다. 실물은 Pi→노트북 Wi-Fi로 raw(640×480×15 fps ≈ 14 MB/s)를 보내기 어렵기 때문입니다. Isaac Sim은 compressed 토픽을 내지 않으므로 아래처럼 `--raw`를 붙입니다. 15초 동안 프레임이 없으면 경고를 냅니다.
 
 ```bash
 cd ~/waffle_mpx/src
 source tools/lyrical_env.bash
 export ROS_DOMAIN_ID=43
-python3 learning/ros_policy.py --record ~/waffle_mpx/learning_runs/my-demos/ep01 \
+python3 learning/ros_policy.py --record ~/waffle_mpx/learning_runs/my-demos/ep01 --raw \
   --instruction '앞으로 이동한 후 그리퍼를 열어' --ros-args -p use_sim_time:=true
 # 서로 독립적인 에피소드를 2개 이상 기록한 후
 export PYTHONPATH="$HOME/waffle_mpx/.learning-deps:$PYTHONPATH:/usr/lib/python3/dist-packages"
 ~/IsaacLab/.venv/bin/python learning/policy.py ~/waffle_mpx/learning_runs/my-demos \
   ~/waffle_mpx/learning_runs/my-bc.pt --kind bc
-~/IsaacLab/.venv/bin/python learning/ros_policy.py --policy ~/waffle_mpx/learning_runs/my-bc.pt \
+~/IsaacLab/.venv/bin/python learning/ros_policy.py --policy ~/waffle_mpx/learning_runs/my-bc.pt --raw \
   --instruction '앞으로 이동한 후 그리퍼를 열어' --ros-args -p use_sim_time:=true
 ```
 

@@ -122,7 +122,7 @@ class VlmVerifier(Node):
             os.makedirs(self.save_dir, exist_ok=True)
         self.get_logger().info(
             f'VLM 판단 준비: {self.model} @ {self.url} ({"판단 적용" if self.enforce else "기록만, 항상 통과"}), '
-            f'입력 영상 기록: {self.log_dir or "끔"}')
+            f'영상: {self.image_topic}, 입력 영상 기록: {self.log_dir or "끔"}')
 
     def on_status(self, msg):
         with self.lock:

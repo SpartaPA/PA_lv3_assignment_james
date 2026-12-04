@@ -60,6 +60,9 @@
 - 지시문: **"`<대상>` 수거해줘"** (예: "캔 수거해줘"). 회차 시작의 최초 지시 1회만 초기 입력이다.
 - 지시 해석은 명령 해석 모델(`SAY_MODEL`) → 대상 종류. 해석 실패 시 실행하지 않고 되묻는다 (이 경우 회차는 "중단" 으로 남김).
 - 시작 후 사람이 다시 지시하거나 대상을 짚으면 **수동 개입** (10절).
+- **VLA 에는 이 지시문이 들어가지 않는다.** upstream VLA 정책은 `pick_and_place` 한 가지 지시로만 학습된 단일 작업 정책이다.
+  어떤 물품을 집을지는 VLM 대상 선택(§9)과 그 물품 위치로 계산한 pre-grasp 목표(§8-1)가 정한다. VLA 는 "그 목표까지 팔을 옮기는 것" 만 한다.
+  회차 기록(`vla_approach` 줄)에는 지시 원문(`run_instruction`)과 VLA 에 보낸 지시(`policy_instruction`)를 둘 다 남긴다.
 
 ## 7. 공정 순서 (한 회차)
 
@@ -102,6 +105,41 @@
 어댑터 검사를 통과한 값도 Safety Gate 가 한 번 더 검사한다 (`/safety/events` 에 accept/clip/reject).
 실물 스트림 실행은 Gate `stream.allow_hardware` 를 사람이 명시적으로 켜야 한다 — 켜는 회차와 사람을 기록 [TBD: 안전 검토자 승인 절차].
 `clip`(잘라서 보냄)은 평가 회차에서 허용할지 **[TBD]** — 허용하지 않으면 clip 대상도 거부로 처리.
+
+### 8-1. 미션 연결 (구현: `recycle_mission/src/vla_approach.cpp`)
+
+1. **켜는 조건**: 평가 회차(`run_kind: eval`)는 **항상** VLA 접근을 쓴다 (`use_vla_approach` 무시). `/vla/enable` 서비스나
+   pre-grasp 계산 준비(robot_description·arm_task_server 파라미터)가 없으면 평가 회차 시작을 거부한다.
+   연습 회차는 `use_vla_approach` (기본 `false`) 를 따르고, 켰는데 `/vla/enable` 이 없으면 시작 때 경고만 한다.
+2. **목표**: PICK 단계에 들어가면 `mission_manager` 가 PICK 목표(물품 중심, odom)를 최신 TF 로 `base_footprint` 로 바꾸고
+   (TF 가 `tf_max_age_s` 0.5 s 보다 오래면 `target_error`), arm_task_server 와 **같은 함수**(`ArmPlanner::grasp_point` → `pregrasp_point`)로
+   pre-grasp 손끝 목표를 구한다. 계산 값(`pregrasp_offset`·관절 여유·충돌 근사·`base_frame`)은 회차마다 `/arm_task_server`
+   파라미터(= `manipulation.yaml`)를 다시 읽고, 읽은 값을 기록 줄 `arm_params` 에 남긴다.
+3. **창**: `/vla/enable` (role `approach`, 지시 `pick_and_place`, 목표, `pos_tolerance_m` 0.015, `timeout_s` 20,
+   창 run_id `<회차>-c<사이클>-a<시도>`)로 열고 `/vla/result` 를 기다린다. 단계 기록 이름은 `APPROACH_VLA`.
+   - 열기 응답이 `enable_response_timeout_s` 안에 없으면 닫기(`enable=false`)를 보내고, 늦게 성공 응답이 와도 다시 닫는다.
+   - 결과·응답의 run_id 가 이 창과 다르면 `no_result` (사유에 두 run_id) 로 처리하고 닫는다.
+4. **멈춤 확인**: 창이 닫힌 뒤(결과가 무엇이든) 다음 팔 명령(PICK·재시도 전 HOME·RECOVER 의 HOME) 전에
+   Safety Gate `arm_busy=false` (창이 닫힌 뒤 받은 `/safety/status`) 이고 팔 관절 |속도| ≤ `settle_max_joint_velocity` 가
+   `settle_hold_s` 동안 이어지기를 기다린다. `settle_timeout_s` 안에 안 되면 팔 명령을 보내지 않고 실패하며, RECOVER 도 HOME 없이 멈춘다.
+   기다림 결과는 `{"type":"vla_settle",...}` 줄 (멈춘 뒤 손끝 ↔ pre-grasp 거리 `ee_error_after_settle_m` 포함).
+5. **결과 처리** (`decide_vla_approach`):
+
+| outcome | 평가 (`run_kind: eval`) | 연습 (`practice`) |
+|---|---|---|
+| `reached` | 멈춤 확인 → PICK (`start_from_pregrasp`: 접기·pregrasp 이동 없이 정렬 → 내려가 집기) | 같음 |
+| `timeout` (첫 창) | 멈춤 확인 → 팔을 관측 자세(ArmTask `home`, §12)로 → 창을 한 번 더 (`max_attempts` 2) | 같음 |
+| `timeout`(마지막)·`rejected`·`enable_refused`·`no_result` | **사이클 실패**, `fail_stage: APPROACH_VLA`, 사유 기록. 대신하지 않음 | `vla_fallback_in_practice: true` 면 멈춤 확인 → 계산 접근으로 PICK + 개입 `vla_fallback` 기록(자율 아님). 기본 false = 실패 |
+| `stopped` (E-stop·창 닫힘)·`target_error` (TF·IK) | 사이클 실패 | 사이클 실패 (대신하지 않음) |
+
+6. **PICK 쪽 재확인** (`start_from_pregrasp`, arm_task_server): 다음 중 하나면 움직이지 않고 PICK 실패 —
+   현재 손끝이 계산한 pregrasp 에서 `pregrasp_start_tolerance`(0.02 m) 보다 멂 · 도구 축이 `pregrasp_start_max_axis_err_deg`(20°)
+   보다 다름 · 현재 자세가 충돌 근사에 걸림 · 정렬 이동(현재 → 현재에 가장 가까운 pregrasp IK 해)이 어느 관절이든
+   `pregrasp_align_max_joint_step`(0.25 rad) 보다 큼 (IK 가지가 바뀜) · 정렬 이동 중간 자세가 충돌 근사에 걸림.
+7. **측정**: 기록 줄 `vla_approach` 에 어댑터가 창을 닫을 때 잰 손끝 오차 `final_ee_error_m` 과 `pos_tolerance_m` 을,
+   `vla_settle` 에 멈춘 뒤 미션이 FK 로 다시 잰 `ee_error_after_settle_m` 을 남긴다 — 정책이 실제로 얼마나 가까이 가는지 본다.
+   15 mm 허용 오차를 바꾸거나 계산 보정 단계를 넣는 것은 **[TBD — 사용자 결정]** (지금은 넣지 않음).
+8. 바닥에 떨어뜨린 물품을 다시 집는 PICK 도 같은 경로 (VLA 접근 → PICK) 를 지난다.
 
 ## 9. 정상 · 모호 · 부재 판정 (VLM)
 

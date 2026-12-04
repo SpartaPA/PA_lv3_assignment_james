@@ -14,6 +14,7 @@
 // 기록:  /vla/decision (std_msgs/String, JSON 한 줄) + <log_dir>/<run_id>.jsonl, 창 결과 /vla/result
 // 정지:  연속 거부 N 회, 시간 초과, /safety/estop, Gate stop 이벤트, 시계 어긋남, /vla/enable(enable=false)
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <ctime>
 #include <deque>
@@ -42,6 +43,7 @@
 #include "recycle_interfaces/srv/vla_enable.hpp"
 #include "recycle_vla/decision.hpp"
 #include "recycle_vla/json.hpp"
+#include "sensor_msgs/msg/compressed_image.hpp"
 #include "sensor_msgs/msg/image.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
 #include "std_msgs/msg/bool.hpp"
@@ -86,6 +88,19 @@ std::string run_dir_name(const std::string & run_id)
     out.erase(out.begin());
   }
   return out.empty() ? "no_run" : out;
+}
+
+// compressed_image_transport 의 format ("rgb8; jpeg compressed bgr8" 등) → 저장 확장자. 깊이·모르는 형식은 ""
+std::string compressed_extension(std::string format)
+{
+  std::transform(format.begin(), format.end(), format.begin(), [](unsigned char c) {return std::tolower(c);});
+  if (format.find("compresseddepth") != std::string::npos) {
+    return "";
+  }
+  if (format.find("png") != std::string::npos) {
+    return ".png";
+  }
+  return format.find("jpeg") != std::string::npos || format.find("jpg") != std::string::npos ? ".jpg" : "";
 }
 
 // ~ 로 시작하면 $HOME 으로
@@ -251,7 +266,19 @@ public:
       declare_parameter("action_topic", std::string("/learning/predicted_action")), 10,
       [this](sensor_msgs::msg::JointState::ConstSharedPtr msg) {on_action(*msg);});
     const std::string image_topic = declare_parameter("image_topic", std::string("/camera/color/image_raw"));
-    if (save_images_ && !image_topic.empty()) {
+    // 실물은 Pi → 노트북 Wi-Fi 라 raw(640x480x15 fps ≈ 14 MB/s)를 못 받는다 → <image_topic>/compressed 를 받아 JPEG 그대로 저장
+    // (launch 의 compressed:=auto 가 실물이면 true). Isaac 은 /compressed 가 없어 raw (PPM 으로 저장)
+    const bool compressed = declare_parameter("use_compressed", false);
+    if (save_images_ && !image_topic.empty() && compressed) {
+      cimage_sub_ = create_subscription<sensor_msgs::msg::CompressedImage>(
+        image_topic + "/compressed", rclcpp::SensorDataQoS(),
+        [this](sensor_msgs::msg::CompressedImage::ConstSharedPtr msg) {
+          cimages_.push_back(msg);
+          while (cimages_.size() > 15) {
+            cimages_.pop_front();
+          }
+        });
+    } else if (save_images_ && !image_topic.empty()) {
       image_sub_ = create_subscription<sensor_msgs::msg::Image>(
         image_topic, rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::Image::ConstSharedPtr msg) {
           images_.push_back(msg);
@@ -421,6 +448,7 @@ private:
     }
 
     open_ = true;
+    last_judged_stamp_.reset();  // 중복·역순 검사는 창마다 새로
     run_id_ = req.run_id.empty() ? "vla_" + timestamp_name() : req.run_id;
     last_run_id_ = run_id_;
     instruction_ = instruction;
@@ -590,6 +618,7 @@ private:
     in.joint_state_age = joint_state_time_ == SteadyClock::time_point{} ? 1e9 : since(joint_state_time_);
     in.pregrasp = pregrasp_;
     in.pos_tolerance = pos_tolerance_;
+    in.last_stamp = last_judged_stamp_;
     if (open_) {
       in.role = role_;
       in.role_joints = roles_.at(role_);
@@ -605,6 +634,9 @@ private:
       d.reason = arm_.in_flight || gripper_.in_flight ? "직전 걸음 실행 중" : "걸음 간격 < min_period";
     } else {
       d = decide(in, arm_checker_.get(), gripper_checker_.get(), arm_kin_.get(), cfg_);
+      if (open_ && (!last_judged_stamp_ || in.raw.stamp > *last_judged_stamp_)) {
+        last_judged_stamp_ = in.raw.stamp;
+      }
     }
 
     bool converged_now = false;
@@ -670,7 +702,11 @@ private:
     .num("image_stamp", in.raw.stamp).integer("image_stamp_sec", msg.header.stamp.sec)
     .integer("image_stamp_nanosec", msg.header.stamp.nanosec).num("now", in.now)
     .integer("now_sec", now_ns / 1000000000LL).integer("now_nanosec", now_ns % 1000000000LL)
-    .num("latency_s", latency).obj("joint_state", joint_state).num("joint_state_age_s", in.joint_state_age).str("instruction", open_ ? instruction_ : policy_instruction_)
+    .num("latency_s", latency);
+    if (in.last_stamp) {
+      rec.exact("prev_image_stamp", *in.last_stamp);  // 중복·역순 검사 기준 (재계산용)
+    }
+    rec.obj("joint_state", joint_state).num("joint_state_age_s", in.joint_state_age).str("instruction", open_ ? instruction_ : policy_instruction_)
     .str("role", open_ ? role_ : "").str("model_id", model_id_).str("checkpoint", checkpoint_)
     .strs("raw_names", msg.name).nums("raw", msg.position).strs("raw_text", raw_text)
     .strs("units", {"m/s", "rad/s", "rad", "rad", "rad", "rad", "m"})
@@ -897,9 +933,26 @@ private:
     }
   }
 
-  // 같은 stamp 의 영상을 PPM 으로 저장 (rgb8/bgr8 만). 못 찾으면 빈 문자열
+  // 같은 stamp 의 영상을 저장: raw 는 PPM (rgb8/bgr8 만), compressed 는 받은 JPEG/PNG 바이트 그대로. 못 찾으면 빈 문자열
   std::string save_image(const builtin_interfaces::msg::Time & stamp, long long seq)
   {
+    for (auto it = cimages_.rbegin(); it != cimages_.rend(); ++it) {
+      const auto & im = **it;
+      if (im.header.stamp.sec != stamp.sec || im.header.stamp.nanosec != stamp.nanosec) {
+        continue;
+      }
+      const std::string ext = compressed_extension(im.format);
+      if (ext.empty() || im.data.empty()) {
+        return "";
+      }
+      const std::string dir = run_dir_ + "/vla_images/" + run_dir_name(run_id_);
+      std::error_code ec;
+      std::filesystem::create_directories(dir, ec);
+      const std::string path = dir + "/seq" + std::to_string(seq) + ext;
+      std::ofstream f(path, std::ios::binary);
+      f.write(reinterpret_cast<const char *>(im.data.data()), static_cast<std::streamsize>(im.data.size()));
+      return f ? path : "";
+    }
     for (auto it = images_.rbegin(); it != images_.rend(); ++it) {
       const auto & im = **it;
       if (im.header.stamp.sec != stamp.sec || im.header.stamp.nanosec != stamp.nanosec) {
@@ -963,6 +1016,7 @@ private:
   std::map<std::string, std::string> last_gate_event_;
   std::map<std::pair<int32_t, uint32_t>, long long> sent_stamps_;  // 이 창에서 보낸 걸음의 header.stamp → seq
   std::deque<sensor_msgs::msg::Image::ConstSharedPtr> images_;
+  std::deque<sensor_msgs::msg::CompressedImage::ConstSharedPtr> cimages_;
   bool open_ = false;
   std::string run_id_, last_run_id_, instruction_, role_, log_path_, run_dir_;
   std::string mission_run_id_;  // /mission/status 의 진행 중 회차 (없으면 "")
@@ -977,6 +1031,7 @@ private:
   int consecutive_rejects_ = 0, consecutive_holds_ = 0;
   bool first_step_saved_ = false;
   long long seq_ = 0;
+  std::optional<double> last_judged_stamp_;  // 이 창에서 직전에 판정한 관측 stamp
   GateChannel arm_, gripper_;
   std::ofstream log_, idle_log_;
 
@@ -985,6 +1040,7 @@ private:
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr robot_description_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_states_, action_sub_;
   rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr image_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::CompressedImage>::SharedPtr cimage_sub_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr estop_sub_;
   rclcpp::Subscription<recycle_interfaces::msg::SafetyStatus>::SharedPtr status_sub_;
   rclcpp::Subscription<recycle_interfaces::msg::SafetyEvent>::SharedPtr events_sub_;

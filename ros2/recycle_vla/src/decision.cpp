@@ -174,6 +174,10 @@ Decision decide(
     return reject_all("format", "관측 나이 " + fmt(age) + " s (허용 [" + fmt(-cfg.future_tolerance) + ", " +
              fmt(cfg.max_stamp_age) + "))");
   }
+  if (in.last_stamp && raw.stamp <= *in.last_stamp) {
+    return reject_all("format", "관측 stamp 가 직전 판정(" + fmt(*in.last_stamp) + ")과 같거나 이전 — 중복·역순 (Δ " +
+             fmt(raw.stamp - *in.last_stamp) + " s)");
+  }
   if (in.joint_state_age > cfg.joint_state_timeout) {
     return reject_all("format", "joint_states 가 오래됨 (" + fmt(in.joint_state_age) + " s)");
   }
