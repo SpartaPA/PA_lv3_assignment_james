@@ -1,0 +1,3 @@
+/camera/color/image_raw/compressed: {reliability: best_effort, durability: volatile, history: keep_last, depth: 10}
+/camera/color/camera_info: {reliability: best_effort, durability: volatile, history: keep_last, depth: 10}
+/joint_states: {reliability: best_effort, durability: volatile, history: keep_last, depth: 50}

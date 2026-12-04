@@ -1,0 +1,54 @@
+# Safety Gate 기본값. 보수적으로 잡았다 — 실물에서 천천히 확인하며 올린다.
+safety_gate:
+  ros__parameters:
+    base:
+      input_topic: /cmd_vel
+      output_topic: /safety/cmd_vel_out
+      max_linear: 0.15         # m/s  (diff_drive 상한 0.26 보다 낮게)
+      max_angular: 0.8         # rad/s (상한 1.82)
+      max_linear_accel: 0.5
+      max_angular_accel: 2.0
+      input_timeout: 0.3       # s, 명령이 끊기면 감속 정지
+      output_rate: 30.0
+    require_heartbeat: false   # 미션 실행 시 true 권장 (recycle_bringup 이 설정)
+    heartbeat_timeout: 0.5
+    joint_state_timeout: 0.5
+    stream:                    # 연속 스트림 모드 (VLA 실행기처럼 토픽으로 점 하나짜리 작은 걸음을 5 Hz 로 보내는 입력)
+      enabled: false           # 기본 꺼짐. 켜도 관절 한계·구간 속도·충돌 상자·NaN 검사는 그대로
+      allow_hardware: false    # 실물(use_sim_time=false) 에서는 enabled 여도 거부. 실물 시험 때만 사람이 명시적으로 true
+      min_first_point_time: 0.2  # s. 작은 걸음일 때만 이 하한 (아니면 채널 값)
+      timeout: 0.5             # s. 걸음이 끊기면 실행 중인 걸음을 취소 → 현재 위치에서 정지
+      min_period: 0.1          # s. 실행 중인 걸음을 이보다 자주 교체하지 않음 (방향을 계속 뒤집는 입력 차단)
+    keepout:
+      links: [base_link]          # 손목 D435 (12-02 URDF): camera_link 는 팔에 달려 keepout 대상 아님. 차체 앞 카메라(wrist_d435:=false)면 camera_link 추가
+      margin: 0.02             # m. D435 마운트 메시는 상자에 없으므로 여유를 둔다
+    arm:
+      joints: [joint1, joint2, joint3, joint4]
+      limit_margin: 0.05       # rad, URDF(9fbf0c1) 한계 안쪽으로
+      max_velocity: 0.6        # rad/s, 구간 평균
+      min_first_point_time: 0.5
+      max_duration: 60.0
+      check_collision: false   # 2026-12-03: 처음(접힌) 자세 복귀용. 시연 경로를 거꾸로 따라가므로 사람이 지나간 경로. 이 설정으로 띄운 동안 팔 충돌 검사 없음
+      floor_clearance: 0.01      # m, link2~link5 원점
+      tip_floor_clearance: 0.02  # m, end_effector_link 원점. grasp_depth 로 이보다 더 내려가면 거부
+      # 손가락 윤곽 점. 위에서(pitch 90°) 집으면 손끝이 tip 보다 약 0.021 m 낮다 → tip 높이 ≥ 약 0.026 m 라야 통과.
+      # mission.yaml 가장 낮은 grasp_height_m 은 0.030 (carton) → 여유 약 4 mm (grasp_depth 로 더 내리면 그만큼 줄고, 모자라면 계획 단계에서 거부). 낮추지 말 것 (손끝이 바닥을 누름).
+      # 손가락은 두 단 윤곽 (뿌리 블록 x ≤ 0.03·z ±0.029 / 손가락 x 0.03~0.065·z ±0.013, gripper_left_link 기준).
+      # 치수는 gripper_left_palm.stl 에서 읽은 추정값 (실물 미측정, recycle_kinematics ArmCollisionConfig).
+      # 아래 네 값은 manipulation.yaml(arm_task_server)·mission.yaml(grasp 검사) 과 같게 둔다
+      finger_floor_clearance: 0.005
+      finger_keepout_margin: 0.01  # m, 손가락 윤곽(표면 점)과 keepout 상자 원래 크기 사이 여유 (링크 중심선은 keepout.margin)
+      segment_step: 0.01         # m, link3→tip 선분·손가락 윤곽을 이 간격으로 keepout 상자와 검사
+      sample_step: 0.02          # rad, 관절 보간 샘플 간격
+      stream_max_step: 0.1     # rad. 현재값 대비 이 이하만 스트림 걸음으로 본다
+      input_topic: /arm_controller/joint_trajectory
+      downstream_action: /arm_controller/follow_joint_trajectory
+    gripper:
+      joints: [gripper_left_joint]
+      limit_margin: 0.0
+      max_velocity: 0.03       # m/s
+      min_first_point_time: 0.3
+      max_duration: 10.0
+      stream_max_step: 0.006   # m. max_velocity 0.03 m/s × 첫 점 0.2 s
+      input_topic: /gripper_controller/joint_trajectory
+      downstream_action: /gripper_controller/follow_joint_trajectory

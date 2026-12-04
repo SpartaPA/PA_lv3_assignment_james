@@ -114,7 +114,7 @@ public:
   bool set_init_pose();
   bool set_zero_pose();
 
-  bool set_gripper_current();
+  bool set_gripper_current(int16_t goal_current);
 
   bool open_gripper();
   bool close_gripper();

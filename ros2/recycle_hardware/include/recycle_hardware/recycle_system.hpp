@@ -99,6 +99,7 @@ private:
 
   int32_t gripper_acceleration_;
   int32_t gripper_velocity_;
+  int16_t gripper_goal_current_;  // dxl_gripper_goal_current (unit ~2.69 mA), default opencr::grippers::GOAL_CURRENT
 
   std::unique_ptr<OpenCR> opencr_;
 
