@@ -1,37 +1,12 @@
-# mission_manager · perception_master 기본 파라미터. 속도는 보수적 값 (Safety Gate 가 최종 제한).
-# 노드 이름별 구역: mission_manager (Mission·Task 상태기계, 지금은 주행·팔·VLA 도) · perception_master (관측·대상 선택·확인).
-# 키 이름은 나누기 전 그대로 (한 키는 한 구역에만). launch 는 같은 파일을 두 노드에 준다.
+# mission_master · perception_master · control_master 기본 파라미터. 속도는 보수적 값 (Safety Gate 가 최종 제한).
+# 노드 이름별 구역: mission_master (Mission·Task 상태기계, 수거함 위치·클래스 파지 설정·회차 기록) ·
+# perception_master (관측·대상 선택·확인) · control_master (주행·팔·VLA·heartbeat, /cmd_vel 유일 발행자).
+# 키 이름은 나누기 전 (mission_manager) 그대로 (한 키는 한 구역에만). launch 는 같은 파일을 세 노드에 준다.
 # 좌표: 물체·수거함은 odom (bin_frame), grasp_cell 은 base_footprint (x 앞, y 왼쪽) [m].
-mission_manager:
+mission_master:
   ros__parameters:
-    control_rate_hz: 20.0          # cmd_vel 발행 주기 (≤ 50)
-    publish_heartbeat: true        # /safety/heartbeat 10 Hz
-    heartbeat_rate_hz: 10.0
-    stop_repeat: 5                 # 정지 시 0 명령 횟수
-
-    # 이동 (회전 → 직진 → 회전, odom P 제어)
-    # max_linear_mps · max_angular_rps · carry_speed_scale 는 recycle_bringup/config/drive_speed.yaml 에서
-    # (mission.launch.py, sim/make_mission_params.py 가 넣음). 여기 없으면 노드 기본값 0.10 m/s · 0.5 rad/s · 0.5
-    min_linear_mps: 0.02
-    min_angular_rps: 0.10
-    k_linear: 1.0
-    k_angular: 1.5
-    position_tolerance_m: 0.02
-    yaw_tolerance_rad: 0.03
-    heading_tolerance_rad: 0.15
-    near_goal_drive_m: 0.10        # 목표가 이 안이면 방향을 heading_tolerance 안에서 바로 직진하며 맞춤 (가까운 목표 제자리 회전 진동 방지)
-    steer_off_distance_m: 0.05     # 목표가 이 안이면 직진 중 방향 보정 끔 (방위 불안정)
-    segment_timeout_s: 60.0
-    odom_timeout_s: 0.5
-    require_scan: true
-    scan_timeout_s: 0.5
-    scan_yaw_offset_rad: 0.0       # LaserScan 0 rad 가 차체 앞이 아니면 보정
-    stop_distance_m: 0.25
-    front_half_angle_deg: 30.0     # 전방 섹터 반각 (일반 이동)
-    final_front_half_angle_deg: 15.0  # Pick/ALIGN_BASE 마지막 직진 (물체가 옆으로 지나감)
-    obstacle_wait_s: 5.0
-
-    # 탐색 (회전·방향마다 관측 시간. 관측 병합·대상 선택 키는 아래 perception_master 구역)
+    # 탐색 (방향 바꾸기 = control_master Drive(HEADING), 방향마다 관측 = perception_master SearchObject OBSERVE.
+    # 관측 병합·대상 선택 키는 아래 perception_master 구역)
     search_step_deg: 30.0
     search_max_deg: 360.0
     search_dwell_s: 1.5            # 각 방향에서 멈춰서 관측하는 시간 (SearchObject OBSERVE observe_s)
@@ -40,46 +15,29 @@ mission_manager:
     max_cycles: 0                  # 0 = 무제한
 
     # 접근 (D435 는 차체 x ≥ 약 0.40 m 부터 봄). 재관측 키는 perception_master 구역
-    standoff_m: 0.55
-    final_pre_m: 0.40              # 최종 pose 뒤 이 거리에서 진행 방향으로 직진 진입
-    speed_limit_topic: /speed_limit
-    final_tolerance_m: 0.03        # 도착 후 물체의 base 좌표와 grasp_cell 차이 허용
+    standoff_m: 0.55               # Drive(OBJECT) 대기 거리 · Recover 물러나기 거리
+    final_pre_m: 0.40              # 최종 pose 뒤 이 거리에서 진행 방향으로 직진 진입 (Pick ALIGN_BASE · Drive(BIN) nav2_approach)
 
-    # 팔·수거함
-    arm_task_timeout_s: 60.0
+    # 수거함 (bin_locations). Drive(BIN) 목표 = 클래스 bin_pose (bin_frame)
     bin_frame: odom
-    use_nav2: false
-    nav2_action: navigate_to_pose
-    nav2_timeout_s: 180.0
-    # Drive(BIN) 경로: direct = use_nav2 이고 서버가 있으면 Nav2 로 bin_pose, 아니면 odom 직선.
+    # Drive(BIN) 경로: direct = control 이 use_nav2 이고 서버가 있으면 Nav2 로 bin_pose, 아니면 odom 직선.
     # nav2_approach = Nav2 로 수거함 앞(클래스 bin_approach_pose, 없으면 bin_pose 뒤 final_pre_m) → AMCL 재보정 → odom 직선
     bin_path_method: direct
-    # 들고 있을 때만 넓은 footprint (Nav2 costmap). 실물 Nav2 를 쓰면 같은 토픽. 빈 목록이면 끔
-    footprint_topics: [/local_costmap/footprint, /global_costmap/footprint]
-    footprint_empty: [-0.205, -0.16, 0.125, -0.16, 0.125, 0.16, -0.205, 0.16]   # 차체 (upstream nav2.yaml)
-    footprint_carry: [-0.205, -0.16, 0.125, -0.16, 0.125, 0.22, -0.205, 0.22]   # 왼쪽에 든 팔·물품
-    stall_s: 5.0                   # 직진 중 이 시간 동안 stall_move_m 도 못 가면 멈춤으로 판단
-    stall_move_m: 0.005
-    stall_accept_m: 0.06           # 멈췄을 때 목표까지 이 안이면 그 구간 도착 (다음 검사가 판단), 아니면 실패
-    relocalize_s: 2.0              # 멈춰서 AMCL 강제 갱신 (nav2_approach 수거함 접근·bin_region 확인 전). 0 = 끔
-    relocalize_service: /request_nomotion_update
-
-    # 운반 중 떨어뜨림 (arm_task_server /manipulation/holding). 떨어지면 Drive 실패 → Fail → Retry:
-    # 멈추고 팔 HOME, 빈손 footprint·속도 → 다음 Search
-    drop_recover: true
 
     # 확인 (Place/CONFIRM_IN_BIN). spot_empty = 원위치를 다시 봐서 물체가 없어졌는지.
     # bin_region = 클래스 bin_verify_pose (map) 에서 /recycle/bin_objects 의 수거함 영역(bin_region) 안에 보이는지.
-    # 보는 자세로 가기는 여기, 관측 판정 (verify_frames·verify_min_hits·verify_radius_m·verify_timeout_s) 은 perception_master
+    # 보는 자세로 가기는 control_master Drive(VIEW), 관측 판정 (verify_frames·verify_min_hits·verify_radius_m·verify_timeout_s) 은 perception_master
     verify_method: spot_empty
     verify_min_distance_m: 0.5
     verify_max_distance_m: 2.0
 
-    # perception_master action (/perception/search_object · /perception/observe_check) 클라이언트. goal 마다 lease_s = master_lease_s:
+    # 하위 Master action 클라이언트 (perception /perception/search_object · /perception/observe_check,
+    # control /control/drive · /control/pick · /control/place · /control/recover). goal 마다 lease_s = master_lease_s:
     # 서버는 /mission/status (1 Hz) 가 이만큼 없으면 스스로 abort (LEASE_EXPIRED)
     perception_node: perception_master   # vlm_select.* 설정을 읽어 올 노드 (회차 시작 검사·설정 지문)
     master_lease_s: 3.0
     perception_goal_timeout_s: 150.0     # 결과가 이만큼 안 오면 취소하고 실패 (서버가 죽은 경우. VLM 60 s + 여유)
+    control_goal_timeout_s: 400.0        # control goal 결과 대기 상한 (Nav2 180 s·VLA 창 2회·팔 60 s + 여유)
 
     # 회차 기록 뿌리 폴더: <log_dir>/<run_id>/ 에 mission.jsonl · vlm/ (VLM 입력 JPEG) · vlm_log.jsonl · say_log.jsonl.
     # "" = $LV3_RUN_DIR, 없으면 ~/lv3_runs (vlm_verifier·say.py 와 같은 규칙). 회차 밖 개입은 <log_dir>/no_run/
@@ -88,46 +46,12 @@ mission_manager:
     success_allowed_retries: 0
 
     # 회차 조건 (project3overview 2-4). 지시 하나 = 회차 하나, 회차 ID = <시각>-<run_kind>-<번호>.
-    # 회차 사이에 바꿀 수 있다: ros2 param set /mission_manager run_kind eval (진행 중 회차에는 반영 안 됨)
+    # 회차 사이에 바꿀 수 있다: ros2 param set /mission_master run_kind eval (진행 중 회차에는 반영 안 됨)
     run_kind: practice        # practice | eval (연습 회차는 평가 지표에 넣지 않는다)
     test_type: full           # full | unit_vlm | unit_vla | unit_nav | unit_pick | unit_<기능>
     env: ""                   # real | sim | offline. "" = use_sim_time 으로 sim/real
     mission_version: v1       # 미션 명세서 버전. 조건(허용 오차·재시도 등)을 바꾸면 올린다
     input_source: ""          # live_camera | sim_camera | recorded | test_input. "" = env 로 정함
-
-
-    # VLA 접근 (docs/mission_spec_v1.md §7 6단계·§8-1, Pick/MOVE_ARM_TO_PREGRASP). 팔 PICK 직전에 /vla/enable 로 접근 창을 열고 /vla/result 를 기다린다.
-    # reached → (팔이 멈춘 뒤) PICK 은 pre-grasp 에서 바로 내려감 (ArmTask start_from_pregrasp). pre-grasp 목표는
-    # arm_task_server 와 같은 계산 (pregrasp_offset·관절 여유 등은 회차마다 /arm_task_server 파라미터 = manipulation.yaml 에서 읽음).
-    # 평가 회차(run_kind eval)는 이 값과 상관없이 켠다 (발제: 실물 VLA 필수) — /vla/enable 이 없으면 시작 거부.
-    # 연습 회차는 이 값을 따른다 (true 인데 /vla/enable 이 없으면 시작 때 경고). sim/run.sh 는 VLA_APPROACH=1 일 때 true
-    use_vla_approach: false
-    # 연습 회차에서 VLA 가 실패하면 계산 접근으로 대신할지. 대신하면 개입(kind vla_fallback)으로 기록 → 자율 성공 아님.
-    # 평가 회차는 이 값과 상관없이 대신하지 않는다 (사이클 실패, fail_stage Pick/MOVE_ARM_TO_PREGRASP)
-    vla_fallback_in_practice: false
-    vla_approach:
-      enable_service: /vla/enable
-      result_topic: /vla/result
-      status_topic: /safety/status     # 창 뒤 멈춤 확인: arm_busy
-      joint_states_topic: /joint_states
-      role: approach               # 실물은 approach 만 (vla_adapter.yaml real_robot_roles)
-      # VLA 실행기 지시문. upstream 정책은 pick_and_place 단일 작업이다 — 무엇을 집을지는 VLM 대상 선택과 pre-grasp 목표가 정한다.
-      # 어댑터가 ros_policy --instruction 과 다르면 창을 거부한다. "" 이면 회차 지시 원문을 보낸다. 둘 다 기록 줄에 남김
-      instruction: pick_and_place
-      timeout_s: 20.0              # 창 하나 시간 (spec 접근 ≤ 20 s)
-      pos_tolerance_m: 0.015       # 완료 오차 (spec ≤ 15 mm). 실제 끝 오차는 기록 줄 final_ee_error_m·ee_error_after_settle_m
-      max_attempts: 2              # timeout 이면 관측 자세로 돌린 뒤 한 번 더 (spec §7·§12). 거부·멈춤은 다시 열지 않음
-      retry_arm_task: home         # 재시도 전 관측 자세 = ArmTask home | carry
-      result_grace_s: 10.0         # 창 시간 + 이만큼 지나도 /vla/result 가 없으면 창을 닫고 no_result
-      enable_response_timeout_s: 5.0  # 넘으면 닫기를 보내고 실패 (늦게 열린 창도 닫음)
-      tf_max_age_s: 0.5            # PICK 목표 → base TF 가 이보다 오래되면 target_error
-      param_fetch_timeout_s: 5.0   # /arm_task_server 파라미터 응답 대기 (넘으면 다시 요청)
-      arm_server_node: /arm_task_server
-      # 창이 닫힌 뒤 다음 팔 명령(PICK·HOME) 전에: Gate arm_busy=false 이고 팔 관절 |속도| ≤ 상한이 hold 동안.
-      # 시간 안에 안 되면 팔 명령을 보내지 않고 실패 (Retry 도 HOME 없이 ERROR). 실물 속도 잡음 미실측
-      settle_timeout_s: 10.0
-      settle_max_joint_velocity: 0.05   # rad/s
-      settle_hold_s: 0.3
 
     # 시작 시 grasp_cell 검사 (/robot_description, recycle_kinematics)
     check_grasp_ik: true
@@ -144,6 +68,7 @@ mission_manager:
     ik_limit_margin_rad: 0.06      # arm_task_server limit_margin 과 같게
     grasp_check_tolerance_m: 0.01  # cell ±1 cm 도 IK 가능해야 통과
 
+    # 클래스 파지 설정 (grasp_cell 등) 은 Pick goal 로 control_master 에 보낸다 (설계 문서 8.2 PICK: grasp 설정)
     classes: [can, pet, carton]
     # grasp_cell: tools/analysis/reach_fov.py (9fbf0c1 URDF, margin 0.02) 의 누운 물체 위 파지 영역
     #   x ≈ -0.16 ~ 0.02, y ≈ 0.19 ~ 0.24 의 가운데. y 여유가 ±2.5 cm 뿐이라 odom 오차에 민감.
@@ -177,6 +102,99 @@ mission_manager:
       grasp_inward_m: 0.0
       object_length_m: 0.120       # 실측 높이 (이전 0.10)
       place_pose: drop
+
+control_master:
+  ros__parameters:
+    control_rate_hz: 20.0          # cmd_vel 발행 주기 (≤ 50)
+    publish_heartbeat: true        # /safety/heartbeat 10 Hz — mission 생존 신호 (/mission/status) 가 있을 때만 (R5)
+    heartbeat_rate_hz: 10.0
+    stop_repeat: 5                 # 정지 시 0 명령 횟수
+    # 안전 (R3·R5): mission 생존 신호가 mission_lease_s 넘게 없으면 모든 goal abort + 바퀴 0 + heartbeat 중단.
+    # 팔 goal 의 팔 단계는 바퀴 명령 0 이고 odom |v| ≤ interlock_linear_mps, |w| ≤ interlock_angular_rps 가
+    # interlock_still_s 이어진 뒤에만 (interlock_wait_s 넘으면 goal 실패 INTERLOCK)
+    mission_lease_s: 3.0
+    interlock_still_s: 0.5
+    interlock_linear_mps: 0.01
+    interlock_angular_rps: 0.02
+    interlock_wait_s: 10.0
+
+    # 이동 (회전 → 직진 → 회전, odom P 제어)
+    # max_linear_mps · max_angular_rps · carry_speed_scale 는 recycle_bringup/config/drive_speed.yaml 에서
+    # (mission.launch.py, sim/make_mission_params.py 가 넣음). 여기 없으면 노드 기본값 0.10 m/s · 0.5 rad/s · 0.5
+    min_linear_mps: 0.02
+    min_angular_rps: 0.10
+    k_linear: 1.0
+    k_angular: 1.5
+    position_tolerance_m: 0.02
+    yaw_tolerance_rad: 0.03
+    heading_tolerance_rad: 0.15
+    near_goal_drive_m: 0.10        # 목표가 이 안이면 방향을 heading_tolerance 안에서 바로 직진하며 맞춤 (가까운 목표 제자리 회전 진동 방지)
+    steer_off_distance_m: 0.05     # 목표가 이 안이면 직진 중 방향 보정 끔 (방위 불안정)
+    segment_timeout_s: 60.0
+    odom_timeout_s: 0.5
+    require_scan: true
+    scan_timeout_s: 0.5
+    scan_yaw_offset_rad: 0.0       # LaserScan 0 rad 가 차체 앞이 아니면 보정
+    stop_distance_m: 0.25
+    front_half_angle_deg: 30.0     # 전방 섹터 반각 (일반 이동)
+    final_front_half_angle_deg: 15.0  # Pick/ALIGN_BASE 마지막 직진 (물체가 옆으로 지나감)
+    obstacle_wait_s: 5.0
+
+    speed_limit_topic: /speed_limit
+    final_tolerance_m: 0.03        # Pick/ALIGN_BASE 도착 후 물체의 base 좌표와 grasp_cell 차이 허용
+
+    # 팔·Nav2
+    arm_task_timeout_s: 60.0
+    use_nav2: false
+    nav2_action: navigate_to_pose
+    nav2_timeout_s: 180.0
+    # 들고 있을 때만 넓은 footprint (Nav2 costmap). 실물 Nav2 를 쓰면 같은 토픽. 빈 목록이면 끔
+    footprint_topics: [/local_costmap/footprint, /global_costmap/footprint]
+    footprint_empty: [-0.205, -0.16, 0.125, -0.16, 0.125, 0.16, -0.205, 0.16]   # 차체 (upstream nav2.yaml)
+    footprint_carry: [-0.205, -0.16, 0.125, -0.16, 0.125, 0.22, -0.205, 0.22]   # 왼쪽에 든 팔·물품
+    stall_s: 5.0                   # 직진 중 이 시간 동안 stall_move_m 도 못 가면 멈춤으로 판단
+    stall_move_m: 0.005
+    stall_accept_m: 0.06           # 멈췄을 때 목표까지 이 안이면 그 구간 도착 (다음 검사가 판단), 아니면 실패
+    relocalize_s: 2.0              # 멈춰서 AMCL 강제 갱신 (Drive(BIN) nav2_approach·Drive(VIEW) bin_verify_pose 도착 뒤). 0 = 끔
+    relocalize_service: /request_nomotion_update
+
+    # 운반 중 떨어뜨림 (arm_task_server /manipulation/holding). 떨어지면 Drive 실패 (DROPPED) → mission Fail → Retry:
+    # 멈추고 팔 HOME, 빈손 footprint·속도 → 다음 Search. holding 은 Drive carrying 대조 (R9) 에도 쓴다
+    drop_recover: true
+
+    # VLA 접근 (docs/mission_spec_v1.md §7 6단계·§8-1, Pick/MOVE_ARM_TO_PREGRASP). 팔 PICK 직전에 /vla/enable 로 접근 창을 열고 /vla/result 를 기다린다.
+    # 창은 control_master 만 연다 (R8, recycle_vla 어댑터 safe_publishers 에 control_master).
+    # reached → (팔이 멈춘 뒤) PICK 은 pre-grasp 에서 바로 내려감 (ArmTask start_from_pregrasp). pre-grasp 목표는
+    # arm_task_server 와 같은 계산 (pregrasp_offset·관절 여유 등은 회차마다 /arm_task_server 파라미터 = manipulation.yaml 에서 읽음).
+    # 평가 회차(run_kind eval)는 이 값과 상관없이 켠다 (발제: 실물 VLA 필수) — /vla/enable 이 없으면 시작 거부.
+    # 연습 회차는 이 값을 따른다 (true 인데 /vla/enable 이 없으면 시작 때 경고). sim/run.sh 는 VLA_APPROACH=1 일 때 true
+    use_vla_approach: false
+    # 연습 회차에서 VLA 가 실패하면 계산 접근으로 대신할지. 대신하면 개입(kind vla_fallback)으로 기록 → 자율 성공 아님.
+    # 평가 회차는 이 값과 상관없이 대신하지 않는다 (사이클 실패, fail_stage Pick/MOVE_ARM_TO_PREGRASP)
+    vla_fallback_in_practice: false
+    vla_approach:
+      enable_service: /vla/enable
+      result_topic: /vla/result
+      status_topic: /safety/status     # 창 뒤 멈춤 확인: arm_busy
+      joint_states_topic: /joint_states
+      role: approach               # 실물은 approach 만 (vla_adapter.yaml real_robot_roles)
+      # VLA 실행기 지시문. upstream 정책은 pick_and_place 단일 작업이다 — 무엇을 집을지는 VLM 대상 선택과 pre-grasp 목표가 정한다.
+      # 어댑터가 ros_policy --instruction 과 다르면 창을 거부한다. "" 이면 회차 지시 원문을 보낸다. 둘 다 기록 줄에 남김
+      instruction: pick_and_place
+      timeout_s: 20.0              # 창 하나 시간 (spec 접근 ≤ 20 s)
+      pos_tolerance_m: 0.015       # 완료 오차 (spec ≤ 15 mm). 실제 끝 오차는 기록 줄 final_ee_error_m·ee_error_after_settle_m
+      max_attempts: 2              # timeout 이면 관측 자세로 돌린 뒤 한 번 더 (spec §7·§12). 거부·멈춤은 다시 열지 않음
+      retry_arm_task: home         # 재시도 전 관측 자세 = ArmTask home | carry
+      result_grace_s: 10.0         # 창 시간 + 이만큼 지나도 /vla/result 가 없으면 창을 닫고 no_result
+      enable_response_timeout_s: 5.0  # 넘으면 닫기를 보내고 실패 (늦게 열린 창도 닫음)
+      tf_max_age_s: 0.5            # PICK 목표 → base TF 가 이보다 오래되면 target_error
+      param_fetch_timeout_s: 5.0   # /arm_task_server 파라미터 응답 대기 (넘으면 다시 요청)
+      arm_server_node: /arm_task_server
+      # 창이 닫힌 뒤 다음 팔 명령(PICK·HOME) 전에: Gate arm_busy=false 이고 팔 관절 |속도| ≤ 상한이 hold 동안.
+      # 시간 안에 안 되면 팔 명령을 보내지 않고 실패 (Retry 도 HOME 없이 ERROR). 실물 속도 잡음 미실측
+      settle_timeout_s: 10.0
+      settle_max_joint_velocity: 0.05   # rad/s
+      settle_hold_s: 0.3
 
 perception_master:
   ros__parameters:

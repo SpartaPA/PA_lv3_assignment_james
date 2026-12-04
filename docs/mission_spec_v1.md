@@ -81,7 +81,7 @@
 | 10 | VERIFY | 새 관측으로 수거함 안 물품 · 그리퍼 분리 확인 | 판정 완료 | 관측 불가 → 미확인 |
 | 11 | DONE | 판정 기록 = **사이클 타임 종료** | — | — |
 
-### 7-1. 구현 대응 (mission_manager 3계층, docs/architecture.md "미션 상태기계")
+### 7-1. 구현 대응 (mission_master 3계층, 주행·팔·VLA 는 control_master, docs/architecture.md "미션 상태기계")
 
 위 단계는 명세의 공정 순서다. 구현은 상위 Mission (IDLE·RUN·COMPLETE·ERROR) → 중위 Task → 하위 Action 으로 나뉘고,
 회차 기록의 실패 단계 `fail_stage` 는 `"Task/ACTION"` 이다. 따로 확인 상태는 없고 각 Task 의 마지막 Action 이 결과를 검사한다.
@@ -136,7 +136,7 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 1. **켜는 조건**: 평가 회차(`run_kind: eval`)는 **항상** VLA 접근을 쓴다 (`use_vla_approach` 무시). `/vla/enable` 서비스나
    pre-grasp 계산 준비(robot_description·arm_task_server 파라미터)가 없으면 평가 회차 시작을 거부한다.
    연습 회차는 `use_vla_approach` (기본 `false`) 를 따르고, 켰는데 `/vla/enable` 이 없으면 시작 때 경고만 한다.
-2. **목표**: `Pick/MOVE_ARM_TO_PREGRASP` 에 들어가면 `mission_manager` 가 PICK 목표(물품 중심, odom)를 최신 TF 로 `base_footprint` 로 바꾸고
+2. **목표**: `Pick/MOVE_ARM_TO_PREGRASP` 에 들어가면 `control_master` (Pick goal) 가 PICK 목표(물품 중심, odom)를 최신 TF 로 `base_footprint` 로 바꾸고
    (TF 가 `tf_max_age_s` 0.5 s 보다 오래면 `target_error`), arm_task_server 와 **같은 함수**(`ArmPlanner::grasp_point` → `pregrasp_point`)로
    pre-grasp 손끝 목표를 구한다. 계산 값(`pregrasp_offset`·관절 여유·충돌 근사·`base_frame`)은 회차마다 `/arm_task_server`
    파라미터(= `manipulation.yaml`)를 다시 읽고, 읽은 값을 기록 줄 `arm_params` 에 남긴다.

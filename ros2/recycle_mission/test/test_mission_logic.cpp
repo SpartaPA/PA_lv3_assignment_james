@@ -418,6 +418,19 @@ TEST(TaskMachine, Names)
   EXPECT_EQ(stage_name(Task::SEARCH, Action::NONE), "Search");
 }
 
+// 하위 Master feedback.step·failed_step → Action (to_string 의 반대, 모든 값 왕복)
+TEST(TaskMachine, ActionFromString)
+{
+  for (int i = static_cast<int>(Action::DETECT_ITEMS); i <= static_cast<int>(Action::SELECT_RETRY); ++i) {
+    const auto a = static_cast<Action>(i);
+    const auto back = action_from_string(to_string(a));
+    ASSERT_TRUE(back.has_value()) << to_string(a);
+    EXPECT_EQ(*back, a);
+  }
+  EXPECT_FALSE(action_from_string("").has_value());
+  EXPECT_FALSE(action_from_string("REOBSERVE").has_value());
+}
+
 // 팔 PICK feedback (arm_task_server·arm_planner 단계 이름) → Pick Action. 앞으로만 간다
 TEST(TaskMachine, PickArmStages)
 {

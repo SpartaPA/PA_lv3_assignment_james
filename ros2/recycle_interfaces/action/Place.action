@@ -1,5 +1,6 @@
-# Control master: 놓기 (팔 PLACE: MOVE_ARM_TO_PLACE_POSE → OPEN_GRIPPER → RETRACT_ARM → CHECK_RELEASE_SUCCESS).
-# 2단계에서 서버 구현 (1단계는 정의만).
+# Control master: 놓기 (control_master PlaceServer). [인터록: 바퀴 0·odom 정지] → 팔 PLACE:
+#   MOVE_ARM_TO_PLACE_POSE → OPEN_GRIPPER → RETRACT_ARM → CHECK_RELEASE_SUCCESS.
+# 놓은 뒤 확인 자세로 가기는 mission 이 Drive(VIEW) 로 따로 부른다.
 string run_id
 uint32 cycle
 uint32 seq

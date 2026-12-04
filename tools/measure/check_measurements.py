@@ -121,7 +121,9 @@ def load_code(urdf_path: str) -> CodeValues:
     wl = robot.joints["wheel_left_joint"].xyz
     wr = robot.joints["wheel_right_joint"].xyz
     with open(MISSION_YAML) as f:
-        mission = yaml.safe_load(f)["mission_manager"]["ros__parameters"]
+        sections = yaml.safe_load(f)
+    # 3 Master: footprint 는 control_master, standoff·final_pre·클래스는 mission_master 구역 (키 이름은 같음)
+    mission = {**sections["control_master"]["ros__parameters"], **sections["mission_master"]["ros__parameters"]}
     with open(PERCEPTION_YAML) as f:
         loc = yaml.safe_load(f)["object_localizer"]["ros__parameters"]
     with open(OBJECTS_YAML) as f:

@@ -1,4 +1,4 @@
-// VLM 대상 선택 단계 (ROS 쪽). mission_manager 는 이 클래스에 관측 묶음을 넘기고 poll() 결과대로
+// VLM 대상 선택 단계 (ROS 쪽). perception_master SearchServer 는 이 클래스에 관측 묶음을 넘기고 poll() 결과대로
 // 진행(GO) · 보류(HOLD) · 끝(DONE) 만 한다. 판단 규칙은 target_select.hpp (순수 로직).
 //
 // 파라미터 (mission.yaml, 접두사 vlm_select.):

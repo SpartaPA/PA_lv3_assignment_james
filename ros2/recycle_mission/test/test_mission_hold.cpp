@@ -1,4 +1,5 @@
-// mission_manager + perception_master 시험 (같은 프로세스 = launch masters:=container 와 같음, 가짜 서비스·액션 서버).
+// mission_master + perception_master + control_master 시험 (같은 프로세스 = launch masters:=container 와 같음,
+// 가짜 서비스·액션 서버).
 // VLM 이 보류하면 (perception_master SearchObject SELECT → HOLD)
 //   - /mission/status 가 COMPLETE · run_outcome hold 가 되고 (그 전에 RUN 의 Search/DETECT_ITEMS → Search/SELECT_TARGET 을 지남)
 //   - 그 뒤 Nav2 목표 · /arm_task 목표 · 0 아닌 /cmd_vel 이 하나도 나가지 않는다.
@@ -33,7 +34,8 @@
 #include "recycle_interfaces/msg/mission_status.hpp"
 #include "recycle_interfaces/srv/select_target.hpp"
 
-#include "mission_manager.hpp"
+#include "control_master.hpp"
+#include "mission_master.hpp"
 #include "perception_master.hpp"
 
 using namespace std::chrono_literals;
@@ -49,7 +51,7 @@ protected:
   static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
   static void TearDownTestSuite() { rclcpp::shutdown(); }
 
-  // extra = mission_manager 파라미터, pextra = perception_master 파라미터. answer = false 면 가짜 VLM 이 응답하지 않는다
+  // extra = mission_master 파라미터 (perception_master·control_master 는 고정). answer = false 면 가짜 VLM 이 응답하지 않는다
   void make(const std::vector<rclcpp::Parameter> & extra, bool answer = true)
   {
     const std::string svc = "/test_mission_hold_select_" + std::to_string(getpid()) + "_" + std::to_string(++n_);
@@ -58,7 +60,6 @@ protected:
     opt.arguments({"--ros-args", "--params-file", MISSION_YAML});
     std::vector<rclcpp::Parameter> p{
       rclcpp::Parameter("check_grasp_ik", false),
-      rclcpp::Parameter("require_scan", false),
       rclcpp::Parameter("search_max_deg", 0.0),   // 회전 없이 제자리 관측 1회
       rclcpp::Parameter("search_dwell_s", 0.6),
       rclcpp::Parameter("log_dir", log_dir_),
@@ -67,7 +68,11 @@ protected:
       p.push_back(e);
     }
     opt.parameter_overrides(p);
-    mission_ = std::make_shared<recycle_mission::MissionManager>(opt);
+    mission_ = std::make_shared<recycle_mission::MissionMaster>(opt);
+    rclcpp::NodeOptions copt;
+    copt.arguments({"--ros-args", "--params-file", MISSION_YAML});
+    copt.parameter_overrides({rclcpp::Parameter("require_scan", false)});
+    control_ = std::make_shared<recycle_mission::ControlMaster>(copt);
     rclcpp::NodeOptions popt;
     popt.arguments({"--ros-args", "--params-file", MISSION_YAML});
     popt.parameter_overrides({
@@ -141,6 +146,7 @@ protected:
     exec_ = std::make_unique<rclcpp::executors::SingleThreadedExecutor>();
     exec_->add_node(mission_);
     exec_->add_node(perception_);
+    exec_->add_node(control_);
     exec_->add_node(fake_);
   }
 
@@ -149,6 +155,7 @@ protected:
     if (exec_) {
       exec_->remove_node(mission_);
       exec_->remove_node(perception_);
+      exec_->remove_node(control_);
       exec_->remove_node(fake_);
     }
   }
@@ -203,7 +210,7 @@ protected:
   // /mission/start 호출 (서버 준비를 기다리며 world 를 돌린다)
   std::shared_ptr<std_srvs::srv::Trigger::Response> start()
   {
-    spin_for(2500ms);  // odom 신선·액션 서버 발견·perception_master 설정 읽기 (1 s 주기)
+    spin_for(2500ms);  // odom 신선·액션 서버 발견·perception_master 설정 읽기 (1 s 주기)·/control/status
     auto fut = start_client_->async_send_request(std::make_shared<std_srvs::srv::Trigger::Request>());
     const auto until = std::chrono::steady_clock::now() + 5s;
     while (fut.wait_for(0s) != std::future_status::ready && std::chrono::steady_clock::now() < until) {
@@ -214,7 +221,8 @@ protected:
   }
 
   static int n_;
-  std::shared_ptr<recycle_mission::MissionManager> mission_;
+  std::shared_ptr<recycle_mission::MissionMaster> mission_;
+  std::shared_ptr<recycle_mission::ControlMaster> control_;
   std::shared_ptr<recycle_mission::PerceptionMaster> perception_;
   std::string log_dir_;
   rclcpp::Subscription<action_msgs::msg::GoalStatusArray>::SharedPtr search_status_sub_;

@@ -10,7 +10,7 @@
 #   sim/vla.sh --target 0.25,0,0.12      # 3) 도착한 뒤 VLA 접근 창 (역할 approach: joint1~4 만, 기본 20 s)
 #     --target X,Y,Z: pre-grasp 손끝 목표 [m] (base_footprint). 오차 ≤ --tolerance(기본 0.015 m) 면 reached
 #   sim/vla.sh --target 0.25,0,0.12 --seconds 30 --role grasp --instruction pick_and_place
-# 미션 연결 (--serve): 실행기(원출력만)와 어댑터만 띄워 두고 창은 열지 않는다. mission_manager(use_vla_approach=true,
+# 미션 연결 (--serve): 실행기(원출력만)와 어댑터만 띄워 두고 창은 열지 않는다. control_master(use_vla_approach=true,
 #   VLA_APPROACH=1 sim/run.sh 또는 console.sh) 가 PICK 직전에 /vla/enable 로 창을 연다. Ctrl-C 로 끈다.
 #   VLA_APPROACH=1 sim/console.sh        # 1) 미션 (PICK 앞 VLA 접근 켜짐)
 #   sim/vla.sh --serve                   # 2) 다른 터미널에서. "준비됨" 뒤에 명령 창에서 지시

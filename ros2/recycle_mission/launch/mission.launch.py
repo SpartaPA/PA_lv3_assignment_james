@@ -1,13 +1,15 @@
-"""미션 Master 노드 실행: mission_manager + perception_master (3 Master 분리 1단계, control_master 는 2단계).
+"""미션 Master 노드 실행: mission_master + perception_master + control_master (3 Master).
 robot_description 은 /robot_description 토픽(transient_local)에서 받는다.
 
   ros2 launch recycle_mission mission.launch.py                      # masters:=container (기본, 한 프로세스)
   ros2 launch recycle_mission mission.launch.py masters:=process     # 노드마다 프로세스
   ros2 launch recycle_mission mission.launch.py params_file:=/path/my_mission.yaml
 
-masters:=container  두 노드를 컴포넌트 컨테이너 하나 (component_container, 단일 스레드) 에 — 같이 죽는다.
-masters:=process    노드마다 실행 파일 — 하나가 죽으면 다른 쪽 goal 은 lease (master_lease_s) 로 끝난다.
-params_file 하나를 두 노드에 준다 (노드 이름 구역 mission_manager: · perception_master:).
+masters:=container  세 노드를 컴포넌트 컨테이너 하나 (component_container, 단일 스레드) 에 — 같이 죽는다.
+masters:=process    노드마다 실행 파일 — mission_master 가 죽으면 control_master 는 lease (mission_lease_s) 로
+                    모든 goal 을 abort 하고 바퀴 0·heartbeat 중단 (R5), perception goal 도 lease 로 끝난다.
+params_file 하나를 세 노드에 준다 (노드 이름 구역 mission_master: · perception_master: · control_master:).
+주행 속도 (drive_speed.yaml) 는 바퀴를 움직이는 control_master 에만.
 """
 import os
 import sys
@@ -38,14 +40,17 @@ def _setup(context):
         raise RuntimeError(f"masters:={masters} — container 또는 process")
     params_file = LaunchConfiguration("params_file").perform(context)
     sim_time = {"use_sim_time": LaunchConfiguration("use_sim_time").perform(context).lower() == "true"}
-    mission_params = [params_file, speed_params(real), sim_time]
+    mission_params = [params_file, sim_time]
     perception_params = [params_file, sim_time]
+    control_params = [params_file, speed_params(real), sim_time]
     if masters == "process":
         return [
-            Node(package="recycle_mission", executable="mission_manager", name="mission_manager",
-                 output="screen", parameters=mission_params),
+            Node(package="recycle_mission", executable="control_master", name="control_master",
+                 output="screen", parameters=control_params),
             Node(package="recycle_mission", executable="perception_master", name="perception_master",
                  output="screen", parameters=perception_params),
+            Node(package="recycle_mission", executable="mission_master", name="mission_master",
+                 output="screen", parameters=mission_params),
         ]
     # 컴포넌트는 --params-file 을 받지 못한다 → 회차 기록 설정 지문(파일 sha256·git commit) 용 경로를 따로 넘김
     mission_params = mission_params + [{"params_files": [params_file]}]
@@ -53,10 +58,12 @@ def _setup(context):
         name="mission_masters", namespace="", package="rclcpp_components", executable="component_container",
         output="screen",
         composable_node_descriptions=[
-            ComposableNode(package="recycle_mission", plugin="recycle_mission::MissionManager",
-                           name="mission_manager", parameters=mission_params),
+            ComposableNode(package="recycle_mission", plugin="recycle_mission::ControlMaster",
+                           name="control_master", parameters=control_params),
             ComposableNode(package="recycle_mission", plugin="recycle_mission::PerceptionMaster",
                            name="perception_master", parameters=perception_params),
+            ComposableNode(package="recycle_mission", plugin="recycle_mission::MissionMaster",
+                           name="mission_master", parameters=mission_params),
         ])]
 
 

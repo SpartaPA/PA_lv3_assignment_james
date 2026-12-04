@@ -405,19 +405,24 @@ ros_bg perception "ros2 launch recycle_perception perception.launch.py use_sim_t
 # 실제 위치 기록 (차체·AMCL·물품, TRUTH_HZ — 기본 1 Hz) → truth.jsonl. summarize.py 가 AMCL 오차·물품이 움직인 시각을 뽑는다
 ros_bg truth "python3 $ROS_WORK/truth_log.py $ROS_WORK/truth.jsonl --hz ${TRUTH_HZ:-1}"
 [ "$RECORD" = 1 ] && ros_bg record "ros2 launch recycle_bringup record.launch.py output:=$ROS_WORK/bag images:=false depth:=false"
-# 3 Master 1단계: perception_master (관측·대상 선택·확인 action 서버) 를 mission_manager 보다 먼저. 같은 파라미터 파일
-# (노드 이름 구역 perception_master:). mission_manager 는 시작 검사에서 perception_master 서버·설정을 기다린다
+# 3 Master: control_master (주행·팔·VLA action 서버, /cmd_vel·/safety/heartbeat 유일 발행자) 와 perception_master
+# (관측·대상 선택·확인 action 서버) 를 mission_master 보다 먼저. 같은 파라미터 파일 (노드 이름 구역).
+# mission_master 는 시작 검사에서 두 Master 의 서버·상태 (/control/status, vlm_select.* 설정) 를 기다린다
+ros_bg control_master "ros2 run recycle_mission control_master --ros-args \
+  --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
+  --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true \
+  -p use_vla_approach:=$([ "${VLA_APPROACH:-0}" = 1 ] && echo true || echo false)"
 ros_bg perception_master "ros2 run recycle_mission perception_master --ros-args \
   --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
   --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true"
-ros_bg mission "ros2 run recycle_mission mission_manager --ros-args \
+ros_bg mission "ros2 run recycle_mission mission_master --ros-args \
   --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
-  --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true -p log_dir:=$ROS_WORK \
-  -p use_vla_approach:=$([ "${VLA_APPROACH:-0}" = 1 ] && echo true || echo false)"
+  --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true -p log_dir:=$ROS_WORK"
 
 for _ in $(seq 1 90); do
   ros_has '검사 통과|검사를 건너뜀' mission.log && break
   ros_has '파라미터 오류' mission.log && die "미션 설정 오류 (mission.log)"
+  ros_has '파라미터 오류' control_master.log && die "control_master 설정 오류 (control_master.log)"
   sleep 2
 done
 ros_has '검사 통과|검사를 건너뜀' mission.log || die "미션 노드가 준비되지 않음 (robot.log, mission.log)"
@@ -437,7 +442,7 @@ while :; do
   lines="$(ros_cat mission.log | grep -E ' → |VLM 판단' || true)"
   total=$(printf '%s\n' "$lines" | grep -c . || true)
   if [ "$total" -gt "$seen" ]; then
-    printf '%s\n' "$lines" | tail -n +"$((seen + 1))" | sed -E 's/^\[[A-Z]+\] \[[0-9.]+\] \[mission_manager\]: /  /' | tee -a "$RUN/run.log"
+    printf '%s\n' "$lines" | tail -n +"$((seen + 1))" | sed -E 's/^\[[A-Z]+\] \[[0-9.]+\] \[mission_master\]: /  /' | tee -a "$RUN/run.log"
     seen=$total
   fi
   printf '%s\n' "$lines" | grep -qE '→ (COMPLETE|ERROR|IDLE)' && break  # 미션 3계층: 회차 끝 (보류 포함·복구 실패·VLM 불일치 정지)

@@ -7,7 +7,7 @@
 //   가 채운다). null 이면 VLM 에 묻지 못한 기록 (vlm_verdict "none").
 // 출력 한 줄 (입력과 같은 순서) = 재계산값 {"ok", "status", "notes", "kept", "dropped", "filter_conflict",
 //   "robot_in_arena", "robot_edge_dist_m", "final_action", "selected_id", "hold_reason", "detail"}. 대조는 recompute_vlm.py 가 한다.
-// 쓰는 함수 (mission_manager 의 TargetSelectStep 과 같은 것): reflection_check (filter_candidates) · select_conflict
+// 쓰는 함수 (perception_master 의 TargetSelectStep 과 같은 것): reflection_check (filter_candidates) · select_conflict
 //   (filter_conflict + no_depth_conflict) · robot_inside_arena · decide_select · require_marked.
 // status: full = 기록값만으로 전부 재계산 / partial = 반사 필터 설정이 기록에 없어 기록된 제외 목록을 그대로 씀.
 // 종료 코드: 0 정상 (줄마다 ok 를 볼 것) · 2 입력을 열 수 없음

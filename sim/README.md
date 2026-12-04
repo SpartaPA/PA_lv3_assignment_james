@@ -67,7 +67,7 @@ sim/vla.sh --serve               # 2) 다른 터미널, "준비됨" 이 뜬 뒤.
 # 3) 명령 창에서 지시 (예: 종이팩 수거해줘). 결과: sim/runs/<시각>/<회차>/mission.jsonl 의 "vla_approach" 줄, 같은 폴더 vla.jsonl
 ```
 
-- 연습 회차에서 VLA 가 실패해도 계산 접근으로 이어 보려면 `ros2 param set /mission_manager vla_fallback_in_practice true`
+- 연습 회차에서 VLA 가 실패해도 계산 접근으로 이어 보려면 `ros2 param set /control_master vla_fallback_in_practice true`
   (개입 `vla_fallback` 으로 기록 → 자율 성공 아님). 평가 회차(`:평가`)는 대신하지 않고 사이클 실패 (`Pick/MOVE_ARM_TO_PREGRASP`).
 - 평가 회차(`:평가`)는 `VLA_APPROACH` 와 상관없이 VLA 접근을 쓴다. `sim/vla.sh --serve` 가 떠 있지 않으면 회차 시작이 거부된다.
 - 창이 닫히면 팔이 멈춘 것을 확인한 뒤(Gate `arm_busy`·관절 속도) 다음 팔 명령을 보낸다. timeout 이면 팔을 관측 자세로 되돌린 뒤 한 번 더.

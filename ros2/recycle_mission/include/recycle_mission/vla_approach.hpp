@@ -1,4 +1,4 @@
-// mission_manager 의 VLA 접근 클라이언트 (docs/mission_spec_v1.md §7 6단계·§8-1).
+// control_master 의 VLA 접근 클라이언트 (docs/mission_spec_v1.md §7 6단계·§8-1). VLA 창은 control_master 만 연다 (R8).
 // PICK 직전에 /vla/enable 로 접근 창을 열고 /vla/result 를 기다린다. 팔은 직접 움직이지 않는다
 // (VLA 원출력 → recycle_vla 어댑터 검사 → Safety Gate).
 //
@@ -82,6 +82,11 @@ public:
   // 회차 시작: 이번 회차에서 VLA 접근을 쓸지 정하고(평가 = 강제), arm_task_server 파라미터를 다시 읽는다
   VlaRunPlan prepare_run(const std::string & run_kind);
   bool use_for_run() const { return run_use_; }
+  // 새 회차: arm_task_server 파라미터를 다시 읽는다 (control_master 가 /mission/status 의 새 run_id 를 보면 부름)
+  void refresh_arm_params();
+  // 회차 시작 검사용 (control_master → /control/status → mission_master 가 plan_vla_run 으로 판단)
+  bool enable_ready() const { return enable_->service_is_ready(); }
+  std::string planner_not_ready() const { return planner_ ? std::string() : not_ready_; }
 
   // 접근 창 열기 시작 (비동기). pick = 그 뒤 보낼 PICK 목표 (target 은 아무 frame, 최신 TF 로 base 로 바꿈)
   void start(const ArmTask::Goal & pick, const std::string & window_id, const std::string & run_instruction);

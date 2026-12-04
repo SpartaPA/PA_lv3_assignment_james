@@ -1,4 +1,4 @@
-// mission_manager 의 순수 로직 (ROS 의존 없음, gtest 대상).
+// 3 Master (mission·perception·control) 가 같이 쓰는 순수 로직 (ROS 의존 없음, gtest 대상).
 // 좌표: 물체·차체 pose 는 odom, 파지 cell 은 base_footprint (x 앞, y 왼쪽).
 #pragma once
 
@@ -261,6 +261,8 @@ enum class Action
   SELECT_RETRY           // 다음 시도 준비 (물러나기). 지금은 항상 SEARCH
 };
 const char * to_string(Action a);  // 이름 그대로 (예: MOVE_ARM_TO_PREGRASP), NONE 은 ""
+// to_string 의 반대 (하위 Master feedback.step·result.failed_step → Action). 모르는 이름·"" 이면 nullopt
+std::optional<Action> action_from_string(const std::string & name);
 
 // DRIVE 의 목표 (같은 Task 를 목표만 바꿔 재사용)
 enum class DriveTarget { NONE, OBJECT, BIN };

@@ -1,5 +1,5 @@
-// mission_manager · perception_master 파라미터 선언·검사. 노드와 gtest(config/mission.yaml 검사)가 같이 쓴다.
-// config/mission.yaml 은 노드 이름별 구역 (mission_manager: · perception_master:). 키 이름은 나누기 전과 같다.
+// mission_master · perception_master · control_master 파라미터 선언·검사. 노드와 gtest(config/mission.yaml 검사)가 같이 쓴다.
+// config/mission.yaml 은 노드 이름별 구역 (mission_master: · perception_master: · control_master:). 키 이름은 나누기 전과 같다.
 #pragma once
 
 #include <string>
@@ -17,27 +17,10 @@ namespace recycle_mission
 struct MissionParams
 {
   std::string map_frame = "map";
-  // 주기·출력
-  double control_rate_hz = 20.0;
-  bool publish_heartbeat = true;
-  double heartbeat_rate_hz = 10.0;
-  int stop_repeat = 5;
   std::string odom_frame = "odom";
   std::string base_frame = "base_footprint";
 
-  // 이동
-  GoToParams go;
-  double odom_timeout_s = 0.5;
-  double segment_timeout_s = 60.0;
-  bool require_scan = true;
-  double scan_timeout_s = 0.5;
-  double scan_yaw_offset_rad = 0.0;
-  double stop_distance_m = 0.25;
-  double front_half_angle_deg = 30.0;
-  double final_front_half_angle_deg = 15.0;
-  double obstacle_wait_s = 5.0;
-
-  // 탐색 (회전·방향마다 관측 시간. 관측 병합·대상 선택은 perception_master)
+  // 탐색 (방향 바꾸기 = control_master Drive(HEADING), 방향마다 관측 시간 = perception_master SearchObject OBSERVE)
   double search_step_deg = 30.0;
   double search_max_deg = 360.0;
   double search_dwell_s = 1.5;
@@ -45,58 +28,20 @@ struct MissionParams
   // min_score · min_observations · max_target_distance_m 은 perception_master (PerceptionParams)
   SelectParams select;
 
-  // 접근 (재관측 reobserve_* 는 perception_master)
+  // 접근: Drive(OBJECT) standoff_m · Recover 물러나기 거리, Pick ALIGN_BASE 와 Drive(BIN) nav2_approach 의 직진 진입 거리
   double standoff_m = 0.55;
   double final_pre_m = 0.40;
-  // 물품을 든 동안 속도 비율 (odom 이동 max_linear·max_angular, Nav2 /speed_limit). 감속·회전 때 물품이 빠지지 않게
-  double carry_speed_scale = 0.5;
-  // 든 동안 각가속 [rad/s²]: 미션 odom 회전 명령 변화율 + Nav2 MPPI (nav_controller_node 의 nav_az_param). 0 = 끔
-  double carry_angular_accel_rps2 = 0.0;
-  double nav_angular_accel_rps2 = 0.0;  // 빈손일 때 되돌릴 Nav2 az_max (0 = 건드리지 않음)
-  std::string nav_controller_node = "/controller_server";
-  std::string nav_az_param = "FollowPath.az_max";
-  // 든 동안 직진 가속 [m/s²]: 미션 odom 직진 명령 증가율 + Nav2 MPPI (nav_ax_param, nav_ax_min_param = −값). 0 = 끔
-  double carry_linear_accel_mps2 = 0.0;
-  double nav_linear_accel_mps2 = 0.0;  // 빈손일 때 되돌릴 Nav2 ax_max (controller_server 에서 못 읽을 때만 씀)
-  std::string nav_ax_param = "FollowPath.ax_max";
-  std::string nav_ax_min_param = "FollowPath.ax_min";
-  // 운반 중 떨어뜨림: arm_task_server 의 holding 이 false 가 되면 Drive 실패 → Fail → Retry (빈손 footprint·속도)
-  bool drop_recover = true;
-  std::string holding_topic = "/manipulation/holding";
-  std::string ee_frame = "end_effector_link";  // 떨어뜨린 위치 (손끝, map) 를 사유에 남김
-  std::string speed_limit_topic = "/speed_limit";  // 빈 문자열 = Nav2 에 보내지 않음
-  double final_tolerance_m = 0.03;
 
-  // 팔·수거함
-  double arm_task_timeout_s = 60.0;
-  double arm_server_wait_s = 2.0;
+  // 수거함 (bin_locations 는 mission). Drive(BIN) 목표 = 클래스 bin_pose (bin_frame)
   std::string bin_frame = "odom";
-  bool use_nav2 = false;
-  std::string nav2_action = "navigate_to_pose";
-  double nav2_timeout_s = 180.0;
-  // Drive(BIN) 경로 방식. direct = use_nav2 이고 서버가 있으면 Nav2 로 bin_pose, 아니면 odom 직선 (기본).
+  // Drive(BIN) 경로 방식. direct = control 이 use_nav2 이고 서버가 있으면 Nav2 로 bin_pose, 아니면 odom 직선 (기본).
   // nav2_approach = Nav2 로 수거함 앞(클래스 bin_approach_pose, 없으면 bin_pose 뒤 final_pre_m) → AMCL 재보정 →
-  // 마지막은 odom 직선으로 bin_pose (둘 다 bin_frame). 이웃 수거함 옆에서 footprint 가 걸릴 때 (예전 stations 흐름)
+  // 마지막은 odom 직선으로 bin_pose (둘 다 bin_frame). mission 이 Drive goal 의 final_pose 를 채워 고른다
   std::string bin_path_method = "direct";
-  // 멈춘 상태에서 AMCL 강제 갱신 (bin_path_method nav2_approach·verify_method bin_region 에서 수거함 접근·확인 전). AMCL 은 움직여야 갱신되어
-  // 바퀴가 헛돈 뒤 23 cm 어긋난 채 멈춰 있었다 (Isaac). 0 = 끔. 서비스가 없으면 건너뜀
-  // Nav2 costmap footprint 를 들고 있는지에 따라 바꿔 보낸다 (geometry_msgs/Polygon, base_link 기준 [x0,y0,x1,y1,...]).
-  // 늘 넓은(옆 운반) footprint 를 쓰면 빈손일 때도 출입구 모서리에서 현재 위치가 충돌로 판정돼 Nav2 가 출발하지 못했다.
-  // footprint_topics 가 비면 끔 (navigation.launch.py 의 기본 footprint 그대로)
-  std::vector<std::string> footprint_topics;
-  std::vector<double> footprint_empty{-0.205, -0.16, 0.125, -0.16, 0.125, 0.16, -0.205, 0.16};
-  std::vector<double> footprint_carry{-0.205, -0.16, 0.125, -0.16, 0.125, 0.22, -0.205, 0.22};
-  double relocalize_s = 2.0;
-  // 직진 중 stall_s 동안 stall_move_m 도 못 가면 멈춘 것: 목표까지 stall_accept_m 이내면 그 구간 도착으로,
-  // 아니면 실패. 받침대 옆 마지막 몇 cm 에서 느린 속도로 멈춰 60 s 시간 초과까지 기다렸다 (Isaac)
-  double stall_s = 5.0;
-  double stall_move_m = 0.005;
-  double stall_accept_m = 0.06;
-  std::string relocalize_service = "/request_nomotion_update";
 
   // 확인 (Place/CONFIRM_IN_BIN). spot_empty = 놓은 뒤 원위치를 다시 봐서 물체가 없어졌는지 (기본),
   // bin_region = 클래스 bin_verify_pose (map) 로 가서 /recycle/bin_objects 의 수거함 영역(bin_region) 안에 보이는지
-  // 보는 자세로 가기는 mission (verify_min/max_distance_m, 클래스 bin_verify_pose), 관측 판정 verify_frames·
+  // 보는 자세로 가기는 control_master Drive(VIEW) (verify_min/max_distance_m, 클래스 bin_verify_pose), 관측 판정 verify_frames·
   // verify_min_hits·verify_radius_m·verify_timeout_s 는 perception_master (ObserveCheck SPOT_EMPTY · IN_BIN)
   std::string verify_method = "spot_empty";
   double verify_min_distance_m = 0.5;
@@ -110,10 +55,11 @@ struct MissionParams
   // 성공으로 인정하는 실패 사이클 수 (미션 명세서의 허용 재시도). 0 = 실패가 한 번이라도 있으면 성공 아님
   int success_allowed_retries = 0;
 
-  // perception_master action (SearchObject · ObserveCheck) 클라이언트
+  // perception_master · control_master action 클라이언트
   std::string perception_node = "perception_master";   // vlm_select.* 설정을 읽어 올 노드 (회차 시작 검사·설정 지문)
   double master_lease_s = 3.0;            // goal lease: 서버는 /mission/status (1 Hz) 가 이만큼 없으면 abort
   double perception_goal_timeout_s = 150.0;  // 결과가 이만큼 안 오면 취소하고 실패 (서버가 죽은 경우. VLM 60 s + 여유)
+  double control_goal_timeout_s = 400.0;  // control_master goal 결과 대기 상한 (Nav2 180 s·VLA 창 2회·팔 60 s + 여유)
   // 설정 지문용 파라미터 파일 경로. --params-file 로 받으면 그것을 쓰고 (실행 파일), 컴포넌트 (launch masters:=container) 는
   // --params-file 을 받지 못하므로 launch 가 이 값으로 넣는다
   std::vector<std::string> params_files;
@@ -134,6 +80,88 @@ struct MissionParams
   std::vector<ClassParams> classes;
   const ClassParams * find(const std::string & cls) const;
 };
+
+// control_master 파라미터 (config/mission.yaml control_master: 구역, 키 이름은 나누기 전 mission_manager 와 같음).
+// VLA 접근 (use_vla_approach · vla_fallback_in_practice · vla_approach.*) 은 declare_vla_approach 가 따로 선언한다.
+struct ControlParams
+{
+  std::string odom_frame = "odom";
+  std::string base_frame = "base_footprint";
+  std::string map_frame = "map";
+  // 주기·출력
+  double control_rate_hz = 20.0;
+  bool publish_heartbeat = true;
+  double heartbeat_rate_hz = 10.0;
+  int stop_repeat = 5;
+
+  // 이동
+  GoToParams go;
+  double odom_timeout_s = 0.5;
+  double segment_timeout_s = 60.0;
+  bool require_scan = true;
+  double scan_timeout_s = 0.5;
+  double scan_yaw_offset_rad = 0.0;
+  double stop_distance_m = 0.25;
+  double front_half_angle_deg = 30.0;
+  double final_front_half_angle_deg = 15.0;
+  double obstacle_wait_s = 5.0;
+  // 직진 중 stall_s 동안 stall_move_m 도 못 가면 멈춘 것: 목표까지 stall_accept_m 이내면 그 구간 도착으로,
+  // 아니면 실패. 받침대 옆 마지막 몇 cm 에서 느린 속도로 멈춰 60 s 시간 초과까지 기다렸다 (Isaac)
+  double stall_s = 5.0;
+  double stall_move_m = 0.005;
+  double stall_accept_m = 0.06;
+  double final_tolerance_m = 0.03;  // Pick/ALIGN_BASE 도착 후 물체의 base 좌표와 grasp_cell 차이 허용
+
+  // 물품을 든 동안 속도 비율 (odom 이동 max_linear·max_angular, Nav2 /speed_limit). 감속·회전 때 물품이 빠지지 않게
+  double carry_speed_scale = 0.5;
+  // 든 동안 각가속 [rad/s²]: odom 회전 명령 변화율 + Nav2 MPPI (nav_controller_node 의 nav_az_param). 0 = 끔
+  double carry_angular_accel_rps2 = 0.0;
+  double nav_angular_accel_rps2 = 0.0;  // 빈손일 때 되돌릴 Nav2 az_max (0 = 건드리지 않음)
+  std::string nav_controller_node = "/controller_server";
+  std::string nav_az_param = "FollowPath.az_max";
+  // 든 동안 직진 가속 [m/s²]: odom 직진 명령 증가율 + Nav2 MPPI (nav_ax_param, nav_ax_min_param = −값). 0 = 끔
+  double carry_linear_accel_mps2 = 0.0;
+  double nav_linear_accel_mps2 = 0.0;  // 빈손일 때 되돌릴 Nav2 ax_max (controller_server 에서 못 읽을 때만 씀)
+  std::string nav_ax_param = "FollowPath.ax_max";
+  std::string nav_ax_min_param = "FollowPath.ax_min";
+  // 운반 중 떨어뜨림: arm_task_server 의 holding 이 false 가 되면 Drive 실패 (DROPPED) → mission Fail → Retry
+  bool drop_recover = true;
+  std::string holding_topic = "/manipulation/holding";  // R9 carrying 대조에도 쓴다
+  std::string ee_frame = "end_effector_link";  // 떨어뜨린 위치 (손끝, map) 를 사유에 남김
+  std::string speed_limit_topic = "/speed_limit";  // 빈 문자열 = Nav2 에 보내지 않음
+  // Nav2 costmap footprint 를 들고 있는지에 따라 바꿔 보낸다 (geometry_msgs/Polygon, base_link 기준 [x0,y0,x1,y1,...]).
+  // footprint_topics 가 비면 끔 (navigation.launch.py 의 기본 footprint 그대로)
+  std::vector<std::string> footprint_topics;
+  std::vector<double> footprint_empty{-0.205, -0.16, 0.125, -0.16, 0.125, 0.16, -0.205, 0.16};
+  std::vector<double> footprint_carry{-0.205, -0.16, 0.125, -0.16, 0.125, 0.22, -0.205, 0.22};
+
+  // 팔·Nav2
+  double arm_task_timeout_s = 60.0;
+  double arm_server_wait_s = 2.0;
+  bool use_nav2 = false;
+  std::string nav2_action = "navigate_to_pose";
+  double nav2_timeout_s = 180.0;
+  // 멈춘 상태에서 AMCL 강제 갱신 (Drive(BIN) nav2_approach·Drive(VIEW) 자세 모드에서 수거함 접근·확인 전). 0 = 끔
+  double relocalize_s = 2.0;
+  std::string relocalize_service = "/request_nomotion_update";
+
+  // 안전 (R3·R5·R6)
+  double mission_lease_s = 3.0;          // /mission/status 가 이만큼 없으면 모든 goal abort + 정지 + heartbeat 중단
+  double interlock_still_s = 0.5;        // 팔 goal 은 바퀴 명령 0 · odom 정지가 이만큼 이어진 뒤에만
+  double interlock_linear_mps = 0.01;    // odom 정지 판단 |v| 상한
+  double interlock_angular_rps = 0.02;   // odom 정지 판단 |w| 상한
+  double interlock_wait_s = 10.0;        // 정지를 이만큼 기다려도 안 되면 goal 실패 (INTERLOCK)
+};
+
+// control_master 파라미터 선언·검사. 값이 잘못되면 std::invalid_argument.
+ControlParams declare_control_params(rclcpp::Node & node);
+
+// control_master action 이름 (서버·클라이언트 공용)
+constexpr const char * kDriveAction = "/control/drive";
+constexpr const char * kPickAction = "/control/pick";
+constexpr const char * kPlaceAction = "/control/place";
+constexpr const char * kRecoverAction = "/control/recover";
+constexpr const char * kControlStatusTopic = "/control/status";
 
 // perception_master action 이름 (서버·클라이언트 공용. 바꾸려면 ROS remap)
 constexpr const char * kSearchObjectAction = "/perception/search_object";

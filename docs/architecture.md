@@ -10,7 +10,12 @@
 | 2D 탐지기 (미정, todo.md #2) / `sim_color_detector` (시뮬레이션 전용) | recycle_perception_py | Python | 노트북 GPU |
 | `vlm_verifier` (VLM 작업 대상 판단, Ollama) | recycle_perception_py | Python | 노트북 |
 | `object_localizer` | recycle_perception | C++ | **Pi** (깊이 원본을 Wi-Fi 로 보내지 않기 위해. 노트북은 compressed 컬러만 받고 탐지 결과만 돌려준다) |
-| `mission_manager` | recycle_mission | C++ | Pi 또는 노트북 |
+| `mission_master` (Mission·Task 상태기계, 회차 기록) | recycle_mission | C++ | Pi 또는 노트북 |
+| `perception_master` (관측 병합·대상 선택·확인 action 서버) | recycle_mission | C++ | Pi 또는 노트북 |
+| `control_master` (주행·팔·VLA action 서버, `/cmd_vel`·`/safety/heartbeat` 유일 발행자) | recycle_mission | C++ | **Pi** (바퀴·팔 명령 경로) |
+
+> 세 Master 는 `ros2 launch recycle_mission mission.launch.py masters:=container|process` 로 띄운다
+> (container = 한 프로세스, process = 노드마다. 파라미터 `config/mission.yaml` 의 세 구역).
 
 > Pi 와 노트북에 노드가 나뉘므로 **시계 동기화(chrony)가 필요**하다. localizer 가 탐지 stamp 로 깊이·TF 를 맞춘다.
 
@@ -20,22 +25,22 @@
 
 | 이름 | 타입 | 발행/서버 | 구독/클라이언트 | 비고 |
 |---|---|---|---|---|
-| `/cmd_vel` | geometry_msgs/TwistStamped | Nav2, teleop, mission | **safety_gate** | 원래 diff_drive 입력 이름. Gate 가 가로챈다 |
+| `/cmd_vel` | geometry_msgs/TwistStamped | Nav2, teleop, **control_master** (미션 쪽 유일) | **safety_gate** | 원래 diff_drive 입력 이름. Gate 가 가로챈다. mission·perception master 는 내지 않는다 (R1) |
 | `/safety/cmd_vel_out` | TwistStamped | safety_gate | diff_drive_controller | recycle_bringup 이 remap |
 | `/arm_controller/joint_trajectory` | trajectory_msgs/JointTrajectory | (외부) | **safety_gate** | JTC 쪽은 `/safety/internal/...` 로 remap |
 | `/safety/arm/follow_joint_trajectory` | control_msgs/FollowJointTrajectory (action) | safety_gate | arm_task_server | 검사 후 `/arm_controller/follow_joint_trajectory` 로 전달 |
 | `/safety/gripper/follow_joint_trajectory` | 〃 | safety_gate | arm_task_server | 검사 후 `/gripper_controller/follow_joint_trajectory` 로 |
-| `/arm_task` | recycle_interfaces/ArmTask (action) | arm_task_server | mission_manager | pick / place / home / carry. `start_from_pregrasp` = VLA 접근 뒤 pre-grasp 에서 바로 집기 |
-| `/vla/enable` | recycle_interfaces/VlaEnable (srv) | vla_adapter | mission_manager (Pick/MOVE_ARM_TO_PREGRASP), sim/vla.sh | VLA 접근 창. 어댑터가 VLA 원출력을 검사해 `/safety/arm/...` 로만 보냄 |
-| `/vla/result` | recycle_interfaces/VlaResult | vla_adapter | mission_manager | 창 결과 reached / timeout / stopped / rejected |
+| `/arm_task` | recycle_interfaces/ArmTask (action) | arm_task_server | control_master | pick / place / home / carry. `start_from_pregrasp` = VLA 접근 뒤 pre-grasp 에서 바로 집기 |
+| `/vla/enable` | recycle_interfaces/VlaEnable (srv) | vla_adapter | control_master (Pick/MOVE_ARM_TO_PREGRASP), sim/vla.sh | VLA 접근 창. 어댑터가 VLA 원출력을 검사해 `/safety/arm/...` 로만 보냄 |
+| `/vla/result` | recycle_interfaces/VlaResult | vla_adapter | control_master | 창 결과 reached / timeout / stopped / rejected |
 
 ### 안전
 
 | 이름 | 타입 | 설명 |
 |---|---|---|
-| `/safety/estop` | std_msgs/Bool | true 를 받으면 latch: 바퀴 0, 팔 goal 취소·거부 |
+| `/safety/estop` | std_msgs/Bool | true 를 받으면 latch: 바퀴 0, 팔 goal 취소·거부. control_master 도 직접 받아 Nav2·팔·VLA 취소 + 활성 goal abort (SAFETY_STOP), 해제 뒤 재개 없음 (R4) |
 | `/safety/reset` | std_srvs/Trigger | latch 해제 (사람이 호출) |
-| `/safety/heartbeat` | std_msgs/Empty | `require_heartbeat:=true` 이면 끊길 때 정지 |
+| `/safety/heartbeat` | std_msgs/Empty | `require_heartbeat:=true` 이면 끊길 때 정지. control_master 가 mission 생존 신호 (`/mission/status`, `mission_lease_s`) 가 있을 때만 낸다 (R5) |
 | `/safety/status` | recycle_interfaces/SafetyStatus | 상태 |
 | `/safety/events` | recycle_interfaces/SafetyEvent | accept/clip/reject/stop 기록 (rosbag). 팔·그리퍼 궤적 요청(action/topic/stream)마다 accept 또는 reject 하나 + `seq`·`source_stamp`(요청 header.stamp)·마지막 점. 같은 seq 의 stop 은 둘일 수 있음 (스트림 끊김 → 취소됨). 필드 추가로 이전 bag 의 /safety/events 는 새 타입으로 디코딩 안 됨 |
 
@@ -64,10 +69,30 @@
 | `/mission/instruction` | std_msgs/String (JSON, transient_local) | 회차를 시작한 지시: 원문·해석 원출력·종류·구역·회차 조건 |
 | `/mission/run_log` | std_msgs/String (JSON) | 기록 파일 `<log_dir>/<run_id>/mission.jsonl` 과 같은 줄 (`run_start`, `cycle`, `intervention`, `mission_end`, `run_end`) — bag 재현용 |
 
+### Master 간 action (3 Master)
+
+| 이름 | 타입 | 서버 | 클라이언트 | 비고 |
+|---|---|---|---|---|
+| `/perception/search_object` | SearchObject | perception_master | mission_master | OBSERVE (방향마다 관측) · SELECT (규칙·VLM 선택·보류) |
+| `/perception/observe_check` | ObserveCheck | perception_master | mission_master | TARGET (재관측·VLM 확인) · SPOT_EMPTY · IN_BIN |
+| `/control/drive` | Drive | control_master | mission_master | OBJECT · BIN (nav2_approach 는 `final_pose`) · HEADING (Search 회전) · VIEW (확인 자세) |
+| `/control/pick` | Pick | control_master | mission_master | ALIGN_BASE → (인터록) → VLA 창 또는 계산 접근 → 팔 PICK. 파지 설정은 goal 로 |
+| `/control/place` | Place | control_master | mission_master | 팔 PLACE |
+| `/control/recover` | Recover | control_master | mission_master | Retry: SAFE_ARM (VLA 뒤 멈춤 확인 → HOME/CARRY) → 물러나기 |
+| `/control/status` | ControlStatus (msg, 4 Hz) | control_master | mission_master | 회차 시작 검사 (odom·scan·/arm_task·E-stop·heartbeat (R10)·VLA 준비), 마지막 REJECT 사유 |
+
+모든 goal 에 `run_id`·`cycle`·`seq`·`lease_s`, 모든 result 에 `success`·`code` (FailureCode)·`reason`·`failed_step`·`steps`.
+control_master 안전 (R1~R11, `src/control/control_master.hpp`): 활성 goal 하나만 (팔 ↔ 바퀴 동시 goal 은 REJECT INTERLOCK,
+같은 쪽은 BUSY), 팔 단계는 바퀴 0·odom 정지 `interlock_still_s` 뒤, cancel 은 바로 바퀴 0, goal lease (`lease_s`) 만료 → abort,
+VLA 창 열림·창 뒤 팔 멈춤 확인 전 Drive REJECT, Drive `carrying` 과 `/manipulation/holding` 이 다르면 REJECT.
+mission 쪽 클라이언트 (`master_client.hpp`) 는 늦게 수락된 goal 을 seq 로 걸러 취소하고 (R11), 앞 goal 결과가 오기 전에는
+새 control goal 을 보내지 않는다 (R7).
+
 #### 미션 상태기계 (3계층)
 
-`mission_manager` 는 노드 하나에서 상위 **Mission** → 중위 **Task** → 하위 **Action** 3계층으로 돈다
-(전이 규칙은 `mission_logic.hpp` `next_task`, 순수 함수·gtest). 구현은 Task 별 파일 (`src/task_*.cpp`).
+`mission_master` 는 노드 하나에서 상위 **Mission** → 중위 **Task** → 하위 **Action** 3계층으로 돈다
+(전이 규칙은 `mission_logic.hpp` `next_task`, 순수 함수·gtest). 구현은 Task 별 파일 (`src/mission/task_*.cpp`).
+Action 은 하위 Master 의 feedback.step 을 그대로 표시한다 (Search 회전·Place 확인 자세의 Drive 는 표시를 바꾸지 않음).
 Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_architecture.md` 4절·13절) 를 따른다.
 
 - **Mission**: `IDLE` (지시 대기) · `RUN` · `COMPLETE` (이유 success·no_target·cycle_limit·hold — 회차 결과는 `run_outcome`)
@@ -88,8 +113,8 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 | — (새로) | `IDLE`→`RUN` 시작 처리 안 수거함 위치 준비 (yaml `bin_pose` 사용. 수거함 탐지는 다음 단계) |
 | `SEARCH` (회전 관측·대상 선택) | `Search` / `DETECT_ITEMS` → `ESTIMATE_POSE` → `SELECT_TARGET` (VLM 대상 선택·보류 포함) |
 | `STANDOFF` | `Drive(OBJECT)` / `SET_DRIVE_GOAL` → `PLAN_PATH` → `PATH_CHECK` → `FOLLOW_PATH` → `ARRIVE_CHECK` |
-| `REOBSERVE` (+ VLM 종류 확인) | `Pick` / `CONFIRM_TARGET` (다음 PR 에서 Perception 으로) |
-| `FINAL_MOVE` | `Pick` / `ALIGN_BASE` (다음 PR 에서 Control 로) |
+| `REOBSERVE` (+ VLM 종류 확인) | `Pick` / `CONFIRM_TARGET` (perception_master ObserveCheck TARGET) |
+| `FINAL_MOVE` | `Pick` / `ALIGN_BASE` (control_master Pick 첫 단계) |
 | `PICK` 안 VLA 접근 (`APPROACH_VLA`) | `Pick` / `MOVE_ARM_TO_PREGRASP` (VLA 를 안 쓰면 팔 PICK 의 pre-grasp 구간) |
 | `PICK` (팔 집기·빈손 판정) | `Pick` / `APPROACH_OBJECT` → `CLOSE_GRIPPER` → `LIFT_OBJECT` (팔 feedback `descend`·`grasp` / `close` / `lift`·`carry`) → `CHECK_GRASP_SUCCESS` (팔 결과·빈손 판정) |
 | `TO_BIN` | `Drive(BIN)` / `SET_DRIVE_GOAL` → `PLAN_PATH` → `PATH_CHECK` → `FOLLOW_PATH` (전방 장애물·운반 중 낙하 상시 감시) [→ `RELOCALIZE` → `FOLLOW_PATH`] → `ARRIVE_CHECK` |
@@ -116,16 +141,16 @@ Pick/ALIGN_BASE → ┬ [MOVE_ARM_TO_PREGRASP] pre-grasp 목표 계산 (ArmPlann
                   └ 연습 + use_vla_approach=false → [MOVE_ARM_TO_PREGRASP …] /arm_task PICK (계산 접근)
 ```
 
-미션 정지·Fail 은 열린 창을 `/vla/enable(enable=false)` 로 닫는다. 열기 응답이 늦으면 닫기를 보내고, 늦게 열린 창도 닫는다.
+창은 control_master 만 연다 (R8, 어댑터 `safe_publishers` 에 `control_master`). 미션 정지·Fail (control goal 취소)·E-stop 은 열린 창을 `/vla/enable(enable=false)` 로 닫는다. 열기 응답이 늦으면 닫기를 보내고, 늦게 열린 창도 닫는다.
 VLA 정책은 `pick_and_place` 단일 작업 — 무엇을 집을지는 VLM 선택과 pre-grasp 목표가 정한다. VLA 실행기·어댑터 실행은 `ros2/recycle_vla/README.md`.
 
 ### 회차 (run)
 
 지시 하나가 받아들여져 시작되면 회차 하나 (`/mission/start`, `/mission/collect`; 대기열에 있던 지시는 시작될 때).
-회차 ID `<YYYYmmdd-HHMMSS>-<run_kind>-<번호>`. 회차 조건은 mission_manager 파라미터로 시작 전에 정한다
+회차 ID `<YYYYmmdd-HHMMSS>-<run_kind>-<번호>`. 회차 조건은 mission_master 파라미터로 시작 전에 정한다
 (`run_kind` practice|eval, `test_type` full|unit_<기능>, `env` real|sim|offline, `mission_version`, `input_source`
 live_camera|sim_camera|recorded|test_input — `env`·`input_source` 를 비우면 use_sim_time 으로 정함). 회차 사이에
-`ros2 param set /mission_manager run_kind eval` 로 바꿀 수 있고, 진행 중 회차에는 반영되지 않는다.
+`ros2 param set /mission_master run_kind eval` 로 바꿀 수 있고, 진행 중 회차에는 반영되지 않는다.
 
 `run_start` 줄에는 회차 조건과 함께 설정 지문 `params` 가 들어간다: 실제로 읽은 `--params-file` (mission.yaml 등) 의
 경로·sha256, 회차 시작 때 노드 파라미터 전체의 sha256 (`effective_sha256`, `ros2 param set` 으로 바꾼 값 포함),
@@ -156,7 +181,7 @@ live_camera|sim_camera|recorded|test_input — `env`·`input_source` 를 비우�
 #### 회차 종류를 나중에 바로잡기
 
 2-4 규칙: 연습 회차는 끝난 뒤 평가용으로 바꾸지 않는다. 그래서 기록 파일·bag 은 고치지 않는다.
-- **연습 → 평가: 하지 않는다.** 평가가 필요하면 `:평가` (또는 `ros2 param set /mission_manager run_kind eval`) 후 새 지시로 새 회차.
+- **연습 → 평가: 하지 않는다.** 평가가 필요하면 `:평가` (또는 `ros2 param set /mission_master run_kind eval`) 후 새 지시로 새 회차.
 - **평가 → 연습 (잘못 eval 로 시작함), 단위/전체 공정 표시 착오, 무효 처리**: 원본은 그대로 두고 회차 폴더 옆
   `relabel.jsonl` 에 한 줄을 덧붙인다. 집계할 때 이 파일을 원본 위에 적용하고, 제출 표에 정정 사실을 같이 적는다.
   ```json

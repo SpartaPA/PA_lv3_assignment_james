@@ -322,7 +322,7 @@ def load_planned(path, warnings):
     planned:
       - {slot: FULL-01, run_id: "20261210-101500-eval-1", test_type: full, env: real}
       - {slot: FULL-02, run_id: ""}        # 시작했는데 기록이 없거나 아직 ID 를 못 적음
-    회차 ID 는 mission_manager 가 시작 때 만들므로 slot 을 먼저 적고 시작 뒤 run_id 를 채운다."""
+    회차 ID 는 mission_master 가 시작 때 만들므로 slot 을 먼저 적고 시작 뒤 run_id 를 채운다."""
     import yaml
     with open(path, encoding='utf-8') as f:
         data = yaml.safe_load(f) or {}

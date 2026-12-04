@@ -382,6 +382,7 @@ TEST(EvalHeartbeat, RealEvalNeedsGateHeartbeat)
   // 실물 평가: Gate 상태 없음 / heartbeat 안 요구 / 미션이 안 보냄 → 거부
   EXPECT_NE(eval_heartbeat_violation("eval", false, false, true, true).find("/safety/status"), std::string::npos);
   EXPECT_NE(eval_heartbeat_violation("eval", false, true, false, true).find("require_heartbeat"), std::string::npos);
-  EXPECT_NE(eval_heartbeat_violation("eval", false, true, true, false).find("publish_heartbeat"), std::string::npos);
+  // R10: heartbeat 를 실제로 내는 control_master 기준 (publish_heartbeat=false 또는 mission 생존 신호 끊김)
+  EXPECT_NE(eval_heartbeat_violation("eval", false, true, true, false).find("control_master"), std::string::npos);
   EXPECT_EQ(eval_heartbeat_violation("eval", false, true, true, true), "");
 }

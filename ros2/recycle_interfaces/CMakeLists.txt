@@ -16,6 +16,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   msg/FailureCode.msg
   msg/StepTrace.msg
   msg/ObjectTarget.msg
+  msg/ControlStatus.msg
   action/ArmTask.action
   action/SearchObject.action
   action/ObserveCheck.action

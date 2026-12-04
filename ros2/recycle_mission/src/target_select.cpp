@@ -295,7 +295,7 @@ SelectDecision require_marked(const SelectDecision & d, int selected_id, const s
 }
 
 std::string eval_heartbeat_violation(const std::string & run_kind, bool sim, bool gate_status, bool heartbeat_required,
-  bool publish_heartbeat)
+  bool heartbeat_active)
 {
   if (run_kind != "eval" || sim) {
     return "";
@@ -306,8 +306,9 @@ std::string eval_heartbeat_violation(const std::string & run_kind, bool sim, boo
   if (!heartbeat_required) {
     return "실물 평가 회차는 Safety Gate require_heartbeat:=true 로 띄워야 함 (robot.launch.py require_heartbeat:=true)";
   }
-  if (!publish_heartbeat) {
-    return "실물 평가 회차인데 publish_heartbeat=false — Gate 가 바로 멈춤";
+  if (!heartbeat_active) {
+    return "실물 평가 회차인데 control_master 가 /safety/heartbeat 를 내지 않음 (publish_heartbeat=false 또는 "
+           "mission 생존 신호 끊김) — Gate 가 바로 멈춤";
   }
   return "";
 }

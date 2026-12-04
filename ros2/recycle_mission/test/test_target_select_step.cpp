@@ -1,6 +1,6 @@
 // VLM 대상 선택 단계 (ROS): 가짜 SelectTarget 서비스로 보류·진행·시간 초과·서비스 없음·TF 없음을 확인한다.
-// mission_manager 는 poll() 결과가 GO 일 때만 이동을 시작하므로, 여기서 "HOLD 면 대상이 없다" 를 보면
-// 보류 때 Nav·팔 명령이 나갈 길이 없음을 확인하는 셈이다 (mission_manager 노드 자체의 시험은 아님).
+// perception_master SearchServer 는 poll() 결과가 GO 일 때만 이동을 시작하므로, 여기서 "HOLD 면 대상이 없다" 를 보면
+// 보류 때 Nav·팔 명령이 나갈 길이 없음을 확인하는 셈이다 (Master 노드 자체의 시험은 아님).
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -48,7 +48,7 @@ protected:
         rclcpp::Parameter("vlm_select.arena.polygon", std::vector<double>{0, 0, 4, 0, 4, 4, 0, 4}),
         rclcpp::Parameter("vlm_select.arena.margin_m", 0.05),
       });
-    node_ = std::make_shared<rclcpp::Node>("mission_manager_test", opt);
+    node_ = std::make_shared<rclcpp::Node>("perception_master_test", opt);
     tf_ = std::make_unique<tf2_ros::Buffer>(node_->get_clock());
     if (with_tf) {
       geometry_msgs::msg::TransformStamped t;

@@ -88,7 +88,7 @@ Ollama 가 다른 PC 에 있으면 `OLLAMA_URL` 을 바꿉니다.
 ## 회차 기록과 bag (평가·재현)
 
 지시 하나가 시작되면 회차 하나입니다 (회차 ID `<시각>-<practice|eval>-<번호>`). 평가 회차는 지시 **전에**
-`:평가` (console) 또는 `ros2 param set /mission_manager run_kind eval`. 사람이 손대면 `:개입 <종류> <사유>`
+`:평가` (console) 또는 `ros2 param set /mission_master run_kind eval`. 사람이 손대면 `:개입 <종류> <사유>`
 (또는 `/mission/intervention`). 결과 종류·정정 방법은 [docs/architecture.md](docs/architecture.md) "회차 (run)".
 
 ```bash
@@ -185,7 +185,8 @@ ros2 launch recycle_bringup robot.launch.py require_heartbeat:=true
 ros2 launch recycle_perception perception.launch.py detector:=region
 # 노트북 (VLM 만 — localizer 를 끄지 않으면 노트북이 raw 깊이를 구독함)
 ros2 launch recycle_perception perception.launch.py localizer:=false vlm:=true
-# 노트북 또는 Pi (미션)
+# Pi (미션: mission_master · perception_master · control_master. control 이 /cmd_vel·/safety/heartbeat 유일 발행자,
+#     mission 생존 신호가 끊기면 control 이 멈추고 heartbeat 를 끊는다 — masters:=process 면 노드마다 프로세스)
 ros2 launch recycle_mission mission.launch.py
 # 비상 정지 / 해제
 ros2 topic pub --once /safety/estop std_msgs/msg/Bool "{data: true}"

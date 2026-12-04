@@ -2,7 +2,7 @@
 <package format="3">
   <name>recycle_mission</name>
   <version>0.1.0</version>
-  <description>분리수거 미션 상태기계 (mission_manager) 와 perception_master (관측·대상 선택·확인 action 서버), 공통 라이브러리 recycle_mission_core. 바퀴는 /cmd_vel, 팔은 /arm_task 만 쓴다</description>
+  <description>분리수거 3 Master: mission_master (미션 상태기계), perception_master (관측·대상 선택·확인 action 서버), control_master (주행·팔·VLA action 서버, /cmd_vel 유일 발행자), 공통 라이브러리 recycle_mission_core. 바퀴는 /cmd_vel, 팔은 /arm_task 만 쓴다</description>
   <maintainer email="developlcy@gmail.com">James</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>

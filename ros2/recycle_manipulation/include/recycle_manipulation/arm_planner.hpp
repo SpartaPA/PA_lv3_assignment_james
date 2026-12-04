@@ -53,7 +53,7 @@ struct PregraspStart
   double max_joint_step = 0.25;   // rad, 정렬 이동(현재 → pregrasp IK) 관절마다 |Δq| 상한. 넘으면 IK 가지가 바뀐 것
 };
 
-// mission_manager 가 /arm_task_server 에서 읽어 오는 파라미터 이름 (PlannerConfig 필드 + base_frame).
+// control_master (VLA 접근) 가 /arm_task_server 에서 읽어 오는 파라미터 이름 (PlannerConfig 필드 + base_frame).
 // arm_task_server 가 declare_parameter 하는 이름과 같아야 한다
 inline const std::vector<std::string> & planner_param_names()
 {

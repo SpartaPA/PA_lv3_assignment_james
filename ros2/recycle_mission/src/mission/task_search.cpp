@@ -1,10 +1,10 @@
-// Task Search (MissionManager 멤버, 선언은 mission_manager.hpp).
-//   DETECT_ITEMS (방향마다 SearchObject OBSERVE, 사이에 제자리 회전) → ESTIMATE_POSE (관측 묶음 수)
-//   → SELECT_TARGET (SearchObject SELECT: 규칙 또는 VLM 선택·보류).
-// 관측 병합·대상 선택은 perception_master (SearchServer). 회전은 1단계에서 아직 이 노드가 바퀴를 돌린다
-// (2단계: control_master Drive(HEADING) 로 교체 — SearchObject(OBSERVE) ↔ Drive(HEADING) 를 번갈아).
+// Task Search (MissionMaster 멤버, 선언은 mission_master.hpp).
+//   DETECT_ITEMS (방향마다 perception SearchObject OBSERVE, 사이에 control Drive(HEADING) 제자리 회전)
+//   → ESTIMATE_POSE (관측 묶음 수) → SELECT_TARGET (SearchObject SELECT: 규칙 또는 VLM 선택·보류).
+// 관측 병합·대상 선택은 perception_master (SearchServer), 회전은 control_master (DriveServer). Perception 은 Control 을
+// 직접 부르지 않는다 — mission 이 OBSERVE ↔ HEADING 을 search 위치 수만큼 번갈아 부른다.
 // 수거함 위치 준비는 Task 가 아니라 IDLE→RUN 시작 처리 안 (mission_manager.cpp start_mission).
-#include "mission_manager.hpp"
+#include "mission_master.hpp"
 
 #include <cmath>
 #include <sstream>
@@ -13,7 +13,7 @@ namespace recycle_mission
 {
 
 // ---------------- Search ----------------
-void MissionManager::enter_search()
+void MissionMaster::enter_search()
 {
   cancel_perception();
   target_valid_ = false;
@@ -27,14 +27,13 @@ void MissionManager::enter_search()
   search_positions_ = p_.search_max_deg >= 360.0 - 1e-6 ?
     static_cast<int>(std::ceil(360.0 / step - 1e-9)) :
     static_cast<int>(std::floor(p_.search_max_deg / step + 1e-9)) + 1;
-  request_stop();
   set_action(Action::DETECT_ITEMS);
   search_turning_ = false;
   send_observe(true);  // 첫 방향: 앞 관측 묶음을 비우고 시작
 }
 
 // 지금 방향에서 search_dwell_s 동안 관측 (perception_master SearchObject OBSERVE)
-void MissionManager::send_observe(bool reset)
+void MissionMaster::send_observe(bool reset)
 {
   SearchObject::Goal g;
   fill_master_goal(g);
@@ -44,12 +43,8 @@ void MissionManager::send_observe(bool reset)
   search_client_->send(g, p_.master_lease_s, p_.perception_goal_timeout_s);
 }
 
-void MissionManager::tick_search()
+void MissionMaster::tick_search()
 {
-  if (!odom_fresh()) {
-    finish(false, odom_lost());
-    return;
-  }
   if (action_ == Action::SELECT_TARGET) {  // 대상 선택 응답 대기 (멈춘 채, Nav·팔 없음)
     if (const auto r = search_client_->poll()) {
       on_select_result(*r);
@@ -74,27 +69,32 @@ void MissionManager::tick_search()
       begin_select();
       return;
     }
-    // 다음 방향으로 제자리 회전 (2단계: control_master Drive(HEADING))
-    Pose2d g = *pose_;
-    g.yaw = wrap_angle(g.yaw + p_.search_step_deg * kDeg);
-    start_motion({Segment{g, true, 0.0}});
+    // 다음 방향으로 제자리 회전 (control_master Drive(HEADING), base_frame 기준 상대 yaw)
+    DriveA::Goal g;
+    fill_master_goal(g);
+    g.drive_target = DriveA::Goal::HEADING;
+    g.target = stamped(p_.base_frame, Pose2d{0.0, 0.0, p_.search_step_deg * kDeg});
+    g.carrying = picked_;
+    drive_client_->send(g, p_.master_lease_s, p_.control_goal_timeout_s,
+      [this](const DriveA::Feedback & fb) {on_control_feedback(fb.step, fb.detail, false);});
     search_turning_ = true;
     return;
   }
-  std::string why;
-  switch (tick_motion(why)) {
-    case MoveResult::DONE:
-      ++search_index_;
-      search_turning_ = false;
-      send_observe(false);
-      break;
-    case MoveResult::FAILED: finish(false, why); break;
-    default: break;
+  const auto r = drive_client_->poll();
+  if (!r) {
+    return;
   }
+  if (!r->success) {
+    finish(false, r->reason);
+    return;
+  }
+  ++search_index_;
+  search_turning_ = false;
+  send_observe(false);
 }
 
 // 대상 선택 (Nav 로 물품에 가기 전). 관측을 멈춘 뒤 부른다. 결과는 tick_search → on_select_result
-void MissionManager::begin_select()
+void MissionMaster::begin_select()
 {
   SearchObject::Goal g;
   fill_master_goal(g);
@@ -121,7 +121,7 @@ void MissionManager::begin_select()
     [this](const SearchObject::Feedback & fb) {on_perception_feedback(fb.step, fb.detail);});
 }
 
-void MissionManager::on_select_result(const SearchObject::Result & r)
+void MissionMaster::on_select_result(const SearchObject::Result & r)
 {
   using Code = recycle_interfaces::msg::FailureCode;
   if (!r.select_record.empty()) {  // VLM 대상 선택 기록 줄 (perception_master 가 만든 vlm_select JSON 그대로)
@@ -142,7 +142,7 @@ void MissionManager::on_select_result(const SearchObject::Result & r)
 
 // VLM 보류 (모호·부재·VLM 오류): 이동·팔 명령 없이 멈추고 새 지시 또는 /mission/stop 을 기다린다.
 // Mission COMPLETE (hold), 회차 결과 hold
-void MissionManager::hold_mission(const std::string & reason, const std::string & detail)
+void MissionMaster::hold_mission(const std::string & reason, const std::string & detail)
 {
   const std::string why = "보류(" + reason + "): " + detail;
   abort_mission(why, RunEnd::HELD);
@@ -150,7 +150,7 @@ void MissionManager::hold_mission(const std::string & reason, const std::string 
   publish_status();
 }
 
-void MissionManager::select_and_finish(const SearchObject::Result & r)
+void MissionMaster::select_and_finish(const SearchObject::Result & r)
 {
   set_action(Action::SELECT_TARGET);
   std::ostringstream o;

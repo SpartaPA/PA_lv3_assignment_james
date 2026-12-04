@@ -1,5 +1,6 @@
-# Control master: Retry 복구 (SAFE_ARM: 팔 HOME, 든 채면 CARRY → 목표가 standoff 보다 가까우면 물러나기).
-# 2단계에서 서버 구현 (1단계는 정의만).
+# Control master: Retry 복구 (control_master RecoverServer).
+#   SAFE_ARM: (VLA 창 뒤면 팔 멈춤 확인) → [인터록: 바퀴 0·odom 정지] → 팔 HOME (CARRY_IF_HOLDING 이고 들고 있으면 CARRY)
+#   SELECT_RETRY: 팔이 끝난 뒤에만 바퀴 — 목표가 standoff_m 보다 가까우면 바라보며 standoff_m 로 물러나기
 uint8 HOME = 0
 uint8 CARRY_IF_HOLDING = 1
 string run_id
@@ -15,7 +16,8 @@ uint16 code
 string reason
 string failed_step
 StepTrace[] steps
-bool holding
+bool holding                         # 끝난 뒤 /manipulation/holding (mission 이 든 상태를 이 값으로 맞춘다)
+string[] record_lines                # mission 회차 기록에 남길 줄 (VLA 창 뒤 멈춤 확인 vla_settle)
 ---
 string step                          # SAFE_ARM | SELECT_RETRY
 string detail

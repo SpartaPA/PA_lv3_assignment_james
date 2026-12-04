@@ -25,8 +25,17 @@ protected:
     for (const auto & a : extra) {
       args.push_back(a);
     }
-    rclcpp::Node node("mission_manager", rclcpp::NodeOptions().arguments(args));
+    rclcpp::Node node("mission_master", rclcpp::NodeOptions().arguments(args));
     return declare_and_load(node);
+  }
+  static ControlParams load_control(const std::vector<std::string> & extra = {})
+  {
+    std::vector<std::string> args{"--ros-args", "--params-file", MISSION_YAML};
+    for (const auto & a : extra) {
+      args.push_back(a);
+    }
+    rclcpp::Node node("control_master", rclcpp::NodeOptions().arguments(args));
+    return declare_control_params(node);
   }
 };
 
@@ -34,9 +43,15 @@ TEST_F(Config, YamlLoadsWithConservativeSpeeds)
 {
   const MissionParams p = load();
   ASSERT_EQ(p.classes.size(), 3u);
-  EXPECT_LE(p.go.max_linear, 0.10);
-  EXPECT_LE(p.go.max_angular, 0.5);
-  EXPECT_LE(p.control_rate_hz, 50.0);
+  // 주행 키는 control_master 구역 (바퀴를 움직이는 노드). 속도는 launch 가 drive_speed.yaml 로 넣는다 (여기는 노드 기본값)
+  const ControlParams c = load_control();
+  EXPECT_LE(c.go.max_linear, 0.10);
+  EXPECT_LE(c.go.max_angular, 0.5);
+  EXPECT_LE(c.control_rate_hz, 50.0);
+  EXPECT_TRUE(c.publish_heartbeat);
+  EXPECT_NEAR(c.mission_lease_s, 3.0, 1e-9);
+  EXPECT_NEAR(c.interlock_still_s, 0.5, 1e-9);
+  EXPECT_EQ(c.footprint_topics.size(), 2u);
   EXPECT_NEAR(p.standoff_m, 0.55, 1e-9);
   for (const auto & c : p.classes) {
     EXPECT_TRUE(c.bin_pose.empty()) << c.name << ": bin_pose 는 측정 전이라 비워 둔다";
@@ -44,7 +59,7 @@ TEST_F(Config, YamlLoadsWithConservativeSpeeds)
   }
 }
 
-// perception_master 구역: 관측·재관측·확인·VLM 키가 mission_manager 에서 옮겨 와 같은 이름으로 읽힌다
+// perception_master 구역: 관측·재관측·확인·VLM 키가 mission_manager (지금 mission_master) 에서 옮겨 와 같은 이름으로 읽힌다
 TEST_F(Config, PerceptionSectionLoads)
 {
   rclcpp::Node node("perception_master",
@@ -64,8 +79,8 @@ TEST_F(Config, PerceptionSectionLoads)
   EXPECT_TRUE(step.detector_guard());
   EXPECT_EQ(step.polygon_sha256(),
     arena_polygon_sha256(node.get_parameter("vlm_select.arena.polygon").as_double_array()));
-  // mission_manager 구역에는 옮긴 키가 남지 않는다 (같은 키가 두 구역에 있으면 어느 값을 쓰는지 헷갈림)
-  rclcpp::Node mission("mission_manager", rclcpp::NodeOptions()
+  // mission_master 구역에는 옮긴 키가 남지 않는다 (같은 키가 두 구역에 있으면 어느 값을 쓰는지 헷갈림)
+  rclcpp::Node mission("mission_master", rclcpp::NodeOptions()
     .arguments({"--ros-args", "--params-file", MISSION_YAML}).allow_undeclared_parameters(true)
     .automatically_declare_parameters_from_overrides(true));
   for (const char * k : {"merge_radius_m", "observe_settle_s", "min_score", "reobserve_frames", "verify_frames",
@@ -74,6 +89,24 @@ TEST_F(Config, PerceptionSectionLoads)
     EXPECT_FALSE(mission.has_parameter(k)) << k;
   }
   EXPECT_TRUE(mission.has_parameter("search_dwell_s"));
+  // control_master 로 옮긴 키 (주행·팔·Nav2·heartbeat·VLA) 도 mission_master 구역에 없다
+  for (const char * k : {"control_rate_hz", "publish_heartbeat", "stop_repeat", "min_linear_mps", "require_scan",
+      "stop_distance_m", "footprint_topics", "use_nav2", "arm_task_timeout_s", "drop_recover", "use_vla_approach",
+      "vla_approach.timeout_s", "final_tolerance_m"})
+  {
+    EXPECT_FALSE(mission.has_parameter(k)) << k;
+  }
+  rclcpp::Node control("control_master", rclcpp::NodeOptions()
+    .arguments({"--ros-args", "--params-file", MISSION_YAML}).allow_undeclared_parameters(true)
+    .automatically_declare_parameters_from_overrides(true));
+  for (const char * k : {"control_rate_hz", "publish_heartbeat", "require_scan", "footprint_topics", "use_vla_approach",
+      "vla_approach.timeout_s", "mission_lease_s", "interlock_still_s"})
+  {
+    EXPECT_TRUE(control.has_parameter(k)) << k;
+  }
+  for (const char * k : {"search_dwell_s", "standoff_m", "bin_frame", "can.grasp_cell", "merge_radius_m", "log_dir"}) {
+    EXPECT_FALSE(control.has_parameter(k)) << k;
+  }
   EXPECT_THROW({
     rclcpp::Node bad("perception_master", rclcpp::NodeOptions().arguments(
       {"--ros-args", "--params-file", MISSION_YAML, "-p", "verify_min_hits:=20"}));
@@ -140,8 +173,10 @@ TEST_F(Config, ObjectEndMustClearBody)
 
 TEST_F(Config, BadParamsThrow)
 {
-  EXPECT_THROW(load({"-p", "max_linear_mps:=0.5"}), std::invalid_argument);
+  EXPECT_THROW(load_control({"-p", "max_linear_mps:=0.5"}), std::invalid_argument);
   EXPECT_THROW(load({"-p", "can.grasp_cell:=[0.1]"}), std::invalid_argument);
-  EXPECT_THROW(load({"-p", "control_rate_hz:=100.0"}), std::invalid_argument);
+  EXPECT_THROW(load_control({"-p", "control_rate_hz:=100.0"}), std::invalid_argument);
+  EXPECT_THROW(load_control({"-p", "mission_lease_s:=0.5"}), std::invalid_argument);
+  EXPECT_THROW(load_control({"-p", "interlock_wait_s:=0.1"}), std::invalid_argument);
   EXPECT_NO_THROW(load({"-p", "can.bin_pose:=[1.0, -0.5, 0.0]"}));
 }

@@ -1,7 +1,7 @@
 # 주행 속도 — 이 파일 하나에서 정한다.
 #   robot.launch.py      → Safety Gate 바퀴 상한 (base.max_linear 등, safety_gate.yaml 값을 덮어씀)
 #   navigation.launch.py → Nav2 MPPI·복구 동작 한계 (vx_max, wz_max, ax_max, az_max)
-#   mission.launch.py, sim/make_mission_params.py → mission_manager 정밀 이동·운반 비율
+#   mission.launch.py, sim/make_mission_params.py → control_master 정밀 이동·운반 비율
 # 하드웨어 상한: TurtleBot3 Waffle 0.26 m/s, 1.82 rad/s (upstream diff_drive). 이 값을 넘기면 노드가 시작을 거부한다.
 # ⚠️ 아래 기본값은 시뮬레이션 기준 (2026-12-01, 이전 대비 약 2배). 실물(robot mode:=hardware, use_sim_time:=false)은
 #    real: 의 값으로 덮어쓴다. 실물 시험으로 확인한 뒤 real: 값을 올릴 것.

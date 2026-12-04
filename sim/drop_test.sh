@@ -78,7 +78,7 @@ while :; do
   if [ -n "$lines" ]; then
     seen=$((seen + $(printf '%s\n' "$lines" | wc -l)))
     printf '%s\n' "$lines" | grep -E '→|떨어뜨|바닥|못 찾|정지|사이클' \
-      | sed -E 's/^\[([A-Z]+)\] \[[0-9.]+\] \[mission_manager\]: /  [\1] /'
+      | sed -E 's/^\[([A-Z]+)\] \[[0-9.]+\] \[mission_master\]: /  [\1] /'
   fi
   st=$(field /mission/status state)
   if [ "$st" = IDLE ] || [ "$st" = COMPLETE ] || [ "$st" = ERROR ]; then

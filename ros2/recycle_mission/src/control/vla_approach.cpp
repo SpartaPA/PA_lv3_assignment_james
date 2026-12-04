@@ -131,6 +131,14 @@ VlaRunPlan VlaApproach::prepare_run(const std::string & run_kind)
   return r;
 }
 
+void VlaApproach::refresh_arm_params()
+{
+  refetch_ = true;
+  if (!fetching_) {
+    fetch_arm_params();
+  }
+}
+
 void VlaApproach::fetch_arm_params()
 {
   if (!arm_params_->service_is_ready()) {

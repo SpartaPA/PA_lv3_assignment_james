@@ -1,4 +1,4 @@
-// VlaApproach (mission_manager 의 VLA 접근 클라이언트) 를 가짜 /vla/enable 서버·가짜 arm_task_server 파라미터와 함께.
+// VlaApproach (control_master 의 VLA 접근 클라이언트, R8: 창은 control_master 만 연다) 를 가짜 /vla/enable 서버·가짜 arm_task_server 파라미터와 함께.
 // 한 프로세스 안에서 노드 셋을 같은 executor 로 돌린다 (외부 프로세스·시뮬레이션 없음).
 #include <gtest/gtest.h>
 
@@ -54,8 +54,8 @@ protected:
         {"vla_approach.settle_hold_s", 0.1},
         {"vla_approach.settle_timeout_s", 2.0},
       });
-    node = std::make_shared<rclcpp::Node>("mission_manager", ns, o);
-    // 가짜 arm_task_server: mission 이 읽어 가는 이름 그대로 (기본값 = PlannerConfig 기본값)
+    node = std::make_shared<rclcpp::Node>("control_master", ns, o);
+    // 가짜 arm_task_server: control_master 가 읽어 가는 이름 그대로 (기본값 = PlannerConfig 기본값)
     arm = std::make_shared<rclcpp::Node>("arm_task_server", ns);
     const recycle_manipulation::PlannerConfig c;
     arm->declare_parameter("carry_pose", c.carry);

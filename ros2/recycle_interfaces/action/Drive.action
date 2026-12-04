@@ -1,8 +1,10 @@
-# Control master: 베이스 이동 (/cmd_vel 유일 발행자). 2단계에서 서버 구현 (1단계는 정의만, mission_manager 가 직접 이동).
+# Control master: 베이스 이동 (control_master DriveServer, /cmd_vel 유일 발행자). 팔 goal·VLA 창이 있으면 REJECT (R3·R8),
+# carrying 이 /manipulation/holding 과 다르면 REJECT (R9). 전방 장애물·odom/scan 끊김·운반 중 낙하는 바퀴 루프 안에서 판단.
 #   OBJECT   물체 앞 standoff_m 대기점 (현재 위치→물체 방향)
 #   BIN      수거함 bin_pose (target, bin_frame). final_pose 가 있으면 Nav2 로 target(수거함 앞) → AMCL 재보정 → odom 직선 final_pose
-#   HEADING  제자리 회전 (target.pose 의 yaw) — Search 방향 바꾸기
-#   VIEW     원위치·수거함을 보는 자세 (target 을 바라보며 거리 [view_min_m, view_max_m], 또는 bin_verify_pose)
+#   HEADING  제자리 회전 (target.pose 의 yaw. frame 이 base_footprint 면 지금 방향 기준 상대 yaw) — Search 방향 바꾸기
+#   VIEW     원위치·수거함을 보는 자세. view_max_m > 0: target 을 바라보며 거리 [view_min_m, view_max_m]
+#            (odom 직선), view_max_m <= 0: target 자세 (bin_verify_pose, map) 로 가서 AMCL 재보정
 uint8 OBJECT = 0
 uint8 BIN = 1
 uint8 HEADING = 2

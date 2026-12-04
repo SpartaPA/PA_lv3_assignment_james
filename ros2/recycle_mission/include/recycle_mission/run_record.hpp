@@ -1,6 +1,6 @@
 // 회차(run) 기록: 지시 하나 = 회차 하나. 회차 ID 로 지시·VLM 원출력·상태 전이·개입·결과를 묶는다.
 // project3overview 2-4 (시험·기록·안전 규칙), ⑨ 수동 개입, ⑩ 공정 지표, ⑪ bag 재현.
-// ROS 의존 없음 (단위 시험 가능). mission_manager 는 이 클래스로 회차를 열고 닫고 JSON 줄을 받아 기록·발행만 한다.
+// ROS 의존 없음 (단위 시험 가능). mission_master 는 이 클래스로 회차를 열고 닫고 JSON 줄을 받아 기록·발행만 한다.
 #pragma once
 
 #include <ctime>
@@ -22,7 +22,7 @@ namespace recycle_mission
 enum class Outcome { SUCCESS, FAIL, UNCONFIRMED, NO_TARGET, ABORTED, HOLD, CYCLE_LIMIT };
 const char * to_string(Outcome o);
 
-// 회차가 어떻게 끝났는지 (mission_manager 의 종료 지점)
+// 회차가 어떻게 끝났는지 (mission_master 의 종료 지점)
 enum class RunEnd
 {
   DONE,            // 더 할 목표 없음 (Search 가 목표를 못 찾음)

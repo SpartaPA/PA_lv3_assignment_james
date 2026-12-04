@@ -398,6 +398,17 @@ const char * to_string(Action a)
   return "";
 }
 
+std::optional<Action> action_from_string(const std::string & name)
+{
+  for (int i = static_cast<int>(Action::DETECT_ITEMS); i <= static_cast<int>(Action::SELECT_RETRY); ++i) {
+    const auto a = static_cast<Action>(i);
+    if (name == to_string(a)) {
+      return a;
+    }
+  }
+  return std::nullopt;
+}
+
 const char * to_string(DriveTarget g)
 {
   switch (g) {

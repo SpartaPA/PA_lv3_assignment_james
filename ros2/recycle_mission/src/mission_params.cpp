@@ -113,34 +113,8 @@ MissionParams declare_and_load(rclcpp::Node & n)
   MissionParams p;
   auto d = [&n](const std::string & name, auto def) {return n.declare_parameter(name, def);};
 
-  p.control_rate_hz = d("control_rate_hz", p.control_rate_hz);
-  p.publish_heartbeat = d("publish_heartbeat", p.publish_heartbeat);
-  p.heartbeat_rate_hz = d("heartbeat_rate_hz", p.heartbeat_rate_hz);
-  p.stop_repeat = static_cast<int>(d("stop_repeat", static_cast<int64_t>(p.stop_repeat)));
   p.odom_frame = d("odom_frame", p.odom_frame);
   p.base_frame = d("base_frame", p.base_frame);
-
-  auto & g = p.go;
-  g.max_linear = d("max_linear_mps", g.max_linear);
-  g.max_angular = d("max_angular_rps", g.max_angular);
-  g.min_linear = d("min_linear_mps", g.min_linear);
-  g.min_angular = d("min_angular_rps", g.min_angular);
-  g.k_linear = d("k_linear", g.k_linear);
-  g.k_angular = d("k_angular", g.k_angular);
-  g.position_tolerance = d("position_tolerance_m", g.position_tolerance);
-  g.yaw_tolerance = d("yaw_tolerance_rad", g.yaw_tolerance);
-  g.heading_tolerance = d("heading_tolerance_rad", g.heading_tolerance);
-  g.near_goal_drive = d("near_goal_drive_m", g.near_goal_drive);
-  g.steer_off_distance = d("steer_off_distance_m", g.steer_off_distance);
-  p.odom_timeout_s = d("odom_timeout_s", p.odom_timeout_s);
-  p.segment_timeout_s = d("segment_timeout_s", p.segment_timeout_s);
-  p.require_scan = d("require_scan", p.require_scan);
-  p.scan_timeout_s = d("scan_timeout_s", p.scan_timeout_s);
-  p.scan_yaw_offset_rad = d("scan_yaw_offset_rad", p.scan_yaw_offset_rad);
-  p.stop_distance_m = d("stop_distance_m", p.stop_distance_m);
-  p.front_half_angle_deg = d("front_half_angle_deg", p.front_half_angle_deg);
-  p.final_front_half_angle_deg = d("final_front_half_angle_deg", p.final_front_half_angle_deg);
-  p.obstacle_wait_s = d("obstacle_wait_s", p.obstacle_wait_s);
 
   p.search_step_deg = d("search_step_deg", p.search_step_deg);
   p.search_max_deg = d("search_max_deg", p.search_max_deg);
@@ -149,36 +123,8 @@ MissionParams declare_and_load(rclcpp::Node & n)
 
   p.standoff_m = d("standoff_m", p.standoff_m);
   p.final_pre_m = d("final_pre_m", p.final_pre_m);
-  p.carry_speed_scale = d("carry_speed_scale", p.carry_speed_scale);
-  p.carry_angular_accel_rps2 = d("carry_angular_accel_rps2", p.carry_angular_accel_rps2);
-  p.nav_angular_accel_rps2 = d("nav_angular_accel_rps2", p.nav_angular_accel_rps2);
-  p.nav_controller_node = d("nav_controller_node", p.nav_controller_node);
-  p.nav_az_param = d("nav_az_param", p.nav_az_param);
-  p.carry_linear_accel_mps2 = d("carry_linear_accel_mps2", p.carry_linear_accel_mps2);
-  p.nav_linear_accel_mps2 = d("nav_linear_accel_mps2", p.nav_linear_accel_mps2);
-  p.nav_ax_param = d("nav_ax_param", p.nav_ax_param);
-  p.nav_ax_min_param = d("nav_ax_min_param", p.nav_ax_min_param);
-  p.drop_recover = d("drop_recover", p.drop_recover);
-  p.holding_topic = d("holding_topic", p.holding_topic);
-  p.ee_frame = d("ee_frame", p.ee_frame);
-  p.speed_limit_topic = d("speed_limit_topic", p.speed_limit_topic);
-  p.final_tolerance_m = d("final_tolerance_m", p.final_tolerance_m);
-
-  p.arm_task_timeout_s = d("arm_task_timeout_s", p.arm_task_timeout_s);
-  p.arm_server_wait_s = d("arm_server_wait_s", p.arm_server_wait_s);
   p.bin_frame = d("bin_frame", p.bin_frame);
-  p.use_nav2 = d("use_nav2", p.use_nav2);
-  p.nav2_action = d("nav2_action", p.nav2_action);
-  p.nav2_timeout_s = d("nav2_timeout_s", p.nav2_timeout_s);
   p.bin_path_method = d("bin_path_method", p.bin_path_method);
-  p.relocalize_s = d("relocalize_s", p.relocalize_s);
-  p.stall_s = d("stall_s", p.stall_s);
-  p.stall_move_m = d("stall_move_m", p.stall_move_m);
-  p.stall_accept_m = d("stall_accept_m", p.stall_accept_m);
-  p.footprint_topics = d("footprint_topics", p.footprint_topics);
-  p.footprint_empty = d("footprint_empty", p.footprint_empty);
-  p.footprint_carry = d("footprint_carry", p.footprint_carry);
-  p.relocalize_service = d("relocalize_service", p.relocalize_service);
 
   p.verify_method = d("verify_method", p.verify_method);
   p.verify_min_distance_m = d("verify_min_distance_m", p.verify_min_distance_m);
@@ -198,6 +144,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.perception_node = d("perception_node", p.perception_node);
   p.master_lease_s = d("master_lease_s", p.master_lease_s);
   p.perception_goal_timeout_s = d("perception_goal_timeout_s", p.perception_goal_timeout_s);
+  p.control_goal_timeout_s = d("control_goal_timeout_s", p.control_goal_timeout_s);
   p.params_files = d("params_files", p.params_files);
 
   p.check_grasp_ik = d("check_grasp_ik", p.check_grasp_ik);
@@ -247,6 +194,102 @@ MissionParams declare_and_load(rclcpp::Node & n)
 
   // 값 범위
   require(!p.classes.empty(), "classes 가 비어 있음");
+  require(p.search_step_deg > 0.0 && p.search_step_deg <= 90.0, "search_step_deg 는 (0, 90]");
+  require(p.search_max_deg >= 0.0 && p.search_max_deg <= 360.0, "search_max_deg 는 [0, 360]");
+  require(p.search_dwell_s > 0.0, "search_dwell_s > 0");
+  require(p.standoff_m >= 0.40, "standoff_m >= 0.40 (D435 는 x >= 0.40 m 부터 봄)");
+  require(p.verify_min_distance_m >= 0.40, "verify_min_distance_m >= 0.40");
+  require(p.verify_max_distance_m > p.verify_min_distance_m, "verify_max_distance_m > verify_min_distance_m");
+  require(p.final_pre_m >= 0.0, "final_pre_m >= 0");
+  require(p.verify_method == "spot_empty" || p.verify_method == "bin_region", "verify_method 는 spot_empty 또는 bin_region");
+  require(p.bin_path_method == "direct" || p.bin_path_method == "nav2_approach",
+    "bin_path_method 는 direct 또는 nav2_approach");
+  if (p.verify_method == "bin_region") {
+    for (const auto & c : p.classes) {
+      require(!c.bin_region.empty() && c.bin_verify_pose.size() == 3,
+        "verify_method=bin_region 이면 " + c.name + ".bin_region 과 .bin_verify_pose [x, y, yaw] (map) 가 필요");
+    }
+  }
+  require(p.select.max_retries >= 0 && p.max_cycles >= 0, "max_retries, max_cycles >= 0");
+  require(p.success_allowed_retries >= 0, "success_allowed_retries >= 0");
+  require(p.master_lease_s > 1.0, "master_lease_s > 1 (mission 이 /mission/status 를 1 Hz 로 낸다)");
+  require(p.perception_goal_timeout_s > 0.0 && p.control_goal_timeout_s > 0.0,
+    "perception_goal_timeout_s, control_goal_timeout_s > 0");
+  const std::string run_err = check_run_meta(read_run_meta(n));
+  require(run_err.empty(), run_err);
+  return p;
+}
+
+ControlParams declare_control_params(rclcpp::Node & n)
+{
+  ControlParams p;
+  auto d = [&n](const std::string & name, auto def) {return n.declare_parameter(name, def);};
+
+  p.odom_frame = d("odom_frame", p.odom_frame);
+  p.base_frame = d("base_frame", p.base_frame);
+  p.map_frame = d("map_frame", p.map_frame);
+  p.control_rate_hz = d("control_rate_hz", p.control_rate_hz);
+  p.publish_heartbeat = d("publish_heartbeat", p.publish_heartbeat);
+  p.heartbeat_rate_hz = d("heartbeat_rate_hz", p.heartbeat_rate_hz);
+  p.stop_repeat = static_cast<int>(d("stop_repeat", static_cast<int64_t>(p.stop_repeat)));
+
+  auto & g = p.go;
+  g.max_linear = d("max_linear_mps", g.max_linear);
+  g.max_angular = d("max_angular_rps", g.max_angular);
+  g.min_linear = d("min_linear_mps", g.min_linear);
+  g.min_angular = d("min_angular_rps", g.min_angular);
+  g.k_linear = d("k_linear", g.k_linear);
+  g.k_angular = d("k_angular", g.k_angular);
+  g.position_tolerance = d("position_tolerance_m", g.position_tolerance);
+  g.yaw_tolerance = d("yaw_tolerance_rad", g.yaw_tolerance);
+  g.heading_tolerance = d("heading_tolerance_rad", g.heading_tolerance);
+  g.near_goal_drive = d("near_goal_drive_m", g.near_goal_drive);
+  g.steer_off_distance = d("steer_off_distance_m", g.steer_off_distance);
+  p.odom_timeout_s = d("odom_timeout_s", p.odom_timeout_s);
+  p.segment_timeout_s = d("segment_timeout_s", p.segment_timeout_s);
+  p.require_scan = d("require_scan", p.require_scan);
+  p.scan_timeout_s = d("scan_timeout_s", p.scan_timeout_s);
+  p.scan_yaw_offset_rad = d("scan_yaw_offset_rad", p.scan_yaw_offset_rad);
+  p.stop_distance_m = d("stop_distance_m", p.stop_distance_m);
+  p.front_half_angle_deg = d("front_half_angle_deg", p.front_half_angle_deg);
+  p.final_front_half_angle_deg = d("final_front_half_angle_deg", p.final_front_half_angle_deg);
+  p.obstacle_wait_s = d("obstacle_wait_s", p.obstacle_wait_s);
+  p.stall_s = d("stall_s", p.stall_s);
+  p.stall_move_m = d("stall_move_m", p.stall_move_m);
+  p.stall_accept_m = d("stall_accept_m", p.stall_accept_m);
+  p.final_tolerance_m = d("final_tolerance_m", p.final_tolerance_m);
+
+  p.carry_speed_scale = d("carry_speed_scale", p.carry_speed_scale);
+  p.carry_angular_accel_rps2 = d("carry_angular_accel_rps2", p.carry_angular_accel_rps2);
+  p.nav_angular_accel_rps2 = d("nav_angular_accel_rps2", p.nav_angular_accel_rps2);
+  p.nav_controller_node = d("nav_controller_node", p.nav_controller_node);
+  p.nav_az_param = d("nav_az_param", p.nav_az_param);
+  p.carry_linear_accel_mps2 = d("carry_linear_accel_mps2", p.carry_linear_accel_mps2);
+  p.nav_linear_accel_mps2 = d("nav_linear_accel_mps2", p.nav_linear_accel_mps2);
+  p.nav_ax_param = d("nav_ax_param", p.nav_ax_param);
+  p.nav_ax_min_param = d("nav_ax_min_param", p.nav_ax_min_param);
+  p.drop_recover = d("drop_recover", p.drop_recover);
+  p.holding_topic = d("holding_topic", p.holding_topic);
+  p.ee_frame = d("ee_frame", p.ee_frame);
+  p.speed_limit_topic = d("speed_limit_topic", p.speed_limit_topic);
+  p.footprint_topics = d("footprint_topics", p.footprint_topics);
+  p.footprint_empty = d("footprint_empty", p.footprint_empty);
+  p.footprint_carry = d("footprint_carry", p.footprint_carry);
+
+  p.arm_task_timeout_s = d("arm_task_timeout_s", p.arm_task_timeout_s);
+  p.arm_server_wait_s = d("arm_server_wait_s", p.arm_server_wait_s);
+  p.use_nav2 = d("use_nav2", p.use_nav2);
+  p.nav2_action = d("nav2_action", p.nav2_action);
+  p.nav2_timeout_s = d("nav2_timeout_s", p.nav2_timeout_s);
+  p.relocalize_s = d("relocalize_s", p.relocalize_s);
+  p.relocalize_service = d("relocalize_service", p.relocalize_service);
+
+  p.mission_lease_s = d("mission_lease_s", p.mission_lease_s);
+  p.interlock_still_s = d("interlock_still_s", p.interlock_still_s);
+  p.interlock_linear_mps = d("interlock_linear_mps", p.interlock_linear_mps);
+  p.interlock_angular_rps = d("interlock_angular_rps", p.interlock_angular_rps);
+  p.interlock_wait_s = d("interlock_wait_s", p.interlock_wait_s);
+
   require(p.control_rate_hz >= 1.0 && p.control_rate_hz <= 50.0, "control_rate_hz 는 [1, 50]");
   require(p.heartbeat_rate_hz > 0.0 && p.heartbeat_rate_hz <= 50.0, "heartbeat_rate_hz 는 (0, 50]");
   require(p.stop_repeat >= 1, "stop_repeat >= 1");
@@ -262,33 +305,17 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(g.near_goal_drive >= 0.0 && g.steer_off_distance >= 0.0, "near_goal_drive_m, steer_off_distance_m >= 0");
   require(p.stop_distance_m > 0.0, "stop_distance_m > 0");
   require(p.front_half_angle_deg > 0.0 && p.final_front_half_angle_deg > 0.0, "전방 섹터 각도 > 0");
-  require(p.search_step_deg > 0.0 && p.search_step_deg <= 90.0, "search_step_deg 는 (0, 90]");
-  require(p.search_max_deg >= 0.0 && p.search_max_deg <= 360.0, "search_max_deg 는 [0, 360]");
-  require(p.standoff_m >= 0.40, "standoff_m >= 0.40 (D435 는 x >= 0.40 m 부터 봄)");
-  require(p.verify_min_distance_m >= 0.40, "verify_min_distance_m >= 0.40");
-  require(p.verify_max_distance_m > p.verify_min_distance_m, "verify_max_distance_m > verify_min_distance_m");
-  require(p.final_pre_m >= 0.0, "final_pre_m >= 0");
   require(p.carry_speed_scale > 0.0 && p.carry_speed_scale <= 1.0, "carry_speed_scale 는 (0, 1]");
   require(p.carry_angular_accel_rps2 >= 0.0 && p.nav_angular_accel_rps2 >= 0.0, "carry/nav_angular_accel_rps2 >= 0");
   require(p.carry_linear_accel_mps2 >= 0.0 && p.nav_linear_accel_mps2 >= 0.0, "carry/nav_linear_accel_mps2 >= 0");
-  require(p.verify_method == "spot_empty" || p.verify_method == "bin_region", "verify_method 는 spot_empty 또는 bin_region");
-  require(p.bin_path_method == "direct" || p.bin_path_method == "nav2_approach",
-    "bin_path_method 는 direct 또는 nav2_approach");
-  if (p.verify_method == "bin_region") {
-    for (const auto & c : p.classes) {
-      require(!c.bin_region.empty() && c.bin_verify_pose.size() == 3,
-        "verify_method=bin_region 이면 " + c.name + ".bin_region 과 .bin_verify_pose [x, y, yaw] (map) 가 필요");
-    }
-  }
   for (const auto * f : {&p.footprint_empty, &p.footprint_carry}) {
     require(f->size() >= 6 && f->size() % 2 == 0, "footprint_empty/carry 는 [x0, y0, x1, y1, ...] 점 3 개 이상");
   }
-  require(p.select.max_retries >= 0 && p.max_cycles >= 0, "max_retries, max_cycles >= 0");
-  require(p.success_allowed_retries >= 0, "success_allowed_retries >= 0");
-  require(p.master_lease_s > 1.0, "master_lease_s > 1 (mission 이 /mission/status 를 1 Hz 로 낸다)");
-  require(p.perception_goal_timeout_s > 0.0, "perception_goal_timeout_s > 0");
-  const std::string run_err = check_run_meta(read_run_meta(n));
-  require(run_err.empty(), run_err);
+  require(p.arm_task_timeout_s > 0.0 && p.nav2_timeout_s > 0.0, "arm_task_timeout_s, nav2_timeout_s > 0");
+  require(p.mission_lease_s > 1.0, "mission_lease_s > 1 (mission 이 /mission/status 를 1 Hz 로 낸다)");
+  require(p.interlock_still_s >= 0.0 && p.interlock_wait_s > p.interlock_still_s,
+    "interlock_still_s >= 0, interlock_wait_s > interlock_still_s");
+  require(p.interlock_linear_mps > 0.0 && p.interlock_angular_rps > 0.0, "interlock_linear_mps, interlock_angular_rps > 0");
   return p;
 }
 

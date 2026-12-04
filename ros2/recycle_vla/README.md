@@ -65,6 +65,6 @@ chronyc tracking | grep -E 'System time|Leap status'   # System time 오프셋�
 
 ## 시뮬레이션
 
-미션과 연결하려면 `VLA_APPROACH=1 sim/console.sh` 뒤 `sim/vla.sh --serve` (창은 mission_manager 가 PICK 직전에 엽니다, `docs/mission_spec_v1.md` §8-1).
+미션과 연결하려면 `VLA_APPROACH=1 sim/console.sh` 뒤 `sim/vla.sh --serve` (창은 control_master 가 PICK 직전에 엽니다, `docs/mission_spec_v1.md` §8-1).
 단독 시험은 `sim/vla.sh --target X,Y,Z`를 실행하면 실행기(원출력만 냄)와 어댑터를 함께 띄우고 창을 엽니다.
 예전 직접 모드는 `--direct`이며, Gate 스트림 모드가 켜져 있어야 하고 sim에서만 씁니다.
