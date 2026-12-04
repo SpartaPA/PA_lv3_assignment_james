@@ -421,6 +421,7 @@ private:
     }
 
     open_ = true;
+    last_judged_stamp_.reset();  // 중복·역순 검사는 창마다 새로
     run_id_ = req.run_id.empty() ? "vla_" + timestamp_name() : req.run_id;
     last_run_id_ = run_id_;
     instruction_ = instruction;
@@ -590,6 +591,7 @@ private:
     in.joint_state_age = joint_state_time_ == SteadyClock::time_point{} ? 1e9 : since(joint_state_time_);
     in.pregrasp = pregrasp_;
     in.pos_tolerance = pos_tolerance_;
+    in.last_stamp = last_judged_stamp_;
     if (open_) {
       in.role = role_;
       in.role_joints = roles_.at(role_);
@@ -605,6 +607,9 @@ private:
       d.reason = arm_.in_flight || gripper_.in_flight ? "직전 걸음 실행 중" : "걸음 간격 < min_period";
     } else {
       d = decide(in, arm_checker_.get(), gripper_checker_.get(), arm_kin_.get(), cfg_);
+      if (open_ && (!last_judged_stamp_ || in.raw.stamp > *last_judged_stamp_)) {
+        last_judged_stamp_ = in.raw.stamp;
+      }
     }
 
     bool converged_now = false;
@@ -670,7 +675,11 @@ private:
     .num("image_stamp", in.raw.stamp).integer("image_stamp_sec", msg.header.stamp.sec)
     .integer("image_stamp_nanosec", msg.header.stamp.nanosec).num("now", in.now)
     .integer("now_sec", now_ns / 1000000000LL).integer("now_nanosec", now_ns % 1000000000LL)
-    .num("latency_s", latency).obj("joint_state", joint_state).num("joint_state_age_s", in.joint_state_age).str("instruction", open_ ? instruction_ : policy_instruction_)
+    .num("latency_s", latency);
+    if (in.last_stamp) {
+      rec.exact("prev_image_stamp", *in.last_stamp);  // 중복·역순 검사 기준 (재계산용)
+    }
+    rec.obj("joint_state", joint_state).num("joint_state_age_s", in.joint_state_age).str("instruction", open_ ? instruction_ : policy_instruction_)
     .str("role", open_ ? role_ : "").str("model_id", model_id_).str("checkpoint", checkpoint_)
     .strs("raw_names", msg.name).nums("raw", msg.position).strs("raw_text", raw_text)
     .strs("units", {"m/s", "rad/s", "rad", "rad", "rad", "rad", "m"})
@@ -977,6 +986,7 @@ private:
   int consecutive_rejects_ = 0, consecutive_holds_ = 0;
   bool first_step_saved_ = false;
   long long seq_ = 0;
+  std::optional<double> last_judged_stamp_;  // 이 창에서 직전에 판정한 관측 stamp
   GateChannel arm_, gripper_;
   std::ofstream log_, idle_log_;
 
