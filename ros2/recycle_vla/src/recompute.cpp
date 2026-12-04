@@ -308,6 +308,7 @@ StepResult Recomputer::check_step(const json & step, const WindowInfo * win, std
     in.now = in.raw.stamp + num(step, "latency_s").value_or(std::numeric_limits<double>::quiet_NaN());
   }
   in.window_open = win != nullptr;
+  in.last_stamp = num(step, "prev_image_stamp");  // 옛 기록엔 없음 → 검사 안 함
   if (win) {
     in.role = str(step, "role").empty() ? win->role : str(step, "role");
     in.role_joints = win->role_joints;
