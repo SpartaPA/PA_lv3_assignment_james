@@ -12,7 +12,7 @@ parser.add_argument('--camera-mount-xyz', default='0.1061547 0 0.065')
 parser.add_argument('--camera-mount-rpy', default='0 0 0')
 parser.add_argument('--project3-cameras', action='store_true')
 args = parser.parse_args()
-model = Path(share('recycle_description')) / 'urdf/turtlebot3_manipulation.urdf.xacro'
+model = Path(share('recycle_description')) / 'urdf/recycle_bot.urdf.xacro'
 root = ET.fromstring(xacro.process_file(str(model), mappings={
     'project3_cameras': str(args.project3_cameras).lower(), 'use_sim': 'true', 'camera_mount_xyz': args.camera_mount_xyz,
     'camera_mount_rpy': args.camera_mount_rpy}).toxml())

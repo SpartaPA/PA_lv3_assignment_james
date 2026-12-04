@@ -1,6 +1,6 @@
 <library path="recycle_hardware">
-  <class name="recycle_hardware/TurtleBot3ManipulationSystemHardware"
-         type="robotis::recycle_hardware::TurtleBot3ManipulationSystemHardware"
+  <class name="recycle_hardware/RecycleSystemHardware"
+         type="robotis::recycle_hardware::RecycleSystemHardware"
          base_class_type="hardware_interface::SystemInterface">
     <description>
       Add description

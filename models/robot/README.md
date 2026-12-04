@@ -1,6 +1,6 @@
 # 로봇 모델 (TurtleBot3 Waffle + OpenManipulator-X, 손목 D435)
 
-`turtlebot3_manipulation_wrist_d435.urdf` — `ros2/recycle_description` (**팀 수정 URDF `waffle_urdf_fix.zip`, 2026-12-02**) 의 xacro 를 펼친 한 파일
+`recycle_bot.urdf` — `ros2/recycle_description` (**팀 수정 URDF `waffle_urdf_fix.zip`, 2026-12-02**) 의 xacro 를 펼친 한 파일
 (`use_fake_hardware:=true`, `wrist_d435` 기본 true, 카메라 광학 프레임 포함).
 
 - 쓰는 곳: 단위 테스트(kinematics · safety_gate · manipulation · mission · vla)와 `tools/analysis/`·`tools/measure/` 의 IK·시야·실측 비교.
@@ -24,7 +24,7 @@
 ## 다시 만들기
 
 ```bash
-tools/expand_urdf.sh      # ros2/recycle_description xacro → models/robot/turtlebot3_manipulation_wrist_d435.urdf
+tools/expand_urdf.sh      # ros2/recycle_description xacro → models/robot/recycle_bot.urdf
 ```
 
 관절 한계가 바뀌면 테스트가 알려 준다.

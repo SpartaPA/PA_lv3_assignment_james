@@ -7,7 +7,7 @@
 ## 실물 안전 — 로봇 돌리기 전에 꼭 읽기
 
 ### 1. 통신 오류 한 번에 팔 토크가 꺼져 팔이 떨어진다 (높음)
-- `turtlebot3_manipulation_system.cpp` 의 `on_error` 가 `on_deactivate` 를 불러 `joints_torque(OFF)` 를 한다.
+- `recycle_system.cpp` 의 `on_error` 가 `on_deactivate` 를 불러 `joints_torque(OFF)` 를 한다.
   시리얼 read/write 한 번 실패, 또는 정상 종료(Ctrl-C)에서도 같다.
 - **안내:** 실물 실행 중 팔을 받칠 수 있는 사람이 옆에 있을 것. 종료 전에 팔을 낮은 자세로 내릴 것.
   팔 아래·앞(카메라)에 손이나 물건을 두지 말 것.

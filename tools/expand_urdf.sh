@@ -3,7 +3,7 @@
 #
 # 사용법:
 #   tools/expand_urdf.sh [출력.urdf] [xacro 인자 ...]
-#   기본 출력: models/robot/turtlebot3_manipulation_wrist_d435.urdf
+#   기본 출력: models/robot/recycle_bot.urdf
 # 환경변수:
 #   XACRO_DOCKER  xacro 가 없는 호스트에서 쓸 컨테이너 이름 (기본 isaacRosDocker)
 set -euo pipefail
@@ -11,7 +11,7 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pkg=recycle_description
 src="$here/ros2/$pkg"
-out="${1:-$here/models/robot/turtlebot3_manipulation_wrist_d435.urdf}"
+out="${1:-$here/models/robot/recycle_bot.urdf}"
 shift || true
 [ -d "$src" ] || { echo "없음: $src" >&2; exit 1; }
 
@@ -25,7 +25,7 @@ expand() {  # 이 함수는 xacro 가 있는 환경(호스트 또는 컨테이�
   tar -x -C "$tmp/share"
   touch "$tmp/share/ament_index/resource_index/packages/$pkg"
   AMENT_PREFIX_PATH="$tmp${AMENT_PREFIX_PATH:+:$AMENT_PREFIX_PATH}" \
-    xacro "$tmp/share/$pkg/urdf/turtlebot3_manipulation.urdf.xacro" "$@"
+    xacro "$tmp/share/$pkg/urdf/recycle_bot.urdf.xacro" "$@"
   rm -rf "$tmp"
 }
 

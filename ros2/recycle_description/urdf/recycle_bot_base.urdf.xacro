@@ -6,11 +6,11 @@ https://github.com/ROBOTIS-GIT/turtlebot3/blob/kinetic-devel/turtlebot3_descript
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-  <xacro:macro name="turtlebot3_waffle_pi" params="prefix">
+  <xacro:macro name="recycle_bot_base" params="prefix">
 
   <xacro:property
     name="meshes_file_direction"
-    value="package://recycle_description/meshes/turtlebot3_waffle_pi"/>
+    value="package://recycle_description/meshes/recycle_bot_base"/>
 
   <link name="${prefix}base_footprint"/>
 

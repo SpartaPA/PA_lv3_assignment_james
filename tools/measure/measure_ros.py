@@ -28,7 +28,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "tools", "analysis"))
-DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "turtlebot3_manipulation_wrist_d435.urdf")
+DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "recycle_bot.urdf")
 
 
 # ---------------------------------------------------------------- ROS 없이 테스트하는 계산

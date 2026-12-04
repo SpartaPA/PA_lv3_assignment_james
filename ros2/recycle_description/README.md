@@ -8,7 +8,7 @@
 
 ## 손목 D435 (12-02)
 
-D435 는 차체 앞이 아니라 손목(link5 위 브라켓)에 달려 있다. `urdf/turtlebot3_manipulation.urdf.xacro` 의 인자
+D435 는 차체 앞이 아니라 손목(link5 위 브라켓)에 달려 있다. `urdf/recycle_bot.urdf.xacro` 의 인자
 `wrist_d435` (기본 `true`, `false` 면 예전 차체 앞 카메라) 로 고른다. 근거는 xacro 주석에 있다.
 
 - 브라켓 위치: 설계 좌표(OMX 원래 link5 기준)를 우리 Onshape link5 의 나사 축·앉는 면에 맞춰 (-0.95, -0.05, -0.38) mm 옮김.

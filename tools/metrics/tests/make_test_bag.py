@@ -19,7 +19,7 @@ import os
 import shutil
 
 DEFAULT_URDF = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'models', 'robot',
-                            'turtlebot3_manipulation_wrist_d435.urdf')
+                            'recycle_bot.urdf')
 WALL = '2026-12-05T10:00:00+0900'
 IV = {'t': 250.0, 'wall': WALL, 'kind': 'reposition_object', 'reason': '넘어진 캔 세움', 'state': 'NAV_TO_OBJECT'}
 

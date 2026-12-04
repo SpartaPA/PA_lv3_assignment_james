@@ -82,7 +82,7 @@ if(BUILD_TESTING)
   ament_add_gtest(test_mission_config test/test_mission_config.cpp)
   target_link_libraries(test_mission_config mission_params)
   target_compile_definitions(test_mission_config PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/turtlebot3_manipulation_wrist_d435.urdf"
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf"
     MISSION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/mission.yaml")
 endif()
 

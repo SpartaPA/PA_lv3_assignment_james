@@ -25,7 +25,7 @@ find_package(rclcpp REQUIRED)
 add_library(${PROJECT_NAME} SHARED
   src/dynamixel_sdk_wrapper.cpp
   src/opencr.cpp
-  src/turtlebot3_manipulation_system.cpp
+  src/recycle_system.cpp
 )
 
 target_link_libraries(${PROJECT_NAME} PUBLIC dynamixel_sdk::dynamixel_sdk hardware_interface::hardware_interface pluginlib::pluginlib rclcpp::rclcpp)

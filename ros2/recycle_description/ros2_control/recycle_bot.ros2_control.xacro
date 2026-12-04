@@ -1,5 +1,5 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
-  <xacro:macro name="turtlebot3_manipulation_system" params="name prefix use_sim:=^|false use_fake_hardware:=^|false fake_sensor_commands:=^|false joint4_lower:=${-pi*0.57}">
+  <xacro:macro name="recycle_bot_system" params="name prefix use_sim:=^|false use_fake_hardware:=^|false fake_sensor_commands:=^|false joint4_lower:=${-pi*0.57}">
     <xacro:unless value="${use_sim}">
       <ros2_control name="${name}" type="system">
         <hardware>
@@ -10,7 +10,7 @@
             <param name="state_following_offset">0.0</param>
           </xacro:if>
           <xacro:unless value="${use_fake_hardware}">
-            <plugin>recycle_hardware/TurtleBot3ManipulationSystemHardware</plugin>
+            <plugin>recycle_hardware/RecycleSystemHardware</plugin>
             <param name="opencr_id">200</param>
             <param name="opencr_usb_port">$(arg opencr_port)</param>
             <param name="opencr_baud_rate">1000000</param>

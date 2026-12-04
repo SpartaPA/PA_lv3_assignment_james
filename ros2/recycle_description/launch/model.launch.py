@@ -41,7 +41,7 @@ def generate_launch_description():
                 [
                     FindPackageShare('recycle_description'),
                     'urdf',
-                    'turtlebot3_manipulation.urdf.xacro'
+                    'recycle_bot.urdf.xacro'
                 ]
             ),
             ' ',

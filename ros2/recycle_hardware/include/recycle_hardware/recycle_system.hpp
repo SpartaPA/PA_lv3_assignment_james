@@ -14,8 +14,8 @@
 //
 // Author: Darby Lim
 
-#ifndef RECYCLE_HARDWARE__TURTLEBOT3_MANIPULATION_SYSTEM_HPP_
-#define RECYCLE_HARDWARE__TURTLEBOT3_MANIPULATION_SYSTEM_HPP_
+#ifndef RECYCLE_HARDWARE__RECYCLE_SYSTEM_HPP_
+#define RECYCLE_HARDWARE__RECYCLE_SYSTEM_HPP_
 
 #include <memory>
 #include <string>
@@ -40,11 +40,11 @@ namespace robotis
 {
 namespace recycle_hardware
 {
-class TurtleBot3ManipulationSystemHardware
+class RecycleSystemHardware
   : public hardware_interface::SystemInterface
 {
 public:
-  RCLCPP_SHARED_PTR_DEFINITIONS(TurtleBot3ManipulationSystemHardware);
+  RCLCPP_SHARED_PTR_DEFINITIONS(RecycleSystemHardware);
 
   RECYCLE_HARDWARE_PUBLIC
   hardware_interface::CallbackReturn on_init(
@@ -113,4 +113,4 @@ private:
 };
 }  // namespace recycle_hardware
 }  // namespace robotis
-#endif  // RECYCLE_HARDWARE__TURTLEBOT3_MANIPULATION_SYSTEM_HPP_
+#endif  // RECYCLE_HARDWARE__RECYCLE_SYSTEM_HPP_

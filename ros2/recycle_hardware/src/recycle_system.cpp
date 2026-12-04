@@ -25,14 +25,14 @@
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
 #include "rclcpp/rclcpp.hpp"
 
-#include "recycle_hardware/turtlebot3_manipulation_system.hpp"
+#include "recycle_hardware/recycle_system.hpp"
 
 namespace robotis
 {
 namespace recycle_hardware
 {
-auto logger = rclcpp::get_logger("turtlebot3_manipulation");
-hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_init(
+auto logger = rclcpp::get_logger("recycle_bot");
+hardware_interface::CallbackReturn RecycleSystemHardware::on_init(
   const hardware_interface::HardwareComponentInterfaceParams & params)
 {
   if (
@@ -133,7 +133,7 @@ hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_init
 }
 
 std::vector<hardware_interface::StateInterface>
-TurtleBot3ManipulationSystemHardware::export_state_interfaces()
+RecycleSystemHardware::export_state_interfaces()
 {
   std::vector<hardware_interface::StateInterface> state_interfaces;
   for (uint8_t i = 0; i < info_.joints.size(); i++) {
@@ -160,7 +160,7 @@ TurtleBot3ManipulationSystemHardware::export_state_interfaces()
 }
 
 std::vector<hardware_interface::CommandInterface>
-TurtleBot3ManipulationSystemHardware::export_command_interfaces()
+RecycleSystemHardware::export_command_interfaces()
 {
   std::vector<hardware_interface::CommandInterface> command_interfaces;
 
@@ -191,7 +191,7 @@ TurtleBot3ManipulationSystemHardware::export_command_interfaces()
   return command_interfaces;
 }
 
-hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_activate(
+hardware_interface::CallbackReturn RecycleSystemHardware::on_activate(
   const rclcpp_lifecycle::State & /*previous_state*/)
 {
   RCLCPP_INFO(logger, "Ready for start");
@@ -242,7 +242,7 @@ hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_acti
   return hardware_interface::CallbackReturn::SUCCESS;
 }
 
-bool TurtleBot3ManipulationSystemHardware::recover_joints_into_limits()
+bool RecycleSystemHardware::recover_joints_into_limits()
 {
   const auto q = opencr_->get_joint_positions();
   const RecoverPlan plan = plan_startup_recover(q, joint_bounds_, recover_params_);
@@ -310,7 +310,7 @@ bool TurtleBot3ManipulationSystemHardware::recover_joints_into_limits()
   return true;
 }
 
-hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_deactivate(
+hardware_interface::CallbackReturn RecycleSystemHardware::on_deactivate(
   const rclcpp_lifecycle::State & /*previous_state*/)
 {
   if (!active_) {
@@ -328,13 +328,13 @@ hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_deac
   return hardware_interface::CallbackReturn::SUCCESS;
 }
 
-hardware_interface::CallbackReturn TurtleBot3ManipulationSystemHardware::on_error(
+hardware_interface::CallbackReturn RecycleSystemHardware::on_error(
   const rclcpp_lifecycle::State & state)
 {
   return on_deactivate(state);
 }
 
-hardware_interface::return_type TurtleBot3ManipulationSystemHardware::read(
+hardware_interface::return_type RecycleSystemHardware::read(
   const rclcpp::Time & /*time*/, const rclcpp::Duration & /*period*/)
 {
   RCLCPP_INFO_ONCE(logger, "Start to read wheels and manipulator states");
@@ -380,7 +380,7 @@ hardware_interface::return_type TurtleBot3ManipulationSystemHardware::read(
   return hardware_interface::return_type::OK;
 }
 
-hardware_interface::return_type TurtleBot3ManipulationSystemHardware::write(
+hardware_interface::return_type RecycleSystemHardware::write(
   const rclcpp::Time & /*time*/, const rclcpp::Duration & /*period*/)
 {
   RCLCPP_INFO_ONCE(logger, "Start to write wheels and manipulator commands");
@@ -408,5 +408,5 @@ hardware_interface::return_type TurtleBot3ManipulationSystemHardware::write(
 
 #include "pluginlib/class_list_macros.hpp"
 PLUGINLIB_EXPORT_CLASS(
-  robotis::recycle_hardware::TurtleBot3ManipulationSystemHardware,
+  robotis::recycle_hardware::RecycleSystemHardware,
   hardware_interface::SystemInterface)

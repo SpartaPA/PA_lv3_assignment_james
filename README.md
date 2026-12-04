@@ -56,7 +56,7 @@ ollama pull qwen3-vl:4b                     # 기본 VLM (다른 모델로 바�
 - **라즈베리파이**: 확인된 순서와 증상별 해결은 아래 [실물 로봇 (Pi)](#실물-로봇-pi) 의 "빌드"
 
 **로봇 URDF**: xacro·메시는 `ros2/recycle_description/` (팀 URDF 12-02, 손목 D435).
-`models/robot/turtlebot3_manipulation_wrist_d435.urdf` 는 그것을 펼친 한 벌 (`tools/expand_urdf.sh`). 저장소 하나만 받으면 모든 PC 가 같은 로봇이 됩니다.
+`models/robot/recycle_bot.urdf` 는 그것을 펼친 한 벌 (`tools/expand_urdf.sh`). 저장소 하나만 받으면 모든 PC 가 같은 로봇이 됩니다.
 
 경로가 다르면 `PA_lv3_assignment_james/sim/sim.env` 를 고칩니다: `LV3_WS` (워크스페이스), `ISAAC_PYTHON` (Isaac Sim 파이썬).
 

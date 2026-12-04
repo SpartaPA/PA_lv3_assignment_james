@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools", "analysis"))
 from grip_check import finger_gap, gripper_range  # noqa: E402
 from urdf_kin import Robot, rpy_matrix  # noqa: E402
 
-DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "turtlebot3_manipulation_wrist_d435.urdf")
+DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "recycle_bot.urdf")
 MISSION_YAML = os.path.join(ROOT, "ros2", "recycle_mission", "config", "mission.yaml")
 MISSION_HPP = os.path.join(ROOT, "ros2", "recycle_mission", "include", "recycle_mission", "mission_params.hpp")
 PERCEPTION_YAML = os.path.join(ROOT, "ros2", "recycle_perception", "config", "perception.yaml")

@@ -9,7 +9,7 @@
       브라켓 발 자리 설계 z 37.8 mm           우리 z 37.42 mm                -> z -0.38 mm
   - 카메라 각도 (camera_joint rpy): 실물에서 잼 (아래 주석)
   - 질량·관성: 두 STL 로 다시 계산해서 맞는 것 확인 (PLA 채움 100 % 가정, 실제 출력물은 더 가벼울 수 있음)
-  - 손목 하한: turtlebot3_manipulation.urdf.xacro 의 joint4_lower (브라켓이 link4 에 닿는 각도로 계산) -->
+  - 손목 하한: recycle_bot.urdf.xacro 의 joint4_lower (브라켓이 link4 에 닿는 각도로 계산) -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:macro name="wrist_d435" params="prefix nominal">
     <joint name="${prefix}wrist_bracket_joint" type="fixed">

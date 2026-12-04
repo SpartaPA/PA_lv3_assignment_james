@@ -468,7 +468,7 @@ VLA 는 '접근' 담당, 수량 1·수거함 고정.
   측정법: 두 바퀴 중심 아래 바닥 점 L·R, 렌즈 다림추 점 P → 로봇 치우고 w·dL·dR → y=(dR²−dL²)/(2w), x=±√(dL²−(w/2−y)²)
 - 다시 재서 차이가 남으면 바꿀 곳:
   - `ros2/recycle_description/urdf/wrist_d435.xacro` — `sensor_d435` origin xyz `0.03254423 0 0.05809733`, rpy `0.0279 0.4851 0` (pitch 27.8° 는 12-02 깊이 바닥면 실측, 수평계 값과 다르면 C-3 오차로 어느 쪽이 맞는지 판정)
-  - 바꾼 뒤 `tools/expand_urdf.sh` 로 `models/robot/turtlebot3_manipulation_wrist_d435.urdf` 재생성, Isaac 용 `tools/export_urdf.py`
+  - 바꾼 뒤 `tools/expand_urdf.sh` 로 `models/robot/recycle_bot.urdf` 재생성, Isaac 용 `tools/export_urdf.py`
   - `check_measurements.py` 가 출력하는 "link5→camera_link 를 xyz … rpy … 로" 값을 그대로 사용
 - 최종 판정: C-3 바닥 물체 3곳 이상 (줄자 vs `measure_ros.py point`) 오차 ≤ 20 mm
 - C-2 `depth_min_mm` = **154 mm** (2026-12-03, measurements.yaml 반영)
@@ -481,7 +481,7 @@ VLA 는 '접근' 담당, 수량 1·수거함 고정.
 
 ### 19-6. LiDAR·기타 실측 (2026-12-03)
 - **LiDAR 앞뒤:** 처음 실측 +40 mm (축 앞) vs URDF −24 mm → **실물 LiDAR 를 URDF 위치(축 24 mm 뒤)로 옮김** (2026-12-03). **재측정 −30 mm (좌우 −3) → URDF −24 와 6 mm, 허용 안 — URDF 그대로.**
-  높이: 창 가운데 약 145 mm (바닥 기준) vs URDF 132 → 옮긴 뒤 높이도 다시 확인, 다르면 `turtlebot3_waffle_pi.urdf.xacro` `scan_joint` z 수정
+  높이: 창 가운데 약 145 mm (바닥 기준) vs URDF 132 → 옮긴 뒤 높이도 다시 확인, 다르면 `recycle_bot_base.urdf.xacro` `scan_joint` z 수정
   - #18 SLAM 지도는 LiDAR 가 +40 에 있을 때 만든 것이면 다시 만들어야 함
   - **LiDAR 방향: 정면 물체가 scan 에서 +1.9° (왼쪽) 로 보임 → LiDAR 가 위에서 볼 때 시계 방향으로 약 2° 돌아가 있음.**
     2 m 에서 약 7 cm. **결정 (2026-12-03): 실물·URDF 모두 그대로 둠** — 조립마다 2~3° 씩 다를 수 있어 로봇별 보정은 하지 않음

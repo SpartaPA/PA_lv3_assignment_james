@@ -1,6 +1,6 @@
 """Pi 에서 실행: waffle 하드웨어·컨트롤러 + Safety Gate + 팔 작업 서버.
 
-저장소 안 turtlebot3_manipulation_{description,bringup,hardware} (팀 URDF 12-02, 손목 D435) 의 URDF·컨트롤러 설정·드라이버를
+저장소 안 recycle_description·recycle_hardware 와 이 패키지 config (팀 URDF 12-02, 손목 D435) 의 URDF·컨트롤러 설정·드라이버를
 쓰되, 컨트롤러 입력 토픽을 Safety Gate 전용 이름으로 remap 해서 바퀴·팔 명령이 Gate 를 거치게 한다.
 
   ros2 launch recycle_bringup robot.launch.py                 # 실물 (hardware)
@@ -43,7 +43,7 @@ def start(context):
         raise RuntimeError('safety_stream:=true 는 mode:=isaac/mock 에서만 쓸 수 있음 (실물 hardware 에서 거부)')
     clock = {'use_sim_time': sim}
     description = Path(share('recycle_description'))
-    model = xacro.process_file(str(description / 'urdf/turtlebot3_manipulation.urdf.xacro'), mappings={
+    model = xacro.process_file(str(description / 'urdf/recycle_bot.urdf.xacro'), mappings={
         'use_sim': str(sim).lower(),
         'use_fake_hardware': str(mode == 'mock').lower(),
         'opencr_port': arg('opencr_port'),
