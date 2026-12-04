@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """팀원 로봇 Dynamixel 설정 맞추기 (바퀴 ID 1·2, 팔 11~14, 그리퍼 15 — X 시리즈, Protocol 2.0).
 
-연결: Dynamixel Wizard 를 쓸 때와 같은 연결 (U2D2, 또는 OpenCR 를 DXL 중계로). ROS 기동은 꺼 둔다.
+연결: U2D2 가 없으면 tools/dxl/opencr_dump.sh <로봇이름> 하나로 (OpenCR 를 잠깐 중계로 바꿔 읽고 로봇 펌웨어로 되돌림,
+      로봇 컴퓨터에 ssh 로 들어가 실행하면 됨 — 노트북 연결 불필요). ROS 기동은 꺼 둔다.
+<로봇이름>: 각 로봇 컴퓨터 호스트 이름 (papimon, pa05 …). robots/<로봇이름>.json 파일 이름이자 compare 표의 열 이름.
 
   python3 tools/dxl/dxl_check.py dump --name <이름>   # 1) 각자: 내 로봇 값 읽기 → tools/dxl/robots/<이름>.json (커밋해서 공유)
   python3 tools/dxl/dxl_check.py compare              # 2) 누구나: robots/*.json 중 서로 다른 값만 표로
@@ -33,6 +35,7 @@ FIELDS = [
     (6, 1, 'Firmware Version', 'info', False, None),
     (8, 1, 'Baud Rate', 'info', False, lambda v: BAUD.get(v, v)),
     (12, 1, 'Secondary ID', 'info', False, None),
+    (13, 1, 'Protocol Type', 'info', False, None),
     (9, 1, 'Return Delay Time', 'eeprom', False, lambda v: f'{v * 2} us'),
     (10, 1, 'Drive Mode', 'eeprom', False,
      lambda v: f"0x{v:02x} ({'역방향' if v & 1 else '정방향'}, {'시간' if v & 4 else '속도'}기준 프로파일)"),
@@ -47,6 +50,9 @@ FIELDS = [
     (44, 4, 'Velocity Limit', 'eeprom', False, lambda v: f'{v * 0.229 * 0.10472:.2f} rad/s'),
     (48, 4, 'Max Position Limit', 'eeprom', False, lambda v: f'{(v - 2048) * 0.088:.1f} deg'),
     (52, 4, 'Min Position Limit', 'eeprom', False, lambda v: f'{(v - 2048) * 0.088:.1f} deg'),
+    (60, 1, 'Startup Configuration', 'eeprom', False,  # 펌웨어 v46+: bit0 켜질 때 토크 ON, bit1 RAM 백업값 복원
+     lambda v: f"0x{v:02x} (토크ON {'예' if v & 1 else '아니오'}, RAM복원 {'예' if v & 2 else '아니오'})"),
+    (62, 1, 'PWM Slope', 'eeprom', False, None),
     (63, 1, 'Shutdown', 'eeprom', False, lambda v: f'0x{v:02x}'),
     (68, 1, 'Status Return Level', 'ram', False, None),
     (76, 2, 'Velocity I Gain', 'ram', False, None),
