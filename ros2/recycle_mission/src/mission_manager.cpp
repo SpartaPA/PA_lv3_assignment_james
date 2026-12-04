@@ -195,7 +195,20 @@ public:
     if (!p_.speed_limit_topic.empty()) {
       speed_limit_pub_ = create_publisher<nav2_msgs::msg::SpeedLimit>(p_.speed_limit_topic, rclcpp::QoS(1).reliable());
     }
-    if (p_.carry_angular_accel_rps2 > 0.0 && p_.nav_angular_accel_rps2 > 0.0 && !p_.nav_controller_node.empty()) {
+    // 든 동안 바꿀 Nav2 MPPI 가속 파라미터: {이름, 운반 값, 빈손 기본값(못 읽을 때)}
+    if (p_.carry_angular_accel_rps2 > 0.0 && p_.nav_angular_accel_rps2 > 0.0 && !p_.nav_az_param.empty()) {
+      nav_accels_.push_back({p_.nav_az_param, p_.carry_angular_accel_rps2, p_.nav_angular_accel_rps2, std::nullopt, std::nullopt});
+    }
+    if (p_.carry_linear_accel_mps2 > 0.0 && p_.nav_linear_accel_mps2 > 0.0) {
+      if (!p_.nav_ax_param.empty()) {
+        nav_accels_.push_back({p_.nav_ax_param, p_.carry_linear_accel_mps2, p_.nav_linear_accel_mps2, std::nullopt, std::nullopt});
+      }
+      if (!p_.nav_ax_min_param.empty()) {
+        nav_accels_.push_back({p_.nav_ax_min_param, -p_.carry_linear_accel_mps2, -p_.nav_linear_accel_mps2,
+          std::nullopt, std::nullopt});
+      }
+    }
+    if (!nav_accels_.empty() && !p_.nav_controller_node.empty()) {
       nav_param_client_ = std::make_shared<rclcpp::AsyncParametersClient>(this, p_.nav_controller_node);
     }
     // costmap 구독은 volatile 이라 늦게 뜬 Nav2 도 받도록 주기적으로 다시 보낸다
@@ -709,6 +722,7 @@ private:
     m.twist.angular.z = w;
     cmd_pub_->publish(m);
     last_w_ = w;
+    last_v_ = v;
     if (v != 0.0 || w != 0.0) {
       stop_left_ = 0;
     }
@@ -1120,7 +1134,7 @@ private:
       begin_segment();
       return MoveResult::RUNNING;
     }
-    send_cmd(st.cmd.v, limit_turn_accel(st.cmd.w));
+    send_cmd(limit_drive_accel(st.cmd.v), limit_turn_accel(st.cmd.w));
     return MoveResult::RUNNING;
   }
 
@@ -1997,57 +2011,85 @@ private:
     return lying || upright;
   }
 
-  // 든 동안 Nav2 MPPI 각가속(az_max)을 낮추고 빈손이면 되돌린다. 실패·Nav2 늦게 뜸은 footprint 타이머(2 s)가 다시 시도
+  // 든 동안 Nav2 MPPI 가속(az_max, ax_max, ax_min)을 낮추고 빈손이면 되돌린다.
+  // 실패·Nav2 늦게 뜸은 footprint 타이머(2 s)가 다시 시도
   void apply_nav_accel()
   {
     if (!nav_param_client_) {
       return;
     }
-    if (nav_az_pending_) {  // 응답이 안 오면(controller_server 재시작 등) 5 s 뒤 다시
-      if ((steady_.now() - nav_az_since_).seconds() < 5.0) {
+    if (nav_accel_pending_) {  // 응답이 안 오면(controller_server 재시작 등) 5 s 뒤 다시
+      if ((steady_.now() - nav_accel_since_).seconds() < 5.0) {
         return;
       }
-      nav_az_pending_ = false;
+      nav_accel_pending_ = false;
     }
     if (!nav_param_client_->service_is_ready()) {
-      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 10000, "%s 파라미터 서비스 없음 — 운반 중 각가속 미적용",
+      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 10000, "%s 파라미터 서비스 없음 — 운반 중 가속 미적용",
         p_.nav_controller_node.c_str());
       return;
     }
-    if (!nav_az_base_) {  // 빈손 값은 launch 가 준 현재 값 (운영자가 az_max 인자로 바꿨을 수 있음)
-      nav_az_pending_ = true;
-      nav_az_since_ = steady_.now();
-      nav_param_client_->get_parameters({p_.nav_az_param},
-        [this](std::shared_future<std::vector<rclcpp::Parameter>> f) {
-          nav_az_pending_ = false;
+    std::vector<std::string> unread;  // 빈손 값은 launch 가 준 현재 값 (운영자가 인자로 바꿨을 수 있음)
+    for (const auto & a : nav_accels_) {
+      if (!a.base) {
+        unread.push_back(a.name);
+      }
+    }
+    if (!unread.empty()) {
+      nav_accel_pending_ = true;
+      nav_accel_since_ = steady_.now();
+      nav_param_client_->get_parameters(unread,
+        [this, unread](std::shared_future<std::vector<rclcpp::Parameter>> f) {
+          nav_accel_pending_ = false;
           const auto v = f.get();
-          nav_az_base_ = !v.empty() && v[0].get_type() == rclcpp::ParameterType::PARAMETER_DOUBLE ?
-            v[0].as_double() : p_.nav_angular_accel_rps2;
-          RCLCPP_INFO(get_logger(), "Nav2 %s 빈손 값 %.2f rad/s²", p_.nav_az_param.c_str(), *nav_az_base_);
+          for (size_t k = 0; k < unread.size(); ++k) {
+            for (auto & a : nav_accels_) {
+              if (a.name != unread[k]) {
+                continue;
+              }
+              a.base = k < v.size() && v[k].get_type() == rclcpp::ParameterType::PARAMETER_DOUBLE ?
+                v[k].as_double() : a.fallback;
+              RCLCPP_INFO(get_logger(), "Nav2 %s 빈손 값 %.2f", a.name.c_str(), *a.base);
+            }
+          }
           apply_nav_accel();
         });
       return;
     }
-    const double want = picked_ ? p_.carry_angular_accel_rps2 : *nav_az_base_;
+    std::vector<rclcpp::Parameter> want;
+    bool same = true;
+    for (const auto & a : nav_accels_) {
+      const double w = picked_ ? a.carry : *a.base;
+      want.emplace_back(a.name, w);
+      same = same && a.set && *a.set == w;
+    }
     // 빈손 값은 바뀔 때 한 번만, 운반 값은 2 s 마다 다시 (controller_server 가 재시작돼 yaml 값으로 돌아갔을 수 있음)
-    if (!picked_ && nav_az_set_ && *nav_az_set_ == want) {
+    if (!picked_ && same) {
       return;
     }
-    nav_az_pending_ = true;
-    nav_az_since_ = steady_.now();
-    nav_param_client_->set_parameters({rclcpp::Parameter(p_.nav_az_param, want)},
+    nav_accel_pending_ = true;
+    nav_accel_since_ = steady_.now();
+    nav_param_client_->set_parameters(want,
       [this, want](std::shared_future<std::vector<rcl_interfaces::msg::SetParametersResult>> f) {
-        nav_az_pending_ = false;
+        nav_accel_pending_ = false;
         const auto r = f.get();
-        if (!r.empty() && r[0].successful) {
-          if (!nav_az_set_ || *nav_az_set_ != want) {
-            RCLCPP_INFO(get_logger(), "Nav2 %s = %.2f rad/s² (%s)", p_.nav_az_param.c_str(), want, picked_ ? "운반 중" : "빈손");
+        bool any = false;
+        for (size_t k = 0; k < want.size() && k < nav_accels_.size(); ++k) {
+          auto & a = nav_accels_[k];
+          const double w = want[k].as_double();
+          if (k < r.size() && r[k].successful) {
+            if (!a.set || *a.set != w) {
+              RCLCPP_INFO(get_logger(), "Nav2 %s = %.2f (%s)", a.name.c_str(), w, picked_ ? "운반 중" : "빈손");
+            }
+            a.set = w;
+            any = true;
+          } else {
+            RCLCPP_WARN(get_logger(), "Nav2 %s 설정 실패: %s", a.name.c_str(),
+              k < r.size() ? r[k].reason.c_str() : "응답 없음");
           }
-          nav_az_set_ = want;
+        }
+        if (any) {
           publish_speed_limit();  // MPPI 가 파라미터 갱신 때 속도 제한을 되돌릴 수 있어 다시 보냄
-        } else {
-          RCLCPP_WARN(get_logger(), "Nav2 %s 설정 실패: %s", p_.nav_az_param.c_str(),
-            r.empty() ? "응답 없음" : r[0].reason.c_str());
         }
       });
   }
@@ -2060,6 +2102,22 @@ private:
     }
     const double dw = p_.carry_angular_accel_rps2 / p_.control_rate_hz;
     return std::clamp(w, last_w_ - dw, last_w_ + dw);
+  }
+
+  // 든 동안 odom 직진 명령의 증가율 제한 (출발 때 물품에 걸리는 충격). 줄이는 쪽·정지는 제한 없음 (목표를 넘지 않게)
+  double limit_drive_accel(double v) const
+  {
+    if (!picked_ || p_.carry_linear_accel_mps2 <= 0.0) {
+      return v;
+    }
+    if (v * last_v_ < 0.0) {  // 방향이 바뀌면 한 주기 0 을 거친다 (줄이는 쪽이라 제한 없음)
+      return 0.0;
+    }
+    if (std::abs(v) <= std::abs(last_v_)) {
+      return v;
+    }
+    const double dv = p_.carry_linear_accel_mps2 / p_.control_rate_hz;
+    return std::clamp(v, last_v_ - dv, last_v_ + dv);
   }
 
   // odom 직선·회전 이동 한계. 물품을 든 동안은 carry_speed_scale 만큼 느리게
@@ -2733,10 +2791,18 @@ private:
   int stop_left_ = 0;
   double last_w_ = 0.0;  // 마지막으로 보낸 회전 명령 (운반 중 각가속 제한)
   std::shared_ptr<rclcpp::AsyncParametersClient> nav_param_client_;
-  std::optional<double> nav_az_set_;
-  bool nav_az_pending_ = false;
-  rclcpp::Time nav_az_since_{0, 0, RCL_STEADY_TIME};
-  std::optional<double> nav_az_base_;  // 빈손일 때 되돌릴 값 (시작 때 controller_server 에서 읽음)
+  double last_v_ = 0.0;  // 마지막으로 보낸 직진 명령 (운반 중 직진 가속 제한)
+  struct NavAccel
+  {
+    std::string name;
+    double carry;                 // 운반 중 값
+    double fallback;              // 빈손 값을 controller_server 에서 못 읽을 때
+    std::optional<double> base;   // 빈손일 때 되돌릴 값 (시작 때 controller_server 에서 읽음)
+    std::optional<double> set;    // 마지막으로 성공한 값
+  };
+  std::vector<NavAccel> nav_accels_;
+  bool nav_accel_pending_ = false;
+  rclcpp::Time nav_accel_since_{0, 0, RCL_STEADY_TIME};
   bool floor_refind_ = true;           // 떨어뜨린 물품을 바닥에서 다시 집기 (floor_* 설정이 있을 때)
 
   unsigned arm_seq_ = 0;

@@ -18,6 +18,12 @@ diff_drive_controller:
     right_wheel_names: [wheel_right_joint]
     wheel_separation: 0.288
     wheel_radius: 0.033
+    # 12-03 실측 (docs/linear_calibration.md, LIN-004~007 + 회전 0.904): 경기장에서 실제/odom 은 끌림 방향에 따라
+    # 0.89 ~ 0.97 (전·후진이 놓인 자리마다 바뀜). 짧은 거리 주행용 맞춤값 = 평균 0.93, 간격 = 0.93 / 0.904 (회전)
+    # 이 diff_drive 판에는 공통 wheel_radius_multiplier 가 없어 좌우에 같은 값을 넣는다
+    left_wheel_radius_multiplier: 0.93
+    right_wheel_radius_multiplier: 0.93
+    wheel_separation_multiplier: 1.03
     odom_frame_id: odom
     base_frame_id: base_footprint
     enable_odom_tf: true

@@ -35,7 +35,7 @@ from recycle_navigation.nav2_tuning import tune_driving
 import yaml
 
 
-def navigation_params(source, speed, turn, x, y, yaw, clearance_weight, padding):
+def navigation_params(source, speed, turn, x, y, yaw, clearance_weight, padding, accel=None):
     """
     nav2_params.yaml을 읽어 저장 지도 주행용으로 고친 임시 파일을 만든다.
 
@@ -70,7 +70,7 @@ def navigation_params(source, speed, turn, x, y, yaw, clearance_weight, padding)
     amcl['z_rand'] = 0.3
 
     # 경로 계획·장애물·속도 설정은 auto_slam과 같이 쓴다 (nav2_tuning.py)
-    tune_driving(params, speed, turn, clearance_weight, allow_unknown=False)
+    tune_driving(params, speed, turn, clearance_weight, allow_unknown=False, accel=accel)
 
     # bond(노드 생존 확인) 신호가 늦어 활성화가 통째로 취소되는 일이 있었다 (auto_slam, 2026-12-02)
     params['lifecycle_manager_nav2'] = {'ros__parameters': {'bond_timeout': 0.0}}
@@ -115,7 +115,7 @@ def start(context):
     params, footprint = navigation_params(
         arg('params_file'), float(arg('max_speed')), float(arg('max_turn')),
         float(arg('x')), float(arg('y')), float(arg('yaw')),
-        float(arg('clearance_weight')), padding)
+        float(arg('clearance_weight')), padding, accel=float(arg('max_accel')))
     # bringup_launch가 지도 서버·AMCL·Nav2를 한 컨테이너에 띄우고 활성화까지 한다
     # (자리표시자 KEEPOUT_ZONE_ENABLED 등도 여기서 채운다)
     actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(
@@ -167,6 +167,9 @@ def generate_launch_description():
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('params_file', default_value=str(config)),
         DeclareLaunchArgument('max_speed', default_value='0.22', description='최고 직진 속도 (m/s)'),
+        DeclareLaunchArgument('max_accel', default_value='1.5',
+                              description='직진 가감속 상한 (m/s²). drive_speed.yaml max_linear_accel '
+                                          '(Safety Gate) 과 같게 (2026-12-03 0.5 → 1.5)'),
         DeclareLaunchArgument('max_turn', default_value='1.82',
                               description='최고 회전 속도 (rad/s). 로봇 상한 1.82 (2026-12-03 0.4 → 1.82)'),
         DeclareLaunchArgument('x', default_value='0.0', description='초기 위치 x (m, 지도 기준)'),

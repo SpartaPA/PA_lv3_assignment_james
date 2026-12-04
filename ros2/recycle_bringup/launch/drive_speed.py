@@ -10,7 +10,7 @@ import yaml
 HW_MAX_LINEAR = 0.26    # m/s   upstream diff_drive 상한
 HW_MAX_ANGULAR = 1.82   # rad/s
 KEYS = ('max_linear', 'max_angular', 'max_linear_accel', 'max_angular_accel', 'nav_angular_accel',
-        'precise_linear', 'precise_angular', 'carry_scale', 'carry_angular_accel')
+        'precise_linear', 'precise_angular', 'carry_scale', 'carry_angular_accel', 'carry_linear_accel')
 
 
 def default_path():
@@ -35,6 +35,7 @@ def load(path=None):
         (0 < s['nav_angular_accel'] <= s['max_angular_accel'], 'nav_angular_accel 는 (0, max_angular_accel]'),
         (0 < s['carry_scale'] <= 1, 'carry_scale 는 (0, 1]'),
         (0 < s['carry_angular_accel'] <= s['nav_angular_accel'], 'carry_angular_accel 는 (0, nav_angular_accel]'),
+        (0 < s['carry_linear_accel'] <= s['max_linear_accel'], 'carry_linear_accel 는 (0, max_linear_accel]'),
     ]
     bad = [msg for ok, msg in checks if not ok]
     if bad:
