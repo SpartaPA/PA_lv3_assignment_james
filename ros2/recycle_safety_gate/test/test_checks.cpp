@@ -214,8 +214,15 @@ TEST_F(Stream, SmallStepIsStreamStep)
   EXPECT_TRUE(strict->is_small_step(traj({{0.123456789 + 0.1, -1.0, 0.7, 0.3}}, {0.25}), odd, 0.1));
   // 한 관절이라도 크면 아님
   EXPECT_FALSE(strict->is_small_step(traj({{0.07, -1.0, 0.7, 0.45}}, {0.25}), home, 0.1));
-  // 점 2개면 아님
+  // 점 2개면 아님 (기본 max_points = 1)
   EXPECT_FALSE(strict->is_small_step(traj({{0.05, -1.0, 0.7, 0.3}, {0.07, -1.0, 0.7, 0.3}}, {0.25, 0.5}), home, 0.1));
+  // max_points 를 늘리면 여러 점도 걸음: 각 점이 앞 점 대비 max_step 이내여야 한다
+  EXPECT_TRUE(strict->is_small_step(
+      traj({{0.05, -1.0, 0.7, 0.3}, {0.14, -1.0, 0.7, 0.3}, {0.23, -1.0, 0.7, 0.3}}, {0.1, 0.2, 0.3}), home, 0.1, 10));
+  EXPECT_FALSE(strict->is_small_step(
+      traj({{0.05, -1.0, 0.7, 0.3}, {0.20, -1.0, 0.7, 0.3}}, {0.1, 0.2}), home, 0.1, 10));
+  EXPECT_FALSE(strict->is_small_step(
+      traj({{0.05, -1.0, 0.7, 0.3}, {0.07, -1.0, 0.7, 0.3}, {0.09, -1.0, 0.7, 0.3}}, {0.1, 0.2, 0.3}), home, 0.1, 2));
   // NaN · 모르는 관절 · 현재값 없음이면 아님 (일반 검사로 가서 거부)
   const double nan = std::numeric_limits<double>::quiet_NaN();
   EXPECT_FALSE(strict->is_small_step(traj({{nan, -1.0, 0.7, 0.3}}, {0.25}), home, 0.1));
