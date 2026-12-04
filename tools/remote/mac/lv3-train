@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # lv3-train <데이터셋> <출력이름> [lerobot-train 추가 인자...]   (README §5 와 같은 설정, 장치 MPS)
-#   환경 변수: STEPS(30000) BATCH(16) WORKERS(4) WANDB=1(기록) INIT=~/lv3/models/act_030000(이어 학습)
+#   환경 변수: STEPS(30000) BATCH(16) WORKERS(4) TRACK=1(trackio 기록) INIT=~/lv3/models/act_030000(이어 학습)
 set -euo pipefail
 source "$(dirname "$0")/lv3-common"
 DS="$1"; OUT="$2"; shift 2
@@ -11,4 +11,4 @@ exec "$VENV/lerobot-train" --dataset.repo_id="local/$DS" --dataset.root="$HOME/l
   --dataset.image_transforms.enable=true "${POLICY[@]}" --policy.push_to_hub=false --policy.device=$DEV \
   --steps="${STEPS:-30000}" --batch_size="${BATCH:-16}" --num_workers="${WORKERS:-4}" --save_freq=5000 --log_freq=200 \
   --seed=1 --output_dir="$HOME/lv3/outputs/$OUT" --job_name="$OUT" \
-  --wandb.enable=$([ "${WANDB:-0}" = 1 ] && echo true || echo false) "$@"
+  --trackio.enable=$([ "${TRACK:-0}" = 1 ] && echo true || echo false) "$@"

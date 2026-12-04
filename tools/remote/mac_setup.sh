@@ -57,7 +57,7 @@ command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 step "5/6 학습 환경 (lerobot 0.7.0, 몇 분 걸림)"
 [ -x ~/lv3/train/.venv/bin/python ] || uv venv --python 3.12 ~/lv3/train/.venv
-uv pip install --python ~/lv3/train/.venv/bin/python "lerobot==0.7.0" rerun-sdk wandb
+uv pip install --python ~/lv3/train/.venv/bin/python "lerobot[training,dataset]==0.7.0" rerun-sdk
 ~/lv3/train/.venv/bin/python - <<'P'
 import torch, lerobot, platform
 print(f"lerobot {lerobot.__version__}  torch {torch.__version__}  {platform.machine()}  MPS {'사용 가능' if torch.backends.mps.is_available() else '없음 (CPU 학습)'}")
