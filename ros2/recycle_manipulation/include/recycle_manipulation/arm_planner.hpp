@@ -45,6 +45,25 @@ struct PlannerConfig
   double keepout_margin = 0.025;
 };
 
+// VLA 접근 뒤 pre-grasp 에서 시작하는 집기의 허용 범위 (manipulation.yaml pregrasp_start_*·pregrasp_align_*)
+struct PregraspStart
+{
+  double tolerance = 0.02;        // m, 현재 손끝 ↔ 계산한 pregrasp
+  double max_axis_err = 0.35;     // rad, 현재 도구 축 ↔ 계산한 접근 방향
+  double max_joint_step = 0.25;   // rad, 정렬 이동(현재 → pregrasp IK) 관절마다 |Δq| 상한. 넘으면 IK 가지가 바뀐 것
+};
+
+// mission_manager 가 /arm_task_server 에서 읽어 오는 파라미터 이름 (PlannerConfig 필드 + base_frame).
+// arm_task_server 가 declare_parameter 하는 이름과 같아야 한다
+inline const std::vector<std::string> & planner_param_names()
+{
+  static const std::vector<std::string> names{"carry_pose", "pregrasp_offset", "lift_height", "max_speed",
+    "carry_speed", "min_segment_time", "limit_margin", "floor_clearance", "tip_floor_clearance",
+    "finger_floor_clearance", "finger_keepout_margin", "wrist_floor_clearance", "wrist_keepout_margin", "segment_step", "keepout_links", "keepout_margin",
+    "base_frame"};
+  return names;
+}
+
 struct Plan
 {
   std::vector<Waypoint> approach;  // 파지/놓기 지점까지
@@ -60,6 +79,20 @@ public:
 
   // target: base_footprint 기준 파지점. current: 현재 관절 값
   Plan plan_pick(const JointValues & current, const Eigen::Vector3d & target, double approach_pitch) const;
+  // VLA 접근(spec §8) 뒤의 집기: 팔이 이미 pre-grasp 근처에 있다. 접기·돌기·above·pregrasp 이동을 하지 않고
+  // 현재 자세에서 pregrasp 정렬(작은 보정) → descend → grasp. 다음이면 움직이지 않고 실패:
+  //  손끝이 pregrasp_point 에서 tolerance 보다 멂 / 도구 축이 max_axis_err 보다 다름 / 현재 자세가 충돌 근사에 걸림 /
+  //  정렬 이동이 어느 관절이든 max_joint_step 보다 큼 (IK 가지 바뀜) / 정렬 이동 중간 자세가 충돌 근사에 걸림
+  Plan plan_pick_from_pregrasp(const JointValues & current, const Eigen::Vector3d & target, double approach_pitch,
+    const PregraspStart & start) const;
+
+  // 물품 중심(base 기준) → 손끝 파지점: grasp_depth 만큼 접근 방향(joint1 축에서 바깥, pitch 만큼 아래)으로 민다.
+  // arm_task_server PICK 과 mission VLA 접근 목표가 같은 함수를 쓴다.
+  Eigen::Vector3d grasp_point(const Eigen::Vector3d & object, double approach_pitch, double grasp_depth) const;
+  // 파지점 → pre-grasp 손끝 위치 (plan_pick 의 "pregrasp" 경유점과 같은 점: 파지 자세 도구 축 반대로 pregrasp_offset).
+  // 파지점에 IK 해가 없으면 nullopt (why 에 사유)
+  std::optional<Eigen::Vector3d> pregrasp_point(
+    const Eigen::Vector3d & target, double approach_pitch, std::string * why) const;
   // 놓기: target 위치에서 그리퍼를 연다 (들어 올리는 구간 없음)
   Plan plan_place(const JointValues & current, const Eigen::Vector3d & target, double approach_pitch) const;
   // 운반 자세(joint1 = yaw)로. yaw 생략 시 현재 joint1 유지 후 0 으로
@@ -73,6 +106,17 @@ public:
   const PlannerConfig & config() const { return config_; }
 
 private:
+  // 파지 자세와 그 도구 축(URDF FK, base 기준 단위 벡터). plan_pick·pregrasp_point 가 같이 쓴다
+  struct GraspPose
+  {
+    JointValues q;
+    Eigen::Vector3d tool;
+  };
+  std::optional<GraspPose> grasp_pose(const Eigen::Vector3d & target, double approach_pitch, std::string * why) const;
+  Plan build_pick(const JointValues & current, const Eigen::Vector3d & target, double approach_pitch,
+    const PregraspStart * start) const;
+  // a → b 관절 직선 보간을 segment_step 에 맞춘 간격으로 샘플해 충돌 근사 검사. 걸리면 사유
+  std::string segment_collision(const JointValues & a, const JointValues & b) const;
   JointValues carry_pose(double yaw) const;
   double segment_time(const JointValues & from, const JointValues & to, double speed = 0.0) const;
   bool collides(const JointValues & q, std::string * why) const;

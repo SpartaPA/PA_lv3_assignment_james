@@ -20,8 +20,14 @@ find_package(recycle_kinematics REQUIRED)
 
 add_library(arm_planner STATIC src/arm_planner.cpp src/grasp_state.cpp)
 set_target_properties(arm_planner PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_include_directories(arm_planner PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+target_include_directories(arm_planner PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 target_link_libraries(arm_planner PUBLIC recycle_kinematics::recycle_kinematics)
+# mission_manager 의 VLA 접근 목표(pregrasp)가 arm_task_server 와 같은 계산을 쓰도록 내보낸다
+install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
+install(TARGETS arm_planner EXPORT export_${PROJECT_NAME} ARCHIVE DESTINATION lib LIBRARY DESTINATION lib)
+ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
+ament_export_dependencies(recycle_kinematics)
 
 add_executable(arm_task_server src/arm_task_server.cpp)
 target_link_libraries(arm_task_server arm_planner rclcpp::rclcpp rclcpp_action::rclcpp_action

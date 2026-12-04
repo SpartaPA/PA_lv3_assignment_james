@@ -25,7 +25,9 @@
 | `/arm_controller/joint_trajectory` | trajectory_msgs/JointTrajectory | (외부) | **safety_gate** | JTC 쪽은 `/safety/internal/...` 로 remap |
 | `/safety/arm/follow_joint_trajectory` | control_msgs/FollowJointTrajectory (action) | safety_gate | arm_task_server | 검사 후 `/arm_controller/follow_joint_trajectory` 로 전달 |
 | `/safety/gripper/follow_joint_trajectory` | 〃 | safety_gate | arm_task_server | 검사 후 `/gripper_controller/follow_joint_trajectory` 로 |
-| `/arm_task` | recycle_interfaces/ArmTask (action) | arm_task_server | mission_manager | pick / place / home / carry |
+| `/arm_task` | recycle_interfaces/ArmTask (action) | arm_task_server | mission_manager | pick / place / home / carry. `start_from_pregrasp` = VLA 접근 뒤 pre-grasp 에서 바로 집기 |
+| `/vla/enable` | recycle_interfaces/VlaEnable (srv) | vla_adapter | mission_manager (PICK 직전), sim/vla.sh | VLA 접근 창. 어댑터가 VLA 원출력을 검사해 `/safety/arm/...` 로만 보냄 |
+| `/vla/result` | recycle_interfaces/VlaResult | vla_adapter | mission_manager | 창 결과 reached / timeout / stopped / rejected |
 
 ### 안전
 
@@ -61,6 +63,22 @@
 | `/mission/status` | recycle_interfaces/MissionStatus | 상태 + 회차 (`run_id`, `run_active`, `run_outcome`, `interventions`). 회차 조건·설정 지문은 `/mission/run_log` 의 `run_start` 줄에만 |
 | `/mission/instruction` | std_msgs/String (JSON, transient_local) | 회차를 시작한 지시: 원문·해석 원출력·종류·구역·회차 조건 |
 | `/mission/run_log` | std_msgs/String (JSON) | 기록 파일 `<log_dir>/<run_id>/mission.jsonl` 과 같은 줄 (`run_start`, `cycle`, `intervention`, `mission_end`, `run_end`) — bag 재현용 |
+
+#### PICK 단계의 VLA 접근 (평가 회차는 항상, 연습은 `use_vla_approach`; mission_spec §8-1)
+
+```
+FINAL_MOVE → PICK ┬ [APPROACH_VLA] pre-grasp 목표 계산 (ArmPlanner, 회차마다 읽은 /arm_task_server 파라미터, TF ≤ 0.5 s)
+                  │   → /vla/enable (approach, pick_and_place) → /vla/result (run_id 대조)
+                  │   → 멈춤 확인 (/safety/status arm_busy=false + /joint_states 속도 ≈ 0)
+                  │       reached        → /arm_task PICK (start_from_pregrasp) → TO_BIN …
+                  │       timeout (1회)  → /arm_task HOME (관측 자세) → 창 다시
+                  │       그 밖 · eval   → 사이클 실패 (fail_stage APPROACH_VLA) → RECOVER (멈춤 확인 뒤 HOME)
+                  │       그 밖 · practice + vla_fallback_in_practice → 개입 vla_fallback 기록 → /arm_task PICK (계산 접근)
+                  └ 연습 + use_vla_approach=false → /arm_task PICK (계산 접근)
+```
+
+미션 정지·RECOVER 는 열린 창을 `/vla/enable(enable=false)` 로 닫는다. 열기 응답이 늦으면 닫기를 보내고, 늦게 열린 창도 닫는다.
+VLA 정책은 `pick_and_place` 단일 작업 — 무엇을 집을지는 VLM 선택과 pre-grasp 목표가 정한다. VLA 실행기·어댑터 실행은 `ros2/recycle_vla/README.md`.
 
 ### 회차 (run)
 

@@ -10,6 +10,10 @@
 #   sim/vla.sh --target 0.25,0,0.12      # 3) 도착한 뒤 VLA 접근 창 (역할 approach: joint1~4 만, 기본 20 s)
 #     --target X,Y,Z: pre-grasp 손끝 목표 [m] (base_footprint). 오차 ≤ --tolerance(기본 0.015 m) 면 reached
 #   sim/vla.sh --target 0.25,0,0.12 --seconds 30 --role grasp --instruction pick_and_place
+# 미션 연결 (--serve): 실행기(원출력만)와 어댑터만 띄워 두고 창은 열지 않는다. mission_manager(use_vla_approach=true,
+#   VLA_APPROACH=1 sim/run.sh 또는 console.sh) 가 PICK 직전에 /vla/enable 로 창을 연다. Ctrl-C 로 끈다.
+#   VLA_APPROACH=1 sim/console.sh        # 1) 미션 (PICK 앞 VLA 접근 켜짐)
+#   sim/vla.sh --serve                   # 2) 다른 터미널에서. "준비됨" 뒤에 명령 창에서 지시
 #   기록: <ROS_WORK>/no_run/vla.jsonl (미션 회차 중이면 <ROS_WORK>/<회차>/vla.jsonl) — 원출력 7 값·판정·이유·
 #         보낸 걸음·Gate 응답(source_stamp 매칭), 첫 걸음·거부 영상 vla_images/<run_id>/*.ppm
 # 예전 직접 모드 (--direct): ros_policy --execute 가 5 Hz 로 Gate 에 직접 보냄 (SAFETY_STREAM=1 sim/console.sh 필요, sim 전용)
@@ -31,7 +35,7 @@ UPSTREAM="$(dirname "$HERE")/learning"   # 저장소 안 VLA 실행기·체크�
 LEARNING_DEPS="${LEARNING_DEPS:-$ROS_WS/.learning-deps}"   # native: upstream 이 추가 패키지를 두는 곳
 HF_MODEL=models--HuggingFaceTB--SmolVLM2-500M-Video-Instruct   # upstream policy.py MODEL (rev 4cde9d2)
 
-SECONDS_RUN='' INSTRUCTION=pick_and_place ROLE=approach ALLOW_BASE=0 DIRECT=0 SETUP=0 TARGET='' TOLERANCE=0.015
+SECONDS_RUN='' INSTRUCTION=pick_and_place ROLE=approach ALLOW_BASE=0 DIRECT=0 SETUP=0 TARGET='' TOLERANCE=0.015 SERVE=0
 LOAD_WAIT="${VLA_LOAD_WAIT:-240}"   # s, 모델을 올리고 첫 원출력이 나올 때까지 기다리는 시간
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -43,7 +47,8 @@ while [ $# -gt 0 ]; do
     --direct) DIRECT=1 ;;
     --allow-base) ALLOW_BASE=1 ;;
     --setup) SETUP=1 ;;
-    -h|--help) sed -n 2,24p "$0"; exit 0 ;;
+    --serve) SERVE=1 ;;
+    -h|--help) sed -n 2,28p "$0"; exit 0 ;;
     *) echo "모르는 옵션: $1 (--help)" >&2; exit 2 ;;
   esac
   shift
@@ -59,12 +64,15 @@ if [ -n "$TARGET" ]; then
   TARGET_YAML="has_pregrasp_target: true, pregrasp_target: {x: $TX, y: $TY, z: $TZ}"
 else
   TARGET_YAML="has_pregrasp_target: false"
-  if [ "$DIRECT" = 0 ] && [ "$ROLE" = approach ]; then
+  if [ "$DIRECT" = 0 ] && [ "$SERVE" = 0 ] && [ "$ROLE" = approach ]; then
     echo "approach 는 --target X,Y,Z (pre-grasp 손끝 목표, base_footprint) 가 필요합니다 (완료 판정 기준)" >&2; exit 2
   fi
 fi
 [[ "$INSTRUCTION" =~ ^[A-Za-z0-9_\ .,-]+$ ]] || { echo "--instruction 은 영문·숫자·공백·_.,- 만" >&2; exit 2; }
 [[ "$ROLE" =~ ^[a-z_]+$ ]] || { echo "--role 은 approach | grasp" >&2; exit 2; }
+if [ "$SERVE" = 1 ] && [ "$DIRECT" = 1 ]; then
+  echo "--serve 는 어댑터 모드 전용 (--direct 와 함께 쓰지 않음)" >&2; exit 2
+fi
 if [ "$ALLOW_BASE" = 1 ] && [ "$DIRECT" = 0 ]; then
   echo "--allow-base 는 --direct 와 함께만 (어댑터 모드는 바퀴 출력을 항상 무시)" >&2; exit 2
 fi
@@ -137,6 +145,7 @@ fi
 ros_sh "timeout 10 ros2 topic echo /camera/color/image_raw --once --field encoding >/dev/null 2>&1" \
   || { echo "카메라 영상(/camera/color/image_raw)이 오지 않습니다. Isaac 이 떠 있는지 확인하세요." >&2; exit 1; }
 STATE=$(ros_sh "timeout 5 ros2 topic echo /mission/status --once --field state 2>/dev/null | head -1")
+[ "$SERVE" = 1 ] && STATE=''   # --serve 는 창을 열지 않는다 (미션이 연다)
 case "$STATE" in
   ''|IDLE|DONE|CONFIG_ERROR) ;;
   *) echo "미션이 실행 중입니다 ($STATE). 팔을 같이 쓰므로 먼저 멈추세요 (명령 창에서 '멈춰')." >&2; exit 1 ;;
@@ -161,6 +170,7 @@ if [ "$DIRECT" = 0 ]; then
     -r arm_controller/joint_trajectory:=/vla/blocked/arm -r gripper_controller/joint_trajectory:=/vla/blocked/gripper"
   ADAPTER_CMD="ros2 launch recycle_vla vla_adapter.launch.py use_sim_time:=true instruction:='$INSTRUCTION' log_dir:=$LOGDIR"
   LIFE=$((LOAD_WAIT + SECONDS_RUN + 60))   # 어떤 경우에도 이 시간 뒤에는 끝난다
+  [ "$SERVE" = 1 ] && LIFE=$((LOAD_WAIT + ${VLA_SERVE_S:-7200}))   # --serve: 기본 2 시간 뒤 끝남
   if [ "$SIM_MODE" = native ]; then
     setsid bash -c "$ENV_ROS; exec timeout -s INT $LIFE $ADAPTER_CMD" < /dev/null > "$ROS_WORK/vla_adapter.log" 2>&1 &
     ADAPTER_PID=$!
@@ -199,6 +209,11 @@ if [ "$DIRECT" = 0 ]; then
     || { echo "VLA 원출력이 ${LOAD_WAIT}s 안에 나오지 않음 (모델 로드 실패? 위 출력 확인)" >&2; stop_all; exit 1; }
   ros_sh "timeout 30 ros2 service list 2>/dev/null | grep -qx /vla/enable" \
     || { echo "어댑터 /vla/enable 서비스 없음 ($ROS_WORK/vla_adapter.log 확인)" >&2; stop_all; exit 1; }
+  if [ "$SERVE" = 1 ]; then
+    echo "준비됨: 미션(use_vla_approach=true) 이 PICK 직전에 창을 연다. 지시문 '$INSTRUCTION' — mission.yaml"
+    echo "  vla_approach.instruction 과 같아야 함. 기록: <회차 폴더>/vla.jsonl. Ctrl-C 로 끔 (최대 ${LIFE}s)"
+    while true; do sleep 5; done
+  fi
   echo "창 열기: run_id $RUN_ID, 역할 $ROLE, ${SECONDS_RUN}s, 지시문 '$INSTRUCTION' (Ctrl-C 로 중단)"
   # 결과 구독을 먼저 띄운 뒤 창을 연다 (짧은 창의 결과를 놓치지 않게)
   OUT=$(ros_sh "timeout $((SECONDS_RUN + 20)) ros2 topic echo /vla/result --once --field outcome 2>/dev/null & sleep 2; \
