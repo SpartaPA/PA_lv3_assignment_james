@@ -14,6 +14,9 @@
   <xacro:arg name="gripper_linkage" default="true"/>
   <!-- D435 위치: true = 손목 (link5 브라켓, 프로젝트 3, 12-02 부터), false = 예전 차체 앞 -->
   <xacro:arg name="wrist_d435" default="true"/>
+  <!-- 라이다 장착 방향 [rad]: 스캔 0° 가 차체 앞에서 반시계로 이만큼 돌아 있음. 라이다 고정 구멍이 정사각형이라
+       90° 단위로 돌아 달릴 수 있다. pa05 (2026-12-04): 정면 물체가 스캔 269° → 0° = 차체 왼쪽 → 1.5708 -->
+  <xacro:arg name="scan_yaw" default="0"/>
   <xacro:include filename="d435.urdf.xacro"/>
   <xacro:if value="$(arg wrist_d435)">
     <xacro:include filename="wrist_d435.xacro"/>
@@ -50,7 +53,7 @@
   <!-- Include recycle_bot ros2 control macro -->
   <xacro:include filename="$(find recycle_description)/ros2_control/recycle_bot.ros2_control.xacro" />
 
-  <xacro:recycle_bot_base prefix="$(arg prefix)" />
+  <xacro:recycle_bot_base prefix="$(arg prefix)" scan_yaw="$(arg scan_yaw)" />
 
   <!-- Used for fixing OpenManipulator-X on TurtleBot3 Waffle Pi -->
   <joint name="$(arg prefix)base_fixed" type="fixed">
