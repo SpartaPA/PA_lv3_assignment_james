@@ -15,7 +15,8 @@ Pi 송신이 8.7 MB/s까지 늘어 Wi-Fi가 막혔다 (ping 600 ms, 센서 1 s �
 robot_ip 없이 띄우면 예전처럼 ROS_STATIC_PEERS=<Pi IP>로 노드마다 직접 통신한다.
 
 로봇을 어디에 두든 auto_localize가 스캔을 지도에 맞춰 위치를 찾는다 (경기장이 대칭이라 후보가
-둘이면 지난번 위치, 처음이면 x/y/yaw 인자에 가까운 쪽). RViz에서 스캔이 벽에 맞는지 보고,
+둘이면 x/y/yaw 인자를 줬을 때 그쪽, 안 줬으면 지난번 위치에 가까운 쪽. 로봇을 손으로 옮겼으면
+x/y/yaw 를 준다). RViz에서 스캔이 벽에 맞는지 보고,
 틀리면 '2D Pose Estimate'로 알려 준다. 목표는 '2D Goal Pose'.
 RViz를 따로 띄울 때도 QT_SCALE_FACTOR_ROUNDING_POLICY=Floor (이 노트북 글자 배율 1.5에서 깜박임)와
 ROS_DOMAIN_ID(중계 쓰면 31)·ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST·
@@ -32,11 +33,13 @@ from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, Opa
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from recycle_navigation.auto_localize import launch_pose
 from recycle_navigation.nav2_tuning import tune_driving
 import yaml
 
 
-def navigation_params(source, speed, turn, x, y, yaw, clearance_weight, padding, accel=None):
+def navigation_params(source, speed, turn, x, y, yaw, clearance_weight, padding, accel=None,
+                      turn_accel=None, model_delay=None):
     """
     nav2_params.yaml을 읽어 저장 지도 주행용으로 고친 임시 파일을 만든다.
 
@@ -71,7 +74,8 @@ def navigation_params(source, speed, turn, x, y, yaw, clearance_weight, padding,
     amcl['z_rand'] = 0.3
 
     # 경로 계획·장애물·속도 설정은 auto_slam과 같이 쓴다 (nav2_tuning.py)
-    tune_driving(params, speed, turn, clearance_weight, allow_unknown=False, accel=accel)
+    tune_driving(params, speed, turn, clearance_weight, allow_unknown=False, accel=accel,
+                 turn_accel=turn_accel, model_delay=model_delay)
 
     # bond(노드 생존 확인) 신호가 늦어 활성화가 통째로 취소되는 일이 있었다 (auto_slam, 2026-12-02)
     params['lifecycle_manager_nav2'] = {'ros__parameters': {'bond_timeout': 0.0}}
@@ -113,10 +117,12 @@ def start(context):
         ]
 
     padding = float(arg('footprint_padding'))
+    pose, pose_given = launch_pose(arg('x'), arg('y'), arg('yaw'))   # 비우면 0 (안 준 것)
     params, footprint = navigation_params(
-        arg('params_file'), float(arg('max_speed')), float(arg('max_turn')),
-        float(arg('x')), float(arg('y')), float(arg('yaw')),
-        float(arg('clearance_weight')), padding, accel=float(arg('max_accel')))
+        arg('params_file'), float(arg('max_speed')), float(arg('max_turn')), *pose,
+        float(arg('clearance_weight')), padding, accel=float(arg('max_accel')),
+        turn_accel=float(arg('max_turn_accel')),
+        model_delay=float(arg('model_delay') or ('0.0' if sim else '0.1')))
     # bringup_launch가 지도 서버·AMCL·Nav2를 한 컨테이너에 띄우고 활성화까지 한다
     # (자리표시자 KEEPOUT_ZONE_ENABLED 등도 여기서 채운다)
     actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(
@@ -126,19 +132,20 @@ def start(context):
                           'use_keepout_zones': 'False', 'use_speed_zones': 'False'}.items()))
 
     # Nav2 costmap·collision_monitor·AMCL은 자기 부품을 지운 /scan_nav를 쓴다 (scan_filter.py)
+    # 차체 footprint 안에 찍힌 자기 부품도 지운다 (pa05 뒤쪽 0.15~0.22 m, 2026-12-04)
     actions.append(Node(package='recycle_navigation', executable='scan_filter', output='screen',
-                        parameters=[{'use_sim_time': sim}]))
+                        parameters=[{'use_sim_time': sim, 'footprint': footprint}]))
 
     # 브링업 때 스캔을 지도 전체에 맞춰 위치를 찾아 AMCL에 알린다 (auto_localize.py).
-    # 경기장이 대칭이라 후보가 둘이면 지도별로 저장한 마지막 위치(없으면 x/y/yaw)에 가까운 쪽
+    # 경기장이 대칭이라 후보가 둘이면 x/y/yaw 를 줬을 때 그쪽, 안 줬으면 지도별로 저장한 마지막 위치에 가까운 쪽
     if arg('auto_localize').lower() == 'true':
         pose_file = (Path.home() / '.ros/recycle_navigation'
                      / f'last_pose_{Path(arg("map")).stem}{"_sim" if sim else ""}.yaml')
         actions.append(Node(package='recycle_navigation', executable='auto_localize',
                             output='screen',
                             parameters=[{'use_sim_time': sim, 'pose_file': str(pose_file),
-                                         'x': float(arg('x')), 'y': float(arg('y')),
-                                         'yaw': float(arg('yaw'))}]))
+                                         'x': pose[0], 'y': pose[1], 'yaw': pose[2],
+                                         'prefer_launch_pose': pose_given}]))
 
     # RViz용 로봇 크기·padding 표시 (/robot_footprint, footprint_marker.py)
     actions.append(Node(package='recycle_navigation', executable='footprint_marker',
@@ -173,19 +180,31 @@ def generate_launch_description():
         DeclareLaunchArgument('max_accel', default_value='1.5',
                               description='직진 가감속 상한 (m/s²). drive_speed.yaml max_linear_accel '
                                           '(Safety Gate) 과 같게 (2026-12-03 0.5 → 1.5)'),
-        DeclareLaunchArgument('max_turn', default_value='1.82',
-                              description='최고 회전 속도 (rad/s). 로봇 상한 1.82 (2026-12-03 0.4 → 1.82)'),
-        DeclareLaunchArgument('x', default_value='0.0', description='초기 위치 x (m, 지도 기준)'),
-        DeclareLaunchArgument('y', default_value='0.0', description='초기 위치 y (m)'),
-        DeclareLaunchArgument('yaw', default_value='0.0', description='초기 방향 (rad)'),
+        DeclareLaunchArgument('max_turn', default_value='1.0',
+                              description='최고 회전 속도 (rad/s). drive_speed.yaml max_angular '
+                                          '(Safety Gate 상한) 과 같게. 1.82 로 두면 MPPI 는 1.82 를 '
+                                          '계획하는데 Gate 가 1.0 에서 잘라 계획과 실제가 어긋났다 '
+                                          '(2026-12-04 1.82 → 1.0)'),
+        DeclareLaunchArgument('max_turn_accel', default_value='1.0',
+                              description='회전 가감속 상한 (rad/s²). drive_speed.yaml '
+                                          'nav_angular_accel 과 같게 (yaml 기본 MPPI 3.5 / spin 3.2 는 '
+                                          'Gate 2.0 보다 커서 잘렸다)'),
+        DeclareLaunchArgument('model_delay', default_value='',
+                              description='명령 → 바퀴 지연 (s). MPPI 가 예측에 반영한다. 비우면 실물 0.1 '
+                                          '(0 명령 뒤 약 0.11 s, real_robot_report_20261203.md §4), '
+                                          'use_sim_time:=true 면 0'),
+        # 비우면 0 0 0 이고, 대칭 후보는 저장된 마지막 위치로 가른다. 하나라도 주면 그 값으로 가른다
+        DeclareLaunchArgument('x', default_value='', description='초기 위치 x (m, 지도 기준). 비우면 0'),
+        DeclareLaunchArgument('y', default_value='', description='초기 위치 y (m). 비우면 0'),
+        DeclareLaunchArgument('yaw', default_value='', description='초기 방향 (rad). 비우면 0'),
         DeclareLaunchArgument('clearance_weight', default_value='8.0',
                               description='장애물 근처 경로 비용 배수 (Smac 2D cost_travel_multiplier). '
                                           '클수록 장애물에서 멀리 돈다 (2 → 0.15 m, 4 → 0.30 m, 8 → 0.31 m)'),
         DeclareLaunchArgument('footprint_padding', default_value='0.03',
                               description='footprint 여유 (m). costmap 하늘색 띠 = 0.125 m + 이 값'),
         DeclareLaunchArgument('auto_localize', default_value='true',
-                              description='브링업 때 라이다로 지도 위 위치 자동 찾기. '
-                                          '대칭 후보는 마지막 위치(없으면 x/y/yaw)에 가까운 쪽'),
+                              description='브링업 때 라이다로 지도 위 위치 자동 찾기. 대칭 후보는 '
+                                          'x/y/yaw 를 줬으면 그쪽, 안 줬으면 마지막 위치에 가까운 쪽'),
         DeclareLaunchArgument('robot_ip', default_value='',
                               description='Pi IP. 주면 Wi-Fi 중계를 띄우고 Nav2는 local_domain에서 돈다'),
         DeclareLaunchArgument('robot_domain', default_value=os.environ.get('ROS_DOMAIN_ID', '30'),

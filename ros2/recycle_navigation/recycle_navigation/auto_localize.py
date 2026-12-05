@@ -10,7 +10,9 @@ AMCL은 처음 위치를 대략 알아야 따라갈 수 있다. 지금까지는 
    (0.5 m에서 자름)을 점수로 쓴다. 좋은 후보 몇 개를 1 cm / 0.5° 까지 다듬는다.
 2. 경기장이 앞뒤 대칭이라 점수가 거의 같은 후보가 두 곳 나온다 (2026-12-03: 4.5 cm / 4.7 cm).
    라이다로는 구분이 안 되므로 '사전 위치'에 가까운 쪽을 고른다.
-   사전 위치 = 마지막으로 저장한 AMCL 위치 (지도마다 파일 하나), 없으면 launch 인자 x/y/yaw.
+   사전 위치 = launch 인자 x/y/yaw 를 직접 줬으면 그것, 아니면 마지막으로 저장한 AMCL 위치
+   (지도마다 파일 하나), 그것도 없으면 0 0 0. 직접 준 값을 먼저 쓰는 까닭: Nav2 를 끈 동안 로봇을
+   손으로 옮기면 저장된 위치가 낡아 반대편 후보를 골랐다 (2026-12-04 실물, 1 m 반대로 주행).
 3. 맞는 점 비율(벽 5 cm 안)이 min_fit보다 낮으면 위치를 못 찾은 것으로 보고 알리지 않는다.
 4. 그 뒤로 /amcl_pose를 파일에 저장해 다음 브링업의 사전 위치로 쓴다.
 """
@@ -163,6 +165,29 @@ def pick(cands, prior, margin=0.01, yaw_weight=0.3):
     return best, len(close)
 
 
+def launch_pose(x, y, yaw):
+    """
+    Launch 인자 x/y/yaw (문자열, 비우면 안 준 것) → ((x, y, yaw), 직접 줬는지).
+
+    하나라도 주면 직접 준 것으로 본다. 안 준 값은 0.
+    """
+    texts = [str(v).strip() for v in (x, y, yaw)]
+    pose = tuple(float(t) if t else 0.0 for t in texts)
+    given = any(texts)
+    return pose, given
+
+
+def choose_prior(arg_pose, last_pose, prefer_arg):
+    """
+    대칭 후보를 가를 사전 위치와 출처 이름.
+
+    직접 준 launch x/y/yaw (prefer_arg) > 저장된 마지막 위치 (last_pose) > x/y/yaw 기본값.
+    """
+    if prefer_arg or last_pose is None:
+        return arg_pose, 'launch x/y/yaw'
+    return last_pose, '저장된 마지막 위치'
+
+
 def load_pose(path):
     try:
         d = yaml.safe_load(Path(path).read_text())
@@ -191,6 +216,7 @@ class AutoLocalize(Node):
         self.prior_arg = (p('x', 0.0).value, p('y', 0.0).value, p('yaw', 0.0).value)
         self.pose_file = os.path.expanduser(p('pose_file', '').value)
         self.use_last = p('use_last_pose', True).value
+        self.prefer_arg = p('prefer_launch_pose', False).value   # x/y/yaw 를 직접 줬으면 True
         self.min_fit = p('min_fit', 0.6).value
         self.base_frame = p('base_frame', 'base_footprint').value
         self.map = None
@@ -220,7 +246,7 @@ class AutoLocalize(Node):
 
     def prior(self):
         last = load_pose(self.pose_file) if (self.use_last and self.pose_file) else None
-        return (last, '저장된 마지막 위치') if last else (self.prior_arg, 'launch x/y/yaw')
+        return choose_prior(self.prior_arg, last, self.prefer_arg)
 
     def laser_offset(self):
         t = self.tf.lookup_transform(self.base_frame, self.scan.header.frame_id, Time())
@@ -282,7 +308,7 @@ class AutoLocalize(Node):
         why = f', 비슷한 후보 {n_close}곳 중 {src}에 가까운 쪽' if n_close > 1 else ''
         self.get_logger().info(f'위치 찾음 ({took:.1f} s): x={x:+.3f} y={y:+.3f} '
                                f'yaw={math.degrees(yaw):+.1f}°, 맞는 점 {fit * 100:.0f}%{why}')
-        if n_close > 1 and src == 'launch x/y/yaw':
+        if n_close > 1 and src == 'launch x/y/yaw' and not self.prefer_arg:
             self.get_logger().warning('저장된 위치가 없어 대칭 후보 중 x/y/yaw 인자에 가까운 쪽을 골랐다 — '
                                       'RViz에서 스캔이 벽에 맞는지 확인하고, 틀리면 2D Pose Estimate로 고쳐 주세요')
         self.sent = (x, y, yaw)

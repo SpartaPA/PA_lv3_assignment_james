@@ -7,13 +7,16 @@ navigation.launch.py(저장 지도 주행)와 auto_slam.launch.py(탐사)가 같
 """
 
 
-def tune_driving(params, speed, turn, clearance_weight, allow_unknown, accel=None):
+def tune_driving(params, speed, turn, clearance_weight, allow_unknown, accel=None,
+                 turn_accel=None, model_delay=None):
     """
     주행 관련 Nav2 설정을 params(dict)에 바로 고쳐 넣는다.
 
     speed: 최고 직진 속도 (m/s), turn: 최고 회전 속도 (rad/s),
     clearance_weight: 장애물 근처 경로 비용 배수, allow_unknown: 미탐색 칸을 지나는 경로 허용,
     accel: 직진 가감속 상한 (m/s², None 이면 yaml 그대로). Safety Gate 의 base.max_linear_accel 과 같게.
+    turn_accel: 회전 가감속 상한 (rad/s², None 이면 yaml 그대로). drive_speed.yaml nav_angular_accel 과 같게.
+    model_delay: 명령을 보낸 뒤 바퀴가 따라오기까지 걸리는 시간 (s, None 이면 yaml 그대로).
     """
     # 전역 costmap도 라이다 장애물을 봐야 새로 놓인 장애물을 돌아가는 경로가 나온다
     # (지도만 쓰게 했더니 같은 경로만 다시 내고 장애물 앞에서 멈췄다, 2026-12-02).
@@ -74,6 +77,19 @@ def tune_driving(params, speed, turn, clearance_weight, allow_unknown, accel=Non
         mppi['ax_min'] = -accel
         smoother['max_accel'] = [accel] + list(smoother['max_accel'][1:])
         smoother['max_decel'] = [-accel] + list(smoother['max_decel'][1:])
+    # 회전 가속: yaml 은 MPPI 3.5 · spin 3.2 rad/s² 인데 Safety Gate 는 2.0 에서 자른다.
+    # MPPI 가 Gate 보다 빨리 돌기 시작하는 궤적을 고르면 실제 회전이 늦어 계획과 어긋난다
+    if turn_accel is not None:
+        mppi['az_max'] = turn_accel
+        smoother['max_accel'] = list(smoother['max_accel'][:2]) + [turn_accel]
+        smoother['max_decel'] = list(smoother['max_decel'][:2]) + [-turn_accel]
+        behavior['rotational_acc_lim'] = turn_accel
+    # 명령 지연: 0 명령 뒤 바퀴가 서기까지 약 0.11 s (실물 LIN·CAL 회차, real_robot_report_20261203.md §4).
+    # MPPI 가 이 지연을 모르면 '지금 명령이 바로 먹힌다'고 보고 궤적을 고르다 회전·정지를 지나친다.
+    # MPPI 는 지연을 model_dt (0.05 s) 단위로 반올림해 그만큼 이전 명령을 이어 쓴다고 보고 예측한다
+    if model_delay is not None:
+        mppi['model_delay_vx'] = model_delay
+        mppi['model_delay_wz'] = model_delay
 
     # PC가 바쁘면 bt_navigator가 planner 서비스를 1 s(기본) 안에 못 찾아 bringup이 취소된다
     params['bt_navigator']['ros__parameters']['wait_for_service_timeout'] = 10000

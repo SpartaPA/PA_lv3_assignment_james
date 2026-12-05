@@ -1,8 +1,9 @@
 import math
 
 import numpy as np
-from recycle_navigation.auto_localize import (distance_field, global_search, load_pose, MapScorer,
-                                              pick, save_pose, scan_points)
+from recycle_navigation.auto_localize import (choose_prior, distance_field, global_search,
+                                              launch_pose, load_pose, MapScorer, pick, save_pose,
+                                              scan_points)
 
 RES = 0.02
 
@@ -78,3 +79,26 @@ def test_last_pose_round_trip(tmp_path):
     assert load_pose(f) == (1.2346, -0.5, 3.0)
     f.write_text('not: [valid')
     assert load_pose(f) is None
+
+
+def test_launch_pose_empty_means_not_given():
+    assert launch_pose('', '', '') == ((0.0, 0.0, 0.0), False)
+    assert launch_pose('-1.85', '-0.40', '1.64') == ((-1.85, -0.4, 1.64), True)
+    assert launch_pose('0', ' ', '') == ((0.0, 0.0, 0.0), True)     # 0 이라도 직접 주면 준 것
+
+
+def test_given_launch_pose_beats_stale_last_pose():
+    """Nav2 를 끈 동안 로봇을 출발 자리로 옮겼으면 저장된 위치는 낡았다 → 직접 준 x/y/yaw 로 가른다."""
+    grid = room(box=False)
+    pose = (0.6, 0.5, math.radians(20))
+    mirror = (2.2 - 0.6, 1.8 - 0.5, math.radians(200))
+    cands = search(grid, pose)
+    stale_last = (1.4, 1.2, math.pi)                     # 지난번에 멈춘 자리 (반대편 근처)
+    given = (0.6, 0.5, 0.3)
+    prior, src = choose_prior(given, stale_last, prefer_arg=True)
+    assert src == 'launch x/y/yaw'
+    assert close_to(pick(cands, prior)[0], pose)
+    prior, src = choose_prior(given, stale_last, prefer_arg=False)   # 안 줬으면 예전대로 저장된 위치
+    assert src == '저장된 마지막 위치'
+    assert close_to(pick(cands, prior)[0], mirror)
+    assert choose_prior(given, None, prefer_arg=False) == (given, 'launch x/y/yaw')
