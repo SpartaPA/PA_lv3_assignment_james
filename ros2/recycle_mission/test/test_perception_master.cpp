@@ -24,7 +24,7 @@
 #include "recycle_interfaces/msg/failure_code.hpp"
 #include "recycle_interfaces/msg/mission_status.hpp"
 
-#include "perception_master.hpp"
+#include "recycle_perception_master/node/perception_master.hpp"
 
 using namespace std::chrono_literals;
 using SearchT = recycle_interfaces::action::SearchObject;

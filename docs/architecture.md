@@ -11,11 +11,15 @@
 | `vlm_verifier` (VLM 작업 대상 판단, Ollama) | recycle_perception_py | Python | 노트북 |
 | `object_localizer` | recycle_perception | C++ | **Pi** (깊이 원본을 Wi-Fi 로 보내지 않기 위해. 노트북은 compressed 컬러만 받고 탐지 결과만 돌려준다) |
 | `mission_master` (Mission·Task 상태기계, 회차 기록) | recycle_mission | C++ | Pi 또는 노트북 |
-| `perception_master` (관측 병합·대상 선택·확인 action 서버) | recycle_mission | C++ | Pi 또는 노트북 |
-| `control_master` (주행·팔·VLA action 서버, 미션 쪽 `/cmd_vel` (+ control 이 보낸 Nav2 goal 의 collision_monitor 출력) · `/safety/heartbeat` 유일 발행자) | recycle_mission | C++ | **Pi** (바퀴·팔 명령 경로) |
+| `perception_master` (관측 병합·대상 선택·확인 action 서버) | recycle_perception_master | C++ | Pi 또는 노트북 |
+| `control_master` (주행·팔·VLA action 서버, 미션 쪽 `/cmd_vel` (+ control 이 보낸 Nav2 goal 의 collision_monitor 출력) · `/safety/heartbeat` 유일 발행자) | recycle_control_master | C++ | **Pi** (바퀴·팔 명령 경로) |
 
 > 세 Master 는 `ros2 launch recycle_mission mission.launch.py masters:=container|process` 로 띄운다
 > (container = 한 프로세스, process = 노드마다. 파라미터 `config/mission.yaml` 의 세 구역).
+> 패키지: mission_master·launch·config = `recycle_mission`, perception_master = `recycle_perception_master`,
+> control_master = `recycle_control_master`, 세 Master 공통 라이브러리 (노드 없음) = `recycle_mission_core`.
+> 폴더 = 설계 Task (예: SEARCH → `recycle_mission/src/tasks/search` → `recycle_perception_master/src/search`). 표는 각 패키지 `README.md`.
+> `colcon build --packages-up-to recycle_mission` 이 네 패키지를 모두 빌드한다.
 
 > Pi 와 노트북에 노드가 나뉘므로 **시계 동기화(chrony)가 필요**하다. localizer 가 탐지 stamp 로 깊이·TF 를 맞춘다.
 
@@ -83,10 +87,10 @@
 | `/control/run_log` | std_msgs/String (JSON) | control_master | (bag) | control 이 만든 회차 기록 줄 (`vla_approach`·`vla_settle`) 을 만들자마자. 같은 줄이 Pick/Recover result `record_lines` 로 mission.jsonl 에도 (취소·abort 결과 포함) |
 
 모든 goal 에 `run_id`·`cycle`·`seq`·`lease_s`, 모든 result 에 `success`·`code` (FailureCode)·`reason`·`failed_step`·`steps`.
-control_master 안전 (R1~R11, `src/control/control_master.hpp`): 활성 goal 하나만 (팔 ↔ 바퀴 동시 goal 은 REJECT INTERLOCK,
+control_master 안전 (R1~R11, `recycle_control_master/src/node/control_master.hpp`): 활성 goal 하나만 (팔 ↔ 바퀴 동시 goal 은 REJECT INTERLOCK,
 같은 쪽은 BUSY), 팔 단계는 바퀴 0·odom 정지 `interlock_still_s` 뒤, cancel 은 바로 바퀴 0, goal lease (`lease_s`) 만료 → abort,
 VLA 창 열림·창 뒤 팔 멈춤 확인 전 Drive REJECT, Drive `carrying` 과 `/manipulation/holding` 이 다르면 REJECT.
-mission 쪽 클라이언트 (`master_client.hpp`) 는 늦게 수락된 goal 을 seq 로 걸러 취소하고 (R11), 앞 goal 결과가 오기 전에는
+mission 쪽 클라이언트 (`recycle_mission/src/node/master_client.hpp`) 는 늦게 수락된 goal 을 seq 로 걸러 취소하고 (R11), 앞 goal 결과가 오기 전에는
 새 control goal 을 보내지 않는다 (R7). control 이 goal 을 REJECT 하면 `/control/status` 의 `last_reject_*` 를 seq·run_id 로
 찾아 그 FailureCode·사유를 결과로 만든다 (1 s 안에 못 찾으면 INVALID_GOAL "goal 거부"). 취소·대체한 goal 의 결과는
 `poll()` 로 돌려주지 않지만 기록 줄 (VLA 접근 기록) 은 그 goal 의 회차 기록에 남긴다.
@@ -119,9 +123,9 @@ Perception 은 Control 을 부르지 않는다 (Search 회전은 mission 이 `Dr
 
 | Master | 노드 · 클래스 (파일) | 서버 / 클라이언트 | 발행 | 구독 |
 |---|---|---|---|---|
-| mission | `MissionMaster` (`src/mission/mission_master.*`) · `MissionContext` · `StageRecorder` · `TaskBase` ─ `SearchTask` · `DriveTask` · `PickTask` · `PlaceTask` · `FailTask` · `RetryTask` (`src/mission/*_task.*`) · `MasterClient` | srv `/mission/*` / action client 6 개 | `/mission/status` · `/mission/run_log` · `/mission/instruction` | `/control/status` · `/safety/status` · `/safety/estop` · `/robot_description` |
-| perception | `PerceptionMaster` · `SearchServer` · `ObserveCheckServer` (`src/perception/`) | action `/perception/search_object` · `/perception/observe_check` | (VLM 기록은 vlm_verifier) | `/recycle/objects` · `/recycle/bin_objects` · `/mission/status` (lease) · TF |
-| control | `ControlMaster` · `DriveServer` · `PickServer` · `PlaceServer` · `RecoverServer` (`GoalServer` 틀) · `BaseMotion` · `NavClient` · `ArmClient` · `VlaApproach` · `CarryGuard` · `Interlock` (`src/control/`) | action `/control/drive` · `pick` · `place` · `recover` / client `/arm_task` · Nav2 · `/vla/enable` | `/cmd_vel` · `/safety/heartbeat` · `/control/status` · `/control/run_log` · footprint · `/speed_limit` | `/odom` · `/scan` · `/manipulation/holding` · `/safety/estop` · `/safety/status` · `/mission/status` (lease·회차) · `/vla/result` · `/joint_states` |
+| mission | `MissionMaster` (`recycle_mission/src/node/mission_master.*`) · `MissionContext` · `StageRecorder` · `TaskBase` ─ `SearchTask` · `DriveTask` · `PickTask` · `PlaceTask` · `FailTask` · `RetryTask` (`recycle_mission/src/tasks/<task>/*_task.*`) · `MasterClient` | srv `/mission/*` / action client 6 개 | `/mission/status` · `/mission/run_log` · `/mission/instruction` | `/control/status` · `/safety/status` · `/safety/estop` · `/robot_description` |
+| perception | `PerceptionMaster` · `SearchServer` · `ObserveCheckServer` (`recycle_perception_master/src/{node,search,observe}/`) | action `/perception/search_object` · `/perception/observe_check` | (VLM 기록은 vlm_verifier) | `/recycle/objects` · `/recycle/bin_objects` · `/mission/status` (lease) · TF |
+| control | `ControlMaster` · `DriveServer` · `PickServer` · `PlaceServer` · `RecoverServer` (`GoalServer` 틀) · `BaseMotion` · `NavClient` · `ArmClient` · `VlaApproach` · `CarryGuard` · `Interlock` (`recycle_control_master/src/{node,drive,pick,place,recover,shared,safety}/`) | action `/control/drive` · `pick` · `place` · `recover` / client `/arm_task` · Nav2 · `/vla/enable` | `/cmd_vel` · `/safety/heartbeat` · `/control/status` · `/control/run_log` · footprint · `/speed_limit` | `/odom` · `/scan` · `/manipulation/holding` · `/safety/estop` · `/safety/status` · `/mission/status` (lease·회차) · `/vla/result` · `/joint_states` |
 
 안전 R1~R11 이 코드 어디에 있나:
 
@@ -147,8 +151,8 @@ footprint·Nav2 가속의 "회차 진행 중" 은 `/mission/status` 의 상태 �
 #### 미션 상태기계 (3계층)
 
 `mission_master` 는 노드 하나에서 상위 **Mission** → 중위 **Task** → 하위 **Action** 3계층으로 돈다
-(전이 규칙은 `mission_logic.hpp` `next_task`, 실패 뒤 다시 할 Task 는 `retry_policy` — 순수 함수·gtest).
-Task 마다 클래스 (`TaskBase` ─ `SearchTask` · `DriveTask` · `PickTask` · `PlaceTask` · `FailTask` · `RetryTask`, `src/mission/*_task.*`):
+(전이 규칙은 `recycle_mission_core/logic/mission_logic.hpp` `next_task`, 실패 뒤 다시 할 Task 는 `retry_policy` — 순수 함수·gtest).
+Task 마다 클래스 (`TaskBase` ─ `SearchTask` · `DriveTask` · `PickTask` · `PlaceTask` · `FailTask` · `RetryTask`, `recycle_mission/src/tasks/<task>/*_task.*`):
 `begin()` 으로 들어가고 주기마다 `step()` 이 `TaskResult` (OK · FAIL(FailureCode·실패 Action) · ABORT(보류 등)) 를 돌려주면
 `MissionMaster::finish` 가 `next_task` 로 다음을 정한다. 공통 상태는 `MissionContext`, 사이클·단계 기록은 `StageRecorder`.
 Action 은 하위 Master 의 feedback.step 을 그대로 표시한다 (Search 회전·Place 확인 자세의 Drive 는 표시를 바꾸지 않음).

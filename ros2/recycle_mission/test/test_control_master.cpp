@@ -53,9 +53,9 @@
 #include "recycle_interfaces/srv/vla_enable.hpp"
 #include "recycle_manipulation/arm_planner.hpp"
 
-#include "control_master.hpp"
-#include "mission_master.hpp"
-#include "perception_master.hpp"
+#include "recycle_control_master/node/control_master.hpp"
+#include "node/mission_master.hpp"
+#include "recycle_perception_master/node/perception_master.hpp"
 
 using namespace std::chrono_literals;
 using DriveT = recycle_interfaces::action::Drive;

@@ -6,9 +6,9 @@
 
 #include <rclcpp/rclcpp.hpp>
 
-#include "recycle_mission/grasp_check.hpp"
-#include "recycle_mission/mission_params.hpp"
-#include "recycle_mission/target_select_step.hpp"
+#include "recycle_mission_core/logic/grasp_check.hpp"
+#include "recycle_mission_core/params/mission_params.hpp"
+#include "recycle_mission_core/select/target_select_step.hpp"
 
 using namespace recycle_mission;
 namespace rk = recycle_kinematics;

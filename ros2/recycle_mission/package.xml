@@ -2,10 +2,11 @@
 <package format="3">
   <name>recycle_mission</name>
   <version>0.1.0</version>
-  <description>분리수거 3 Master: mission_master (미션 상태기계), perception_master (관측·대상 선택·확인 action 서버), control_master (주행·팔·VLA action 서버, /cmd_vel 유일 발행자), 공통 라이브러리 recycle_mission_core. 바퀴는 /cmd_vel, 팔은 /arm_task 만 쓴다</description>
+  <description>분리수거 mission_master (Mission·Task 상태기계, 회차 기록) + 3 Master 실행 launch (mission.launch.py) · 파라미터 (config/mission.yaml) · 통합 시험. perception_master 는 recycle_perception_master, control_master 는 recycle_control_master, 공통 라이브러리는 recycle_mission_core. 바퀴는 /cmd_vel, 팔은 /arm_task 만 쓴다 (control_master)</description>
   <maintainer email="developlcy@gmail.com">James</maintainer>
   <license>Apache-2.0</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>recycle_mission_core</depend>
   <depend>rclcpp</depend>
   <depend>rclcpp_action</depend>
   <depend>rclcpp_components</depend>
@@ -22,7 +23,13 @@
   <depend>recycle_kinematics</depend>
   <depend>nlohmann-json-dev</depend>
   <depend>recycle_manipulation</depend>
+  <!-- mission.launch.py 가 세 Master 를 같이 띄운다 → colcon build (packages-up-to recycle_mission) 이 네 패키지를 모두 빌드.
+       통합 시험 (test/) 도 이 두 패키지의 export 헤더·라이브러리를 쓴다 (test_depend) -->
+  <exec_depend>recycle_perception_master</exec_depend>
+  <exec_depend>recycle_control_master</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>recycle_perception_master</test_depend>
+  <test_depend>recycle_control_master</test_depend>
   <export><build_type>ament_cmake</build_type></export>
 </package>

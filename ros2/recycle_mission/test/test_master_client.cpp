@@ -18,7 +18,7 @@
 
 #include "recycle_interfaces/action/pick.hpp"
 #include "recycle_interfaces/msg/failure_code.hpp"
-#include "master_client.hpp"
+#include "node/master_client.hpp"
 
 using namespace std::chrono_literals;
 using PickT = recycle_interfaces::action::Pick;

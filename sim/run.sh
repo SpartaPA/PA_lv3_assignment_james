@@ -407,12 +407,13 @@ ros_bg truth "python3 $ROS_WORK/truth_log.py $ROS_WORK/truth.jsonl --hz ${TRUTH_
 [ "$RECORD" = 1 ] && ros_bg record "ros2 launch recycle_bringup record.launch.py output:=$ROS_WORK/bag images:=false depth:=false"
 # 3 Master: control_master (주행·팔·VLA action 서버, 미션 쪽 /cmd_vel (+ control 이 보낸 Nav2 goal 의 collision_monitor 출력)·/safety/heartbeat 유일 발행자) 와 perception_master
 # (관측·대상 선택·확인 action 서버) 를 mission_master 보다 먼저. 같은 파라미터 파일 (노드 이름 구역).
+# 패키지: control_master = recycle_control_master, perception_master = recycle_perception_master, mission_master·mission.yaml = recycle_mission.
 # mission_master 는 시작 검사에서 두 Master 의 서버·상태 (/control/status, vlm_select.* 설정) 를 기다린다
-ros_bg control_master "ros2 run recycle_mission control_master --ros-args \
+ros_bg control_master "ros2 run recycle_control_master control_master --ros-args \
   --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
   --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true \
   -p use_vla_approach:=$([ "${VLA_APPROACH:-0}" = 1 ] && echo true || echo false)"
-ros_bg perception_master "ros2 run recycle_mission perception_master --ros-args \
+ros_bg perception_master "ros2 run recycle_perception_master perception_master --ros-args \
   --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
   --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true"
 ros_bg mission "ros2 run recycle_mission mission_master --ros-args \

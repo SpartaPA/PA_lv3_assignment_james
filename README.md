@@ -29,7 +29,10 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 | `recycle_manipulation` | C++ | `/arm_task` 액션 (pick · place · home · carry), 빈손 판정 |
 | `recycle_perception` | C++ | 받침대·수거함 위 물체 위치·종류 (깊이 기반) |
 | `recycle_perception_py` | Python | VLM 물체 확인 (Ollama) |
-| `recycle_mission` | C++ | 미션: 대기열 · 받침대 선택 · 집기 · 운반 · 확인 |
+| `recycle_mission` | C++ | 미션: `mission_master` (Mission·Task 상태기계, Task 별 폴더 `src/tasks/`) · `mission.launch.py` (세 Master 실행) · `config/mission.yaml` · 세 Master 통합 시험 |
+| `recycle_perception_master` | C++ | `perception_master`: 관측 병합 · VLM 대상 선택 (`src/search/`) · 집기 전 재확인·수거 확인 (`src/observe/`) action 서버 |
+| `recycle_control_master` | C++ | `control_master`: 주행 (`src/drive/`) · 집기·VLA 접근 (`src/pick/`) · 놓기 (`src/place/`) · 복구 (`src/recover/`) action 서버, `/cmd_vel` 유일 발행자, 안전 R1~R11 (`src/safety/`) |
+| `recycle_mission_core` | C++ | 세 Master 공통 라이브러리 (노드 없음): 상태기계 순수 로직 · 파라미터 · VLM 대상 선택 · 회차 기록 |
 | `recycle_bringup` | launch·설정 | 로봇 / Nav2 / 기록 launch, 지도, **주행 속도(`config/drive_speed.yaml`)**, 컨트롤러 설정(`hardware_controller_manager.yaml`: 바퀴·팔·그리퍼), `nav2.yaml`, 텔레옵 |
 | `recycle_description` | URDF·메시 | 로봇 모델 (팀 URDF 12-02: 손목 D435, Onshape 팔·그리퍼, LDS-03) |
 | `recycle_hardware` | C++ | ros2_control 하드웨어 플러그인 (OpenCR·다이나믹셀) |
@@ -50,6 +53,10 @@ ollama pull qwen3-vl:4b                     # 기본 VLM (다른 모델로 바�
 
 빌드가 막히면:
 - 필요한 것만 빌드: `colcon build --symlink-install --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py`
+- **미션 패키지가 4개로 나뉨** (`recycle_mission` · `recycle_perception_master` · `recycle_control_master` · `recycle_mission_core`):
+  빌드 명령은 그대로 (`--packages-up-to recycle_mission` 이 넷을 모두 빌드). 노드 하나씩 띄울 때만 `ros2 run recycle_perception_master perception_master`,
+  `ros2 run recycle_control_master control_master`. 나뉘기 전 빌드한 작업 공간의 `install/recycle_mission` 에 남은 옛 실행 파일·라이브러리는
+  다시 빌드할 때 자동으로 지운다. 그래도 이상하면 `rm -rf build/recycle_mission install/recycle_mission` 뒤 다시 빌드
 - **`control_msgs` · `nav2_msgs` · `vision_msgs` 를 못 찾음**: apt 로 설치
   `sudo apt install ros-lyrical-control-msgs ros-lyrical-nav2-msgs ros-lyrical-vision-msgs`
 - **`Killed signal terminated program cc1plus`** (라즈베리파이 등 메모리 부족): `MAKEFLAGS=-j1 colcon build --executor sequential ...`

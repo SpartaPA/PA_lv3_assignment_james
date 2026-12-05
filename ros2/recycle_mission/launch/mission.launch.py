@@ -5,7 +5,8 @@ robot_description 은 /robot_description 토픽(transient_local)에서 받는다
   ros2 launch recycle_mission mission.launch.py masters:=process     # 노드마다 프로세스
   ros2 launch recycle_mission mission.launch.py params_file:=/path/my_mission.yaml
 
-세 노드 (docs/architecture.md "3 Master 구조"):
+세 노드 (docs/architecture.md "3 Master 구조", 패키지: mission_master = recycle_mission,
+perception_master = recycle_perception_master, control_master = recycle_control_master, 공통 = recycle_mission_core):
   mission_master     Mission (IDLE·RUN·COMPLETE·ERROR) + Task (Search·Drive·Pick·Place·Fail·Retry) 상태기계,
                      원인별 재시도 (retry_policy), 회차 기록. /mission/* 서비스, /mission/status (1 Hz = 하위 Master lease)
   perception_master  action 서버 /perception/search_object · /perception/observe_check (관측 병합·VLM 선택·확인)
@@ -76,9 +77,9 @@ def _setup(context):
     control_params = [params_file, speed_params(real), sim_time]
     if masters == "process":
         return [
-            Node(package="recycle_mission", executable="control_master", name="control_master",
+            Node(package="recycle_control_master", executable="control_master", name="control_master",
                  output="screen", parameters=control_params),
-            Node(package="recycle_mission", executable="perception_master", name="perception_master",
+            Node(package="recycle_perception_master", executable="perception_master", name="perception_master",
                  output="screen", parameters=perception_params),
             Node(package="recycle_mission", executable="mission_master", name="mission_master",
                  output="screen", parameters=mission_params),
@@ -89,9 +90,9 @@ def _setup(context):
         name="mission_masters", namespace="", package="rclcpp_components", executable="component_container",
         output="screen",
         composable_node_descriptions=[
-            ComposableNode(package="recycle_mission", plugin="recycle_mission::ControlMaster",
+            ComposableNode(package="recycle_control_master", plugin="recycle_mission::ControlMaster",
                            name="control_master", parameters=control_params),
-            ComposableNode(package="recycle_mission", plugin="recycle_mission::PerceptionMaster",
+            ComposableNode(package="recycle_perception_master", plugin="recycle_mission::PerceptionMaster",
                            name="perception_master", parameters=perception_params),
             ComposableNode(package="recycle_mission", plugin="recycle_mission::MissionMaster",
                            name="mission_master", parameters=mission_params),

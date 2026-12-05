@@ -13,7 +13,8 @@ ROS 2 Lyrical (LV3_WS 워크스페이스)
   recycle_bringup robot.launch.py mode:=isaac   컨트롤러 + Safety Gate + 팔 작업
   recycle_bringup navigation.launch.py          Nav2 + 발제 지도
   recycle_perception                            물체 위치·종류 + VLM 확인
-  recycle_mission                               미션
+  recycle_mission                               미션 (mission_master · mission.launch.py · mission.yaml)
+    recycle_perception_master · recycle_control_master · recycle_mission_core   하위 Master 2개 · 공통 라이브러리
 ```
 
 모두 `ROS_DOMAIN_ID=99`, `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` 로 이 PC 안에서만 통신합니다 (같은 공유기의 팀원과 섞이지 않음).

@@ -34,9 +34,9 @@
 #include "recycle_interfaces/msg/mission_status.hpp"
 #include "recycle_interfaces/srv/select_target.hpp"
 
-#include "control_master.hpp"
-#include "mission_master.hpp"
-#include "perception_master.hpp"
+#include "recycle_control_master/node/control_master.hpp"
+#include "node/mission_master.hpp"
+#include "recycle_perception_master/node/perception_master.hpp"
 
 using namespace std::chrono_literals;
 using ArmTaskT = recycle_interfaces::action::ArmTask;

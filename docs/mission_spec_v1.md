@@ -132,7 +132,7 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 실물 스트림 실행은 Gate `stream.allow_hardware` 를 사람이 명시적으로 켜야 한다 — 켜는 회차와 사람을 기록 [TBD: 안전 검토자 승인 절차].
 `clip`(잘라서 보냄)은 평가 회차에서 허용할지 **[TBD]** — 허용하지 않으면 clip 대상도 거부로 처리.
 
-### 8-1. 미션 연결 (구현: `recycle_mission/src/vla_approach.cpp`)
+### 8-1. 미션 연결 (구현: `recycle_control_master/src/pick/vla_approach.cpp`)
 
 1. **켜는 조건**: 평가 회차(`run_kind: eval`)는 **항상** VLA 접근을 쓴다 (`use_vla_approach` 무시). `/vla/enable` 서비스나
    pre-grasp 계산 준비(robot_description·arm_task_server 파라미터)가 없으면 평가 회차 시작을 거부한다.

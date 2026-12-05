@@ -1,6 +1,6 @@
 """회차 기록 읽기 (ROS 없이). metrics.py · replay_check.py 가 같이 쓴다.
 
-기록 형식 (ros2/recycle_mission/src/run_record.cpp, docs/architecture.md "회차 (run)"):
+기록 형식 (ros2/recycle_mission_core/src/record/run_record.cpp, docs/architecture.md "회차 (run)"):
   <뿌리>/<run_id>/mission.jsonl   run_start · cycle · intervention · mission_end · run_end 줄
   <뿌리>/<run_id>/vlm_log.jsonl   VLM 판단 기록 (vlm_verifier)
   <뿌리>/<run_id>/vla.jsonl       VLA 어댑터 창 기록 (window_open · step · gate · result ...)

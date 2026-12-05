@@ -85,7 +85,7 @@ python3 tools/metrics/metrics.py <받은 뿌리> --expect-commit <시연 커밋>
 ## 3. bag 으로 재계산·대조 (컨테이너 또는 ROS 2 가 있는 PC)
 
 ```bash
-source /opt/ros/lyrical/setup.bash && source ~/lv3_ws/install/setup.bash   # recycle_interfaces·recycle_vla·recycle_mission 필요
+source /opt/ros/lyrical/setup.bash && source ~/lv3_ws/install/setup.bash   # recycle_interfaces·recycle_vla·recycle_mission (+ recycle_mission_core 라이브러리) 필요
 ros2 bag info <bag>                                                         # 결과를 재현 기록에 붙인다
 python3 tools/metrics/replay_check.py <bag> <받은 뿌리> --by <재현자 이름> --out replay.md
 ```
