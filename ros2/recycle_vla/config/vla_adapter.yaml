@@ -39,7 +39,7 @@ vla_adapter:
     real_robot_roles: [approach]   # use_sim_time=false (실물) 에서 허용하는 역할
     # 창을 열기 전 확인: 이 토픽에 아래 목록 밖의 발행자(특히 ros_policy --execute) 가 있으면 거부
     guarded_topics: [/cmd_vel, /arm_controller/joint_trajectory, /gripper_controller/joint_trajectory]
-    safe_publishers: [mission_manager, collision_monitor]
+    safe_publishers: [control_master, collision_monitor]   # 창은 control_master 만 연다 (R8). 정확한 노드 이름 (와일드카드 없음)
     # 기록
     policy_instruction: pick_and_place     # 요청 instruction 이 비면 이 값. ros_policy.py --instruction 과 같아야 함
     require_instruction_match: true

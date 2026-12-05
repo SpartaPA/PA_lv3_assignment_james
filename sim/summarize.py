@@ -76,7 +76,7 @@ def truth_report(run, sc):
     transitions = []
     try:
         for l in open(os.path.join(run, 'mission.log')):
-            m = re.match(r'\[\w+\] \[([0-9.]+)\] \[mission_manager\]: (\w+ → \w+.*)', l)
+            m = re.match(r'\[\w+\] \[([0-9.]+)\] \[mission_master\]: (\w+ → \w+.*)', l)
             if m:
                 transitions.append((float(m.group(1)), m.group(2)))
     except OSError:

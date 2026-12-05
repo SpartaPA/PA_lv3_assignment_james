@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""시나리오(JSON) → mission_manager 시뮬레이션용 파라미터 yaml.
+"""시나리오(JSON) → 3 Master (mission_master · control_master · perception_master) 시뮬레이션용 파라미터 yaml.
 
 수거함 중심 b 와 로봇 방향 θ 가 주어지면, 로봇 왼쪽 drop_offset 에 수거함이 오도록
 로봇 위치 = b − drop_offset·(−sinθ, cosθ) 를 bin_pose 로 쓴다 (manipulation.yaml place.drop 이 왼쪽 옆).
@@ -42,7 +42,7 @@ BIN_APPROACH_SIDE = 0.10
 
 
 def speed_lines():
-    """주행 속도: ros2/recycle_bringup/config/drive_speed.yaml (Gate·Nav2 와 같은 파일) → mission 파라미터."""
+    """주행 속도: ros2/recycle_bringup/config/drive_speed.yaml (Gate·Nav2 와 같은 파일) → control_master 파라미터."""
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ros2', 'recycle_bringup')
     sys.path.insert(0, os.path.join(root, 'launch'))
     import drive_speed
@@ -63,18 +63,13 @@ def project3(sc, use_vlm, path):
     a = p3_assets.arena()
     fx, fy = next(w['b'] for w in a['walls'] if w['name'] == 'North')  # 외벽 바깥 모서리 (x, y)
     lines = ['# sim/make_mission_params.py 가 생성 (%s, 발제 에셋 좌표). 직접 고치지 말 것.' % path,
-             'mission_manager:', '  ros__parameters:', '    mode: stations', '    use_nav2: true', '    map_frame: map',
+             'mission_master:', '  ros__parameters:', '    mode: stations', '    map_frame: map',
              '    bin_frame: map', '    check_grasp_ik: false        # stations 는 파지 자세가 물품마다 달라 arm_task 가 IK 검사',
-             '    use_vlm: %s' % ('true' if use_vlm else 'false'),
-             # VLM 대상 선택 (Nav 전). VLM 노드 없이 (--no-vlm) 켜면 매번 보류(vlm_error) 로 끝난다.
-             # 반사 필터 다각형: mission.yaml 은 실물 SLAM 지도 기준이라 Isaac 은 에셋 경기장 외벽으로 덮어쓴다.
-             '    vlm_select:', '      enabled: %s' % ('true' if use_vlm else 'false'),
-             '      arena:', '        polygon: [0.0, 0.0, %.3f, 0.0, %.3f, %.3f, 0.0, %.3f]' % (fx, fx, fy, fy),
              '    max_cycles: 9', '    search_dwell_s: 2.0',
              '    wheel_clear_m: %.3f' % (p3_assets.WHEEL_Y + p3_assets.STAND_CLEAR),
              '    grasp_y_min_m: %.3f' % p3_assets.GRASP_Y[0], '    grasp_reach_y_m: %.3f' % p3_assets.GRASP_Y[1],
              '    stand_half_m: %.4f' % p3_assets.STAND['half'], '    grasp_x_m: %.3f' % p3_assets.GRASP_X,
-             '    stations: [%s]' % ', '.join(st['name'] for st in a['stands'])] + speed_lines()
+             '    stations: [%s]' % ', '.join(st['name'] for st in a['stands'])]
     fixed = [st['xy'] for st in a['stands']] + [b['xy'] for b in a['bins']]
     for st in a['stands']:
         heads = p3_assets.station_headings(st, a['walls'], [o for o in fixed if o != st['xy']])
@@ -105,6 +100,15 @@ def project3(sc, use_vlm, path):
                   '      floor_upright_height_m: %.3f' % p3_assets.FLOOR_UPRIGHT_H[cls],
                   '      floor_length_m: %.3f   # 누웠을 때 길이 (끝면만 보여 축이 틀린 경우·다른 종류 거르기)'
                   % p3_assets.FLOOR_UPRIGHT_H[cls]]
+    # control_master 구역 (주행·Nav2·속도, 3 Master 분리 뒤 mission_manager 에서 옮김)
+    lines += ['control_master:', '  ros__parameters:', '    use_nav2: true', '    map_frame: map'] + speed_lines()
+    # perception_master 구역 (관측·VLM 키, 3 Master 분리 뒤 mission_manager 에서 옮김)
+    lines += ['perception_master:', '  ros__parameters:', '    map_frame: map',
+              '    use_vlm: %s' % ('true' if use_vlm else 'false'),
+              # VLM 대상 선택 (Nav 전). VLM 노드 없이 (--no-vlm) 켜면 매번 보류(vlm_error) 로 끝난다.
+              # 반사 필터 다각형: mission.yaml 은 실물 SLAM 지도 기준이라 Isaac 은 에셋 경기장 외벽으로 덮어쓴다.
+              '    vlm_select:', '      enabled: %s' % ('true' if use_vlm else 'false'),
+              '      arena:', '        polygon: [0.0, 0.0, %.3f, 0.0, %.3f, %.3f, 0.0, %.3f]' % (fx, fx, fy, fy)]
     print('\n'.join(lines))
 
 
@@ -117,15 +121,17 @@ def main(path, use_vlm=True):
         sys.exit('robot_start 는 (0,0,0) 이어야 한다 (odom = world 가정)')
     offset = sc.get('drop_offset_m', 0.26)
     lines = ['# sim/make_mission_params.py 가 생성 (%s). 직접 고치지 말 것.' % path,
-             'mission_manager:', '  ros__parameters:',
-             '    use_vlm: %s' % ('true' if use_vlm else 'false'),
-             # 단순 도형 시나리오: VLM 이 캔·페트·종이팩으로 알아보지 못하고 map 도 없다 → VLM 대상 선택·반사 필터 끔
-             # (평가 회차 run_kind=eval 이면 mission 이 그래도 켠다)
-             '    vlm_select:', '      enabled: false', '      arena:', '        enabled: false',
-             '    max_cycles: %d' % (len(sc['objects']) * 3)] + speed_lines()
+             'mission_master:', '  ros__parameters:',
+             '    max_cycles: %d' % (len(sc['objects']) * 3)]
     for b in sc['bins']:
         p = bin_pose(b['xy'], b['robot_yaw'], offset)
         lines += ['    %s:' % b['class'], '      bin_pose: [%.4f, %.4f, %.4f]' % tuple(p)]
+    lines += ['control_master:', '  ros__parameters:'] + speed_lines()
+    lines += ['perception_master:', '  ros__parameters:',
+              '    use_vlm: %s' % ('true' if use_vlm else 'false'),
+              # 단순 도형 시나리오: VLM 이 캔·페트·종이팩으로 알아보지 못하고 map 도 없다 → VLM 대상 선택·반사 필터 끔
+              # (평가 회차 run_kind=eval 이면 mission 이 그래도 켠다)
+              '    vlm_select:', '      enabled: false', '      arena:', '        enabled: false']
     print('\n'.join(lines))
 
 

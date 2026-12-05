@@ -214,7 +214,7 @@ public:
     guarded_topics_ = declare_parameter("guarded_topics", std::vector<std::string>{
       "/cmd_vel", "/arm_controller/joint_trajectory", "/gripper_controller/joint_trajectory"});
     safe_publishers_ = declare_parameter("safe_publishers", std::vector<std::string>{
-      "mission_manager", "collision_monitor"});
+      "control_master", "collision_monitor"});  // /cmd_vel 은 control_master 만 낸다 (R1·R8)
     real_robot_roles_ = declare_parameter("real_robot_roles", std::vector<std::string>{"approach"});
     for (const auto & role : declare_parameter("roles", std::vector<std::string>{"approach", "grasp"})) {
       // 기본값: approach = joint1~4, grasp = joint1~4 + 그리퍼 (yaml 이 덮어씀), 그 밖의 역할은 yaml 에 꼭 적어야 함

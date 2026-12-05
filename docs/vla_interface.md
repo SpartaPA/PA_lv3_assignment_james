@@ -69,10 +69,13 @@ mission ──/vla/enable (창 열기·pre-grasp 목표)──►        └─�
 | 끝 | reached = FK 로 pre-grasp 오차 ≤ 15 mm / timeout 20 s / stopped (걸음 3 s 초과, E-stop, Gate stop, 시계 어긋남, enable=false) / rejected (연속 10 회 거부) |
 | Gate | 모든 걸음은 Gate 를 지남 (관절 한계·속도·충돌 근사·heartbeat). 어댑터 검사와 같은 설정 파일 |
 
-## 5. 미션 연결 (#14 — develop 에 빠져 있어 복구 PR 진행 중)
+## 5. 미션 연결 (구현: `recycle_control_master/src/pick/vla_approach.cpp`, 상세 [mission_spec_v1.md](mission_spec_v1.md) §8-1)
 
-PICK 상태 안: 계산으로 pre-grasp 목표를 구함 → `/vla/enable` → `/vla/result` → (reached) 팔 멈춤 확인 → **pre-grasp 에서 이어서 계산 집기** (`start_from_pregrasp`).
-평가 회차는 VLA 를 끌 수 없다. timeout 은 재시도 한도 안에서 다시, 연습 회차만 계산 집기로 대체(개입 기록).
+`Pick/MOVE_ARM_TO_PREGRASP` 에서 control_master 가: 계산으로 pre-grasp 목표를 구함 → `/vla/enable` → `/vla/result` → (reached) 팔 멈춤 확인 →
+**pre-grasp 에서 이어서 계산 집기** (`start_from_pregrasp`). 창은 control_master 만 연다 (어댑터 `safe_publishers`).
+켜는 파라미터는 `mission.yaml` `control_master:` 구역 `use_vla_approach` (기본 false) — 평가 회차(`run_kind: eval`)는 이 값과 무관하게 켜고,
+`/vla/enable` 이 없으면 회차 시작을 거부한다. timeout 은 `vla_approach.max_attempts` (2) 안에서 다시,
+연습 회차만 `vla_fallback_in_practice: true` 일 때 계산 집기로 대체(개입 `vla_fallback` 기록). 실행 순서는 [team_guide.md](team_guide.md) 3절 5).
 
 ## 6. 재학습할 때 맞출 것
 - 손목 D435 영상으로 시연 녹화 (`ros_policy.py --record`) — 지금 체크포인트는 손목 시점이 아님

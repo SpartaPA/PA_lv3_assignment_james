@@ -68,7 +68,7 @@ def tune_driving(params, speed, turn, clearance_weight, allow_unknown, accel=Non
     smoother['max_velocity'] = [speed, 0.0, turn]
     smoother['min_velocity'] = [-min(speed, 0.1), 0.0, -turn]
     # 직진 가속: MPPI 가 Gate 보다 크게 계획하면 Gate 가 잘라 계획과 실제가 어긋난다 (yaml 3.0 vs Gate 0.5).
-    # 운반 중에는 mission_manager 가 FollowPath.ax_max/ax_min 을 drive_speed.carry_linear_accel 로 낮춘다
+    # 운반 중에는 control_master 가 FollowPath.ax_max/ax_min 을 drive_speed.carry_linear_accel 로 낮춘다
     if accel is not None:
         mppi['ax_max'] = accel
         mppi['ax_min'] = -accel

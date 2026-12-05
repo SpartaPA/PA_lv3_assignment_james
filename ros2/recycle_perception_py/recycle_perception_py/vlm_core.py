@@ -92,7 +92,7 @@ def safe_name(s):
 
 
 def run_dir(log_dir, run_id):
-    """회차 폴더: <log_dir>/<run_id> (회차가 없거나 이름이 비면 no_run). mission_manager 의 run_dir_name 과 같은 규칙."""
+    """회차 폴더: <log_dir>/<run_id> (회차가 없거나 이름이 비면 no_run). mission_master 의 run_dir_name 과 같은 규칙."""
     name = re.sub(r'[^A-Za-z0-9._-]', '_', str(run_id or '')).lstrip('.')
     return os.path.join(log_dir, name or NO_RUN)
 

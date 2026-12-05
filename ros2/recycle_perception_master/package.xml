@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>recycle_perception_master</name>
+  <version>0.1.0</version>
+  <description>분리수거 perception_master: 관측 병합·VLM 대상 선택·확인 action 서버 (/perception/search_object · /perception/observe_check). 바퀴·팔 명령 없음. 컴포넌트 recycle_mission::PerceptionMaster + 실행 파일 perception_master</description>
+  <maintainer email="developlcy@gmail.com">James</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>recycle_mission_core</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>rclcpp_components</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>recycle_interfaces</depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

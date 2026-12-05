@@ -6,6 +6,8 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 그 위에 Safety Gate · 팔 작업 · 인지 · VLM · 미션을 얹습니다.
 
 > **팀 공유 문서**: [docs/overview2.html](docs/overview2.html) — 노드 구조, 상세 명세, 실행 방법, TODO, 지금까지 결과.
+> **팀원 사용 안내**: [docs/team_guide.md](docs/team_guide.md) — 미션 4 패키지 폴더 구조, 3 Master 로 나뉜 뒤 바뀐 것 (공지),
+> 실물 터미널별 실행 순서, 미션 ↔ VLM ↔ VLA 연동, 실물 전에 막혀 있는 것.
 > 실물 로봇을 켜기 전에 [KNOWN_ISSUES.md](KNOWN_ISSUES.md) 와 [docs/real_robot_test.md](docs/real_robot_test.md) 를 읽어 주세요.
 > 현재 검증: Isaac Sim 에서 종이팩 수거 성공 (캔·페트병은 아직 실패, 원인은 todo.md 15절). **실물 로봇은 미시험.**
 
@@ -29,7 +31,10 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 | `recycle_manipulation` | C++ | `/arm_task` 액션 (pick · place · home · carry), 빈손 판정 |
 | `recycle_perception` | C++ | 받침대·수거함 위 물체 위치·종류 (깊이 기반) |
 | `recycle_perception_py` | Python | VLM 물체 확인 (Ollama) |
-| `recycle_mission` | C++ | 미션: 대기열 · 받침대 선택 · 집기 · 운반 · 확인 |
+| `recycle_mission` | C++ | 미션: `mission_master` (Mission·Task 상태기계, Task 별 폴더 `src/tasks/`) · `mission.launch.py` (세 Master 실행) · `config/mission.yaml` · 세 Master 통합 시험 |
+| `recycle_perception_master` | C++ | `perception_master`: 관측 병합 · VLM 대상 선택 (`src/search/`) · 집기 전 재확인·수거 확인 (`src/observe/`) action 서버 |
+| `recycle_control_master` | C++ | `control_master`: 주행 (`src/drive/`) · 집기·VLA 접근 (`src/pick/`) · 놓기 (`src/place/`) · 복구 (`src/recover/`) action 서버, `/cmd_vel` 유일 발행자, 안전 R1~R11 (`src/safety/`) |
+| `recycle_mission_core` | C++ | 세 Master 공통 라이브러리 (노드 없음): 상태기계 순수 로직 · 파라미터 · VLM 대상 선택 · 회차 기록 |
 | `recycle_bringup` | launch·설정 | 로봇 / Nav2 / 기록 launch, 지도, **주행 속도(`config/drive_speed.yaml`)**, 컨트롤러 설정(`hardware_controller_manager.yaml`: 바퀴·팔·그리퍼), `nav2.yaml`, 텔레옵 |
 | `recycle_description` | URDF·메시 | 로봇 모델 (팀 URDF 12-02: 손목 D435, Onshape 팔·그리퍼, LDS-03) |
 | `recycle_hardware` | C++ | ros2_control 하드웨어 플러그인 (OpenCR·다이나믹셀) |
@@ -50,6 +55,10 @@ ollama pull qwen3-vl:4b                     # 기본 VLM (다른 모델로 바�
 
 빌드가 막히면:
 - 필요한 것만 빌드: `colcon build --symlink-install --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py`
+- **미션 패키지가 4개로 나뉨** (`recycle_mission` · `recycle_perception_master` · `recycle_control_master` · `recycle_mission_core`):
+  빌드 명령은 그대로 (`--packages-up-to recycle_mission` 이 넷을 모두 빌드). 노드 하나씩 띄울 때만 `ros2 run recycle_perception_master perception_master`,
+  `ros2 run recycle_control_master control_master`. 나뉘기 전 빌드한 작업 공간의 `install/recycle_mission` 에 남은 옛 실행 파일·라이브러리는
+  다시 빌드할 때 자동으로 지운다. 그래도 이상하면 `rm -rf build/recycle_mission install/recycle_mission` 뒤 다시 빌드
 - **`control_msgs` · `nav2_msgs` · `vision_msgs` 를 못 찾음**: apt 로 설치
   `sudo apt install ros-lyrical-control-msgs ros-lyrical-nav2-msgs ros-lyrical-vision-msgs`
 - **`Killed signal terminated program cc1plus`** (라즈베리파이 등 메모리 부족): `MAKEFLAGS=-j1 colcon build --executor sequential ...`
@@ -88,7 +97,7 @@ Ollama 가 다른 PC 에 있으면 `OLLAMA_URL` 을 바꿉니다.
 ## 회차 기록과 bag (평가·재현)
 
 지시 하나가 시작되면 회차 하나입니다 (회차 ID `<시각>-<practice|eval>-<번호>`). 평가 회차는 지시 **전에**
-`:평가` (console) 또는 `ros2 param set /mission_manager run_kind eval`. 사람이 손대면 `:개입 <종류> <사유>`
+`:평가` (console) 또는 `ros2 param set /mission_master run_kind eval`. 사람이 손대면 `:개입 <종류> <사유>`
 (또는 `/mission/intervention`). 결과 종류·정정 방법은 [docs/architecture.md](docs/architecture.md) "회차 (run)".
 
 ```bash
@@ -168,11 +177,15 @@ echo "export WAFFLE_WS=$HOME/git/PA_lv3_assignment_james; source \$WAFFLE_WS/too
 ### 3. 네트워크
 
 - Pi 와 노트북을 같은 서브넷, 같은 `ROS_DOMAIN_ID` 로 (`tools/robot_env.bash`: 기본 11, `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`).
+  실물은 11 로 맞춥니다. 목적이 달라 다른 값을 쓰는 곳: Isaac 시뮬레이션 99 (`sim/sim.env` `SIM_DOMAIN_ID`, 작성자 PC 전용 —
+  실물과 섞이지 않게), Nav2 Wi-Fi 중계 (`recycle_navigation navigation.launch.py robot_ip:=`) 의 노트북 안 도메인 31
+  (`local_domain`, Nav2 노드가 Wi-Fi 를 직접 건너지 않게. 로봇 쪽은 `robot_domain` = 지금 `ROS_DOMAIN_ID`).
 - AP 격리·멀티캐스트 차단이 있는 Wi-Fi 에서는 서로 안 보일 수 있습니다 (`ros2 topic list` 로 확인). 카메라 영상은 유선 권장.
 
 ### 4. 실행
 
-실물 시험 순서는 [docs/real_robot_test.md](docs/real_robot_test.md), 실측은 `tools/measure/`.
+실물 시험 순서는 [docs/real_robot_test.md](docs/real_robot_test.md), 터미널별 전체 실행 순서 (VLM·VLA·녹화·지시 포함) 는
+[docs/team_guide.md](docs/team_guide.md) 3절, 실측은 `tools/measure/`.
 실물(`mode:=hardware`, `use_sim_time:=false`)은 `ros2/recycle_bringup/config/drive_speed.yaml` 의 `real:` 값
 (최대 0.15 m/s)으로 달립니다. 위쪽 기본값(0.26 m/s)은 시뮬레이션 기준입니다.
 
@@ -185,7 +198,8 @@ ros2 launch recycle_bringup robot.launch.py require_heartbeat:=true
 ros2 launch recycle_perception perception.launch.py detector:=region
 # 노트북 (VLM 만 — localizer 를 끄지 않으면 노트북이 raw 깊이를 구독함)
 ros2 launch recycle_perception perception.launch.py localizer:=false vlm:=true
-# 노트북 또는 Pi (미션)
+# Pi (미션: mission_master · perception_master · control_master. control 이 /cmd_vel·/safety/heartbeat 유일 발행자,
+#     mission 생존 신호가 끊기면 control 이 멈추고 heartbeat 를 끊는다 — masters:=process 면 노드마다 프로세스)
 ros2 launch recycle_mission mission.launch.py
 # 비상 정지 / 해제
 ros2 topic pub --once /safety/estop std_msgs/msg/Bool "{data: true}"

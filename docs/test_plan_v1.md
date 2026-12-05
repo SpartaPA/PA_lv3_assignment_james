@@ -77,7 +77,7 @@ notes: ""
 
 시험용 장애물은 U5 에서만 쓰고 E1 에는 두지 않는다.
 
-`test_type` 값은 mission 이 검사하는 형식(`full` 또는 `unit_<소문자·숫자·_>`, `run_record.cpp` `check_run_meta`)을 따른다.
+`test_type` 값은 mission 이 검사하는 형식(`full` 또는 `unit_<소문자·숫자·_>`, `recycle_mission_core/src/record/run_record.cpp` `check_run_meta`)을 따른다.
 VLM 장면 유형(정상·모호·부재)은 `test_type` 뒤에 붙여 기록한다 (`unit_vlm_normal` · `unit_vlm_ambiguous` · `unit_vlm_absent`):
 회차 조건 필드를 새로 만들지 않고 run_start 에 그대로 남는다. mission 은 `unit_vlm*` 이면 VLM 단위 시험으로 본다.
 

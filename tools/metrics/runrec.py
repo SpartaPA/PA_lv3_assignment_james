@@ -1,6 +1,6 @@
 """회차 기록 읽기 (ROS 없이). metrics.py · replay_check.py 가 같이 쓴다.
 
-기록 형식 (ros2/recycle_mission/src/run_record.cpp, docs/architecture.md "회차 (run)"):
+기록 형식 (ros2/recycle_mission_core/src/record/run_record.cpp, docs/architecture.md "회차 (run)"):
   <뿌리>/<run_id>/mission.jsonl   run_start · cycle · intervention · mission_end · run_end 줄
   <뿌리>/<run_id>/vlm_log.jsonl   VLM 판단 기록 (vlm_verifier)
   <뿌리>/<run_id>/vla.jsonl       VLA 어댑터 창 기록 (window_open · step · gate · result ...)
@@ -322,7 +322,7 @@ def load_planned(path, warnings):
     planned:
       - {slot: FULL-01, run_id: "20261210-101500-eval-1", test_type: full, env: real}
       - {slot: FULL-02, run_id: ""}        # 시작했는데 기록이 없거나 아직 ID 를 못 적음
-    회차 ID 는 mission_manager 가 시작 때 만들므로 slot 을 먼저 적고 시작 뒤 run_id 를 채운다."""
+    회차 ID 는 mission_master 가 시작 때 만들므로 slot 을 먼저 적고 시작 뒤 run_id 를 채운다."""
     import yaml
     with open(path, encoding='utf-8') as f:
         data = yaml.safe_load(f) or {}
