@@ -224,17 +224,17 @@ source $WAFFLE_WS/tools/robot_env.bash                  # ROS_DOMAIN_ID 기본 1
 ```bash
 echo 'export ROS_DOMAIN_ID=11' >> ~/.bashrc      # Pi·노트북 모두 같은 번호 (같은 Wi-Fi 의 다른 팀·로봇과 다르게)
 ```
-launch 시작 때 `[domain] ROS_DOMAIN_ID=11 (이 터미널 값)` 처럼 쓴 번호를 보여 줍니다. 그 자리에서만 바꾸려면 `domain_id:=23`.
+launch 시작 때 `[domain] ROS_DOMAIN_ID=11 (이 터미널 값)` 처럼 쓴 번호를 보여 줍니다. 아래 명령 앞의 `export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?…} &&` 는 터미널에 번호가 없으면 실행하지 않고 멈춥니다 (11 로 몰래 떠서 다른 팀원 로봇과 섞이지 않게). 그 자리에서만 바꾸려면 `domain_id:=23`.
 
 ```bash
 # [Pi] 로봇 구동 + 깊이 인식(region) + 지도·AMCL·Nav2 + 미션 세 Master  (= 아래 1)·2)·3)(가)·6))
-ros2 launch recycle_bringup pi_all.launch.py                                  # require_heartbeat 기본 true
-ros2 launch recycle_bringup pi_all.launch.py params_file:=$HOME/my_mission.yaml record:=true   # 내 yaml + 녹화 (= 7))
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?ROS_DOMAIN_ID 를 먼저 설정하세요} && ros2 launch recycle_bringup pi_all.launch.py                                  # require_heartbeat 기본 true
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?ROS_DOMAIN_ID 를 먼저 설정하세요} && ros2 launch recycle_bringup pi_all.launch.py params_file:=$HOME/my_mission.yaml record:=true   # 내 yaml + 녹화 (= 7))
 
 # [노트북] VLM + VLA 실행기 + VLA 어댑터  (= 아래 4)·5))
 ollama pull qwen3-vl:4b                                                       # 처음 한 번
-ros2 launch recycle_bringup laptop_all.launch.py vla_python:=<torch 있는 파이썬>
-ros2 launch recycle_bringup laptop_all.launch.py vla:=false                  # VLM 만 (연습 회차, use_vla_approach false)
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?ROS_DOMAIN_ID 를 먼저 설정하세요} && ros2 launch recycle_bringup laptop_all.launch.py vla_python:=<torch 있는 파이썬>
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?ROS_DOMAIN_ID 를 먼저 설정하세요} && ros2 launch recycle_bringup laptop_all.launch.py vla:=false                  # VLM 만 (연습 회차, use_vla_approach false)
 
 # [아무 PC] 지시·상태 (= 아래 8)·9))
 tools/real/collect.sh eval            # 평가 회차면 지시 "전에" (되돌리기: collect.sh practice)

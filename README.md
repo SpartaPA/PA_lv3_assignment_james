@@ -200,9 +200,9 @@ echo "export WAFFLE_WS=$HOME/git/PA_lv3_assignment_james; source \$WAFFLE_WS/too
 
 ```bash
 # Pi: 구동 + 깊이 인식(region) + 지도·AMCL·Nav2 + 미션 세 Master (require_heartbeat 기본 true, record:=true 면 녹화)
-ros2 launch recycle_bringup pi_all.launch.py params_file:=$HOME/my_mission.yaml
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?ROS_DOMAIN_ID 를 먼저 설정하세요} && ros2 launch recycle_bringup pi_all.launch.py params_file:=$HOME/my_mission.yaml
 # 노트북: VLM + VLA 실행기(learning/ros_policy.py, --execute 없음) + VLA 어댑터. repo 기본 $WAFFLE_WS
-ros2 launch recycle_bringup laptop_all.launch.py vla_python:=<torch 있는 파이썬>
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?ROS_DOMAIN_ID 를 먼저 설정하세요} && ros2 launch recycle_bringup laptop_all.launch.py vla_python:=<torch 있는 파이썬>
 # 지시 (아무 PC): pet | can carton | all | stop | estop | reset | status | eval
 tools/real/collect.sh pet
 ```
