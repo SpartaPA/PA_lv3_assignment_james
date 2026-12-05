@@ -25,7 +25,7 @@ from pathlib import Path
 from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, GroupAction, IncludeLaunchDescription, LogInfo,
-                            OpaqueFunction, RegisterEventHandler)
+                            OpaqueFunction, RegisterEventHandler, SetEnvironmentVariable)
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import EnvironmentVariable, LaunchConfiguration
@@ -55,7 +55,11 @@ def launch_file(package, name):
 
 def include(package, name, args):
     """하위 launch 를 자기 구역 (scoped, 이 launch 의 인자를 넘겨받지 않음) 안에서 부른다."""
-    return GroupAction(scoped=True, forwarding=False, actions=[IncludeLaunchDescription(
+    # forwarding=False 는 환경도 launch 시작 때 값으로 되돌린다 (ResetEnvironment) → domain_id 를 안쪽에서 다시 건다.
+    # 이 함수는 _setup (OpaqueFunction) 안에서 불려, 위쪽 SetEnvironmentVariable 이 이미 os.environ 에 반영돼 있다
+    env = [SetEnvironmentVariable(k, os.environ[k]) for k in ('ROS_DOMAIN_ID', 'ROS_AUTOMATIC_DISCOVERY_RANGE')
+           if k in os.environ]
+    return GroupAction(scoped=True, forwarding=False, actions=env + [IncludeLaunchDescription(
         PythonLaunchDescriptionSource(launch_file(package, name)), launch_arguments=list(args.items()))])
 
 
@@ -134,8 +138,36 @@ def _setup(context):
     return actions
 
 
+
+DEFAULT_DOMAIN_ID = '11'
+SHELL_DOMAIN_ID = os.environ.get('ROS_DOMAIN_ID', '')  # launch 를 친 셸의 값 (SetEnvironmentVariable 전에 저장)  # 실물 기본 ROS_DOMAIN_ID (tools/robot_env.bash 기본과 같음). 다른 번호는 domain_id:= 로
+
+
+def _domain_check(context):
+    """domain_id 검사·알림. 이 launch 가 띄우는 노드는 모두 이 값을 쓴다 (SetEnvironmentVariable).
+    셸의 ROS_DOMAIN_ID 가 다르면, 그 셸에서 치는 ros2 명령은 이 노드들을 보지 못한다 → 경고."""
+    dom = LaunchConfiguration('domain_id').perform(context).strip()
+    if not dom.isdigit() or not 0 <= int(dom) <= 101:
+        raise RuntimeError(f'domain_id 는 0~101 정수여야 함 (받은 값: {dom!r})')
+    shell = SHELL_DOMAIN_ID
+    out = [LogInfo(msg=f'[domain] ROS_DOMAIN_ID={dom} 로 띄움 (Pi·노트북·지시하는 터미널 모두 같은 번호여야 함)')]
+    if shell != dom:
+        out.append(LogInfo(msg=f'[domain] 주의: 이 셸의 ROS_DOMAIN_ID={shell or "(없음)"} ≠ {dom}. 다른 터미널에서 ros2 명령을 칠 때는 '
+                               f'export ROS_DOMAIN_ID={dom} (또는 ~/.bashrc)'))
+    return out
+
+
+def _domain_actions():
+    return [SetEnvironmentVariable('ROS_DOMAIN_ID', LaunchConfiguration('domain_id')),
+            SetEnvironmentVariable('ROS_AUTOMATIC_DISCOVERY_RANGE',
+                                   os.environ.get('ROS_AUTOMATIC_DISCOVERY_RANGE', 'SUBNET')),
+            OpaqueFunction(function=_domain_check)]
+
 def generate_launch_description():
     args = [
+        DeclareLaunchArgument('domain_id', default_value=DEFAULT_DOMAIN_ID,
+                              description='ROS_DOMAIN_ID — 이 launch 가 띄우는 모든 노드에 고정 (기본 11). '
+                                          'Pi·노트북·지시 터미널이 같은 번호여야 함'),
         DeclareLaunchArgument('vla', default_value='true', choices=['true', 'false'],
                               description='VLA 실행기 (ros_policy.py) + 어댑터. false 면 VLM 만'),
         DeclareLaunchArgument('repo', default_value=EnvironmentVariable('WAFFLE_WS', default_value=''),
@@ -158,4 +190,4 @@ def generate_launch_description():
                         ('vla_params', 'vla_adapter params')]:
         args.append(DeclareLaunchArgument(name, default_value='',
                                           description=f'{where} 로 넘김. 비우면 그 launch 의 기본값'))
-    return LaunchDescription(args + [OpaqueFunction(function=_setup)])
+    return LaunchDescription(args + _domain_actions() + [OpaqueFunction(function=_setup)])

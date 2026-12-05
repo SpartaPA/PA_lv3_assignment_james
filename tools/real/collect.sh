@@ -25,7 +25,10 @@ die() { echo "[collect] $*" >&2; exit 1; }
 
 need_ros() {
   command -v ros2 >/dev/null 2>&1 || die "ros2 명령이 없음 — 먼저: source \$WAFFLE_WS/tools/robot_env.bash (README '2. 빌드' 마지막 줄)"
-  [ -n "${ROS_DOMAIN_ID:-}" ] || echo "[collect] 주의: ROS_DOMAIN_ID 가 비어 있음 (기본 0). Pi 와 같은 값이어야 함 (실물 11)" >&2
+  if [ -z "${ROS_DOMAIN_ID:-}" ]; then
+    export ROS_DOMAIN_ID=11   # pi_all·laptop_all 의 domain_id 기본과 같음. 다른 번호면 ROS_DOMAIN_ID=23 tools/real/collect.sh ...
+    echo "[collect] ROS_DOMAIN_ID 가 비어 있어 11 로 씀" >&2
+  fi
   if [ "${1:-}" = iface ]; then
     ros2 interface show recycle_interfaces/srv/Collect >/dev/null 2>&1 \
       || die "recycle_interfaces 를 찾지 못함 — 저장소 install/setup.bash 가 source 되지 않음 (source \$WAFFLE_WS/tools/robot_env.bash)"
