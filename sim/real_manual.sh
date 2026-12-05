@@ -10,7 +10,7 @@
 # 켠 뒤 할 일: RViz 탭에서 2D Pose Estimate 로 시작 위치 지정 → sim/real_manual.sh go
 # 집을 때: 로봇이 물체 앞에 서서 팔을 운반 자세로 올리고 그리퍼를 연다 → handover 탭에 무엇을 쥐여 줄지 뜨면
 #          물체를 주워 그리퍼 사이에 넣고 Enter (포기는 n + Enter). 그리퍼가 닫히고 수거함으로 간다
-# 옵션 (환경변수): RVIZ=0 (RViz 안 띄움), SCAN=0 (go 에서 새로 스캔하지 않고 최근 스캔 사용),
+# 옵션 (환경변수): RVIZ=0 (RViz 안 띄움), BAG=0 (bag 기록 안 함, 기본은 ~/recycle_bags 에 기록), SCAN=0 (go 에서 새로 스캔하지 않고 최근 스캔 사용),
 #                  CLASSES="carton" (수거할 종류, 기본 "carton, pet, can")
 # 도메인·로봇 주소는 sim/sim.local.env (REAL_DOMAIN_ID, REAL_HOST, REAL_NAV_DOMAIN).
 set -euo pipefail
@@ -139,6 +139,10 @@ T_DET=$(tab detect "$ENV_R && source $ACT_ENV" "전체 스캔 끝 (sim/real_manu
 T_MIS=$(tab mission "$ENV_R" "전체 스캔 끝 + 팔 작업 서버 + 탐지 (/recycle/objects)" "$SCANNED && $ARM_UP && $OBJ_UP" \
   "ros2 launch recycle_mission mission.launch.py tf_topic:=/tf_mission params_file:=$MISSION_YAML")
 T_HAND=$(tab handover "$ENV_R" "" "" "python3 tools/manual_grasp/handover.py")
+# 기록: 미션이 뜨면 bag 시작 (~/recycle_bags/recycle_<시각>). 압축 컬러 5 Hz·로그·미션/Master 액션·TF·스캔·팔 명령.
+# 끝은 sim/real_manual.sh down (Ctrl+C 와 같은 신호라 bag 이 정상으로 닫힘). BAG=0 이면 안 띄움
+T_BAG=$(tab bag "$ENV_R" "전체 스캔 끝 + 팔 작업 서버" "$SCANNED && $ARM_UP" \
+  "ros2 launch recycle_bringup record.launch.py")
 cat > "$STATE/cmd.sh" <<EOF
 cd $REPO
 $ENV_R
@@ -155,8 +159,9 @@ EOF
 
 ARGS=(--window --title=pi_bringup -e "bash $T_PI" --tab --title=nav2 -e "bash $T_NAV")
 [ "${RVIZ:-1}" = 1 ] && ARGS+=(--tab --title=rviz -e "bash $T_RVIZ")
-ARGS+=(--tab --title=detect -e "bash $T_DET" --tab --title=mission -e "bash $T_MIS" --tab --title=handover -e "bash $T_HAND"
-       --tab --title=command -e "bash $STATE/cmd.sh")
+ARGS+=(--tab --title=detect -e "bash $T_DET" --tab --title=mission -e "bash $T_MIS" --tab --title=handover -e "bash $T_HAND")
+[ "${BAG:-1}" = 1 ] && ARGS+=(--tab --title=bag -e "bash $T_BAG")
+ARGS+=(--tab --title=command -e "bash $STATE/cmd.sh")
 gnome-terminal "${ARGS[@]}" 2>/dev/null
 echo "새 터미널 창에 탭을 띄웠습니다 (Pi $PI_IP, 노트북 $LAPTOP_IP, 로봇 도메인 $REAL_DOMAIN_ID, Nav2 도메인 $NAV_DOMAIN)."
 echo "RViz 에서 시작 위치를 지정한 뒤: sim/real_manual.sh go   ·   끄기: sim/real_manual.sh down"
