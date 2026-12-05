@@ -174,7 +174,7 @@ def generate_launch_description():
     args = [
         DeclareLaunchArgument('domain_id', default_value='',
                               description='ROS_DOMAIN_ID. 비우면 이 launch 를 실행한 터미널의 값, 터미널에도 없으면 11. '
-                                          '그 자리에서 바꿀 때만 (예: domain_id:=23)'),
+                                          '그 자리에서 바꿀 때만 (예: domain_id:=<번호>)'),
         DeclareLaunchArgument('vla', default_value='true', choices=['true', 'false'],
                               description='VLA 실행기 (ros_policy.py) + 어댑터. false 면 VLM 만'),
         DeclareLaunchArgument('repo', default_value=EnvironmentVariable('WAFFLE_WS', default_value=''),

@@ -224,7 +224,7 @@ source $WAFFLE_WS/tools/robot_env.bash                  # ROS_DOMAIN_ID 기본 1
 ```bash
 echo 'export ROS_DOMAIN_ID=11' >> ~/.bashrc      # Pi·노트북 모두 같은 번호 (같은 Wi-Fi 의 다른 팀·로봇과 다르게)
 ```
-launch 시작 때 `[domain] ROS_DOMAIN_ID=11 (이 터미널 값)` 처럼 쓴 번호를 보여 줍니다. 아래 명령 앞의 `export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?…} &&` 는 터미널에 번호가 없으면 실행하지 않고 멈춥니다 (11 로 몰래 떠서 다른 팀원 로봇과 섞이지 않게). 그 자리에서만 바꾸려면 `domain_id:=23`.
+launch 시작 때 `[domain] ROS_DOMAIN_ID=11 (이 터미널 값)` 처럼 쓴 번호를 보여 줍니다. 아래 명령 앞의 `export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?…} &&` 는 터미널에 번호가 없으면 실행하지 않고 멈춥니다 (11 로 몰래 떠서 다른 팀원 로봇과 섞이지 않게). 그 자리에서만 바꾸려면 `domain_id:=<번호>`.
 
 ```bash
 # [Pi] 로봇 구동 + 깊이 인식(region) + 지도·AMCL·Nav2 + 미션 세 Master  (= 아래 1)·2)·3)(가)·6))

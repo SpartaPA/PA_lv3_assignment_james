@@ -137,7 +137,7 @@ def generate_launch_description():
     args = [
         DeclareLaunchArgument('domain_id', default_value='',
                               description='ROS_DOMAIN_ID. 비우면 이 launch 를 실행한 터미널의 값, 터미널에도 없으면 11. '
-                                          '그 자리에서 바꿀 때만 (예: domain_id:=23)'),
+                                          '그 자리에서 바꿀 때만 (예: domain_id:=<번호>)'),
         DeclareLaunchArgument('mode', default_value='hardware', choices=['hardware', 'mock'],
                               description='hardware = 실물 / mock = 하드웨어 없이 (mock_components)'),
         DeclareLaunchArgument('require_heartbeat', default_value='true', choices=['true', 'false'],

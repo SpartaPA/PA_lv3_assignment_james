@@ -26,7 +26,7 @@ die() { echo "[collect] $*" >&2; exit 1; }
 need_ros() {
   command -v ros2 >/dev/null 2>&1 || die "ros2 명령이 없음 — 먼저: source \$WAFFLE_WS/tools/robot_env.bash (README '2. 빌드' 마지막 줄)"
   if [ -z "${ROS_DOMAIN_ID:-}" ]; then
-    export ROS_DOMAIN_ID=11   # pi_all·laptop_all 의 domain_id 기본과 같음. 다른 번호면 ROS_DOMAIN_ID=23 tools/real/collect.sh ...
+    export ROS_DOMAIN_ID=11   # pi_all·laptop_all 의 domain_id 기본과 같음. 다른 번호면 ROS_DOMAIN_ID=<번호> tools/real/collect.sh ...
     echo "[collect] ROS_DOMAIN_ID 가 비어 있어 11 로 씀" >&2
   fi
   if [ "${1:-}" = iface ]; then
