@@ -126,7 +126,29 @@ def main():
     ap.add_argument("--think", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--zero-gripper-state", action=argparse.BooleanOptionalAction, default=True,
                     help="send 0 as the gripper input (must match training; recycle_v2 = on)")
+    # 로봇마다 관절 영점이 다르다 (혼 조립 각도). 이 값을 /joint_states 에 더해 학습 로봇 기준 값으로 바꾸고,
+    # 보낼 궤적에서는 빼서 이 로봇 값으로 되돌린다. 값 = 학습 로봇 ㄱ자 값 - 이 로봇 ㄱ자 값.
+    # 예) pa05 (2026-12-04): 0.824,-0.838,-0.731,-0.006 / 학습 로봇(papimon) 자신: 0,0,0,0
+    # 그리퍼 방향도 로봇마다 다르다. 학습 로봇은 닫을수록 값이 커지고(+1), 팀 로봇(pa05)은 작아진다(-1)
+    ap.add_argument("--gripper-dir", type=int, choices=[1, -1], default=1,
+                    help="+1: closing increases the gripper value (training robot), -1: closing decreases it")
+    ap.add_argument("--gripper-limits", default="",
+                    help="lo,hi: clamp gripper targets into these (URDF limits, e.g. -0.015,0.020); empty = no clamp")
+    ap.add_argument("--joint-offset", default="0,0,0,0",
+                    help="rad, joint1..4: added to this robot's joint_states to get training-robot values")
     a = ap.parse_args()
+    try:
+        offset = [float(v) for v in a.joint_offset.split(",")]
+    except ValueError:
+        offset = []
+    if len(offset) != len(JOINTS):
+        ap.error("--joint-offset needs 4 numbers, e.g. 0.824,-0.838,-0.731,-0.006")
+    grip_lo, grip_hi = -math.inf, math.inf
+    if a.gripper_limits:
+        try:
+            grip_lo, grip_hi = (float(v) for v in a.gripper_limits.split(","))
+        except ValueError:
+            ap.error("--gripper-limits needs lo,hi, e.g. -0.015,0.020")
 
     cls = a.cls or infer_class(a.command)
     if cls is None:
@@ -155,8 +177,14 @@ def main():
     rclpy.init()
     node = rclpy.create_node("act_runner")
     st = {"js": None, "img": None, "img_t": 0.0, "info": None, "events": []}
-    node.create_subscription(JointState, "/joint_states",
-                             lambda m: st.__setitem__("js", dict(zip(m.name, m.position))), qos_profile_sensor_data)
+
+    def on_js(m):
+        js = dict(zip(m.name, m.position))
+        for name, off in zip(JOINTS, offset):  # 이 로봇 값 → 학습 로봇 기준 값 (이후 계산은 모두 이 기준)
+            if name in js:
+                js[name] += off
+        st["js"] = js
+    node.create_subscription(JointState, "/joint_states", on_js, qos_profile_sensor_data)
 
     def on_img(m):
         st["img"], st["img_t"] = bytes(m.data), time.monotonic()
@@ -193,7 +221,7 @@ def main():
         for q, dt in zip(points, dts):
             t += dt
             pt = JointTrajectoryPoint()
-            pt.positions = [float(v) for v in q]
+            pt.positions = [float(v) - off for v, off in zip(q, offset)]  # 학습 로봇 기준 → 이 로봇 값
             pt.time_from_start.sec, pt.time_from_start.nanosec = int(t), int(round((t - int(t)) * 1e9))
             msg.points.append(pt)
         n0 = len(st["events"])
@@ -211,6 +239,7 @@ def main():
         return None, None
 
     def gripper(target, label):
+        target = min(max(target, grip_lo), grip_hi)  # 한계 밖 목표는 Gate 가 거부하므로 안쪽으로
         now = st["js"].get("gripper_left_joint")
         dur = max(1.5, abs(target - now) / 0.025)
         g = JointTrajectory()
@@ -236,7 +265,8 @@ def main():
             print("NO camera/joint_states (bringup? ROS_STATIC_PEERS?)")
             status = "HOLD(no_data)"
             return 1
-        print(f"class={cls}  start q={np.round(q_now(), 3).tolist()}")
+        print(f"class={cls}  start q={np.round(q_now(), 3).tolist()} (학습 로봇 기준, joint-offset {offset})")
+        log(event="start", joint_offset=offset, q_model=q_now())
         path = [q_now()]  # actually visited joint poses (for the way back)
         print("starting ACT server ...")
         act = Server([ACT_PY, str(HERE / "act_server.py"), "--ckpt", a.ckpt], 120)
@@ -282,7 +312,7 @@ def main():
 
         # 3) open the gripper
         if a.execute:
-            gripper(a.gripper_closed - a.open_span, "open")
+            gripper(a.gripper_closed - a.gripper_dir * a.open_span, "open")
 
         # 4) ACT loop
         env = env_vector(cls)
@@ -346,8 +376,9 @@ def main():
 
         # 5) close the gripper (current-limited; stops on the object)
         if a.execute:
-            got = gripper(a.gripper_closed + 0.004, "close")
-            holding = got is not None and got < a.gripper_closed - 0.004
+            got = gripper(a.gripper_closed + a.gripper_dir * 0.004, "close")
+            # 물체에 걸려 닫힘 값보다 0.004 이상 덜 닫혔으면 잡은 것
+            holding = got is not None and a.gripper_dir * (got - a.gripper_closed) < -0.004
             print("HOLDING object" if holding else "EMPTY (gripper reached closed)")
             status = "DONE(holding)" if holding else "DONE(empty)"
             if a.lift > 0:
