@@ -6,6 +6,8 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 그 위에 Safety Gate · 팔 작업 · 인지 · VLM · 미션을 얹습니다.
 
 > **팀 공유 문서**: [docs/overview2.html](docs/overview2.html) — 노드 구조, 상세 명세, 실행 방법, TODO, 지금까지 결과.
+> **팀원 사용 안내**: [docs/team_guide.md](docs/team_guide.md) — 미션 4 패키지 폴더 구조, 3 Master 로 나뉜 뒤 바뀐 것 (공지),
+> 실물 터미널별 실행 순서, 미션 ↔ VLM ↔ VLA 연동, 실물 전에 막혀 있는 것.
 > 실물 로봇을 켜기 전에 [KNOWN_ISSUES.md](KNOWN_ISSUES.md) 와 [docs/real_robot_test.md](docs/real_robot_test.md) 를 읽어 주세요.
 > 현재 검증: Isaac Sim 에서 종이팩 수거 성공 (캔·페트병은 아직 실패, 원인은 todo.md 15절). **실물 로봇은 미시험.**
 
@@ -175,11 +177,15 @@ echo "export WAFFLE_WS=$HOME/git/PA_lv3_assignment_james; source \$WAFFLE_WS/too
 ### 3. 네트워크
 
 - Pi 와 노트북을 같은 서브넷, 같은 `ROS_DOMAIN_ID` 로 (`tools/robot_env.bash`: 기본 11, `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`).
+  실물은 11 로 맞춥니다. 목적이 달라 다른 값을 쓰는 곳: Isaac 시뮬레이션 99 (`sim/sim.env` `SIM_DOMAIN_ID`, 작성자 PC 전용 —
+  실물과 섞이지 않게), Nav2 Wi-Fi 중계 (`recycle_navigation navigation.launch.py robot_ip:=`) 의 노트북 안 도메인 31
+  (`local_domain`, Nav2 노드가 Wi-Fi 를 직접 건너지 않게. 로봇 쪽은 `robot_domain` = 지금 `ROS_DOMAIN_ID`).
 - AP 격리·멀티캐스트 차단이 있는 Wi-Fi 에서는 서로 안 보일 수 있습니다 (`ros2 topic list` 로 확인). 카메라 영상은 유선 권장.
 
 ### 4. 실행
 
-실물 시험 순서는 [docs/real_robot_test.md](docs/real_robot_test.md), 실측은 `tools/measure/`.
+실물 시험 순서는 [docs/real_robot_test.md](docs/real_robot_test.md), 터미널별 전체 실행 순서 (VLM·VLA·녹화·지시 포함) 는
+[docs/team_guide.md](docs/team_guide.md) 3절, 실측은 `tools/measure/`.
 실물(`mode:=hardware`, `use_sim_time:=false`)은 `ros2/recycle_bringup/config/drive_speed.yaml` 의 `real:` 값
 (최대 0.15 m/s)으로 달립니다. 위쪽 기본값(0.26 m/s)은 시뮬레이션 기준입니다.
 

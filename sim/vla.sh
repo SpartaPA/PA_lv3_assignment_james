@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# 떠 있는 Isaac 시뮬레이션에 upstream VLA 실행기(learning/ros_policy.py)를 붙인다 (호스트 터미널에서 실행).
-# 미션과는 연결돼 있지 않은 단독 실행이다. 실행 방식은 sim/sim.env (native: VLA_PYTHON, docker: 작성자 PC 컨테이너).
+# 떠 있는 Isaac 시뮬레이션에 VLA 실행기(저장소 learning/ros_policy.py, upstream 에서 가져옴)를 붙인다 (호스트 터미널에서 실행).
+# 작성자 PC 전용 (Isaac, ROS_DOMAIN_ID = sim/sim.env SIM_DOMAIN_ID 99). 실물은 recycle_vla/README.md "실물에서 실행" · docs/team_guide.md 3절.
+# 기본 (--target) 은 미션 없는 단독 실행, --serve 는 미션 연결 (control_master 가 창을 연다, 아래).
+# 실행 방식은 sim/sim.env (native: VLA_PYTHON, docker: 작성자 PC 컨테이너).
 #
 # 기본 (어댑터 모드): ros_policy 를 --execute 없이 띄워 원출력(/learning/predicted_action)만 받고,
 #   recycle_vla vla_adapter 가 Gate 와 같은 검사(관절 한계·바닥·keepout)로 판정해 Gate 액션 입력으로만 보낸다.

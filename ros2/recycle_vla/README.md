@@ -1,6 +1,6 @@
 # recycle_vla — VLA 어댑터
 
-upstream `learning/ros_policy.py` (SmolVLM2-500M + 행동 헤드)가 내는 행동 후보를 받아서, Safety Gate와 같은 검사 코드로 판정합니다.
+저장소 `learning/ros_policy.py` (upstream 에서 가져온 VLA 실행기, SmolVLM2-500M + 행동 헤드)가 내는 행동 후보를 받아서, Safety Gate와 같은 검사 코드로 판정합니다.
 통과한 후보만 Gate 입력으로 보냅니다. 판정 기준은 `docs/mission_spec_v1.md` §8입니다.
 VLA가 맡는 동작은 **접근**(관측 자세 → pre-grasp)뿐입니다.
 
@@ -36,8 +36,8 @@ VLA에 들어가지 않습니다. 어떤 물품을 집을지는 VLM 대상 선�
 그래서 remap이 없으면 어댑터가 창 열기를 거부합니다. 창을 열기 전에 명령 토픽의 발행자를 검사하기 때문입니다.
 
 ```bash
-# 1) VLA 실행기 (GPU 가 있는 PC). learning/ 폴더에서
-cd ~/lv3_ws/PA_lv3_assignment_james/learning
+# 1) VLA 실행기 (GPU 가 있는 PC). 저장소의 learning/ 폴더에서 (저장소 = 작업 공간 배치면 $WAFFLE_WS, ~/lv3_ws 안에 받았으면 ~/lv3_ws/PA_lv3_assignment_james)
+cd $WAFFLE_WS/learning
 python3 ros_policy.py --policy checkpoints/waffle-hf-vla.pt --instruction pick_and_place --hz 5 \
   --trace /tmp/vla_trace.jsonl \
   --ros-args -r cmd_vel:=/vla/blocked/cmd_vel \
@@ -54,6 +54,9 @@ ros2 service call /vla/enable recycle_interfaces/srv/VlaEnable \
 ros2 topic echo /vla/result --once     # reached | rejected | timeout | stopped
 ```
 
+파이썬 환경: `ros_policy.py` 는 `rclpy` 와 `torch`·`transformers` 를 한 파이썬에서 씁니다. `learning/requirements.txt` 에는 torch 가 없고
+("Isaac Lab 3 PyTorch 환경에 추가") docker·Isaac 없이 맞추는 절차는 아직 문서화되지 않았습니다. 미션과 함께 쓰는 전체 순서는 [docs/team_guide.md](../../docs/team_guide.md) 3절.
+
 ### 시계 동기화 (chrony) 확인
 
 어댑터는 관측 나이(받은 시각 − 영상 stamp)를 0.5 s로 제한합니다. 창을 연 뒤 처음 3개 후보에서 이 값의 중앙값이 −0.1 s보다 작으면
@@ -63,7 +66,7 @@ ros2 topic echo /vla/result --once     # reached | rejected | timeout | stopped
 chronyc tracking | grep -E 'System time|Leap status'   # System time 오프셋이 수 ms 이내, Leap status: Normal
 ```
 
-## 시뮬레이션
+## 시뮬레이션 (작성자 PC 전용 (Isaac))
 
 미션과 연결하려면 `VLA_APPROACH=1 sim/console.sh` 뒤 `sim/vla.sh --serve` (창은 control_master 가 PICK 직전에 엽니다, `docs/mission_spec_v1.md` §8-1).
 단독 시험은 `sim/vla.sh --target X,Y,Z`를 실행하면 실행기(원출력만 냄)와 어댑터를 함께 띄우고 창을 엽니다.

@@ -184,7 +184,9 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 - 구현 (`/recycle/vlm_select`, mission `vlm_select.*`): 탐지 후보를 먼저 **아크릴 벽 반사 필터**로 거른다 —
   map 위치가 경기장 다각형 **밖으로 `margin_m` 보다 멀면** `outside_arena` (여유는 바깥쪽: 벽 바로 안쪽 진짜 물품은 남김),
   3D 위치 없음 `no_depth`, (선택) 바닥 높이 아님 `not_on_floor`. 후보마다 경계 부호 거리 `edge_dist_m` 을 남긴다.
-  다각형은 **[임시값]** (시뮬레이션 에셋 경기장 4.434 × 6.334 m), SLAM 지도가 나오면 바꾼다. 로봇이 다각형 밖이면 좌표계가 지도와 안 맞는 것으로 보고
+  다각형은 실물 SLAM 지도 (`recycle_navigation config/real/map/arena_slam.yaml`) 외벽을 감싸는 사각형 (2.28 × 1.93 m, `mission.yaml`
+  `perception_master:` 구역 `vlm_select.arena.polygon`; Isaac 은 `sim/make_mission_params.py` 가 에셋 좌표로 덮어씀), `margin_m`·`conflict_band_m` 은 **[임시값]**.
+  지도를 다시 만들면 다각형도 바꾼다. 로봇이 다각형 밖이면 좌표계가 지도와 안 맞는 것으로 보고
   `arena_map_mismatch` 보류. 남은 후보에 번호 상자를 그려 VLM 에 묻는다. VLM 문구에도 아크릴 반사 안내와 `unmarked`(번호 없는 진짜 물품) 답을 넣는다.
 - **필터 충돌 (`filter_conflict`) → 보류**: 요청 종류 후보가 벽 띠(경계 밖 `margin_m` ~ `conflict_band_m`)에서 빠짐 ·
   요청 종류가 3D 위치 없이 `no_depth_hold_frames` 프레임 이상 탐지 · VLM 이 `unmarked` 로 답함. VLM 이 select 해도 보류한다.
