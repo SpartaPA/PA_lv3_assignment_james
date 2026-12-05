@@ -219,10 +219,12 @@ source $WAFFLE_WS/tools/robot_env.bash                  # ROS_DOMAIN_ID 기본 1
 아래 1)~8) 의 터미널들을 launch 두 개로 묶은 것입니다. 안에서는 같은 launch 를 그대로 부릅니다 (`recycle_bringup` 의
 `pi_all.launch.py`·`laptop_all.launch.py`). 노드·토픽·기록 위치는 따로 띄울 때와 같습니다.
 
-**ROS_DOMAIN_ID 는 launch 가 고정합니다** (`domain_id` 인자, 기본 **11**). 두 launch 가 띄우는 모든 노드가 이 번호를 씁니다
-(셸에서 export 를 깜빡해도 노드는 11). 다른 번호를 쓰려면 Pi·노트북 모두 `domain_id:=23` 처럼 **같은 값**으로.
-지시·확인하는 터미널(`collect.sh`, `ros2 topic echo` 등)도 같은 번호여야 노드가 보입니다 — `collect.sh` 는 비어 있으면 11 을 쓰고,
-`ros2` 명령은 `~/.bashrc` 에 `export ROS_DOMAIN_ID=11` 을 두는 것이 가장 쉽습니다. launch 를 친 셸의 값이 다르면 `[domain] 주의` 로그가 나옵니다.
+**ROS_DOMAIN_ID 는 각자 터미널 값을 자동으로 씁니다.** 두 launch·`collect.sh`·`ros2` 명령 모두 실행한 터미널의
+`ROS_DOMAIN_ID` 를 읽고, 없으면 11. Pi·노트북은 서로 다른 컴퓨터라 번호를 자동으로 맞출 수는 없으니 **각 컴퓨터의 `~/.bashrc` 에 같은 번호를 한 번** 적어 둡니다:
+```bash
+echo 'export ROS_DOMAIN_ID=11' >> ~/.bashrc      # Pi·노트북 모두 같은 번호 (같은 Wi-Fi 의 다른 팀·로봇과 다르게)
+```
+launch 시작 때 `[domain] ROS_DOMAIN_ID=11 (이 터미널 값)` 처럼 쓴 번호를 보여 줍니다. 그 자리에서만 바꾸려면 `domain_id:=23`.
 
 ```bash
 # [Pi] 로봇 구동 + 깊이 인식(region) + 지도·AMCL·Nav2 + 미션 세 Master  (= 아래 1)·2)·3)(가)·6))
@@ -248,7 +250,7 @@ tools/real/collect.sh reset           # E-stop 해제 (/safety/reset). 미션은
 
 | 인자 | 기본 | 뜻 |
 |---|---|---|
-| `domain_id` | `11` | 이 launch 가 띄우는 모든 노드의 ROS_DOMAIN_ID (0~101). 노트북 `laptop_all` 과 같은 값 |
+| `domain_id` | '' | 비우면 실행한 터미널의 `ROS_DOMAIN_ID` (없으면 11). 그 자리에서 바꿀 때만 (0~101) |
 | `mode` | `hardware` | `hardware` \| `mock` (robot.launch.py `mode`) |
 | `require_heartbeat` | `true` | Safety Gate heartbeat 감시. 실물 평가 회차는 true 필수 |
 | `params_file` | 설치된 `recycle_mission/config/mission.yaml` | 미션 yaml (mission.launch.py `params_file`) |
@@ -264,7 +266,7 @@ tools/real/collect.sh reset           # E-stop 해제 (/safety/reset). 미션은
 
 | 인자 | 기본 | 뜻 |
 |---|---|---|
-| `domain_id` | `11` | 이 launch 가 띄우는 모든 노드의 ROS_DOMAIN_ID. Pi `pi_all` 과 같은 값 |
+| `domain_id` | '' | 비우면 실행한 터미널의 `ROS_DOMAIN_ID` (없으면 11). Pi 와 같은 번호여야 함 |
 | `vla` | `true` | false 면 VLM 만 (vlm_verifier) |
 | `repo` | `$WAFFLE_WS` | 저장소 경로 (`learning/ros_policy.py` 가 있는 곳, 한 단계 아래 폴더도 찾음). 비어 있으면 안내 후 멈춤 |
 | `vla_python` | `python3` | ros_policy.py 를 돌릴 파이썬 (rclpy + torch + transformers, 아래 5) "파이썬 환경 주의") |

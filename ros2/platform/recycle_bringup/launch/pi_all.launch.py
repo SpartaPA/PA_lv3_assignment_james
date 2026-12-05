@@ -102,35 +102,42 @@ def _default_mission_params():
 
 
 
-DEFAULT_DOMAIN_ID = '11'
-SHELL_DOMAIN_ID = os.environ.get('ROS_DOMAIN_ID', '')  # launch 를 친 셸의 값 (SetEnvironmentVariable 전에 저장)  # 실물 기본 ROS_DOMAIN_ID (tools/robot_env.bash 기본과 같음). 다른 번호는 domain_id:= 로
+FALLBACK_DOMAIN_ID = '11'  # 이 터미널에 ROS_DOMAIN_ID 가 없을 때만 (tools/robot_env.bash 기본과 같음)
+SHELL_DOMAIN_ID = os.environ.get('ROS_DOMAIN_ID', '').strip()  # launch 를 실행한 터미널의 값 (SetEnvironmentVariable 전에 저장)
 
 
 def _domain_check(context):
-    """domain_id 검사·알림. 이 launch 가 띄우는 노드는 모두 이 값을 쓴다 (SetEnvironmentVariable).
-    셸의 ROS_DOMAIN_ID 가 다르면, 그 셸에서 치는 ros2 명령은 이 노드들을 보지 못한다 → 경고."""
+    """쓸 ROS_DOMAIN_ID 를 정하고 알린다. 기본은 이 launch 를 실행한 터미널의 값 (ROS 2 와 같은 규칙), 없으면 11.
+    domain_id:= 를 주면 그 값. Pi·노트북·지시 터미널은 각자 ~/.bashrc 에 같은 번호를 두면 된다."""
     dom = LaunchConfiguration('domain_id').perform(context).strip()
+    if dom:
+        why = 'domain_id:= 로 지정'
+    elif SHELL_DOMAIN_ID:
+        dom, why = SHELL_DOMAIN_ID, '이 터미널 값'
+    else:
+        dom, why = FALLBACK_DOMAIN_ID, '터미널에 ROS_DOMAIN_ID 가 없어 기본'
     if not dom.isdigit() or not 0 <= int(dom) <= 101:
-        raise RuntimeError(f'domain_id 는 0~101 정수여야 함 (받은 값: {dom!r})')
-    shell = SHELL_DOMAIN_ID
-    out = [LogInfo(msg=f'[domain] ROS_DOMAIN_ID={dom} 로 띄움 (Pi·노트북·지시하는 터미널 모두 같은 번호여야 함)')]
-    if shell != dom:
-        out.append(LogInfo(msg=f'[domain] 주의: 이 셸의 ROS_DOMAIN_ID={shell or "(없음)"} ≠ {dom}. 다른 터미널에서 ros2 명령을 칠 때는 '
-                               f'export ROS_DOMAIN_ID={dom} (또는 ~/.bashrc)'))
+        raise RuntimeError(f'ROS_DOMAIN_ID 는 0~101 정수여야 함 (받은 값: {dom!r}, {why})')
+    os.environ['ROS_DOMAIN_ID'] = dom  # 아래 하위 launch 를 감쌀 때 이 값을 다시 건다 (_include)
+    out = [SetEnvironmentVariable('ROS_DOMAIN_ID', dom),
+           LogInfo(msg=f'[domain] ROS_DOMAIN_ID={dom} ({why}). Pi·노트북·지시하는 터미널이 모두 같은 번호여야 서로 보임')]
+    if SHELL_DOMAIN_ID and SHELL_DOMAIN_ID != dom:
+        out.append(LogInfo(msg=f'[domain] 주의: 이 터미널의 ROS_DOMAIN_ID={SHELL_DOMAIN_ID} ≠ {dom}. 이 터미널에서 치는 ros2 명령은 '
+                               f'이 노드들을 못 봄'))
     return out
 
 
 def _domain_actions():
-    return [SetEnvironmentVariable('ROS_DOMAIN_ID', LaunchConfiguration('domain_id')),
-            SetEnvironmentVariable('ROS_AUTOMATIC_DISCOVERY_RANGE',
+    return [SetEnvironmentVariable('ROS_AUTOMATIC_DISCOVERY_RANGE',
                                    os.environ.get('ROS_AUTOMATIC_DISCOVERY_RANGE', 'SUBNET')),
             OpaqueFunction(function=_domain_check)]
 
+
 def generate_launch_description():
     args = [
-        DeclareLaunchArgument('domain_id', default_value=DEFAULT_DOMAIN_ID,
-                              description='ROS_DOMAIN_ID — 이 launch 가 띄우는 모든 노드에 고정 (기본 11). '
-                                          'Pi·노트북·지시 터미널이 같은 번호여야 함'),
+        DeclareLaunchArgument('domain_id', default_value='',
+                              description='ROS_DOMAIN_ID. 비우면 이 launch 를 실행한 터미널의 값, 터미널에도 없으면 11. '
+                                          '그 자리에서 바꿀 때만 (예: domain_id:=23)'),
         DeclareLaunchArgument('mode', default_value='hardware', choices=['hardware', 'mock'],
                               description='hardware = 실물 / mock = 하드웨어 없이 (mock_components)'),
         DeclareLaunchArgument('require_heartbeat', default_value='true', choices=['true', 'false'],
