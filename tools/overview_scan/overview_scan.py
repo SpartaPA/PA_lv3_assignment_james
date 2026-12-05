@@ -38,6 +38,7 @@ MAP_YAML = os.path.join(REPO, 'ros2', 'recycle_navigation', 'config', 'real', 'm
 JOINTS = ['joint1', 'joint2', 'joint3', 'joint4']
 REST = [-0.02, -2.06, 1.48, 0.72]          # 접힌 시작 자세 (12-04 기동 로그, 학습 시연 시작 자세와 같음)
 ARM_SPEED = 0.3                            # rad/s. Safety Gate 한계 0.6 의 절반
+DISCOVERY_WAIT = 4.0                       # 카메라 토픽 발행자가 보일 때까지 기다리는 시간 [s]
 COLOR_TOPIC = '/camera/color/image_raw/compressed'
 DEPTH_TOPIC = '/camera/aligned_depth_to_color/image_raw/compressedDepth'
 INFO_TOPIC = '/camera/color/camera_info'
@@ -144,17 +145,44 @@ def joint_gap(a, b):
     return max(abs(x - y) for x, y in zip(a, b))
 
 
+NO_STATUS_WAIT = 0.5   # Safety Gate 상태(/safety/status) 가 안 올 때 궤적 시간 뒤 더 기다리는 시간 [s]
+
+
+def move_finished(gap, tol, elapsed, dur, gate_busy):
+    """
+    팔 이동이 끝났는지 (다음 팔 명령을 보내도 되는지).
+
+    gap: 목표까지 남은 관절 차이 [rad], elapsed: 명령을 보낸 뒤 지난 시간 [s], dur: 궤적 시간 [s],
+    gate_busy: 궤적 시간이 지난 뒤 받은 Safety Gate arm_busy (None = 상태 토픽을 못 받음).
+    가까운 목표는 궤적 시간보다 먼저 tol 안에 들어온다. 그때 바로 다음 명령을 보내면 Gate 가
+    '이전 arm 궤적 실행 중' 으로 거부했다 (2026-12-05 실물, 두 번째 자리 팔 내리기).
+    """
+    if gap >= tol or elapsed < dur:
+        return False
+    if gate_busy is None:
+        return elapsed >= dur + NO_STATUS_WAIT
+    return not gate_busy
+
+
+def missing_topics(node, topics):
+    """발행자가 아직 안 보이는 토픽 목록."""
+    return [t for t in topics if not node.get_publishers_info_by_topic(t)]
+
+
 class Arm:
     """관절 상태 읽기와 Safety Gate 를 거친 팔 이동."""
 
     def __init__(self, node):
         from rclpy.qos import qos_profile_sensor_data
-        from recycle_interfaces.msg import SafetyEvent
+        from recycle_interfaces.msg import SafetyEvent, SafetyStatus
         from sensor_msgs.msg import JointState
         from trajectory_msgs.msg import JointTrajectory
         self.node, self.q, self.events = node, None, []
+        self.status = None        # (받은 시각 time.monotonic(), arm_busy) — Safety Gate 가 0.5 s 마다 보냄
         node.create_subscription(JointState, '/joint_states', self._joints, qos_profile_sensor_data)
         node.create_subscription(SafetyEvent, '/safety/events', lambda m: self.events.append(m), 50)
+        node.create_subscription(SafetyStatus, '/safety/status',
+                                 lambda m: setattr(self, 'status', (time.monotonic(), m.arm_busy)), 10)
         self.pub = node.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 10)
 
     def _joints(self, msg):
@@ -177,6 +205,14 @@ class Arm:
         msg.points = [p]
         seen = len(self.events)
         self.pub.publish(msg)
+        t0 = time.monotonic()
+
+        def gate_busy():
+            """궤적 시간이 지난 뒤 받은 Gate arm_busy. 상태를 한 번도 못 받았으면 None, 아직 새 상태가 없으면 True."""
+            if self.status is None:
+                return None
+            got_at, busy = self.status
+            return busy if got_at >= t0 + dur else True
 
         def verdict():
             """이번 명령을 보낸 뒤 온 Safety Gate 거부·정지 설명 (없으면 None)."""
@@ -186,7 +222,8 @@ class Arm:
             return None
 
         def arrived():
-            return verdict() is not None or joint_gap(target, self.q) < tol
+            return verdict() is not None or move_finished(joint_gap(target, self.q), tol,
+                                                          time.monotonic() - t0, dur, gate_busy())
 
         spin_until(self.node, arrived, dur + 5.0)
         refused = verdict()
@@ -269,7 +306,11 @@ def cmd_capture(args):
         print(f'{args.info_topic} 가 안 옴: 카메라(camera:=true) 가 떠 있는지 확인', file=sys.stderr)
         return 2
     hfov = camera_hfov(cam.info)
-    with_depth = bool(node.get_publishers_info_by_topic(args.depth_topic))
+    # 노드를 막 띄우면 토픽 발행자 목록이 다 안 보인다 (Wi-Fi 탐색). 한 번만 보고 '깊이 없음' 으로 정해
+    # 두 번째 자리를 깊이 없이 찍은 일이 있었다 (2026-12-05) → 몇 초 기다린다. 컬러 QoS 맞추기에도 필요
+    topics = [args.color_topic, args.depth_topic]
+    spin_until(node, lambda: not missing_topics(node, topics), DISCOVERY_WAIT)
+    with_depth = args.depth_topic not in missing_topics(node, topics)
     if not with_depth:
         print(f'{args.depth_topic} 발행자 없음 → 깊이 없이 (물품 위치는 바닥 교점으로만)')
     if args.angles:

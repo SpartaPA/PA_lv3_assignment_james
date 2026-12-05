@@ -409,3 +409,20 @@ def test_analyze_merges_two_views(tmp_path):
     assert [v['view'] for v in summary['views']] == ['start', 'view2']
     assert (summary['pose']['x'], summary['pose']['y']) == pytest.approx(view2[:2])
     assert {b['shot'] for b in summary['bin_sightings']} == {'shot0', 'view2/shot0'}
+
+
+def test_move_waits_for_trajectory_time_and_gate():
+    # 2026-12-05 실물: 가까운 목표는 궤적 시간 전에 tol 안에 들어와, 바로 보낸 다음 명령을 Gate 가 거부했다
+    assert not ov.move_finished(0.01, 0.04, elapsed=0.6, dur=1.5, gate_busy=None)    # 시간 전
+    assert not ov.move_finished(0.10, 0.04, elapsed=3.0, dur=1.5, gate_busy=False)   # 아직 멂
+    assert not ov.move_finished(0.01, 0.04, elapsed=1.6, dur=1.5, gate_busy=True)    # Gate 아직 실행 중
+    assert ov.move_finished(0.01, 0.04, elapsed=1.6, dur=1.5, gate_busy=False)       # Gate 끝남
+    assert not ov.move_finished(0.01, 0.04, elapsed=1.7, dur=1.5, gate_busy=None)    # 상태 없음 → 0.5 s 더
+    assert ov.move_finished(0.01, 0.04, elapsed=2.0, dur=1.5, gate_busy=None)
+
+
+def test_missing_topics_lists_topics_without_publishers():
+    class FakeNode:
+        def get_publishers_info_by_topic(self, topic):
+            return ['pub'] if topic == '/color' else []
+    assert ov.missing_topics(FakeNode(), ['/color', '/depth']) == ['/depth']
