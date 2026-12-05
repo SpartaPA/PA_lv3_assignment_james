@@ -63,7 +63,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_recompute PRIVATE
       TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../../models/robot/recycle_bot.urdf"
       ADAPTER_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/vla_adapter.yaml"
-      GATE_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../../recycle_safety_gate/config/safety_gate.yaml")
+      GATE_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../../safety/recycle_safety_gate/config/safety_gate.yaml")
   endif()
 
   # 노드 수준: 실제 vla_adapter + 실제 safety_gate (스트림 꺼짐) + 가짜 컨트롤러 (ROS_DOMAIN_ID 격리)

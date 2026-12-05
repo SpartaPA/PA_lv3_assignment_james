@@ -24,7 +24,7 @@
 
 ### 1-1. 미션 4 패키지 (`ros2/`)
 
-폴더 이름 = 설계 Task (SEARCH · DRIVE · PICK · PLACE · FAIL · RETRY). 패키지는 역할별 묶음 폴더 (`common/ mission/ perception/ control/`) 아래에 있다
+폴더 이름 = 설계 Task (SEARCH · DRIVE · PICK · PLACE · FAIL · RETRY). 패키지는 역할별 묶음 폴더 (`common/ mission/ perception/ control/ safety/ platform/`) 아래에 있다
 (패키지 이름·`ros2 run`·`ros2 launch` 명령은 그대로). 전체 지도는 [ros2/README.md](../ros2/README.md).
 
 ```
@@ -51,6 +51,9 @@ ros2/
 │   └── src/safety/                  goal 받기 전 E-stop·lease·팔–바퀴 인터록 검사 (모든 서버 공통)
 └── common/recycle_mission_core/     라이브러리 (노드 없음) — 세 Master 공통
     └── src/{logic,params,select,record}/   상태기계 순수 로직·파라미터·VLM 대상 선택 규칙·회차 기록
+
+(그 밖: control/recycle_navigation · control/recycle_manipulation · control/recycle_vla · safety/recycle_safety_gate ·
+ platform/{recycle_bringup, recycle_description, recycle_hardware, third_party/, firmware/opencr_fw} — ros2/README.md)
 ```
 
 | 설계 Task | mission_master (지시) | 하위 Master (실행) |

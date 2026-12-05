@@ -58,7 +58,7 @@ sys.path.insert(0, HERE)
 import judge  # noqa: E402
 
 DEFAULT_CONFIG = os.path.join(HERE, 'nav_obstacle.yaml')
-RECORD_QOS = os.path.join(ROOT, 'ros2', 'recycle_bringup', 'config', 'record_qos.yaml')
+RECORD_QOS = os.path.join(ROOT, 'ros2', 'platform', 'recycle_bringup', 'config', 'record_qos.yaml')
 EVENT_TOPIC = '/nav_test/event'
 CANCEL_ALL = 'ros2 service call /navigate_to_pose/_action/cancel_goal action_msgs/srv/CancelGoal "{}"'
 

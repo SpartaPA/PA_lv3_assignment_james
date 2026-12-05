@@ -42,8 +42,8 @@ BIN_APPROACH_SIDE = 0.10
 
 
 def speed_lines():
-    """주행 속도: ros2/recycle_bringup/config/drive_speed.yaml (Gate·Nav2 와 같은 파일) → control_master 파라미터."""
-    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ros2', 'recycle_bringup')
+    """주행 속도: ros2/platform/recycle_bringup/config/drive_speed.yaml (Gate·Nav2 와 같은 파일) → control_master 파라미터."""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ros2', 'platform', 'recycle_bringup')
     sys.path.insert(0, os.path.join(root, 'launch'))
     import drive_speed
     s = drive_speed.load(os.path.join(root, 'config', 'drive_speed.yaml'))

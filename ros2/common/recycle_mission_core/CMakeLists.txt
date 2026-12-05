@@ -58,7 +58,7 @@ if(BUILD_TESTING)
   target_link_libraries(test_vla_approach recycle_mission_core)
   target_compile_definitions(test_vla_approach PRIVATE
     TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../../models/robot/recycle_bot.urdf"
-    MANIPULATION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../../recycle_bringup/config/manipulation.yaml")
+    MANIPULATION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../../platform/recycle_bringup/config/manipulation.yaml")
 endif()
 
 ament_package()

@@ -37,7 +37,7 @@ def test_shipped_config_refuses_until_filled():
     errs, _ = rn.validate(raw_cfg(), 'practice')
     assert any('start_pose' in e for e in errs) and any('goal_pose' in e for e in errs)
     assert any('obstacle.center' in e for e in errs)
-    # 실물 SLAM 지도는 저장소에 있음 (ros2/recycle_navigation/config/real/map, 2026-12-02) → 지도 오류는 없어야 함
+    # 실물 SLAM 지도는 저장소에 있음 (ros2/control/recycle_navigation/config/real/map, 2026-12-02) → 지도 오류는 없어야 함
     assert not any('SLAM' in e for e in errs)
 
 

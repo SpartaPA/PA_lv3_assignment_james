@@ -125,13 +125,13 @@ VLM 판단 3회:
 | `p3_pick_item1~3` | 팔 단독 시험: 그 물품을 집는 자세(받침대 옆)에서 시작 |
 
 좌표·치수는 에셋 `tools/build_usd.py` 를 직접 읽는다 (`sim/p3_assets.py`). 에셋이 바뀌면 `python3 sim/make_map.py` 로
-지도(`ros2/recycle_bringup/maps/project3.*`)와 탐지 영역(`config/project3_arena.yaml`)을 다시 만든다.
+지도(`ros2/platform/recycle_bringup/maps/project3.*`)와 탐지 영역(`config/project3_arena.yaml`)을 다시 만든다.
 새 회차: 에셋 폴더에서 `python tools/draw_round.py --seed N` → 시나리오 JSON 의 `round` 를 바꾼다.
 
 ## 시나리오 바꾸기
 
 `sim/scenarios/<이름>.json` 을 복사해 고칩니다 (물체 위치, 수거함 위치·로봇 방향). 물체 모양·색은 `sim/objects.json`.
-색을 바꾸면 `ros2/recycle_perception/config/perception.yaml` 의 `sim_color_detector.color_ranges` 도 맞춥니다.
+색을 바꾸면 `ros2/perception/recycle_perception/config/perception.yaml` 의 `sim_color_detector.color_ranges` 도 맞춥니다.
 
 ## 시뮬레이션에서만 하는 보정 (실물과 다른 점)
 

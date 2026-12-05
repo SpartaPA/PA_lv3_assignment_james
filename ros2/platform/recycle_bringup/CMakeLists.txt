@@ -9,7 +9,7 @@ install(PROGRAMS scripts/image_throttle.py scripts/teleop DESTINATION lib/${PROJ
 file(GLOB _opencr_port /dev/serial/by-id/*OpenCR*)
 if(_opencr_port)
   add_custom_target(dxl_standard_check ALL
-    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/dxl/dxl_check.py check --warn
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../../../tools/dxl/dxl_check.py check --warn
     VERBATIM)
 endif()
 ament_package()
