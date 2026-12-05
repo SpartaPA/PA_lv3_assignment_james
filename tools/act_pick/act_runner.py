@@ -129,7 +129,8 @@ def main():
     # 로봇마다 관절 영점이 다르다 (혼 조립 각도). 이 값을 /joint_states 에 더해 학습 로봇 기준 값으로 바꾸고,
     # 보낼 궤적에서는 빼서 이 로봇 값으로 되돌린다. 값 = 학습 로봇 ㄱ자 값 - 이 로봇 ㄱ자 값.
     # 예) pa05 (2026-12-04): 0.824,-0.838,-0.731,-0.006 / 학습 로봇(papimon) 자신: 0,0,0,0
-    # 그리퍼 방향도 로봇마다 다르다. 학습 로봇은 닫을수록 값이 커지고(+1), 팀 로봇(pa05)은 작아진다(-1)
+    # 그리퍼 방향: 학습 로봇은 닫을수록 값이 커진다(+1). pa05 도 같다 (2026-12-05 실측: -0.014 명령 → 끝까지 열림).
+    # 처음에 pa05 를 -1 로 적었던 것은 틀림. 닫을수록 값이 작아지는 로봇에만 -1 을 준다
     ap.add_argument("--gripper-dir", type=int, choices=[1, -1], default=1,
                     help="+1: closing increases the gripper value (training robot), -1: closing decreases it")
     ap.add_argument("--gripper-limits", default="",
