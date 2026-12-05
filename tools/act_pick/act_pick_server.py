@@ -154,7 +154,9 @@ class ActPickServer(Node):
                                  qos_profile_sensor_data, callback_group=cb)
         self.create_subscription(CameraInfo, "/camera/color/camera_info", self.on_info, qos_profile_sensor_data,
                                  callback_group=cb)
-        self.create_subscription(Odometry, "/odom", self.on_odom, 10, callback_group=cb)
+        # /odom 은 센서 QoS (best_effort) 로: reliable 로 받으면 Wi-Fi 손실 때 Pi 의 /odom 전송이 막혀
+        # 미션(control_master)이 "/odom 없음" 으로 시작 거부 (12-05 실물: 이 노드를 끄자 바로 들어옴)
+        self.create_subscription(Odometry, "/odom", self.on_odom, qos_profile_sensor_data, callback_group=cb)
         self.create_subscription(SafetyEvent, "/safety/events", self.on_event, 50, callback_group=cb)
         self.arm_pub = self.create_publisher(JointTrajectory, "/arm_controller/joint_trajectory", 10)
         self.grip_pub = self.create_publisher(JointTrajectory, "/gripper_controller/joint_trajectory", 10)

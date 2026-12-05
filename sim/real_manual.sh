@@ -125,7 +125,7 @@ ARM_UP="ros2 node list 2>/dev/null | grep -q '/arm_task_server\$'"
 OBJ_UP="ros2 topic list 2>/dev/null | grep -q '^/recycle/objects\$'"
 
 T_PI=$(tab pi "" "" "" \
-  "ssh -t $PI_SSH 'source $PI_REPO/install/setup.bash && export ROS_DOMAIN_ID=$REAL_DOMAIN_ID ROS_STATIC_PEERS=$LAPTOP_IP && echo \$\$ > ~/.cache/lv3_real_manual_bringup.pid && exec ros2 launch recycle_bringup robot.launch.py scan_yaw:=1.5708 gripper_reversed:=true safety_params:=\$HOME/recycle_cfg/safety_gate_nocollision.yaml manual_grasp:=true'")
+  "ssh -t $PI_SSH 'source $PI_REPO/install/setup.bash && export ROS_DOMAIN_ID=$REAL_DOMAIN_ID ROS_STATIC_PEERS=$LAPTOP_IP && echo \$\$ > ~/.cache/lv3_real_manual_bringup.pid && exec ros2 launch recycle_bringup robot.launch.py scan_yaw:=1.5708 gripper_reversed:=true safety_params:=\$HOME/recycle_cfg/safety_gate_nocollision.yaml manual_grasp:=true camera_profile:=640,480,6'")
 T_NAV=$(tab nav2 "$ENV_R" "Pi 라이다 (/scan)" "$SCAN_UP" \
   "ros2 launch recycle_navigation navigation.launch.py robot_ip:=$PI_IP robot_domain:=$REAL_DOMAIN_ID auto_localize:=false mission_bridge:=true")
 # RViz: Nav2 도메인, 노트북 안에서만. NVIDIA 드라이버와 라이브러리 버전이 다르면(재부팅 전) GL 이 안 돼 CPU 로 그린다
@@ -139,10 +139,12 @@ T_DET=$(tab detect "$ENV_R && source $ACT_ENV" "전체 스캔 끝 (sim/real_manu
 T_MIS=$(tab mission "$ENV_R" "전체 스캔 끝 + 팔 작업 서버 + 탐지 (/recycle/objects)" "$SCANNED && $ARM_UP && $OBJ_UP" \
   "ros2 launch recycle_mission mission.launch.py tf_topic:=/tf_mission params_file:=$MISSION_YAML")
 T_HAND=$(tab handover "$ENV_R" "" "" "python3 tools/manual_grasp/handover.py")
-# 기록: 미션이 뜨면 bag 시작 (~/recycle_bags/recycle_<시각>). 압축 컬러 5 Hz·로그·미션/Master 액션·TF·스캔·팔 명령.
+# 기록: 미션이 뜨면 bag 시작 (~/recycle_bags/recycle_<시각>). 로그·탐지 결과·미션/Master 액션·TF·스캔·팔 명령.
+# 영상은 뺀다: 노트북 구독자마다 Wi-Fi 로 따로 받아 /odom 이 막힘 (12-05 실물: 카메라 15 fps 를 탐지기가 받는 동안
+# 노트북에 /odom·/joint_states 가 안 와 미션이 "/odom 없음" 으로 시작 거부). 카메라도 6 fps 로 낮춤 (탐지는 ≈1 장/s)
 # 끝은 sim/real_manual.sh down (Ctrl+C 와 같은 신호라 bag 이 정상으로 닫힘). BAG=0 이면 안 띄움
 T_BAG=$(tab bag "$ENV_R" "전체 스캔 끝 + 팔 작업 서버" "$SCANNED && $ARM_UP" \
-  "ros2 launch recycle_bringup record.launch.py")
+  "ros2 launch recycle_bringup record.launch.py images:=false")
 cat > "$STATE/cmd.sh" <<EOF
 cd $REPO
 $ENV_R
