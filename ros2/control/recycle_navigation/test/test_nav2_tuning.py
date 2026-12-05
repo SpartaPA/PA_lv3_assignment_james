@@ -46,3 +46,29 @@ def test_accel_reaches_controller_and_smoother():
 def test_accel_none_keeps_yaml():
     params = tuned(speed=0.26, turn=1.82, clearance_weight=1.0, allow_unknown=False)
     assert params['controller_server']['ros__parameters']['FollowPath']['ax_max'] == 3.0
+
+
+def test_turn_accel_reaches_controller_smoother_and_spin():
+    # Safety Gate 가 2.0 rad/s² 에서 자르므로 MPPI·smoother·spin 모두 같은 회전 가속으로 계획해야 한다
+    params = tuned(speed=0.22, turn=1.0, clearance_weight=8.0, allow_unknown=False,
+                   accel=1.5, turn_accel=1.0)
+    assert params['controller_server']['ros__parameters']['FollowPath']['az_max'] == 1.0
+    smoother = params['velocity_smoother']['ros__parameters']
+    assert smoother['max_accel'] == [1.5, 0.0, 1.0]
+    assert smoother['max_decel'] == [-1.5, 0.0, -1.0]
+    assert params['behavior_server']['ros__parameters']['rotational_acc_lim'] == 1.0
+
+
+def test_model_delay_reaches_mppi():
+    params = tuned(speed=0.22, turn=1.0, clearance_weight=8.0, allow_unknown=False,
+                   model_delay=0.1)
+    mppi = params['controller_server']['ros__parameters']['FollowPath']
+    assert (mppi['model_delay_vx'], mppi['model_delay_wz']) == (0.1, 0.1)
+    assert mppi['model_delay_vy'] == 0.0   # 차동구동이라 옆 방향은 그대로
+
+
+def test_turn_accel_and_delay_none_keep_yaml():
+    params = tuned(speed=0.22, turn=1.0, clearance_weight=8.0, allow_unknown=False)
+    mppi = params['controller_server']['ros__parameters']['FollowPath']
+    assert (mppi['az_max'], mppi['model_delay_vx']) == (3.5, 0.0)
+    assert params['behavior_server']['ros__parameters']['rotational_acc_lim'] == 3.2
