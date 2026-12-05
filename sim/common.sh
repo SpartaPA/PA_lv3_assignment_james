@@ -45,6 +45,29 @@ else
 fi
 ENV_ROS="export ROS_DOMAIN_ID=$SIM_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST P3_ASSETS=$ROS_ASSETS; \
 source $ROS_WS/install/setup.bash"
+# 실물 로봇 (sim/say_real.sh 가 REAL_ROBOT=1 로 부름): 시뮬레이션 도메인·LOCALHOST 대신 로봇 도메인으로.
+#   sim/sim.local.env 에 개인 값: REAL_DOMAIN_ID (필수, 로봇 bringup 과 같게 — 남의 로봇에 명령하지 않도록 기본값 없음),
+#   REAL_HOST (예: pa05.local, Wi-Fi 에서 자동 탐색이 잘 안 돼 ROS_STATIC_PEERS 로 줌), REAL_WS (기본 저장소 루트)
+if [ "${REAL_ROBOT:-0}" = 1 ]; then
+  [ -n "${REAL_DOMAIN_ID:-}" ] \
+    || { echo "실물 모드: sim/sim.local.env 에 REAL_DOMAIN_ID=<로봇 도메인> 을 적으세요" >&2; return 2 2>/dev/null || exit 2; }
+  if [ -z "${REAL_PEERS:-}" ] && [ -n "${REAL_HOST:-}" ]; then
+    REAL_PEERS="$(getent hosts "$REAL_HOST" | awk '{print $1; exit}')"
+    [ -n "$REAL_PEERS" ] || echo "($REAL_HOST 주소를 못 찾음 — 자동 탐색만 씀)" >&2
+  fi
+  SIM_MODE=native
+  export REAL_FLIP="${REAL_FLIP:-0}"   # say.py 가 장소를 지도 좌표로 바꿀 때 씀 (sim/say_real.sh)
+  ENV_ROS="export ROS_DOMAIN_ID=$REAL_DOMAIN_ID${REAL_PEERS:+ ROS_STATIC_PEERS=$REAL_PEERS}; \
+source ${REAL_WS:-$REPO_ROOT}/install/setup.bash"
+  # Nav2 를 Wi-Fi 중계로 띄우면 (recycle_navigation navigation.launch.py robot_ip:=…) Nav2 는 노트북 안
+  # local_domain(31) 에 있다 → 이동 목표(/navigate_to_pose)만 그 도메인·같은 DDS 설정으로 보낸다
+  if [ -n "${REAL_NAV_DOMAIN:-}" ]; then
+    NAV_ENV_ROS="source ${REAL_WS:-$REPO_ROOT}/install/setup.bash; export ROS_DOMAIN_ID=$REAL_NAV_DOMAIN \
+ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_STATIC_PEERS= \
+FASTDDS_DEFAULT_PROFILES_FILE=\$(ros2 pkg prefix recycle_navigation)/share/recycle_navigation/config/fastdds_slam.xml"
+    export NAV_ENV_ROS
+  fi
+fi
 
 # ROS 환경에서 명령 실행 (끝날 때까지 기다림)
 ros_sh() {
