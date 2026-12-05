@@ -13,7 +13,8 @@ ROS 2 Lyrical (LV3_WS 워크스페이스)
   recycle_bringup robot.launch.py mode:=isaac   컨트롤러 + Safety Gate + 팔 작업
   recycle_bringup navigation.launch.py          Nav2 + 발제 지도
   recycle_perception                            물체 위치·종류 + VLM 확인
-  recycle_mission                               미션
+  recycle_mission                               미션 (mission_master · mission.launch.py · mission.yaml)
+    recycle_perception_master · recycle_control_master · recycle_mission_core   하위 Master 2개 · 공통 라이브러리
 ```
 
 모두 `ROS_DOMAIN_ID=99`, `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` 로 이 PC 안에서만 통신합니다 (같은 공유기의 팀원과 섞이지 않음).
@@ -59,7 +60,7 @@ VLM 없이 해석만 시험: `sim/say.sh --dry-run "페트병 수거해줘"` (Ol
 
 ### 미션에서 VLA 접근
 
-PICK 직전에 미션이 VLA 접근 창을 열게 하려면 (docs/mission_spec_v1.md §8-1):
+팔 PICK 직전 (`Pick/MOVE_ARM_TO_PREGRASP`) 에 미션이 VLA 접근 창을 열게 하려면 (docs/mission_spec_v1.md §8-1):
 
 ```bash
 VLA_APPROACH=1 sim/console.sh    # 1) 연습 회차도 VLA 접근 (평가 회차는 VLA_APPROACH 없이도 항상 VLA)
@@ -67,8 +68,8 @@ sim/vla.sh --serve               # 2) 다른 터미널, "준비됨" 이 뜬 뒤.
 # 3) 명령 창에서 지시 (예: 종이팩 수거해줘). 결과: sim/runs/<시각>/<회차>/mission.jsonl 의 "vla_approach" 줄, 같은 폴더 vla.jsonl
 ```
 
-- 연습 회차에서 VLA 가 실패해도 계산 접근으로 이어 보려면 `ros2 param set /mission_manager vla_fallback_in_practice true`
-  (개입 `vla_fallback` 으로 기록 → 자율 성공 아님). 평가 회차(`:평가`)는 대신하지 않고 사이클 실패 (`APPROACH_VLA`).
+- 연습 회차에서 VLA 가 실패해도 계산 접근으로 이어 보려면 `ros2 param set /control_master vla_fallback_in_practice true`
+  (개입 `vla_fallback` 으로 기록 → 자율 성공 아님). 평가 회차(`:평가`)는 대신하지 않고 사이클 실패 (`Pick/MOVE_ARM_TO_PREGRASP`).
 - 평가 회차(`:평가`)는 `VLA_APPROACH` 와 상관없이 VLA 접근을 쓴다. `sim/vla.sh --serve` 가 떠 있지 않으면 회차 시작이 거부된다.
 - 창이 닫히면 팔이 멈춘 것을 확인한 뒤(Gate `arm_busy`·관절 속도) 다음 팔 명령을 보낸다. timeout 이면 팔을 관측 자세로 되돌린 뒤 한 번 더.
 - GPU 8 GB: vla.sh 가 Ollama 모델을 내리지만 VLM 질문(명령 해석·대상 확인) 때 다시 올라와 VLA 와 겹칠 수 있다 (시험 안 해 봄).
@@ -124,13 +125,13 @@ VLM 판단 3회:
 | `p3_pick_item1~3` | 팔 단독 시험: 그 물품을 집는 자세(받침대 옆)에서 시작 |
 
 좌표·치수는 에셋 `tools/build_usd.py` 를 직접 읽는다 (`sim/p3_assets.py`). 에셋이 바뀌면 `python3 sim/make_map.py` 로
-지도(`ros2/recycle_bringup/maps/project3.*`)와 탐지 영역(`config/project3_arena.yaml`)을 다시 만든다.
+지도(`ros2/platform/recycle_bringup/maps/project3.*`)와 탐지 영역(`config/project3_arena.yaml`)을 다시 만든다.
 새 회차: 에셋 폴더에서 `python tools/draw_round.py --seed N` → 시나리오 JSON 의 `round` 를 바꾼다.
 
 ## 시나리오 바꾸기
 
 `sim/scenarios/<이름>.json` 을 복사해 고칩니다 (물체 위치, 수거함 위치·로봇 방향). 물체 모양·색은 `sim/objects.json`.
-색을 바꾸면 `ros2/recycle_perception/config/perception.yaml` 의 `sim_color_detector.color_ranges` 도 맞춥니다.
+색을 바꾸면 `ros2/perception/recycle_perception/config/perception.yaml` 의 `sim_color_detector.color_ranges` 도 맞춥니다.
 
 ## 시뮬레이션에서만 하는 보정 (실물과 다른 점)
 

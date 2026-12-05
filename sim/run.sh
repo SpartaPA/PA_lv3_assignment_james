@@ -255,7 +255,7 @@ else
   log "Isaac 컨테이너에 장면 파일 복사"
   # (작성자 docker 모드, 미검증) 메시 경로를 Isaac 컨테이너 쪽 복사본으로
   docker exec "$ROSC" sed -i "s#[^\"]*/recycle_description/#$ISAAC_WORK/robot/recycle_description/#g" "$ROS_WORK/robot_isaac.urdf"
-  tar -C "$ROOT/ros2" -c recycle_description | isaac_untar robot
+  tar -C "$ROOT/ros2/platform" -c recycle_description | isaac_untar robot
   tar -C "$ROOT" -c sim/isaac_bridge sim/recycle_scene.py sim/p3_assets.py sim/objects.json sim/scenarios | isaac_untar .
   if grep -q '"world": *"project3"' "$SCENARIO_FILE"; then  # 발제 에셋 (USD·텍스처) 복사
     [ -d "$P3_ASSETS/usd" ] || die "발제 에셋 없음: $P3_ASSETS (sim/sim.env 의 P3_ASSETS)"
@@ -405,14 +405,25 @@ ros_bg perception "ros2 launch recycle_perception perception.launch.py use_sim_t
 # 실제 위치 기록 (차체·AMCL·물품, TRUTH_HZ — 기본 1 Hz) → truth.jsonl. summarize.py 가 AMCL 오차·물품이 움직인 시각을 뽑는다
 ros_bg truth "python3 $ROS_WORK/truth_log.py $ROS_WORK/truth.jsonl --hz ${TRUTH_HZ:-1}"
 [ "$RECORD" = 1 ] && ros_bg record "ros2 launch recycle_bringup record.launch.py output:=$ROS_WORK/bag images:=false depth:=false"
-ros_bg mission "ros2 run recycle_mission mission_manager --ros-args \
+# 3 Master: control_master (주행·팔·VLA action 서버, 미션 쪽 /cmd_vel (+ control 이 보낸 Nav2 goal 의 collision_monitor 출력)·/safety/heartbeat 유일 발행자) 와 perception_master
+# (관측·대상 선택·확인 action 서버) 를 mission_master 보다 먼저. 같은 파라미터 파일 (노드 이름 구역).
+# 패키지: control_master = recycle_control_master, perception_master = recycle_perception_master, mission_master·mission.yaml = recycle_mission.
+# mission_master 는 시작 검사에서 두 Master 의 서버·상태 (/control/status, vlm_select.* 설정) 를 기다린다
+ros_bg control_master "ros2 run recycle_control_master control_master --ros-args \
   --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
-  --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true -p log_dir:=$ROS_WORK \
+  --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true \
   -p use_vla_approach:=$([ "${VLA_APPROACH:-0}" = 1 ] && echo true || echo false)"
+ros_bg perception_master "ros2 run recycle_perception_master perception_master --ros-args \
+  --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
+  --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true"
+ros_bg mission "ros2 run recycle_mission mission_master --ros-args \
+  --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
+  --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true -p log_dir:=$ROS_WORK"
 
 for _ in $(seq 1 90); do
   ros_has '검사 통과|검사를 건너뜀' mission.log && break
-  ros_has 'CONFIG_ERROR' mission.log && die "미션 설정 오류 (mission.log)"
+  ros_has '파라미터 오류' mission.log && die "미션 설정 오류 (mission.log)"
+  ros_has '파라미터 오류' control_master.log && die "control_master 설정 오류 (control_master.log)"
   sleep 2
 done
 ros_has '검사 통과|검사를 건너뜀' mission.log || die "미션 노드가 준비되지 않음 (robot.log, mission.log)"
@@ -432,10 +443,10 @@ while :; do
   lines="$(ros_cat mission.log | grep -E ' → |VLM 판단' || true)"
   total=$(printf '%s\n' "$lines" | grep -c . || true)
   if [ "$total" -gt "$seen" ]; then
-    printf '%s\n' "$lines" | tail -n +"$((seen + 1))" | sed -E 's/^\[[A-Z]+\] \[[0-9.]+\] \[mission_manager\]: /  /' | tee -a "$RUN/run.log"
+    printf '%s\n' "$lines" | tail -n +"$((seen + 1))" | sed -E 's/^\[[A-Z]+\] \[[0-9.]+\] \[mission_master\]: /  /' | tee -a "$RUN/run.log"
     seen=$total
   fi
-  printf '%s\n' "$lines" | grep -qE '→ (DONE|IDLE)' && break
+  printf '%s\n' "$lines" | grep -qE '→ (COMPLETE|ERROR|IDLE)' && break  # 미션 3계층: 회차 끝 (보류 포함·복구 실패·VLM 불일치 정지)
   [ $(( $(date +%s) - start )) -gt "$TIMEOUT" ] && { log "시간 초과"; break; }
   sleep 5
 done

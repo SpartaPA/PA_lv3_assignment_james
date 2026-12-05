@@ -70,7 +70,7 @@
 |---|---|---|---|---|
 | 0 | START | 최초 지시 입력 = **사이클 타임 시작 t0** | 지시 해석 성공 | 해석 실패 → 중단 |
 | 1 | OBSERVE | 관측 자세(팔 고정 자세)로 작업 구역 촬영. 시작 구역에서 안 보이면 고정 관측 지점으로 이동 [TBD — 맵 추첨 후 둘 중 선택] | 영상 확보 | 영상 없음 → 재관측 1회 |
-| 2 | VLM_SELECT | 반사 필터(아크릴 벽) → 번호 상자 영상(set-of-mark) + 지시 → VLM 최초 판단 `select` / `ambiguous` / `absent` / `unmarked` | `select` | **모호·부재·VLM 오류·필터 충돌 → HOLD: 이동·팔 명령을 보내지 않고 멈춰 새 지시 또는 정지를 기다림. 회차 결과 `hold` (중단 아님). 예외는 9절 부재 처리 한 가지 (`test_type: full` + stations 에서만 다른 받침대 관측)** |
+| 2 | VLM_SELECT | 반사 필터(아크릴 벽) → 번호 상자 영상(set-of-mark) + 지시 → VLM 최초 판단 `select` / `ambiguous` / `absent` / `unmarked` | `select` | **모호·부재·VLM 오류·필터 충돌 → HOLD: 이동·팔 명령을 보내지 않고 멈춰 새 지시 또는 정지를 기다림. 회차 결과 `hold` (중단 아님)** |
 | 3 | LOCATE_3D | 선택 영역 깊이 → 카메라 3D 점 → 촬영 시각 TF 로 map 위치 | 유효 깊이 점 | 무효 → 재관측 1회 |
 | 4 | NAV_TO_OBJECT | 물품 위치로 계산한 접근 자리로 Nav2 이동 | Nav2 성공 + 접근 자리 거리 ≤ [제안 0.05 m] | 실패 → 목표 재전송 1회 |
 | 5 | REOBSERVE | 도착 후 근거리 재관측(같은 물품인지 위치 대조) | 위치 차 ≤ [TBD] | 대상 놓침 → 실패 |
@@ -80,6 +80,32 @@
 | 9 | PLACE | 기존 제어로 수거함 위에서 놓기 | 그리퍼 열림 | — |
 | 10 | VERIFY | 새 관측으로 수거함 안 물품 · 그리퍼 분리 확인 | 판정 완료 | 관측 불가 → 미확인 |
 | 11 | DONE | 판정 기록 = **사이클 타임 종료** | — | — |
+
+### 7-1. 구현 대응 (mission_master 3계층, 주행·팔·VLA 는 control_master, docs/architecture.md "미션 상태기계")
+
+위 단계는 명세의 공정 순서다. 구현은 상위 Mission (IDLE·RUN·COMPLETE·ERROR) → 중위 Task → 하위 Action 으로 나뉘고,
+회차 기록의 실패 단계 `fail_stage` 는 `"Task/ACTION"` 이다. 따로 확인 상태는 없고 각 Task 의 마지막 Action 이 결과를 검사한다.
+어느 Task 든 실패하면 `Fail` (재시도 횟수 + 원인별 재시도 정책으로 다시 할 Task 결정, 12절 표) → `Retry` (팔 안전 자세 →
+다시 할 Task: `Search` · 같은 물체 `Pick` · `Place` 한 번 더), Retry 실패 · 복구하지 않을 원인이면 Mission `ERROR`.
+Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_architecture.md` 4절·13절) 를 따른다.
+
+| 명세 단계 · 옛 상태 이름 | 구현 Task / Action |
+|---|---|
+| 0 START | Mission `IDLE` → `RUN` (지시 수락). 시작 처리 안에서 수거함 위치 준비 (Task 아님. 지금은 yaml 수거함 위치, 수거함 탐지는 다음 단계) |
+| 1 OBSERVE · 옛 `SEARCH` | `Search` / `DETECT_ITEMS` → `ESTIMATE_POSE` |
+| 2 VLM_SELECT | `Search` / `SELECT_TARGET` (보류 → Mission `COMPLETE`, 결과 `hold`) |
+| 3 LOCATE_3D | `Search` / `ESTIMATE_POSE` (탐지기 3D 위치·관측 묶음) |
+| 4 NAV_TO_OBJECT · 옛 `STANDOFF` | `Drive(OBJECT)` / `SET_DRIVE_GOAL` → `PLAN_PATH` → `PATH_CHECK` → `FOLLOW_PATH` → `ARRIVE_CHECK` |
+| 5 REOBSERVE | `Pick` / `CONFIRM_TARGET` (재관측 + VLM 종류 확인) |
+| 옛 `FINAL_MOVE` | `Pick` / `ALIGN_BASE` |
+| 6 VLA_APPROACH · 옛 `APPROACH_VLA` | `Pick` / `MOVE_ARM_TO_PREGRASP` |
+| 7 PICK | `Pick` / `APPROACH_OBJECT` → `CLOSE_GRIPPER` → `LIFT_OBJECT` → `CHECK_GRASP_SUCCESS` (팔 PICK 하나, feedback 으로 표시) |
+| 8 NAV_TO_BIN · 옛 `TO_BIN` | `Drive(BIN)` (같은 Task, 목표만 BIN. 전방 장애물·운반 중 낙하 감시는 `FOLLOW_PATH` 중 상시) |
+| 9 PLACE | `Place` / `MOVE_ARM_TO_PLACE_POSE` → `OPEN_GRIPPER` → `RETRACT_ARM` → `CHECK_RELEASE_SUCCESS` |
+| 10 VERIFY | `Place` / `CONFIRM_IN_BIN` |
+| 11 DONE | Mission `COMPLETE` (success · no_target · cycle_limit) |
+| 옛 `RECOVER` | `Fail` / `CLASSIFY_FAILURE` (재시도 정책) → `Retry` / `SAFE_ARM` → `SELECT_RETRY` → 다시 할 Task |
+| 옛 `CONFIG_ERROR` | Mission `ERROR` (설정 오류, 다시 시작 불가) |
 
 ## 8. VLA 담당 동작과 허용 범위
 
@@ -106,22 +132,22 @@
 실물 스트림 실행은 Gate `stream.allow_hardware` 를 사람이 명시적으로 켜야 한다 — 켜는 회차와 사람을 기록 [TBD: 안전 검토자 승인 절차].
 `clip`(잘라서 보냄)은 평가 회차에서 허용할지 **[TBD]** — 허용하지 않으면 clip 대상도 거부로 처리.
 
-### 8-1. 미션 연결 (구현: `recycle_mission/src/vla_approach.cpp`)
+### 8-1. 미션 연결 (구현: `recycle_control_master/src/pick/vla_approach.cpp`)
 
 1. **켜는 조건**: 평가 회차(`run_kind: eval`)는 **항상** VLA 접근을 쓴다 (`use_vla_approach` 무시). `/vla/enable` 서비스나
    pre-grasp 계산 준비(robot_description·arm_task_server 파라미터)가 없으면 평가 회차 시작을 거부한다.
    연습 회차는 `use_vla_approach` (기본 `false`) 를 따르고, 켰는데 `/vla/enable` 이 없으면 시작 때 경고만 한다.
-2. **목표**: PICK 단계에 들어가면 `mission_manager` 가 PICK 목표(물품 중심, odom)를 최신 TF 로 `base_footprint` 로 바꾸고
+2. **목표**: `Pick/MOVE_ARM_TO_PREGRASP` 에 들어가면 `control_master` (Pick goal) 가 PICK 목표(물품 중심, odom)를 최신 TF 로 `base_footprint` 로 바꾸고
    (TF 가 `tf_max_age_s` 0.5 s 보다 오래면 `target_error`), arm_task_server 와 **같은 함수**(`ArmPlanner::grasp_point` → `pregrasp_point`)로
    pre-grasp 손끝 목표를 구한다. 계산 값(`pregrasp_offset`·관절 여유·충돌 근사·`base_frame`)은 회차마다 `/arm_task_server`
    파라미터(= `manipulation.yaml`)를 다시 읽고, 읽은 값을 기록 줄 `arm_params` 에 남긴다.
 3. **창**: `/vla/enable` (role `approach`, 지시 `pick_and_place`, 목표, `pos_tolerance_m` 0.015, `timeout_s` 20,
-   창 run_id `<회차>-c<사이클>-a<시도>`)로 열고 `/vla/result` 를 기다린다. 단계 기록 이름은 `APPROACH_VLA`.
+   창 run_id `<회차>-c<사이클>-a<시도>`)로 열고 `/vla/result` 를 기다린다. 실패 단계 이름은 `Pick/MOVE_ARM_TO_PREGRASP`.
    - 열기 응답이 `enable_response_timeout_s` 안에 없으면 닫기(`enable=false`)를 보내고, 늦게 성공 응답이 와도 다시 닫는다.
    - 결과·응답의 run_id 가 이 창과 다르면 `no_result` (사유에 두 run_id) 로 처리하고 닫는다.
-4. **멈춤 확인**: 창이 닫힌 뒤(결과가 무엇이든) 다음 팔 명령(PICK·재시도 전 HOME·RECOVER 의 HOME) 전에
+4. **멈춤 확인**: 창이 닫힌 뒤(결과가 무엇이든) 다음 팔 명령(PICK·재시도 전 HOME·Retry 의 HOME) 전에
    Safety Gate `arm_busy=false` (창이 닫힌 뒤 받은 `/safety/status`) 이고 팔 관절 |속도| ≤ `settle_max_joint_velocity` 가
-   `settle_hold_s` 동안 이어지기를 기다린다. `settle_timeout_s` 안에 안 되면 팔 명령을 보내지 않고 실패하며, RECOVER 도 HOME 없이 멈춘다.
+   `settle_hold_s` 동안 이어지기를 기다린다. `settle_timeout_s` 안에 안 되면 팔 명령을 보내지 않고 실패하며, Retry 도 HOME 없이 멈춘다 (Mission `ERROR`).
    기다림 결과는 `{"type":"vla_settle",...}` 줄 (멈춘 뒤 손끝 ↔ pre-grasp 거리 `ee_error_after_settle_m` 포함).
 5. **결과 처리** (`decide_vla_approach`):
 
@@ -129,7 +155,7 @@
 |---|---|---|
 | `reached` | 멈춤 확인 → PICK (`start_from_pregrasp`: 접기·pregrasp 이동 없이 정렬 → 내려가 집기) | 같음 |
 | `timeout` (첫 창) | 멈춤 확인 → 팔을 관측 자세(ArmTask `home`, §12)로 → 창을 한 번 더 (`max_attempts` 2) | 같음 |
-| `timeout`(마지막)·`rejected`·`enable_refused`·`no_result` | **사이클 실패**, `fail_stage: APPROACH_VLA`, 사유 기록. 대신하지 않음 | `vla_fallback_in_practice: true` 면 멈춤 확인 → 계산 접근으로 PICK + 개입 `vla_fallback` 기록(자율 아님). 기본 false = 실패 |
+| `timeout`(마지막)·`rejected`·`enable_refused`·`no_result` | **사이클 실패**, `fail_stage: Pick/MOVE_ARM_TO_PREGRASP`, 사유 기록. 대신하지 않음 | `vla_fallback_in_practice: true` 면 멈춤 확인 → 계산 접근으로 PICK + 개입 `vla_fallback` 기록(자율 아님). 기본 false = 실패 |
 | `stopped` (E-stop·창 닫힘)·`target_error` (TF·IK) | 사이클 실패 | 사이클 실패 (대신하지 않음) |
 
 6. **PICK 쪽 재확인** (`start_from_pregrasp`, arm_task_server): 다음 중 하나면 움직이지 않고 PICK 실패 —
@@ -139,7 +165,7 @@
 7. **측정**: 기록 줄 `vla_approach` 에 어댑터가 창을 닫을 때 잰 손끝 오차 `final_ee_error_m` 과 `pos_tolerance_m` 을,
    `vla_settle` 에 멈춘 뒤 미션이 FK 로 다시 잰 `ee_error_after_settle_m` 을 남긴다 — 정책이 실제로 얼마나 가까이 가는지 본다.
    15 mm 허용 오차를 바꾸거나 계산 보정 단계를 넣는 것은 **[TBD — 사용자 결정]** (지금은 넣지 않음).
-8. 바닥에 떨어뜨린 물품을 다시 집는 PICK 도 같은 경로 (VLA 접근 → PICK) 를 지난다.
+8. 운반 중 떨어뜨린 물품은 `Fail` → `Retry` 뒤 다음 `Search` 가 다시 찾고, 같은 Pick 경로 (VLA 접근 → PICK) 를 지난다.
 
 ## 9. 정상 · 모호 · 부재 판정 (VLM)
 
@@ -158,16 +184,17 @@
 - 구현 (`/recycle/vlm_select`, mission `vlm_select.*`): 탐지 후보를 먼저 **아크릴 벽 반사 필터**로 거른다 —
   map 위치가 경기장 다각형 **밖으로 `margin_m` 보다 멀면** `outside_arena` (여유는 바깥쪽: 벽 바로 안쪽 진짜 물품은 남김),
   3D 위치 없음 `no_depth`, (선택) 바닥 높이 아님 `not_on_floor`. 후보마다 경계 부호 거리 `edge_dist_m` 을 남긴다.
-  다각형은 **[임시값]** (시뮬레이션 에셋 경기장 4.434 × 6.334 m), SLAM 지도가 나오면 바꾼다. 로봇이 다각형 밖이면 좌표계가 지도와 안 맞는 것으로 보고
+  다각형은 실물 SLAM 지도 (`recycle_navigation config/real/map/arena_slam.yaml`) 외벽을 감싸는 사각형 (2.28 × 1.93 m, `mission.yaml`
+  `perception_master:` 구역 `vlm_select.arena.polygon`; Isaac 은 `sim/make_mission_params.py` 가 에셋 좌표로 덮어씀), `margin_m`·`conflict_band_m` 은 **[임시값]**.
+  지도를 다시 만들면 다각형도 바꾼다. 로봇이 다각형 밖이면 좌표계가 지도와 안 맞는 것으로 보고
   `arena_map_mismatch` 보류. 남은 후보에 번호 상자를 그려 VLM 에 묻는다. VLM 문구에도 아크릴 반사 안내와 `unmarked`(번호 없는 진짜 물품) 답을 넣는다.
 - **필터 충돌 (`filter_conflict`) → 보류**: 요청 종류 후보가 벽 띠(경계 밖 `margin_m` ~ `conflict_band_m`)에서 빠짐 ·
   요청 종류가 3D 위치 없이 `no_depth_hold_frames` 프레임 이상 탐지 · VLM 이 `unmarked` 로 답함. VLM 이 select 해도 보류한다.
 - VLM 답을 읽을 수 없음 · 시간 초과 · 서비스 없음 · 촬영 시각 영상·TF 없음 · 그리지 않은 번호 · 요청 종류가 아닌 후보 ·
   (`detector_guard`) 탐지기 기준 요청 종류가 1개가 아님 → 모두 HOLD. **어떤 경우에도 이동으로 대신하지 않는다.**
   평가 회차(`run_kind=eval`)는 VLM 선택을 끌 수 없고, `arena.enabled=false` 나 `detector_guard=false` 면 회차 시작을 거부한다.
-- 부재 처리: 이 회차에서 아직 수거를 마친 대상이 없으면 (첫 사이클이 실패한 뒤 포함) **부재 = HOLD**.
-  예외 한 가지: `test_type: full` 이고 stations 모드이며 안 본 받침대가 남았으면 그 받침대를 스스로 더 관측한다 (자율 추가 관측).
-  `test_type` 이 `unit_vlm*` · 빈 값 · 그 밖이면 그 자리에서 HOLD. 이미 하나를 수거한 뒤의 부재는 "남은 대상 없음" 으로 정상 종료.
+- 부재 처리: 이 회차에서 아직 수거를 마친 대상이 없으면 (첫 사이클이 실패한 뒤 포함) **부재 = HOLD** (`test_type` 과 무관,
+  받침대 모드 삭제로 다른 받침대 관측 예외는 없어짐). 이미 하나를 수거한 뒤의 부재는 "남은 대상 없음" 으로 정상 종료 (COMPLETE).
 - 가림·조명 변화는 선택 심화 (이번 범위 밖).
 - 눕힌 물품은 전체 공정·VLM 시험에 쓰지 않고 **VLA 세움/눕힘 비교 단위 시험에만** 쓴다 [확정].
 
@@ -177,7 +204,7 @@
 |---|---|
 | **성공** | 모두: 수동 개입 없음 · VLM 이 X 선택 · VLA 접근 완료 · 집기 확인 · 새 관측으로 지정 수거함 안에 X 확인 · 그리퍼 분리 확인 · 배치 오차 ≤ 허용 오차 · 허용 재시도 횟수 이내 · 시간 ≤ T_max |
 | **실패** | 하나라도: 다른 물품을 옮김 · 다른 함/함 밖에 놓임 · 배치 오차 초과 · 낙하 · 재시도 초과 · 시간 초과 · 충돌·안전 정지 |
-| **미확인** | 최종 관측을 못 해(함 안이 안 보임·VERIFY 시간 초과·기록 누락) 완료를 판단할 수 없음 |
+| **미확인** | 최종 관측을 못 해(함 안이 안 보임·Place/CONFIRM_IN_BIN 시간 초과·기록 누락) 완료를 판단할 수 없음 |
 | **보류 (`hold`)** | VLM 이 대상 선택에서 보류 (모호·부재·VLM 오류): 이동·팔 명령을 보내지 않고 멈춤. **중단(`aborted`)과 다른 별도 결과** [사용자 결정 2026-12-02] |
 | **중단 (`aborted`)** | 지시 해석 실패 · 사람이 멈춤 (`/mission/stop`, 사람이 보낸 E-stop) · 노드 종료 |
 
@@ -193,10 +220,10 @@
 | 3D 위치 오차 | base_link 원점의 바닥 투영 (차체 앞 모서리 + 알려진 오프셋 [TBD]) | 세운 물품 축 중심, 높이 1/2 | 줄자·자 | mm | **[TBD]** (제안 20 mm) |
 | 접근 오차 (VLA) | pre-grasp 목표 | `end_effector_link` (관절 상태 → 순기구학) | `/joint_states` + `recycle_kinematics` | mm | [제안 15 mm] |
 | SLAM 거리 | 벽·작업대의 표시한 기준점 쌍 [TBD: 3쌍 이상] | 지도에서 같은 점 | 줄자 / 레이저 거리계 | mm | 기록만 (판정 기준 [TBD]) |
-| 사이클 타임 | t0 = 최초 지시 입력 시각 | t1 = DONE · 보류 · 중단 시각 | `/mission/status` 시각 | s | T_max |
+| 사이클 타임 | t0 = 최초 지시 입력 시각 | t1 = COMPLETE (보류 포함) · 중단 시각 | `/mission/status` 시각 | s | T_max |
 | 처리량 | 관측 시간 = 평가 회차 사이클 타임 합 | — | 결과표 | 건/시간 | 기록만 |
 
-로봇이 VERIFY 에서 계산한 값과 사람이 잰 값을 **둘 다** 회차에 기록한다. 판정은 사람 실측값으로 한다 [제안].
+로봇이 Place/CONFIRM_IN_BIN 에서 계산한 값과 사람이 잰 값을 **둘 다** 회차에 기록한다. 판정은 사람 실측값으로 한다 [제안].
 
 ## 12. 재시도 · 개입 기준
 
@@ -207,6 +234,40 @@
 | Nav 목표 재전송 | [제안 1] | Nav2 내부 복구 동작은 자율로 봄 |
 | VLA 접근 재시도 | [제안 1] (관측 자세로 돌아가 다시) | |
 | 집기 재시도 | [제안 1] | 같은 회차에 파지 시도 2건으로 기록 |
+
+### 12-1. 상태와 원인별 재시도 (구현: `mission_logic` `retry_policy` · `next_task`, 팀 설계 문서 4.7)
+
+상위 Mission 상태:
+
+| Mission | 뜻 | 다음 |
+|---|---|---|
+| `IDLE` | 지시 대기 (처음 · 사람 정지 · E-stop 뒤) | 지시 → `RUN` |
+| `RUN` | 회차 진행 (Task 가 돈다) | 목표 없음·사이클 한도·VLM 보류 → `COMPLETE`, 복구 불가 → `ERROR`, 정지·E-stop → `IDLE` |
+| `COMPLETE` | 회차 끝 (success · no_target · cycle_limit · hold) | 새 지시 → `RUN` |
+| `ERROR` | 복구 불가 (사람 확인 뒤 새 지시로 다시 시작) · 설정 오류 (다시 시작 불가) | 새 지시 → `RUN` (설정 오류 제외) |
+
+실패 → `Fail` 이 실패한 Task·Action·FailureCode·든 상태로 **다시 할 Task (`retry_target`)** 를 정한다.
+`Retry` (Recover: 팔 HOME/운반 자세 → 필요하면 물러나기) 가 성공하면 사이클 한도가 먼저, 아니면 `retry_target` 으로.
+단 Recover 뒤 실제로 들고 있으면 한도여도 `COMPLETE` 하지 않고 놓으러 간다 (`Place` · `Drive(BIN)`, 그 밖이면 `ERROR`).
+회차 시작 때 그리퍼에 물건이 있으면 (`/manipulation/holding=true`) 시작을 거부한다.
+
+| 실패 (FailureCode · 조건) | 다시 할 Task | 같은 물체 | 비고 |
+|---|---|---|---|
+| `GRASP_EMPTY` · `ARM_FAILED` (Pick, 빈손) | `Pick` (재관측 `CONFIRM_TARGET` 부터) | 예 | 같은 목표 실패 ≤ `max_retries` 일 때. 넘으면 RetryBook 이 제외 → `Search` (포기로 셈). 팔 사유가 IK 해 없음·도달 불가 (`IK 해 없음` · `IK 해가 모두 충돌 근사에 걸림`) 면 그 물체를 제외하고 `Search` |
+| `VLM_REJECTED` (Pick/CONFIRM_TARGET) | `Search` | 제외 | 올바른 제외 — 포기로 세지 않음 (대상 지정 수거면 회차 정지 · fail) |
+| `TARGET_MOVED` · `STALE_INPUT` · `NAV_FAILED` · `BLOCKED` | `Search` | — | 물체 위치가 바뀌었거나 대상 정보가 불확실 |
+| `DROPPED` (운반 중 · 놓기 전 빈손) | `Search` | — | 든 상태 해제 |
+| Place 팔 실패 (`ARM_FAILED` · `RELEASE_FAILED` · `INTERLOCK`, 아직 들고 있음) | `Place` 한 번 (그 자리, 물러나지 않음) | 예 | 두 번째도 실패 → 팔 안전 자세 (Recover `CARRY_IF_HOLDING`, 물러나기 없음) 뒤 `ERROR` (든 채 찾으러 다니지 않음). Recover 뒤 빈손이면 `Search` |
+| 그 밖인데 아직 들고 있음 (Drive(BIN) `NAV_FAILED` · `BLOCKED` · `TIMEOUT`, Pick 팔 실패인데 쥠, 확인 실패인데 들고 있음 …) | `Drive(BIN)` (수거함으로 다시) | 예 | 같은 목표 실패 ≤ `max_retries` 일 때, 넘으면 `ERROR`. 든 채 `Search`·`Pick` 하지 않는다 (control 도 든 채 Pick goal 을 REJECT). Recover 뒤 빈손이면 `Search` |
+| `NOT_IN_BIN` · `UNOBSERVED` (Place/CONFIRM_IN_BIN) | `Search` | — | 관측 불가는 미확인으로 셈 (그대로) |
+| `SAFETY_STOP` | `ERROR` (Retry 없이) | — | 자동으로 팔·바퀴를 움직이지 않음. control 의 E-stop 결과는 Fail 전에 `/safety/estop` 과 같게 처리 (회차 aborted · `IDLE`). 해제는 Safety Gate `/safety/reset` 만 (`/safety/estop false` 로는 안 풀림), 그 전에는 새 지시 거부 |
+| `LEASE_EXPIRED` · `CONFIG_ERROR` · `MASTER_LOST` (하위 Master 상태 토픽 2 s 끊김) | `ERROR` | — | control 이 살아 있으면 팔 안전 자세 (Recover `CARRY_IF_HOLDING`, 물러나기 없음) 를 한 번 한 뒤 (실패해도) `ERROR`. control 이 죽었으면 바로 `ERROR` |
+| Retry (Recover) 실패 | `ERROR` | — | 회차 결과 fail (recover_failed) |
+| 그 밖 (`TIMEOUT` · `VLA_FAILED` · `VLM_ERROR` · `BUSY` · `ODOM_LOST` …) | `Search` | — | 예전 동작 |
+
+- 한도·사이클 기록·재시도 기록 의미는 그대로: 실패한 시도마다 사이클 하나 (실패), 같은 물체로 `Pick`·`Place` 를 다시 하면
+  새 사이클 (`attempt` +1). 사이클 줄에 `fail_code` (FailureCode 이름) · `retry` (다시 할 Task) 를 더 남긴다.
+- `retry_policy.enabled: false` (mission.yaml) 면 예전처럼 항상 `Search`.
 
 - **수동 개입** = 최초 지시 이후 사람이 지시를 다시 줌 · 대상을 지정 · 물품/로봇 위치를 고침 · 물품을 그리퍼에 끼움 · 사람이 E-stop. 시각·사유를 기록하고 자율 성공에서 뺀다.
 - **즉시 안전 정지**: 차체·팔 충돌 임박, 팔이 바닥·차체에 닿을 것 같음, 물품 낙하 위험, 예상 밖 움직임, VLA 후보 연속 거부 ≥ [제안 10]회. 정지 단계와 원인을 기록.
@@ -233,4 +294,6 @@
 |---|---|---|---|---|---|
 | v1-draft | 2026-12-02 | 최초 초안 (대상 종류·좌표·허용 오차 TBD) | 1일차 설계 | 없음 (연습만) | — |
 | v1-draft | 2026-12-02 | `hold` 를 중단과 별도 결과로 (10절), VLM 대상 선택·아크릴 반사 필터 규칙 (7·9절) | 사용자 결정 · 발제 ④ | 없음 (연습만) | — |
+| v1-draft | 2026-12-05 | 원인별 재시도 (12-1절: 빈손 → 같은 물체 Pick, 놓기 팔 실패 → Place 한 번, 안전·설정 → ERROR). 사이클 기록에 `fail_code`·`retry` 추가 | 팀 설계 문서 4.7 · 3 Master 3단계 | 없음 (연습만) | — |
+| v1-draft | 2026-12-05 | 든 채 재시도 (12-1절: 든 채 실패 → `Drive(BIN)`, 든 채 `COMPLETE` 없음, 시작 때 들고 있으면 거부), `ERROR` 전 팔 안전 자세, 하위 Master 사망 `MASTER_LOST`, E-stop 해제는 Gate reset 만, 팔 도달 불가 → 제외 | 3 Master 최종 검토 | 없음 (연습만) | — |
 | v1 | [TBD] | TBD 채움, 대상 종류 결정 | 첫 평가 전 고정 | 첫 eval 회차부터 | [TBD] |

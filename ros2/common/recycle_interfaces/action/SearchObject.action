@@ -1,0 +1,39 @@
+# Perception master: Search 관측·대상 선택. 바퀴는 움직이지 않는다 (회전은 mission 이 관측 사이에).
+#   OBSERVE  observe_s 동안 /recycle/objects 를 관측 묶음에 더한다 (observe_settle_s 뒤부터). reset 이면 앞 관측을 비움
+#   SELECT   지금까지의 관측 묶음에서 대상을 고른다: use_vlm_select 면 VLM 대상 선택 (/recycle/vlm_select, 보류 가능),
+#            아니면 규칙 (가장 가까운 조건 통과 묶음). 차체 위치는 TF (odom → base_frame)
+uint8 OBSERVE = 0
+uint8 SELECT = 1
+string run_id                  # 회차 ID (VLM 영상 기록 폴더)
+uint32 cycle
+uint32 seq                     # 클라이언트 증가 번호 (늦게 수락된 goal 을 클라이언트가 걸러 취소)
+float64 lease_s                # 이 시간 넘게 /mission/status 가 없으면 서버가 abort (LEASE_EXPIRED)
+uint8 mode
+bool reset                     # OBSERVE: 앞 관측 묶음·VLM 선택용 관측 기록을 비우고 시작 (Search 첫 방향)
+float64 observe_s              # OBSERVE: 관측 시간 [s] (mission search_dwell_s)
+string[] classes               # SELECT: 고를 수 있는 종류 (지시 종류, 없으면 전부)
+string[] requested             # SELECT: 지시에서 요청한 종류 (비면 전부 수거)
+string instruction             # SELECT: 지시 원문 (VLM)
+string run_kind                # SELECT: practice | eval (eval 이면 VLM 영상 기록 필수)
+string test_type
+bool use_vlm_select            # SELECT: VLM 대상 선택 (mission 이 회차마다 정함, eval 은 항상)
+bool first_selection           # SELECT: 이 회차에서 아직 수거한 대상이 없음 (부재도 보류)
+# SELECT: mission 재시도 기록 (RetryBook 순서). excluded = 실패 한도를 넘었거나 VLM 이 거부해 이번 회차에서 제외
+string[] retry_classes
+geometry_msgs/Point[] retry_positions   # odom
+bool[] retry_excluded
+float64 retry_match_radius_m
+---
+bool success                   # OBSERVE: 관측 끝. SELECT: 대상을 골랐거나 대상 없음 (보류는 false, code HOLD)
+uint16 code                    # FailureCode
+string reason                  # 사람이 읽는 사유. SELECT found 면 선택 근거 (VLM detail), 아니면 회차 기록 reason 에 그대로
+string failed_step
+StepTrace[] steps
+bool found                     # SELECT: 대상을 골랐다 (code NONE)
+ObjectTarget target            # SELECT found 일 때
+uint32 clusters                # 관측 묶음 수
+string hold_reason             # code HOLD: ambiguous | absent | vlm_error | filter_conflict | arena_map_mismatch ...
+string select_record           # VLM 대상 선택 기록 줄 ({"type":"vlm_select",...}). mission 이 회차 기록에 그대로. 규칙 선택이면 ""
+---
+string step                    # OBSERVE | SELECT
+string detail

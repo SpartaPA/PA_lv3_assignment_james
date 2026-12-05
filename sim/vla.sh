@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# 떠 있는 Isaac 시뮬레이션에 upstream VLA 실행기(learning/ros_policy.py)를 붙인다 (호스트 터미널에서 실행).
-# 미션과는 연결돼 있지 않은 단독 실행이다. 실행 방식은 sim/sim.env (native: VLA_PYTHON, docker: 작성자 PC 컨테이너).
+# 떠 있는 Isaac 시뮬레이션에 VLA 실행기(저장소 learning/ros_policy.py, upstream 에서 가져옴)를 붙인다 (호스트 터미널에서 실행).
+# 작성자 PC 전용 (Isaac, ROS_DOMAIN_ID = sim/sim.env SIM_DOMAIN_ID 99). 실물은 recycle_vla/README.md "실물에서 실행" · docs/team_guide.md 3절.
+# 기본 (--target) 은 미션 없는 단독 실행, --serve 는 미션 연결 (control_master 가 창을 연다, 아래).
+# 실행 방식은 sim/sim.env (native: VLA_PYTHON, docker: 작성자 PC 컨테이너).
 #
 # 기본 (어댑터 모드): ros_policy 를 --execute 없이 띄워 원출력(/learning/predicted_action)만 받고,
 #   recycle_vla vla_adapter 가 Gate 와 같은 검사(관절 한계·바닥·keepout)로 판정해 Gate 액션 입력으로만 보낸다.
@@ -10,7 +12,7 @@
 #   sim/vla.sh --target 0.25,0,0.12      # 3) 도착한 뒤 VLA 접근 창 (역할 approach: joint1~4 만, 기본 20 s)
 #     --target X,Y,Z: pre-grasp 손끝 목표 [m] (base_footprint). 오차 ≤ --tolerance(기본 0.015 m) 면 reached
 #   sim/vla.sh --target 0.25,0,0.12 --seconds 30 --role grasp --instruction pick_and_place
-# 미션 연결 (--serve): 실행기(원출력만)와 어댑터만 띄워 두고 창은 열지 않는다. mission_manager(use_vla_approach=true,
+# 미션 연결 (--serve): 실행기(원출력만)와 어댑터만 띄워 두고 창은 열지 않는다. control_master(use_vla_approach=true,
 #   VLA_APPROACH=1 sim/run.sh 또는 console.sh) 가 PICK 직전에 /vla/enable 로 창을 연다. Ctrl-C 로 끈다.
 #   VLA_APPROACH=1 sim/console.sh        # 1) 미션 (PICK 앞 VLA 접근 켜짐)
 #   sim/vla.sh --serve                   # 2) 다른 터미널에서. "준비됨" 뒤에 명령 창에서 지시
@@ -147,7 +149,7 @@ ros_sh "timeout 10 ros2 topic echo /camera/color/image_raw --once --field encodi
 STATE=$(ros_sh "timeout 5 ros2 topic echo /mission/status --once --field state 2>/dev/null | head -1")
 [ "$SERVE" = 1 ] && STATE=''   # --serve 는 창을 열지 않는다 (미션이 연다)
 case "$STATE" in
-  ''|IDLE|DONE|CONFIG_ERROR) ;;
+  ''|IDLE|COMPLETE|ERROR) ;;  # 미션 3계층 상위 상태: RUN 만 실행 중
   *) echo "미션이 실행 중입니다 ($STATE). 팔을 같이 쓰므로 먼저 멈추세요 (명령 창에서 '멈춰')." >&2; exit 1 ;;
 esac
 

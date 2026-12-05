@@ -41,7 +41,7 @@ def rec(raw, kept, dropped=(), requested=('can',), verdict=None, vlm_id=-1, fina
          'image_sha256': 'i' * 64, 'request_options': '{}', 'latency_s': 3.2,
          'marked_ids': [c['id'] for c in kept] if marked is None else marked, 'not_in_view_ids': [],
          'image_path': '', 'final_action': final, 'selected_id': sel, 'hold_reason': hold, 'detail': '',
-         'first_selection': first, 'more_places': False, 'allow_next_place': False, 'detector_guard': True,
+         'first_selection': first, 'detector_guard': True,
          'filter_conflict': conflict}
     d.update(kw)
     if legacy:  # 이 변경 전 기록: 다각형·바닥 검사·no_depth_hold_frames·로봇 위치 없음

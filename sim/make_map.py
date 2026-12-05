@@ -4,7 +4,7 @@
 벽·받침대·수거함을 점유로 그린다. 받침대(70 mm)는 LiDAR(≈0.13 m) 아래라 센서로 못 보므로 지도에 있어야 한다.
 장애물 상자는 넣지 않는다 (회차마다 다르고 LiDAR 로 보임).
 
-  python3 sim/make_map.py      # ros2/recycle_bringup/maps/project3.{pgm,yaml}
+  python3 sim/make_map.py      # ros2/platform/recycle_bringup/maps/project3.{pgm,yaml}
 """
 import argparse
 import math
@@ -20,7 +20,7 @@ import p3_assets  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--out', default=str(Path(__file__).resolve().parent.parent / 'ros2' / 'recycle_bringup' / 'maps' / 'project3'))
+    ap.add_argument('--out', default=str(Path(__file__).resolve().parent.parent / 'ros2' / 'platform' / 'recycle_bringup' / 'maps' / 'project3'))
     ap.add_argument('--resolution', type=float, default=0.025)
     ap.add_argument('--margin', type=float, default=0.25, help='경기장 밖 여백 [m]')
     ap.add_argument('--assets', default=None)
@@ -90,7 +90,7 @@ def write_arena_params(a, path):
     regions = [f'{st["name"]}:stand:{st["xy"][0]:.4f},{st["xy"][1]:.4f},{st["yaw_deg"]},{sh},{sh},{sz}'
                for st in a['stands']]
     # 수거함은 벽(높이 0.16 m) 에서 BIN_MARGIN 안쪽만 본다. 벽 안쪽 면에 딱 맞추면 위치 추정 오차 몇 cm 로
-    # 벽 점이 영역에 들어와 빈 수거함을 "물체 있음" 으로 봤다 (Isaac VERIFY 오탐).
+    # 벽 점이 영역에 들어와 빈 수거함을 "물체 있음" 으로 봤다 (Isaac 수거 확인 Place/CONFIRM_IN_BIN 오탐).
     m = b['wall'] + BIN_MARGIN
     regions += [f'{bn["name"]}:bin:{bn["xy"][0]:.4f},{bn["xy"][1]:.4f},0,{b["depth"] / 2 - m:.4f},'
                 f'{b["width"] / 2 - m:.4f},{b["wall"]}' for bn in a['bins']]

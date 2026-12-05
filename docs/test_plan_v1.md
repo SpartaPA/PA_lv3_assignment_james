@@ -77,7 +77,7 @@ notes: ""
 
 시험용 장애물은 U5 에서만 쓰고 E1 에는 두지 않는다.
 
-`test_type` 값은 mission 이 검사하는 형식(`full` 또는 `unit_<소문자·숫자·_>`, `run_record.cpp` `check_run_meta`)을 따른다.
+`test_type` 값은 mission 이 검사하는 형식(`full` 또는 `unit_<소문자·숫자·_>`, `recycle_mission_core/src/record/run_record.cpp` `check_run_meta`)을 따른다.
 VLM 장면 유형(정상·모호·부재)은 `test_type` 뒤에 붙여 기록한다 (`unit_vlm_normal` · `unit_vlm_ambiguous` · `unit_vlm_absent`):
 회차 조건 필드를 새로 만들지 않고 run_start 에 그대로 남는다. mission 은 `unit_vlm*` 이면 VLM 단위 시험으로 본다.
 
@@ -96,7 +96,7 @@ VLM 장면 유형(정상·모호·부재)은 `test_type` 뒤에 붙여 기록한
 - **투명 페트 깊이 없음 장면**: 지시 대상 X = 페트, 깊이가 잘 안 나오는 투명 페트 1개. 기대: 3D 위치가 있으면 `select`,
   깊이 없는 탐지가 `no_depth_hold_frames` 프레임 이상이면 `filter_conflict` 보류 (이동 없음). 어느 쪽이었는지 기록한다.
 - 방법: 미션 노드를 켠 채 지시 입력 → VLM 최초 판단 기록 → 보류 시 Nav 목표·`/arm_task` goal·0 아닌 `/cmd_vel` 이 **없었는지** bag 으로 확인.
-  보류 뒤 `/mission/status` 는 `state: HOLD`, `run_outcome: hold`.
+  보류 뒤 `/mission/status` 는 `state: COMPLETE`, `run_outcome: hold`.
 - 기록: 입력 영상, 지시, 정답, VLM 원출력, 최초 판단, 실행/차단 여부.
 - **채점은 mission run_log (`<run>/mission.jsonl`, `/mission/run_log`) 의 `type: vlm_select` 기록만 쓴다.**
   vlm_verifier 의 `vlm_log.jsonl` 은 모델 입출력 보관용 (`vlm_verdict` 는 같지만 최종 행동 `final_action` 은 mission 기록에만 있다).

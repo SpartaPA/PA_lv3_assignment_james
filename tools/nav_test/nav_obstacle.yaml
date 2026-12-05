@@ -6,8 +6,8 @@
 #   {value: X, source: "..."}             설정 파일에서 찾은 값 또는 팀 리뷰에서 정한 값 (출처 표시)
 #   {value: TBD, proposed: X, ...}        팀이 정할 값. 판정은 proposed 로 계산하고 결과에 provisional 표시
 # 출처 약어:
-#   nav2.yaml  = ros2/recycle_bringup/config/nav2.yaml (저장소 안)
-#   nav.launch = ros2/recycle_bringup/launch/navigation.launch.py
+#   nav2.yaml  = ros2/platform/recycle_bringup/config/nav2.yaml (저장소 안)
+#   nav.launch = ros2/platform/recycle_bringup/launch/navigation.launch.py
 #   리뷰       = 2026-12-02 팀 리뷰 (Safety Reviewer · Devil's Advocate) 결정
 
 env: real                  # real | sim. real 이면 실물 SLAM 지도·속도 상한·DOMAIN 검사를 한다
@@ -17,7 +17,7 @@ expected_ros_domain_id: 11 # 실물 팀 DOMAIN (다르면 경고하고 run.yaml 
 #    env: real 이면 연습 회차도 이 파일이 있어야 하고 source: slam 이어야 한다 (--allow-synthetic 은 연습만, 경고 후 기록).
 #    maps/project3.yaml 은 sim/make_map.py 가 에셋 좌표로 그린 지도 (SLAM 아님).
 map:
-  yaml_path: "ros2/recycle_navigation/config/real/map/arena_slam.yaml"  # 실물 SLAM 지도 (2026-12-02, 저장소 루트 기준)
+  yaml_path: "ros2/control/recycle_navigation/config/real/map/arena_slam.yaml"  # 실물 SLAM 지도 (2026-12-02, 저장소 루트 기준)
   source: slam             # slam | synthetic
 
 # ── 주행 구간 (map 좌표, m · rad) [TBD — 실물 SLAM 지도에서 정한다]
@@ -98,7 +98,7 @@ thresholds:
   max_linear:
     value: 0.15
     unit: m/s
-    source: "ros2/recycle_safety_gate/config/safety_gate.yaml base.max_linear 0.15 · drive_speed.yaml '실물 첫 시험은 0.10~0.15'"
+    source: "ros2/safety/recycle_safety_gate/config/safety_gate.yaml base.max_linear 0.15 · drive_speed.yaml '실물 첫 시험은 0.10~0.15'"
 
 reference:
   collision_monitor:

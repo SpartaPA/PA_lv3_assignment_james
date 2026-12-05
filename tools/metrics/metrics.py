@@ -10,7 +10,7 @@
 계산 (project3overview ⑩·5절 평가표, docs/mission_spec_v1.md 10·11절, docs/test_plan_v1.md E1):
   자율 성공률 = 개입 0 건인 success 회차 ÷ 시작한 전체 공정(test_type=full) 회차 전부
                 (fail·unconfirmed·no_target·aborted·node_shutdown·run_end 없음·hold·cycle_limit 모두 분모에 남김)
-  사이클 타임 = t0 (최초 지시 입력 = run_start.instruction.received) → t1 (run_end.end = DONE 또는 중단) [s]
+  사이클 타임 = t0 (최초 지시 입력 = run_start.instruction.received) → t1 (run_end.end = COMPLETE 또는 중단) [s]
   처리량     = 자율 완료 지시 수 ÷ 전체 공정 평가 회차 사이클 타임 합 [건/h]
 단위 시험(test_type=unit_*)은 전체 공정 성공률의 분자·분모에서 모두 빼고 따로 센다.
 실물(real)·시뮬레이션(sim)·오프라인(offline) 결과는 합산하지 않고 env 별로 따로 낸다.
@@ -194,15 +194,26 @@ def vla_counts(root, runs):
 
 def repo_path_for(param_path, repo):
     """기록된 파라미터 파일 경로 → 내 저장소 안 같은 파일 (못 찾으면 None).
-    install/<pkg>/share/<pkg>/<rest> → ros2/<pkg>/<rest>, .../ros2/<rest> → ros2/<rest>, .../sim/<rest> → sim/<rest>."""
+    install/<pkg>/share/<pkg>/<rest> → ros2/ 아래 <pkg> 폴더 (깊이 무관)/<rest>,
+    .../ros2/<rest> → ros2/<rest> (옛 회차의 평평한 /ros2/<pkg>/<rest> 는 <pkg> 폴더를 찾아서),
+    .../sim/<rest> → sim/<rest>."""
     p = param_path.replace('\\', '/')
     cands = []
+
+    def by_pkg(rest):  # '<pkg>/<나머지>' → ros2/ 아래 <pkg> 폴더/<나머지>
+        pkg, _, sub = rest.partition('/')
+        d = runrec.find_ros2_pkg(repo, pkg) if pkg and sub else None
+        if d:
+            cands.append(os.path.join(d, sub))
+
     if '/share/' in p:
-        rest = p.split('/share/', 1)[1]
-        cands.append(os.path.join(repo, 'ros2', rest))
+        by_pkg(p.split('/share/', 1)[1])
     for anchor in ('/ros2/', '/sim/', '/tools/'):
         if anchor in p:
-            cands.append(os.path.join(repo, anchor.strip('/'), p.rsplit(anchor, 1)[1]))
+            rest = p.rsplit(anchor, 1)[1]
+            cands.append(os.path.join(repo, anchor.strip('/'), rest))
+            if anchor == '/ros2/':
+                by_pkg(rest)
     return next((c for c in cands if os.path.isfile(c)), None)
 
 
@@ -404,7 +415,7 @@ def render_md(rep):
                   f"개입 0 건 success ÷ 시작한 전체 공정 회차 전부 |",
                   f"| 사이클 타임 | 평균 {_f((m['cycle_time_s'] or {}).get('mean'))} s · 중앙 "
                   f"{_f((m['cycle_time_s'] or {}).get('median'))} s · 최소 {_f((m['cycle_time_s'] or {}).get('min'))}"
-                  f" · 최대 {_f((m['cycle_time_s'] or {}).get('max'))} s | t0 최초 지시 입력 → t1 DONE·중단. "
+                  f" · 최대 {_f((m['cycle_time_s'] or {}).get('max'))} s | t0 최초 지시 입력 → t1 COMPLETE·중단. "
                   f"t0 출처: {_counter(m['t0_sources'])} |",
                   f"| **처리량 (관측 시간)** | **{_f(tw['per_hour'], '{:.2f}')} 건/h** | 창 안에서 끝난 자율 완료 "
                   f"{tw['completed']} ÷ 관측 시간 {_f(tw['hours'], '{:.3f}')} h "

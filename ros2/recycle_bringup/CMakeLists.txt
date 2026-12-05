@@ -1,6 +1,0 @@
-cmake_minimum_required(VERSION 3.16)
-project(recycle_bringup)
-find_package(ament_cmake REQUIRED)
-install(DIRECTORY launch config maps rviz DESTINATION share/${PROJECT_NAME})
-install(PROGRAMS scripts/image_throttle.py scripts/teleop scripts/startup_home.py DESTINATION lib/${PROJECT_NAME})
-ament_package()
