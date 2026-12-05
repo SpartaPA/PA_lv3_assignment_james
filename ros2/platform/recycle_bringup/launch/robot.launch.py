@@ -93,7 +93,8 @@ def start(context):
              }]),
         Node(package='recycle_manipulation', executable='arm_task_server', output='screen',
              parameters=[arg('manipulation_params'), clock,
-                         {'gripper.reversed': arg('gripper_reversed').lower() in ('true', '1')}]),
+                         {'gripper.reversed': arg('gripper_reversed').lower() in ('true', '1'),
+                          'manual_grasp.enabled': arg('manual_grasp').lower() in ('true', '1')}]),
     ]
     if mode == 'hardware':
         controllers.append('imu_broadcaster')
@@ -135,6 +136,9 @@ def generate_launch_description():
         DeclareLaunchArgument('gripper_reversed', default_value=os.environ.get('RECYCLE_GRIPPER_REVERSED', 'false'),
                               description='true: 그리퍼 값이 커질수록 닫힘 (pa05). arm_task_server 가 읽고 보낼 때 뒤집는다. '
                                           '확인: 열기 명령(-0.014) 에 끝까지 열리면 true'),
+        DeclareLaunchArgument('manual_grasp', default_value='false', choices=['true', 'false'],
+                              description='true: PICK 을 사람이 쥐여 줌 (팔을 운반 자세로 올리고 그리퍼를 연 뒤 '
+                                          '/manipulation/handover_done 을 기다림). VLA 개발 중 실물 연습용'),
         DeclareLaunchArgument('wrist_d435', default_value='true',
                               description='D435 위치: true 손목 브라켓 (팀 URDF 12-02) / false 차체 앞 (camera_mount_*)'),
         DeclareLaunchArgument('require_heartbeat', default_value='false', choices=['true', 'false'],

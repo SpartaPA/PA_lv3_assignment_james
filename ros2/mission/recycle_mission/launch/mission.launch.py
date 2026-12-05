@@ -75,14 +75,17 @@ def _setup(context):
     mission_params = [params_file, sim_time]
     perception_params = [params_file, sim_time]
     control_params = [params_file, speed_params(real), sim_time]
+    # 실물: Nav2 가 노트북 도메인에 있으면 map→odom 은 nav_bridge 가 /tf_mission 으로 넘겨 준다 (recycle_navigation)
+    tf_topic = LaunchConfiguration("tf_topic").perform(context)
+    remaps = [("/tf", tf_topic)] if tf_topic != "/tf" else []
     if masters == "process":
         return [
             Node(package="recycle_control_master", executable="control_master", name="control_master",
-                 output="screen", parameters=control_params),
+                 output="screen", parameters=control_params, remappings=remaps),
             Node(package="recycle_perception_master", executable="perception_master", name="perception_master",
-                 output="screen", parameters=perception_params),
+                 output="screen", parameters=perception_params, remappings=remaps),
             Node(package="recycle_mission", executable="mission_master", name="mission_master",
-                 output="screen", parameters=mission_params),
+                 output="screen", parameters=mission_params, remappings=remaps),
         ]
     # 컴포넌트는 --params-file 을 받지 못한다 → 회차 기록 설정 지문(파일 sha256·git commit) 용 경로를 따로 넘김
     mission_params = mission_params + [{"params_files": [params_file]}]
@@ -91,11 +94,11 @@ def _setup(context):
         output="screen",
         composable_node_descriptions=[
             ComposableNode(package="recycle_control_master", plugin="recycle_mission::ControlMaster",
-                           name="control_master", parameters=control_params),
+                           name="control_master", parameters=control_params, remappings=remaps),
             ComposableNode(package="recycle_perception_master", plugin="recycle_mission::PerceptionMaster",
-                           name="perception_master", parameters=perception_params),
+                           name="perception_master", parameters=perception_params, remappings=remaps),
             ComposableNode(package="recycle_mission", plugin="recycle_mission::MissionMaster",
-                           name="mission_master", parameters=mission_params),
+                           name="mission_master", parameters=mission_params, remappings=remaps),
         ])]
 
 
@@ -104,6 +107,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("params_file", default_value=default, description="mission 파라미터 yaml"),
         DeclareLaunchArgument("use_sim_time", default_value="false"),
+        DeclareLaunchArgument("tf_topic", default_value="/tf",
+                              description="TF 토픽. 실물 Nav2 중계는 /tf_mission (recycle_navigation nav_bridge)"),
         DeclareLaunchArgument("masters", default_value="container",
                               description="container (한 프로세스, 같이 죽음) | process (노드마다 프로세스)"),
         OpaqueFunction(function=_setup),

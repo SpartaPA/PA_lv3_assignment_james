@@ -10,7 +10,7 @@ act_pick_server:
     open_span: 0.028                 # 닫힘 기준 − 0.028 까지 연다 (12-05: 0.026 은 좁아 종이팩을 놓침)
     detect:
       enabled: true
-      classes: [carton, can]         # 종류마다 Lens 를 번갈아 돌린다 (ACT 집기는 종이팩만, 캔은 미션이 팔 작업 서버 IK 로 집음)
+      classes: [carton, pet, can]    # 종류마다 Lens 를 번갈아 돌린다 (ACT 집기는 종이팩만. 수동 집기 연습은 셋 다 탐지)
       period_s: 0.5
       min_range_m: 0.30              # 이보다 가까운 것은 차체·손가락 (집을 자리 0.23 m 는 REOBSERVE 0.55 m 에서 본다)
       max_range_m: 2.5
