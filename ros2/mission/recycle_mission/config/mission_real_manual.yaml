@@ -13,6 +13,10 @@ mission_master:
     final_pre_m: 0.30
     # 사람이 쥐여 주므로 팔 IK 로 집는 자리 검사는 끈다
     check_grasp_ik: false
+    # 탐색: 제자리 회전하며 방향마다 멈춰 본다. 탐지기가 종류 3 개를 번갈아 1 장 ≈1.1 s 라 기본 1.5 s 는
+    # 방향마다 1 장뿐 → 후보가 min_observations(2) 를 못 채워 "목표 없음" (12-05 실물: 360° 돌고 후보 1 묶음, 선택 0)
+    search_step_deg: 45.0
+    search_dwell_s: 7.0
     classes: [carton, pet, can]
     # 물체가 차체 정면 0.23 m 에 오게 선다 (사람이 줍기 쉬운 자리). 놓기는 정면 수거함 (manipulation.yaml place front)
     carton:
