@@ -52,7 +52,8 @@ if [ "${REAL_ROBOT:-0}" = 1 ]; then
   [ -n "${REAL_DOMAIN_ID:-}" ] \
     || { echo "실물 모드: sim/sim.local.env 에 REAL_DOMAIN_ID=<로봇 도메인> 을 적으세요" >&2; return 2 2>/dev/null || exit 2; }
   if [ -z "${REAL_PEERS:-}" ] && [ -n "${REAL_HOST:-}" ]; then
-    REAL_PEERS="$(getent hosts "$REAL_HOST" | awk '{print $1; exit}')"
+    # 로봇이 꺼져 있으면 getent 가 실패한다 (set -e·pipefail 로 조용히 끝나지 않게 || true)
+    REAL_PEERS="$(getent hosts "$REAL_HOST" | awk '{print $1; exit}' || true)"
     [ -n "$REAL_PEERS" ] || echo "($REAL_HOST 주소를 못 찾음 — 자동 탐색만 씀)" >&2
   fi
   SIM_MODE=native
