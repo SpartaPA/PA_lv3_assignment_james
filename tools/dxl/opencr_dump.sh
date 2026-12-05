@@ -11,7 +11,7 @@ case ${1:-} in setup|zero) cmd=$1; shift ;; esac
 name=${1:?사용: tools/dxl/opencr_dump.sh [setup|zero] <호스트이름> [포트]}
 port=${2:-/dev/ttyACM0}
 root=$(cd "$(dirname "$0")/../.." && pwd)
-fw=$root/ros2/opencr_fw
+fw=$root/ros2/platform/firmware/opencr_fw
 robot_fw=$fw/share_V261126F3/turtlebot3_manipulation_fast.opencr
 relay_fw=$fw/build_u2d/usb_to_dxl.opencr
 case $(uname -m) in aarch64|arm64) ld=$fw/share_V261126F3/opencr_ld_shell_arm64 ;; *) ld=$fw/share_V261126F3/opencr_ld_shell_x86 ;; esac
@@ -26,7 +26,7 @@ restore() {
   echo "== 로봇 펌웨어 되돌리기 (V261126F3)"
   flash "$robot_fw"
   python3 -I - "$root" "$port" <<'EOF'
-import sys, time; sys.path.insert(0, sys.argv[1] + "/ros2/dynamixel_sdk/src")
+import sys, time; sys.path.insert(0, sys.argv[1] + "/ros2/platform/third_party/dynamixel_sdk/src")
 from dynamixel_sdk import PortHandler, PacketHandler
 ph, pk = PortHandler(sys.argv[2]), PacketHandler(2.0); ph.openPort(); ph.setBaudRate(1000000)
 for _ in range(10):

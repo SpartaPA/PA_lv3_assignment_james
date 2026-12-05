@@ -4,7 +4,7 @@
 벽·받침대·수거함을 점유로 그린다. 받침대(70 mm)는 LiDAR(≈0.13 m) 아래라 센서로 못 보므로 지도에 있어야 한다.
 장애물 상자는 넣지 않는다 (회차마다 다르고 LiDAR 로 보임).
 
-  python3 sim/make_map.py      # ros2/recycle_bringup/maps/project3.{pgm,yaml}
+  python3 sim/make_map.py      # ros2/platform/recycle_bringup/maps/project3.{pgm,yaml}
 """
 import argparse
 import math
@@ -20,7 +20,7 @@ import p3_assets  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--out', default=str(Path(__file__).resolve().parent.parent / 'ros2' / 'recycle_bringup' / 'maps' / 'project3'))
+    ap.add_argument('--out', default=str(Path(__file__).resolve().parent.parent / 'ros2' / 'platform' / 'recycle_bringup' / 'maps' / 'project3'))
     ap.add_argument('--resolution', type=float, default=0.025)
     ap.add_argument('--margin', type=float, default=0.25, help='경기장 밖 여백 [m]')
     ap.add_argument('--assets', default=None)

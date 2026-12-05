@@ -24,7 +24,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROBOTS = os.path.join(HERE, 'robots')
-sys.path.insert(0, os.path.join(HERE, '..', '..', 'ros2', 'dynamixel_sdk', 'src'))
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'ros2', 'platform', 'third_party', 'dynamixel_sdk', 'src'))
 
 NAMES = {1: '바퀴 왼쪽', 2: '바퀴 오른쪽', 11: 'joint1', 12: 'joint2', 13: 'joint3', 14: 'joint4', 15: '그리퍼'}
 BAUD = {0: '9600', 1: '57600', 2: '115200', 3: '1M', 4: '2M', 5: '3M', 6: '4M', 7: '4.5M'}

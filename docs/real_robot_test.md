@@ -87,7 +87,7 @@ ros2 action send_goal /arm_task recycle_interfaces/action/ArmTask \
 ## 7. VLA 접근 (미션 없이)
 
 노트북에서 VLA 실행기 (`--execute` 없이, 명령 토픽 `/vla/blocked/*` 로 remap) 와 `ros2 launch recycle_vla vla_adapter.launch.py instruction:=pick_and_place`
-를 띄운다 (명령 전체는 [ros2/recycle_vla/README.md](../ros2/recycle_vla/README.md) "실물에서 실행"). 두 PC 에서 `chronyc tracking` 으로 시계를 먼저 확인.
+를 띄운다 (명령 전체는 [ros2/control/recycle_vla/README.md](../ros2/control/recycle_vla/README.md) "실물에서 실행"). 두 PC 에서 `chronyc tracking` 으로 시계를 먼저 확인.
 
 - [ ] 팔을 관측 자세(`home`)에 두고 `/vla/enable` (role `approach`) → `ros2 topic echo /vla/result --once` 가 `reached` 또는 사유 있는 `timeout`·`rejected`.
 - [ ] `/safety/events` 에 Gate accept/reject 기록, 바퀴는 움직이지 않는다.

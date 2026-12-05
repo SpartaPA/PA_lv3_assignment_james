@@ -194,15 +194,26 @@ def vla_counts(root, runs):
 
 def repo_path_for(param_path, repo):
     """기록된 파라미터 파일 경로 → 내 저장소 안 같은 파일 (못 찾으면 None).
-    install/<pkg>/share/<pkg>/<rest> → ros2/<pkg>/<rest>, .../ros2/<rest> → ros2/<rest>, .../sim/<rest> → sim/<rest>."""
+    install/<pkg>/share/<pkg>/<rest> → ros2/ 아래 <pkg> 폴더 (깊이 무관)/<rest>,
+    .../ros2/<rest> → ros2/<rest> (옛 회차의 평평한 /ros2/<pkg>/<rest> 는 <pkg> 폴더를 찾아서),
+    .../sim/<rest> → sim/<rest>."""
     p = param_path.replace('\\', '/')
     cands = []
+
+    def by_pkg(rest):  # '<pkg>/<나머지>' → ros2/ 아래 <pkg> 폴더/<나머지>
+        pkg, _, sub = rest.partition('/')
+        d = runrec.find_ros2_pkg(repo, pkg) if pkg and sub else None
+        if d:
+            cands.append(os.path.join(d, sub))
+
     if '/share/' in p:
-        rest = p.split('/share/', 1)[1]
-        cands.append(os.path.join(repo, 'ros2', rest))
+        by_pkg(p.split('/share/', 1)[1])
     for anchor in ('/ros2/', '/sim/', '/tools/'):
         if anchor in p:
-            cands.append(os.path.join(repo, anchor.strip('/'), p.rsplit(anchor, 1)[1]))
+            rest = p.rsplit(anchor, 1)[1]
+            cands.append(os.path.join(repo, anchor.strip('/'), rest))
+            if anchor == '/ros2/':
+                by_pkg(rest)
     return next((c for c in cands if os.path.isfile(c)), None)
 
 

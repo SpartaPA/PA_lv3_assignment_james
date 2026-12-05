@@ -21,7 +21,7 @@ find_package(tf2_geometry_msgs REQUIRED)
 find_package(recycle_interfaces REQUIRED)
 find_package(recycle_kinematics REQUIRED)
 find_package(recycle_manipulation REQUIRED)
-find_package(recycle_mission_core REQUIRED)  # 공통 라이브러리 (ros2/recycle_mission_core)
+find_package(recycle_mission_core REQUIRED)  # 공통 라이브러리 (ros2/common/recycle_mission_core)
 
 # 패키지 4개 (README.md):
 #   recycle_mission_core       공통 라이브러리 (노드 없음)
@@ -100,7 +100,7 @@ if(BUILD_TESTING)
   target_link_libraries(test_control_master ${CONTROL_MASTER} mission_master_component ${PERCEPTION_MASTER})
   target_compile_definitions(test_control_master PRIVATE
     MISSION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/mission.yaml"
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf")
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../../models/robot/recycle_bot.urdf")
   # mission → 하위 Master action 클라이언트 (가짜 action 서버): 거부 사유 찾기 (REJECT → FailureCode·사유),
   # 취소한 goal 의 결과 (VLA 기록 줄) 를 버리지 않고 넘김, 늦게 수락된 goal 취소 (R11)
   ament_add_gtest(test_master_client test/test_master_client.cpp TIMEOUT 60)
@@ -109,7 +109,7 @@ if(BUILD_TESTING)
   ament_add_gtest(test_mission_config test/test_mission_config.cpp)
   target_link_libraries(test_mission_config recycle_mission_core::recycle_mission_core)
   target_compile_definitions(test_mission_config PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf"
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../../models/robot/recycle_bot.urdf"
     MISSION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/mission.yaml")
 endif()
 

@@ -33,9 +33,23 @@ from grip_check import finger_gap, gripper_range  # noqa: E402
 from urdf_kin import Robot, rpy_matrix  # noqa: E402
 
 DEFAULT_URDF = os.path.join(ROOT, "models", "robot", "recycle_bot.urdf")
-MISSION_YAML = os.path.join(ROOT, "ros2", "recycle_mission", "config", "mission.yaml")
-PERCEPTION_YAML = os.path.join(ROOT, "ros2", "recycle_perception", "config", "perception.yaml")
-ROBOT_LAUNCH = os.path.join(ROOT, "ros2", "recycle_bringup", "launch", "robot.launch.py")
+
+
+def ros2_pkg(pkg: str) -> str:
+    """저장소 ros2/ 아래 패키지 폴더 (package.xml 이 있는 <pkg>, 묶음 폴더 깊이와 무관). 없으면 ros2/<pkg>."""
+    for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, "ros2")):
+        if "package.xml" in filenames:
+            if os.path.basename(dirpath) == pkg:
+                return dirpath
+            dirnames[:] = []
+            continue
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d not in ("build", "install", "log"))
+    return os.path.join(ROOT, "ros2", pkg)
+
+
+MISSION_YAML = os.path.join(ros2_pkg("recycle_mission"), "config", "mission.yaml")
+PERCEPTION_YAML = os.path.join(ros2_pkg("recycle_perception"), "config", "perception.yaml")
+ROBOT_LAUNCH = os.path.join(ros2_pkg("recycle_bringup"), "launch", "robot.launch.py")
 OBJECTS_YAML = os.path.join(ROOT, "tools", "analysis", "objects.yaml")
 D435_YAML = os.path.join(ROOT, "tools", "analysis", "d435.yaml")
 

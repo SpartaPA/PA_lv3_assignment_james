@@ -27,9 +27,9 @@ if(BUILD_TESTING)
   target_link_libraries(test_arm_kinematics ${PROJECT_NAME})
   # 팀 URDF 12-02 를 펼친 한 벌 (models/robot/, 분석·다른 패키지 테스트도 이것을 씀)
   target_compile_definitions(test_arm_kinematics PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf"
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../../models/robot/recycle_bot.urdf"
     # 손목 브라켓 충돌 메시 (ArmCollisionConfig wrist_bracket_lo/hi 의 근거, 시험이 꼭짓점 경계 상자와 대조)
-    TEST_WRIST_STL="${CMAKE_CURRENT_SOURCE_DIR}/../recycle_description/meshes/mount/project3_wrist.stl")
+    TEST_WRIST_STL="${CMAKE_CURRENT_SOURCE_DIR}/../../platform/recycle_description/meshes/mount/project3_wrist.stl")
 endif()
 
 ament_package()

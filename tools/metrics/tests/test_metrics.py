@@ -233,11 +233,19 @@ def test_param_fingerprint(root, tmp_path):
 
 def test_param_file_sha_against_repo(root, tmp_path):
     repo = tmp_path / 'repo'
-    cfg = repo / 'ros2' / 'recycle_mission' / 'config'
+    pkg = repo / 'ros2' / 'mission' / 'recycle_mission'  # 묶음 폴더 (ros2/<묶음>/<pkg>)
+    cfg = pkg / 'config'
     cfg.mkdir(parents=True)
+    (pkg / 'package.xml').write_text('<package/>\n')
     (cfg / 'mission.yaml').write_text('x: 1\n')
     assert metrics.repo_path_for('/x/install/recycle_mission/share/recycle_mission/config/mission.yaml',
                                  str(repo)) == str(cfg / 'mission.yaml')
+    # 옛 회차 기록의 평평한 소스 경로 (/ros2/<pkg>/...) 와 새 묶음 경로 둘 다 같은 파일로
+    assert metrics.repo_path_for('/home/u/ws/src/repo/ros2/' + 'recycle_mission/config/mission.yaml',
+                                 str(repo)) == str(cfg / 'mission.yaml')
+    assert metrics.repo_path_for('/home/u/ws/src/repo/ros2/mission/recycle_mission/config/mission.yaml',
+                                 str(repo)) == str(cfg / 'mission.yaml')
+    assert metrics.repo_path_for('/x/install/recycle_none/share/recycle_none/config/mission.yaml', str(repo)) is None
     rep = metrics.compute(str(root), expect_commit=COMMIT, repo=str(repo))
     assert any('sha256 이 기록과 다름' in p for p in rep['params']['problems'])  # 기록은 'f'*64
 

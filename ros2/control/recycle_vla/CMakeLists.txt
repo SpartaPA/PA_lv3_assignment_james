@@ -55,22 +55,22 @@ if(BUILD_TESTING)
   ament_add_gtest(test_decision test/test_decision.cpp)
   target_link_libraries(test_decision vla_decision)
   target_compile_definitions(test_decision PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf")
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../../models/robot/recycle_bot.urdf")
 
   if(VLA_RECOMPUTE)
     ament_add_gtest(test_recompute test/test_recompute.cpp)
     target_link_libraries(test_recompute vla_recompute_core)
     target_compile_definitions(test_recompute PRIVATE
-      TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf"
+      TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../../models/robot/recycle_bot.urdf"
       ADAPTER_YAML="${CMAKE_CURRENT_SOURCE_DIR}/config/vla_adapter.yaml"
-      GATE_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../recycle_safety_gate/config/safety_gate.yaml")
+      GATE_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../../safety/recycle_safety_gate/config/safety_gate.yaml")
   endif()
 
   # 노드 수준: 실제 vla_adapter + 실제 safety_gate (스트림 꺼짐) + 가짜 컨트롤러 (ROS_DOMAIN_ID 격리)
   find_package(ament_cmake_ros REQUIRED)
   set(VLA_TEST_ENV
     "ADAPTER_EXE=$<TARGET_FILE:vla_adapter>"
-    "TEST_URDF=${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf")
+    "TEST_URDF=${CMAKE_CURRENT_SOURCE_DIR}/../../../models/robot/recycle_bot.urdf")
   if(VLA_RECOMPUTE)
     # 어댑터가 남긴 기록을 vla_recompute 로 다시 판정 (부분 재계산이 아닌 완전 재계산인지)
     list(APPEND VLA_TEST_ENV "RECOMPUTE_EXE=$<TARGET_FILE:vla_recompute>")

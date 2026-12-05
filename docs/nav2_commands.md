@@ -1,7 +1,7 @@
 # Nav2 자율주행 명령어 (저장 지도 주행, 실물)
 
 Nav2 만 따로 시험할 때의 명령입니다 (미션은 기본 `use_nav2: false` 라 Nav2 없이 odom 직선으로 주행 — [team_guide.md](team_guide.md) 3절 3)).
-`recycle_navigation` 은 이 저장소 `ros2/recycle_navigation` 에 있습니다 (예전 `~/project3` 워크스페이스 불필요).
+`recycle_navigation` 은 이 저장소 `ros2/control/recycle_navigation` 에 있습니다 (예전 `~/project3` 워크스페이스 불필요).
 Nav2 launch 는 둘입니다:
 
 | launch | 쓰임 | 도메인 |

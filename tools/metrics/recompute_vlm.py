@@ -35,11 +35,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 # vlm_verifier 와 같은 parse_select (복사하지 않고 저장소의 것을 import — 체크아웃한 커밋의 코드)
-sys.path.insert(0, os.path.join(REPO, 'ros2', 'recycle_perception_py'))
 import runrec  # noqa: E402
+# 패키지 폴더는 ros2/ 아래 깊이와 무관하게 찾는다 (묶음 폴더 ros2/perception/... 등)
+sys.path.insert(0, runrec.find_ros2_pkg(REPO, 'recycle_perception_py') or os.path.join(REPO, 'ros2', 'recycle_perception_py'))
 from recycle_perception_py import vlm_core  # noqa: E402
 
-REPO_PARAMS = os.path.join(REPO, 'ros2', 'recycle_mission', 'config', 'mission.yaml')
+REPO_PARAMS = os.path.join(runrec.find_ros2_pkg(REPO, 'recycle_mission') or os.path.join(REPO, 'ros2', 'recycle_mission'),
+                           'config', 'mission.yaml')
 RECOMPUTE, PARTIAL = '재계산', '부분 재계산'
 # 기록은 위치·edge_dist_m 을 소수 4 자리 (0.1 mm) 로 남긴다 → 다시 계산한 경계 거리 허용 차 [m]
 EDGE_TOL = 5e-4

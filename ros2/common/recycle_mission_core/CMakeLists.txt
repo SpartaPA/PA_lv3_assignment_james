@@ -44,7 +44,7 @@ if(BUILD_TESTING)
   target_link_libraries(test_mission_logic recycle_mission_core)
   # control feedback.step ↔ Action 이름 대조 (control_master 소스 src/**/*.cpp 의 feedback("…") 를 하위 폴더까지 읽는다)
   target_compile_definitions(test_mission_logic PRIVATE
-    CONTROL_SRC_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../recycle_control_master/src")
+    CONTROL_SRC_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../control/recycle_control_master/src")
   ament_add_gtest(test_run_record test/test_run_record.cpp)
   target_link_libraries(test_run_record recycle_mission_core)
   # VLM 대상 선택: 반사 필터·판정 수 세기·보류 규칙 (ROS 없음)
@@ -57,8 +57,8 @@ if(BUILD_TESTING)
   ament_add_gtest(test_vla_approach test/test_vla_approach.cpp)
   target_link_libraries(test_vla_approach recycle_mission_core)
   target_compile_definitions(test_vla_approach PRIVATE
-    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../models/robot/recycle_bot.urdf"
-    MANIPULATION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../recycle_bringup/config/manipulation.yaml")
+    TEST_URDF="${CMAKE_CURRENT_SOURCE_DIR}/../../../models/robot/recycle_bot.urdf"
+    MANIPULATION_YAML="${CMAKE_CURRENT_SOURCE_DIR}/../../platform/recycle_bringup/config/manipulation.yaml")
 endif()
 
 ament_package()
