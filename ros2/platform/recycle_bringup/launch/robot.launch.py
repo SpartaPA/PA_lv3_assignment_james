@@ -7,6 +7,7 @@
   ros2 launch recycle_bringup robot.launch.py mode:=mock      # 하드웨어 없이 (mock_components)
   ros2 launch recycle_bringup robot.launch.py mode:=isaac     # Isaac Sim (sim/run.sh 가 사용)
 """
+import os
 import sys
 from pathlib import Path
 
@@ -51,6 +52,7 @@ def start(context):
         'camera_mount_rpy': arg('camera_mount_rpy'),
         # 팀 수정 URDF (12-02): D435 는 손목 브라켓 (true, 기본). false 면 예전 차체 앞 카메라 (camera_mount_*)
         'wrist_d435': str(arg('wrist_d435').lower() in ('true', '1')).lower(),
+        'scan_yaw': str(float(arg('scan_yaw'))),
     }).toxml()
     controller_config = str(Path(share('recycle_bringup')) / 'config/hardware_controller_manager.yaml')
     controllers = ['joint_state_broadcaster', 'diff_drive_controller', 'arm_controller', 'gripper_controller']
@@ -124,6 +126,10 @@ def generate_launch_description():
                               description='D435 해상도·fps. Wi-Fi 대역폭 때문에 기본 15 fps'),
         DeclareLaunchArgument('camera_mount_xyz', default_value='0.1061547 0 0.065'),
         DeclareLaunchArgument('camera_mount_rpy', default_value='0 0 0'),
+        # 로봇마다 다른 하드웨어 값이라 Pi 의 ~/.bashrc 에 RECYCLE_SCAN_YAW 로 적어 두면 매번 안 줘도 된다
+        DeclareLaunchArgument('scan_yaw', default_value=os.environ.get('RECYCLE_SCAN_YAW', '0.0'),
+                              description='라이다 장착 방향 (rad, 스캔 0° 가 차체 앞에서 반시계로 돈 각). '
+                                          '정면 물체가 스캔 θ° 에 잡히면 (360-θ)° = 1.5708 (pa05, 90°)'),
         DeclareLaunchArgument('wrist_d435', default_value='true',
                               description='D435 위치: true 손목 브라켓 (팀 URDF 12-02) / false 차체 앞 (camera_mount_*)'),
         DeclareLaunchArgument('require_heartbeat', default_value='false', choices=['true', 'false'],
