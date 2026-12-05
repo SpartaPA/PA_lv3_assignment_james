@@ -35,15 +35,18 @@ PI_IP="$(getent hosts "$REAL_HOST" | awk '{print $1; exit}' || true)"
 [ -n "$PI_IP" ] || { echo "$REAL_HOST 주소를 못 찾음 — 로봇이 켜져 있고 같은 Wi-Fi 인지 확인" >&2; exit 1; }
 # 로봇 도메인 환경 (미션·탐지·명령)
 ENV_R="source $ROS_SETUP && source $REPO/install/setup.bash && export ROS_DOMAIN_ID=$REAL_DOMAIN_ID ROS_STATIC_PEERS=$PI_IP"
+# 로봇 도메인 노드가 많으면 Fast DDS 고정 주소 연결 한도(기본 4)에 걸려 늦게 뜬 노드가 Pi 의 /odom 을 못 받는다
+# → sim/fastdds/wide_peers.xml (한도 32). Nav2 탭은 따로 설정이 있어 ENV_R 그대로
+ENV_RW="$ENV_R FASTDDS_DEFAULT_PROFILES_FILE=$REPO/sim/fastdds/wide_peers.xml"
 
 case "${1:-up}" in
   collect)
-    bash -c "$ENV_R && timeout 8 ros2 service list 2>/dev/null | grep -q '^/mission/collect\$'" \
+    bash -c "$ENV_RW && timeout 8 ros2 service list 2>/dev/null | grep -q '^/mission/collect\$'" \
       || { echo "미션이 안 떠 있음 — sim/real_manual.sh 로 켜고 RViz 위치 지정 뒤 sim/real_manual.sh go (detect·mission 탭은 go 전까지 기다림)" >&2; exit 1; }
-    bash -c "$ENV_R && ros2 service call /mission/collect recycle_interfaces/srv/Collect \"{classes: [$CLASSES], instruction: '쓰레기 수거해'}\""
+    bash -c "$ENV_RW && ros2 service call /mission/collect recycle_interfaces/srv/Collect \"{classes: [$CLASSES], instruction: '쓰레기 수거해'}\""
     exit ;;
   stop)
-    bash -c "$ENV_R && ros2 service call /mission/stop std_srvs/srv/Trigger"
+    bash -c "$ENV_RW && ros2 service call /mission/stop std_srvs/srv/Trigger"
     exit ;;
   go)
     # 1. 전체 스캔: Ollama(분석)가 GPU 를 쓰므로 Lens-0(탐지)가 뜨기 전에만 한다
@@ -61,11 +64,11 @@ case "${1:-up}" in
     ollama stop "${VLM_MODEL:-qwen3.5:4b}" 2>/dev/null || true
     touch "$STATE/scan_done"
     echo "▶ 탐지(Lens-0)·미션이 뜨기를 기다림 (1~2 분)"
-    bash -c "$ENV_R && for i in \$(seq 150); do ros2 service list 2>/dev/null | grep -q '^/mission/collect\$' && exit 0; sleep 2; done; exit 1" \
+    bash -c "$ENV_RW && for i in \$(seq 150); do ros2 service list 2>/dev/null | grep -q '^/mission/collect\$' && exit 0; sleep 2; done; exit 1" \
       || { echo "미션이 5 분 안에 안 뜸 — detect·mission 탭 확인" >&2; exit 1; }
     sleep 3
     echo "▶ 수거 시작 ($CLASSES)"
-    bash -c "$ENV_R && ros2 service call /mission/collect recycle_interfaces/srv/Collect \"{classes: [$CLASSES], instruction: '쓰레기 수거해'}\""
+    bash -c "$ENV_RW && ros2 service call /mission/collect recycle_interfaces/srv/Collect \"{classes: [$CLASSES], instruction: '쓰레기 수거해'}\""
     exit ;;
   down)
     # 이 스크립트가 띄운 프로세스만 (PID 파일). 이름으로 찾아 끄지 않는다 — 다른 사람·다른 작업 프로세스 보호
@@ -96,6 +99,7 @@ for f in /dev/shm/fastdds_port*; do
   fi
 done
 
+scp -q "$REPO/sim/fastdds/wide_peers.xml" "$PI_SSH:.cache/lv3_fastdds_wide_peers.xml" || echo "주의: Pi 로 Fast DDS 설정 복사 실패" >&2
 # 노트북 IP (Pi 가 노트북을 찾을 주소)
 LAPTOP_IP="$(ip route get "$PI_IP" | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
 
@@ -125,7 +129,7 @@ ARM_UP="ros2 node list 2>/dev/null | grep -q '/arm_task_server\$'"
 OBJ_UP="ros2 topic list 2>/dev/null | grep -q '^/recycle/objects\$'"
 
 T_PI=$(tab pi "" "" "" \
-  "ssh -t $PI_SSH 'source $PI_REPO/install/setup.bash && export ROS_DOMAIN_ID=$REAL_DOMAIN_ID ROS_STATIC_PEERS=$LAPTOP_IP && echo \$\$ > ~/.cache/lv3_real_manual_bringup.pid && exec ros2 launch recycle_bringup robot.launch.py scan_yaw:=1.5708 gripper_reversed:=true safety_params:=\$HOME/recycle_cfg/safety_gate_nocollision.yaml manual_grasp:=true camera_profile:=640,480,6'")
+  "ssh -t $PI_SSH 'source $PI_REPO/install/setup.bash && export ROS_DOMAIN_ID=$REAL_DOMAIN_ID ROS_STATIC_PEERS=$LAPTOP_IP FASTDDS_DEFAULT_PROFILES_FILE=\$HOME/.cache/lv3_fastdds_wide_peers.xml && echo \$\$ > ~/.cache/lv3_real_manual_bringup.pid && exec ros2 launch recycle_bringup robot.launch.py scan_yaw:=1.5708 gripper_reversed:=true safety_params:=\$HOME/recycle_cfg/safety_gate_nocollision.yaml manual_grasp:=true camera_profile:=640,480,6'")
 T_NAV=$(tab nav2 "$ENV_R" "Pi 라이다 (/scan)" "$SCAN_UP" \
   "ros2 launch recycle_navigation navigation.launch.py robot_ip:=$PI_IP robot_domain:=$REAL_DOMAIN_ID auto_localize:=false mission_bridge:=true")
 # RViz: Nav2 도메인, 노트북 안에서만. NVIDIA 드라이버와 라이브러리 버전이 다르면(재부팅 전) GL 이 안 돼 CPU 로 그린다
@@ -134,20 +138,20 @@ T_RVIZ=$(tab rviz "source $ROS_SETUP && source $REPO/install/setup.bash && expor
   "" "" "rviz2 -d $P_NAV/config/navigation.rviz")
 # 탐지: act_pick_server 의 Lens-0 탐지만 쓴다 (/recycle/objects, 종이팩·페트병·캔 번갈아). /act_pick 은 안 부름.
 # Ollama 가 GPU 를 잡고 있으면 Lens-0 가 메모리 부족으로 죽는다 → go 가 먼저 내린다
-T_DET=$(tab detect "$ENV_R && source $ACT_ENV" "전체 스캔 끝 (sim/real_manual.sh go) + Pi 팔 작업 서버" "$SCANNED && $ARM_UP" \
+T_DET=$(tab detect "$ENV_RW && source $ACT_ENV" "전체 스캔 끝 (sim/real_manual.sh go) + Pi 팔 작업 서버" "$SCANNED && $ARM_UP" \
   "python3 tools/act_pick/act_pick_server.py --ros-args --params-file tools/act_pick/cfg/act_pick_pa05.yaml")
-T_MIS=$(tab mission "$ENV_R" "전체 스캔 끝 + 팔 작업 서버 + 탐지 (/recycle/objects)" "$SCANNED && $ARM_UP && $OBJ_UP" \
+T_MIS=$(tab mission "$ENV_RW" "전체 스캔 끝 + 팔 작업 서버 + 탐지 (/recycle/objects)" "$SCANNED && $ARM_UP && $OBJ_UP" \
   "ros2 launch recycle_mission mission.launch.py tf_topic:=/tf_mission params_file:=$MISSION_YAML")
-T_HAND=$(tab handover "$ENV_R" "" "" "python3 tools/manual_grasp/handover.py")
+T_HAND=$(tab handover "$ENV_RW" "" "" "python3 tools/manual_grasp/handover.py")
 # 기록: 미션이 뜨면 bag 시작 (~/recycle_bags/recycle_<시각>). 로그·탐지 결과·미션/Master 액션·TF·스캔·팔 명령.
 # 영상은 뺀다: 노트북 구독자마다 Wi-Fi 로 따로 받아 /odom 이 막힘 (12-05 실물: 카메라 15 fps 를 탐지기가 받는 동안
 # 노트북에 /odom·/joint_states 가 안 와 미션이 "/odom 없음" 으로 시작 거부). 카메라도 6 fps 로 낮춤 (탐지는 ≈1 장/s)
 # 끝은 sim/real_manual.sh down (Ctrl+C 와 같은 신호라 bag 이 정상으로 닫힘). BAG=0 이면 안 띄움
-T_BAG=$(tab bag "$ENV_R" "전체 스캔 끝 + 팔 작업 서버" "$SCANNED && $ARM_UP" \
+T_BAG=$(tab bag "$ENV_RW" "전체 스캔 끝 + 팔 작업 서버" "$SCANNED && $ARM_UP" \
   "ros2 launch recycle_bringup record.launch.py images:=false")
 cat > "$STATE/cmd.sh" <<EOF
 cd $REPO
-$ENV_R
+$ENV_RW
 cat <<'TXT'
 명령 탭 (로봇 도메인 환경이 잡혀 있음)
   1. RViz 탭에서 2D Pose Estimate 로 시작 위치 지정
