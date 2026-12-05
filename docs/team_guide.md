@@ -141,18 +141,21 @@ control_master:
 `ros2 launch recycle_mission mission.launch.py params_file:=<새 파일>` 로 씁니다. 한 키는 한 구역에만 둡니다.
 `can:` 처럼 클래스 묶음을 일부만 적어도 되는지 (나머지 키가 기본값으로 남는지) 는 확인 필요 — 안전하게는 `mission.yaml` 을 복사해 고칩니다.
 
-### 2-2. 나뉘기 전에 빌드한 작업 공간
+### 2-2. 이전에 빌드한 작업 공간 (패키지 분리·폴더 이동 뒤 첫 빌드)
 
-`install/recycle_mission` 에 옛 실행 파일·라이브러리가 남아 있을 수 있습니다. `recycle_mission` CMake 가 설치 때 옛 파일을 지우지만
-(`recycle_mission/CMakeLists.txt:62-75`, colcon 기본 isolated install 기준), `--merge-install` 이나 다른 배치에서는 확인하지 않았습니다.
-**미션 패키지 빌드 결과만** 지우고 다시 빌드하는 것을 권장합니다 (저장소 폴더 자체는 옮기거나 지우지 마세요).
+미션 4 패키지 분리 (#59) 와 `ros2/` 묶음 폴더 이동 (#60) 뒤에는 옛 빌드 결과가 옛 소스 경로를 가리켜
+`CMake Error: The source directory ".../ros2/<패키지>" does not exist.` (다시 configure 하면
+`... does not match the source ... used to generate cache`) 로 멈춥니다. **빌드 결과(build·install·log)를 모두 지우고 전체 빌드**합니다. `--packages-up-to recycle_mission` 만 빌드하면
+bringup·Safety Gate·인식·Nav 패키지가 설치되지 않아 `robot.launch.py` 등이 "package not found" 로 멈춥니다.
+저장소 폴더 자체는 옮기거나 지우지 마세요 (지우는 것은 빌드 결과뿐).
 
 ```bash
 cd $WAFFLE_WS                                   # 저장소 = 작업 공간 (README "2. 빌드")
-rm -rf build/recycle_mission install/recycle_mission
-MAKEFLAGS=-j1 colcon build --symlink-install --executor sequential --packages-up-to recycle_mission   # Pi. 노트북은 MAKEFLAGS·executor 생략 가능
+rm -rf build install log
+MAKEFLAGS=-j1 colcon build --symlink-install --executor sequential   # Pi. 노트북은 MAKEFLAGS·executor 생략 가능
 source install/setup.bash
 ros2 pkg executables | grep -E "mission_master|perception_master|control_master"
+git status --ignored ros2/                      # 옛 패키지 폴더에 남은 잔재 (개인 지도·yaml 등) 확인
 ```
 
 정상이면: `recycle_mission mission_master`, `recycle_perception_master perception_master`, `recycle_control_master control_master` 세 줄.

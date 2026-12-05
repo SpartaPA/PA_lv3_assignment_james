@@ -55,10 +55,14 @@ ollama pull qwen3-vl:4b                     # 기본 VLM (다른 모델로 바�
 
 빌드가 막히면:
 - 필요한 것만 빌드: `colcon build --symlink-install --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py`
+- **`CMake Error: The source directory ".../ros2/<패키지>" does not exist.`** (다시 configure 하면 `... does not match the source ... used to generate cache`):
+  `ros2/` 패키지를 묶음 폴더(common·mission·perception·control·safety·platform)로 옮긴 뒤 (PR #60) 옛 빌드 결과가 남아 있을 때.
+  **이동 뒤 첫 빌드는 빌드 결과를 모두 지우고 전체 빌드** (`--packages-up-to recycle_mission` 만 하면 bringup·Gate·인식 등이 빠짐):
+  `rm -rf build install log && colcon build --symlink-install` (Pi 는 앞에 `MAKEFLAGS=-j1`, 뒤에 `--executor sequential`).
+  pull 뒤 `git status --ignored ros2/` 로 옛 패키지 폴더에 남은 잔재(개인 지도·yaml 등)도 확인
 - **미션 패키지가 4개로 나뉨** (`recycle_mission` · `recycle_perception_master` · `recycle_control_master` · `recycle_mission_core`):
-  빌드 명령은 그대로 (`--packages-up-to recycle_mission` 이 넷을 모두 빌드). 노드 하나씩 띄울 때만 `ros2 run recycle_perception_master perception_master`,
-  `ros2 run recycle_control_master control_master`. 나뉘기 전 빌드한 작업 공간의 `install/recycle_mission` 에 남은 옛 실행 파일·라이브러리는
-  다시 빌드할 때 자동으로 지운다. 그래도 이상하면 `rm -rf build/recycle_mission install/recycle_mission` 뒤 다시 빌드
+  `--packages-up-to recycle_mission` 이 넷을 모두 빌드. 노드 하나씩 띄울 때만 `ros2 run recycle_perception_master perception_master`,
+  `ros2 run recycle_control_master control_master`
 - **`control_msgs` · `nav2_msgs` · `vision_msgs` 를 못 찾음**: apt 로 설치
   `sudo apt install ros-lyrical-control-msgs ros-lyrical-nav2-msgs ros-lyrical-vision-msgs`
 - **`Killed signal terminated program cc1plus`** (라즈베리파이 등 메모리 부족): `MAKEFLAGS=-j1 colcon build --executor sequential ...`
