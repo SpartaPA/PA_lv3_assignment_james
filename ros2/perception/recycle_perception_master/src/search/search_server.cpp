@@ -121,6 +121,29 @@ void SearchServer::start_select()
     return;
   }
   const auto idx = select_target(cs, *pose, q, retries);
+  // 후보마다 선택 조건 결과 (12-05 실물: "조건 통과 없음" 만 남아 어느 조건인지 몰랐음)
+  for (std::size_t i = 0; i < cs.size(); ++i) {
+    const auto & c = cs[i];
+    const double d = distance(position(*pose), c.mean());
+    std::string fail;
+    if (!q.classes.empty() && std::find(q.classes.begin(), q.classes.end(), c.cls) == q.classes.end()) {
+      fail += " 종류 아님";
+    }
+    if (c.n < q.min_observations) {
+      fail += " 관측 " + std::to_string(c.n) + " < " + std::to_string(q.min_observations);
+    }
+    if (c.mean_score() < q.min_score) {
+      fail += " 점수 부족";
+    }
+    if (retries.failures(c.cls, c.mean()) > q.max_retries) {
+      fail += " 재시도 초과";
+    }
+    if (d > q.max_distance) {
+      fail += " 너무 멂";
+    }
+    RCLCPP_INFO(m_.get_logger(), "후보 %zu: %s (%.2f, %.2f) n=%zu score=%.2f 거리 %.2f m std %.3f →%s", i, c.cls.c_str(),
+      c.mean().x, c.mean().y, c.n, c.mean_score(), d, c.std_xy(), fail.empty() ? " 통과" : fail.c_str());
+  }
   if (!idx) {
     finish(r, true, FailureCode::NO_TARGET, "후보 " + std::to_string(cs.size()) + " 묶음, 조건 통과 없음");
     return;
