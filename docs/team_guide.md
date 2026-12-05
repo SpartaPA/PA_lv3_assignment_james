@@ -24,11 +24,12 @@
 
 ### 1-1. 미션 4 패키지 (`ros2/`)
 
-폴더 이름 = 설계 Task (SEARCH · DRIVE · PICK · PLACE · FAIL · RETRY).
+폴더 이름 = 설계 Task (SEARCH · DRIVE · PICK · PLACE · FAIL · RETRY). 패키지는 역할별 묶음 폴더 (`common/ mission/ perception/ control/`) 아래에 있다
+(패키지 이름·`ros2 run`·`ros2 launch` 명령은 그대로). 전체 지도는 [ros2/README.md](../ros2/README.md).
 
 ```
 ros2/
-├── recycle_mission/                 노드 mission_master — Mission(IDLE·RUN·COMPLETE·ERROR) + Task 상태기계, 재시도, 회차 기록
+├── mission/recycle_mission/         노드 mission_master — Mission(IDLE·RUN·COMPLETE·ERROR) + Task 상태기계, 재시도, 회차 기록
 │   ├── src/node/                    mission_master.*, stage_recorder.*, master_client.hpp (하위 Master action 클라이언트)
 │   ├── src/tasks/                   task_base.hpp + Task 마다 폴더
 │   │   ├── search/  drive/  pick/  place/  fail/  retry/     (*_task.{hpp,cpp} — "무엇을 시킬지")
@@ -36,11 +37,11 @@ ros2/
 │   ├── config/mission.yaml          세 Master 파라미터 (구역 mission_master: · perception_master: · control_master:)
 │   ├── launch/mission.launch.py     세 Master 실행 (masters:=container 기본 | process)
 │   └── test/                        세 Master 통합 시험
-├── recycle_perception_master/       노드 perception_master — 관측 병합·VLM 대상 선택·확인 (바퀴·팔 명령 없음)
+├── perception/recycle_perception_master/   노드 perception_master — 관측 병합·VLM 대상 선택·확인 (바퀴·팔 명령 없음)
 │   ├── src/node/
 │   ├── src/search/                  action /perception/search_object (OBSERVE · SELECT)          ← SEARCH
 │   └── src/observe/                 action /perception/observe_check (TARGET · SPOT_EMPTY · IN_BIN) ← PICK · PLACE
-├── recycle_control_master/          노드 control_master — 주행·팔·VLA, /cmd_vel·/safety/heartbeat 유일 발행자, 안전 R1~R11
+├── control/recycle_control_master/  노드 control_master — 주행·팔·VLA, /cmd_vel·/safety/heartbeat 유일 발행자, 안전 R1~R11
 │   ├── src/node/
 │   ├── src/drive/                   action /control/drive, Nav2 goal, 운반 중 낙하 감시          ← DRIVE
 │   ├── src/pick/                    action /control/pick, VLA 접근 창 (/vla/enable)               ← PICK
@@ -48,7 +49,7 @@ ros2/
 │   ├── src/recover/                 action /control/recover                                       ← RETRY
 │   ├── src/shared/                  바퀴 명령 (base_motion) · /arm_task 클라이언트 (arm_client)
 │   └── src/safety/                  goal 받기 전 E-stop·lease·팔–바퀴 인터록 검사 (모든 서버 공통)
-└── recycle_mission_core/            라이브러리 (노드 없음) — 세 Master 공통
+└── common/recycle_mission_core/     라이브러리 (노드 없음) — 세 Master 공통
     └── src/{logic,params,select,record}/   상태기계 순수 로직·파라미터·VLM 대상 선택 규칙·회차 기록
 ```
 
@@ -61,7 +62,7 @@ ros2/
 | FAIL | `recycle_mission/src/tasks/fail` | (mission_master 안에서 원인 분류·재시도 결정) |
 | RETRY | `recycle_mission/src/tasks/retry` | `recycle_control_master/src/recover` |
 
-근거: `ros2/recycle_mission/README.md` "설계 Task → 폴더", 각 패키지 README.
+근거: `ros2/mission/recycle_mission/README.md` "설계 Task → 폴더", 각 패키지 README.
 
 ### 1-2. 하위 노드 패키지가 어느 Master 에 붙는가
 
@@ -174,11 +175,11 @@ ros2 pkg executables | grep -E "mission_master|perception_master|control_master"
 근거: 회차 조건은 `recycle_mission_core/src/params/mission_params.cpp:97-104` (`read_run_meta`, 회차 시작 때 `get_parameter`),
 나머지는 `control_master.cpp:28,43`·`perception_master.cpp:43` 에서 시작 때 선언·저장하고 파라미터 콜백이 없음 (`add_on_set_parameters_callback` 없음).
 
-yaml 고치기: `--symlink-install` 로 빌드했으면 `ros2/recycle_mission/config/mission.yaml` 을 고치고 다시 띄우면 됩니다.
+yaml 고치기: `--symlink-install` 로 빌드했으면 `ros2/mission/recycle_mission/config/mission.yaml` 을 고치고 다시 띄우면 됩니다.
 아니면 복사본을 만들어 `params_file:=` 로 줍니다 (회차 기록 `run_start.params` 에 파일 sha256 이 남음).
 
 ```bash
-cp $WAFFLE_WS/ros2/recycle_mission/config/mission.yaml ~/my_mission.yaml   # 고친 뒤
+cp $WAFFLE_WS/ros2/mission/recycle_mission/config/mission.yaml ~/my_mission.yaml   # 고친 뒤
 ros2 launch recycle_mission mission.launch.py params_file:=$HOME/my_mission.yaml
 ros2 param get /control_master use_vla_approach      # 실제로 받은 값 확인
 ```
@@ -480,7 +481,7 @@ python3 $WAFFLE_WS/tools/mock_smoke_test.py
 복사본 yaml 에서 `control_master:` 구역의 `require_scan: false` 로 바꿔 띄웁니다 (실물에서는 쓰지 말 것).
 
 ```bash
-cp $WAFFLE_WS/ros2/recycle_mission/config/mission.yaml /tmp/mock_mission.yaml    # require_scan: false 로 고침
+cp $WAFFLE_WS/ros2/mission/recycle_mission/config/mission.yaml /tmp/mock_mission.yaml    # require_scan: false 로 고침
 ros2 launch recycle_mission mission.launch.py params_file:=/tmp/mock_mission.yaml
 ros2 service call /mission/collect recycle_interfaces/srv/Collect "{classes: [can]}"
 ros2 topic echo /mission/status

@@ -1,7 +1,7 @@
 # VLA 입출력 규격 (State · Action · 실행 경로)
 
 기준: 2026-12-04 develop. 코드가 바뀌면 이 문서도 같이 고친다.
-근거 파일: `learning/actions.py`, `learning/policy.py`, `learning/ros_policy.py`, `ros2/recycle_vla/` (어댑터), `docs/mission_spec_v1.md` §8.
+근거 파일: `learning/actions.py`, `learning/policy.py`, `learning/ros_policy.py`, `ros2/control/recycle_vla/` (어댑터), `docs/mission_spec_v1.md` §8.
 
 ## 1. 모델
 

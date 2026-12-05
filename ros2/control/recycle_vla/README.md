@@ -55,7 +55,7 @@ ros2 topic echo /vla/result --once     # reached | rejected | timeout | stopped
 ```
 
 파이썬 환경: `ros_policy.py` 는 `rclpy` 와 `torch`·`transformers` 를 한 파이썬에서 씁니다. `learning/requirements.txt` 에는 torch 가 없고
-("Isaac Lab 3 PyTorch 환경에 추가") docker·Isaac 없이 맞추는 절차는 아직 문서화되지 않았습니다. 미션과 함께 쓰는 전체 순서는 [docs/team_guide.md](../../docs/team_guide.md) 3절.
+("Isaac Lab 3 PyTorch 환경에 추가") docker·Isaac 없이 맞추는 절차는 아직 문서화되지 않았습니다. 미션과 함께 쓰는 전체 순서는 [docs/team_guide.md](../../../docs/team_guide.md) 3절.
 
 ### 시계 동기화 (chrony) 확인
 

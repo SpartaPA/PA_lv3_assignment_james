@@ -213,7 +213,7 @@ Pick/ALIGN_BASE → ┬ [MOVE_ARM_TO_PREGRASP] pre-grasp 목표 계산 (ArmPlann
 ```
 
 창은 control_master 만 연다 (R8, 어댑터 `safe_publishers` 에 `control_master`). 미션 정지·Fail (control goal 취소)·E-stop 은 열린 창을 `/vla/enable(enable=false)` 로 닫는다. 열기 응답이 늦으면 닫기를 보내고, 늦게 열린 창도 닫는다.
-VLA 정책은 `pick_and_place` 단일 작업 — 무엇을 집을지는 VLM 선택과 pre-grasp 목표가 정한다. VLA 실행기·어댑터 실행은 `ros2/recycle_vla/README.md`.
+VLA 정책은 `pick_and_place` 단일 작업 — 무엇을 집을지는 VLM 선택과 pre-grasp 목표가 정한다. VLA 실행기·어댑터 실행은 `ros2/control/recycle_vla/README.md`.
 
 ### 회차 (run)
 

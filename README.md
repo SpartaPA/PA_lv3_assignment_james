@@ -15,7 +15,7 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 
 | 경로 | 내용 |
 |---|---|
-| `ros2/` | ROS 2 패키지 (아래 표) |
+| `ros2/` | ROS 2 패키지 (아래 표). 역할별 묶음 폴더 `common/ mission/ perception/ control/` + 아직 평평한 패키지 — 지도는 [ros2/README.md](ros2/README.md) |
 | `sim/` | Isaac Sim 시뮬레이션: 한 줄 실행(`console.sh`, `run.sh`), 장면, 시나리오, 결과 판정, 센서·명령 브리지(`isaac_bridge/`) |
 | `learning/` | VLA 실행기(`ros_policy.py`)·정책·체크포인트 |
 | `docs/` | 팀 공유 문서(overview2.html), 실물 시험 절차, 구조 |
@@ -23,22 +23,22 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 | `models/arena/` | 발제 경기장 에셋 (미로·수거함·바닥 물품·회차, project3_isaac_assets 12-03 판의 미로 부분. 로봇 파일 제외) |
 | `models/robot/` | 로봇 URDF (`ros2/recycle_description` 을 펼친 한 벌, 테스트·분석용) |
 
-| 패키지 | 언어 | 역할 |
-|---|---|---|
-| `recycle_interfaces` | msg/srv/action | 물체·미션·안전·팔 작업 인터페이스 |
-| `recycle_kinematics` | C++ | URDF 순기구학, OpenManipulator-X 해석적 IK, 충돌 근사 |
-| `recycle_safety_gate` | C++ | 모든 바퀴·팔·그리퍼 명령이 지나는 안전 검사 |
-| `recycle_manipulation` | C++ | `/arm_task` 액션 (pick · place · home · carry), 빈손 판정 |
-| `recycle_perception` | C++ | 받침대·수거함 위 물체 위치·종류 (깊이 기반) |
-| `recycle_perception_py` | Python | VLM 물체 확인 (Ollama) |
-| `recycle_mission` | C++ | 미션: `mission_master` (Mission·Task 상태기계, Task 별 폴더 `src/tasks/`) · `mission.launch.py` (세 Master 실행) · `config/mission.yaml` · 세 Master 통합 시험 |
-| `recycle_perception_master` | C++ | `perception_master`: 관측 병합 · VLM 대상 선택 (`src/search/`) · 집기 전 재확인·수거 확인 (`src/observe/`) action 서버 |
-| `recycle_control_master` | C++ | `control_master`: 주행 (`src/drive/`) · 집기·VLA 접근 (`src/pick/`) · 놓기 (`src/place/`) · 복구 (`src/recover/`) action 서버, `/cmd_vel` 유일 발행자, 안전 R1~R11 (`src/safety/`) |
-| `recycle_mission_core` | C++ | 세 Master 공통 라이브러리 (노드 없음): 상태기계 순수 로직 · 파라미터 · VLM 대상 선택 · 회차 기록 |
-| `recycle_bringup` | launch·설정 | 로봇 / Nav2 / 기록 launch, 지도, **주행 속도(`config/drive_speed.yaml`)**, 컨트롤러 설정(`hardware_controller_manager.yaml`: 바퀴·팔·그리퍼), `nav2.yaml`, 텔레옵 |
-| `recycle_description` | URDF·메시 | 로봇 모델 (팀 URDF 12-02: 손목 D435, Onshape 팔·그리퍼, LDS-03) |
-| `recycle_hardware` | C++ | ros2_control 하드웨어 플러그인 (OpenCR·다이나믹셀) |
-| `dynamixel_sdk` · `coin_d4_driver` · `topic_based_ros2_control` | C++ | 다이나믹셀 통신 · LDS-03 LiDAR · Isaac↔ros2_control |
+| 패키지 | 폴더 (`ros2/` 아래) | 언어 | 역할 |
+|---|---|---|---|
+| `recycle_interfaces` | `common/` | msg/srv/action | 물체·미션·안전·팔 작업 인터페이스 |
+| `recycle_kinematics` | `common/` | C++ | URDF 순기구학, OpenManipulator-X 해석적 IK, 충돌 근사 |
+| `recycle_safety_gate` | (평평, 옮길 예정) | C++ | 모든 바퀴·팔·그리퍼 명령이 지나는 안전 검사 |
+| `recycle_manipulation` | `control/` | C++ | `/arm_task` 액션 (pick · place · home · carry), 빈손 판정 |
+| `recycle_perception` | `perception/` | C++ | 받침대·수거함 위 물체 위치·종류 (깊이 기반) |
+| `recycle_perception_py` | `perception/` | Python | VLM 물체 확인 (Ollama) |
+| `recycle_mission` | `mission/` | C++ | 미션: `mission_master` (Mission·Task 상태기계, Task 별 폴더 `src/tasks/`) · `mission.launch.py` (세 Master 실행) · `config/mission.yaml` · 세 Master 통합 시험 |
+| `recycle_perception_master` | `perception/` | C++ | `perception_master`: 관측 병합 · VLM 대상 선택 (`src/search/`) · 집기 전 재확인·수거 확인 (`src/observe/`) action 서버 |
+| `recycle_control_master` | `control/` | C++ | `control_master`: 주행 (`src/drive/`) · 집기·VLA 접근 (`src/pick/`) · 놓기 (`src/place/`) · 복구 (`src/recover/`) action 서버, `/cmd_vel` 유일 발행자, 안전 R1~R11 (`src/safety/`) |
+| `recycle_mission_core` | `common/` | C++ | 세 Master 공통 라이브러리 (노드 없음): 상태기계 순수 로직 · 파라미터 · VLM 대상 선택 · 회차 기록 |
+| `recycle_bringup` | (평평, 옮길 예정) | launch·설정 | 로봇 / Nav2 / 기록 launch, 지도, **주행 속도(`config/drive_speed.yaml`)**, 컨트롤러 설정(`hardware_controller_manager.yaml`: 바퀴·팔·그리퍼), `nav2.yaml`, 텔레옵 |
+| `recycle_description` | (평평, 옮길 예정) | URDF·메시 | 로봇 모델 (팀 URDF 12-02: 손목 D435, Onshape 팔·그리퍼, LDS-03) |
+| `recycle_hardware` | (평평, 옮길 예정) | C++ | ros2_control 하드웨어 플러그인 (OpenCR·다이나믹셀) |
+| `dynamixel_sdk` · `coin_d4_driver` · `topic_based_ros2_control` | (평평) | C++ | 다이나믹셀 통신 · LDS-03 LiDAR · Isaac↔ros2_control |
 
 ## 설치 (docker 없이, PC 에 직접)
 

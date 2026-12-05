@@ -14,5 +14,5 @@
 | `select/` | `target_select`, `target_select_step` | VLM 대상 선택 규칙 (반사 필터·보류) + SelectTarget 서비스 단계 | SEARCH |
 | `record/` | `run_record`, `cycle_log` | 회차 (run) 기록, 사이클 JSON 줄 | 전부 |
 
-시험 (`test/`): `test_mission_logic` (control_master 소스의 feedback 단계 이름도 `../recycle_control_master/src` 를 하위 폴더까지 읽어 대조),
+시험 (`test/`): `test_mission_logic` (control_master 소스의 feedback 단계 이름도 `../../control/recycle_control_master/src` 를 하위 폴더까지 읽어 대조),
 `test_run_record`, `test_target_select`, `test_target_select_step`, `test_vla_approach`.
