@@ -69,6 +69,9 @@ public:
     // 빈손으로 끝까지 닫았을 때 실제로 멈추는 위치 (실측). 없으면 URDF 하한 — 실물은 하한까지 못 닫혀 빈손을 못 알아볼 수 있다
     empty_closed_position_ = declare_parameter("gripper.empty_closed_position", std::nan(""));
     width_tolerance_ = declare_parameter("gripper.width_tolerance", 0.008);  // 손가락 패드 두께 미실측 (todo #6)
+    // 이 로봇 그리퍼가 값이 커질수록 닫히면 true (pa05, 2026-12-05). 위 값들(열기·닫기·빈손 위치)은 그대로
+    // URDF 규약(상한 = 열림)으로 적고, 관절 값을 읽고 보낼 때만 뒤집는다 (mirror_gripper)
+    gripper_reversed_ = declare_parameter("gripper.reversed", false);
     holding_ = HoldingTracker(static_cast<int>(declare_parameter("holding_debounce", 3)));
     joint_state_timeout_ = declare_parameter("holding_joint_state_timeout", 0.5);
     for (const auto & name : declare_parameter("place_poses", std::vector<std::string>{"drop"})) {
@@ -136,6 +139,8 @@ private:
         recycle_kinematics::RobotModel::from_urdf_string(xml));
       planner_ = std::make_unique<ArmPlanner>(*model_, config_);
       const auto & g = model_->joint("gripper_left_joint");
+      grip_lower_limit_ = *g.lower;
+      grip_upper_limit_ = *g.upper;
       if (std::isnan(open_position_)) {open_position_ = *g.upper - 0.001;}
       if (std::isnan(close_position_)) {close_position_ = *g.lower + 0.001;}
       gripper_lower_ = std::isnan(empty_closed_position_) ? *g.lower : std::max(*g.lower, empty_closed_position_);
@@ -149,7 +154,8 @@ private:
           RCLCPP_ERROR(get_logger(), "place.%s 자세 불가: %s", name.c_str(), why.c_str());
         }
       }
-      RCLCPP_INFO(get_logger(), "팔 모델 준비. 그리퍼 열기 %.4f / 닫기 %.4f m", open_position_, close_position_);
+      RCLCPP_INFO(get_logger(), "팔 모델 준비. 그리퍼 열기 %.4f / 닫기 %.4f m%s", to_robot_grip(open_position_),
+        to_robot_grip(close_position_), gripper_reversed_ ? " (gripper.reversed: 값이 커질수록 닫힘)" : "");
     } catch (const std::exception & e) {
       planner_.reset();
       RCLCPP_ERROR(get_logger(), "robot_description 처리 실패: %s", e.what());
@@ -243,7 +249,7 @@ private:
     FollowJT::Goal goal;
     goal.trajectory.joint_names = {"gripper_left_joint"};
     trajectory_msgs::msg::JointTrajectoryPoint p;
-    p.positions = {position};
+    p.positions = {to_robot_grip(position)};  // position 은 URDF 규약 → 이 로봇 값
     p.time_from_start = rclcpp::Duration::from_seconds(gripper_time_);
     goal.trajectory.points.push_back(p);
     return run(gripper_client_, goal, gripper_time_, handle);
@@ -387,9 +393,19 @@ private:
     if (!joints_.count("gripper_left_joint")) {
       return false;  // 관절 값이 없으면 empty_hand 가 빈손으로 판정한다
     }
-    return recycle_manipulation::gripper_still_open(joints_.at("gripper_left_joint"), open_position_,
+    return recycle_manipulation::gripper_still_open(to_urdf_grip(joints_.at("gripper_left_joint")), open_position_,
              close_position_);
   }
+
+  // 그리퍼 관절 값: 이 로봇 값 ↔ URDF 규약 (gripper.reversed 일 때만 뒤집음. 모델을 받기 전에는 그대로)
+  double to_urdf_grip(double robot_value) const
+  {
+    if (std::isnan(grip_lower_limit_)) {
+      return robot_value;
+    }
+    return recycle_manipulation::mirror_gripper(robot_value, grip_lower_limit_, grip_upper_limit_, gripper_reversed_);
+  }
+  double to_robot_grip(double urdf_value) const {return to_urdf_grip(urdf_value);}  // 뒤집기는 같은 계산
 
   EmptyHandParams empty_params() const {return {gripper_lower_, empty_threshold_, width_tolerance_};}
 
@@ -399,7 +415,8 @@ private:
     EmptyHandResult r;
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      const double grip = joints_.count("gripper_left_joint") ? joints_.at("gripper_left_joint") : gripper_lower_;
+      const double grip =
+        joints_.count("gripper_left_joint") ? to_urdf_grip(joints_.at("gripper_left_joint")) : gripper_lower_;
       r = check_empty_hand(grip, width, depth, model_.get(), empty_params());
     }
     if (r.by_width) {
@@ -451,7 +468,7 @@ private:
         RCLCPP_WARN_THROTTLE(get_logger(), steady_clock_, 2000,
           "joint_states 그리퍼 값이 오래됨 (%.2f s) → holding 판정 보류", age);
       } else {
-        const double grip = it->second;
+        const double grip = to_urdf_grip(it->second);
         if (gripper_seq_ == holding_used_seq_) {
           return publish_holding_locked();
         }
@@ -460,7 +477,7 @@ private:
         // 떨어지면 손가락이 끝까지 닫힌다 — Isaac 캔 낙하 직후 그리퍼 -0.009)
         const bool empty = check_empty_hand(grip, 0.0, 0.0, nullptr, empty_params()).empty;
         if (holding_.update(empty)) {
-          RCLCPP_WARN(get_logger(), "운반 중 빈손 감지 (그리퍼 %.4f)", grip);
+          RCLCPP_WARN(get_logger(), "운반 중 빈손 감지 (그리퍼 %.4f)", it->second);  // 로그는 joint_states 와 같은 값
         }
       }
     }
@@ -471,6 +488,8 @@ private:
   std::string base_frame_;
   double open_position_, close_position_, gripper_time_, empty_threshold_, empty_closed_position_, gripper_lower_ = -0.01;
   double width_tolerance_ = 0.008;
+  bool gripper_reversed_ = false;  // gripper.reversed
+  double grip_lower_limit_ = NAN, grip_upper_limit_ = NAN;  // URDF gripper_left_joint 한계 (모델을 받으면 채움)
   double joint_state_timeout_ = 0.5;
   PregraspStart pregrasp_start_;  // start_from_pregrasp 허용 범위 (manipulation.yaml)
   HoldingTracker holding_;  // mutex_ 로 보호

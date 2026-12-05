@@ -12,6 +12,11 @@ bool gripper_still_open(double grip, double open_position, double close_position
   return grip >= open_position - 0.1 * (open_position - close_position);
 }
 
+double mirror_gripper(double value, double lower, double upper, bool reversed)
+{
+  return reversed ? lower + upper - value : value;
+}
+
 double finger_face_offset(double depth)
 {
   return depth >= 0.055 ? -0.051 : depth >= 0.045 ? -0.0434 : -0.0376;

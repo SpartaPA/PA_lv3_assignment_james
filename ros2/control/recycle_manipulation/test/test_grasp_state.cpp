@@ -35,6 +35,18 @@ TEST(GripperStillOpen, ThresholdEdge)
   EXPECT_FALSE(gripper_still_open(edge - 1e-6, kOpen, kClose));
 }
 
+TEST(MirrorGripper, ReversedRobotMapsToUrdfConvention)
+{
+  // pa05 (2026-12-05 실측, 한계 −0.015 ~ 0.020): −0.014 = 끝까지 열림, 0.014 = 빈손으로 끝까지 닫힘
+  constexpr double lo = -0.015, hi = 0.020;
+  EXPECT_DOUBLE_EQ(mirror_gripper(0.007, lo, hi, false), 0.007);           // 안 뒤집으면 그대로
+  EXPECT_NEAR(mirror_gripper(-0.014, lo, hi, true), 0.019, 1e-12);         // 실물 열림 → URDF 상한 쪽(열림)
+  EXPECT_NEAR(mirror_gripper(0.014, lo, hi, true), -0.009, 1e-12);         // 실물 닫힘 → URDF 하한 쪽(닫힘)
+  EXPECT_NEAR(mirror_gripper(mirror_gripper(0.003, lo, hi, true), lo, hi, true), 0.003, 1e-12);  // 두 번 = 원래
+  // 열기 명령(URDF 상한 − 0.001)은 실물 하한 + 0.001 로 나간다 → 한계 안
+  EXPECT_NEAR(mirror_gripper(hi - 0.001, lo, hi, true), lo + 0.001, 1e-12);
+}
+
 TEST(FingerFace, DepthBands)
 {
   // 팀 URDF Onshape 손가락 (CAD): 패드 −37.6 mm, 4.5 cm 부터 −43.4 mm, 5.5 cm 부터(뿌리) −51 mm

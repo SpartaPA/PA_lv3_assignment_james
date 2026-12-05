@@ -92,7 +92,8 @@ def start(context):
                      INTERNAL['gripper_action'] if hide else '/gripper_controller/follow_joint_trajectory',
              }]),
         Node(package='recycle_manipulation', executable='arm_task_server', output='screen',
-             parameters=[arg('manipulation_params'), clock]),
+             parameters=[arg('manipulation_params'), clock,
+                         {'gripper.reversed': arg('gripper_reversed').lower() in ('true', '1')}]),
     ]
     if mode == 'hardware':
         controllers.append('imu_broadcaster')
@@ -130,6 +131,10 @@ def generate_launch_description():
         DeclareLaunchArgument('scan_yaw', default_value=os.environ.get('RECYCLE_SCAN_YAW', '0.0'),
                               description='라이다 장착 방향 (rad, 스캔 0° 가 차체 앞에서 반시계로 돈 각). '
                                           '정면 물체가 스캔 θ° 에 잡히면 (360-θ)° = 1.5708 (pa05, 90°)'),
+        # 그리퍼 방향도 로봇마다 다르다. Pi 의 ~/.bashrc 에 RECYCLE_GRIPPER_REVERSED=1 로 적어 두면 매번 안 줘도 된다
+        DeclareLaunchArgument('gripper_reversed', default_value=os.environ.get('RECYCLE_GRIPPER_REVERSED', 'false'),
+                              description='true: 그리퍼 값이 커질수록 닫힘 (pa05). arm_task_server 가 읽고 보낼 때 뒤집는다. '
+                                          '확인: 열기 명령(-0.014) 에 끝까지 열리면 true'),
         DeclareLaunchArgument('wrist_d435', default_value='true',
                               description='D435 위치: true 손목 브라켓 (팀 URDF 12-02) / false 차체 앞 (camera_mount_*)'),
         DeclareLaunchArgument('require_heartbeat', default_value='false', choices=['true', 'false'],
