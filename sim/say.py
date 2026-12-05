@@ -363,9 +363,11 @@ def run_scan(args, log, ctx):
         elif rc != 10:          # 10 = 수거함을 다 찾아 생략
             print(f'두 번째 자리 실패 (코드 {rc}) → 시작 자리 결과로 경로만 계산 '
                   '(이동하다 멈췄으면 로봇이 시작 자리에 없으니 경로 시작점이 틀림)')
+    # 경로는 미리 보기 지도(map.png)용이다. 미션은 따로 Nav2 로 계획하므로 못 그려도 스캔은 성공으로 친다
+    # (12-05: 수거함 앞 자세가 지도 팽창 영역 안이라 "Start occupied" 로 3 구간 실패 → go 가 통째로 멈춤)
     rc = step('경로', f'{scan} paths --dir {d}', True)
     if rc != 0:
-        return failed('경로', rc)
+        print(f'경로 미리 보기 일부 실패 (코드 {rc}) — 수거함·물품 좌표는 그대로 씀 (미션이 따로 계획)')
     print(f'전체 스캔 끝: {out}/map.png (지도), contact.jpg (사진)')
     return 0
 
