@@ -582,12 +582,18 @@ def cmd_analyze(args):
                         0.7, (255, 255, 255), 2)
             sheet.append(view_img)
     bins = geo.merge_bins(found_bins)
+    # 태그를 못 읽은 수거함 하나는 남은 자리로 (가려진 태그 때문에 바퀴로 두 번째 자리에 가지 않게)
+    exp = expected_bins()
+    bins = geo.infer_missing_bins(bins, exp)
+    for cls, b in bins.items():
+        if b.get('inferred'):
+            print(f"{KOREAN[cls]} 수거함 태그 못 읽음 → 남은 자리 ({b['xy'][0]:.2f}, {b['xy'][1]:.2f}) 로 둠", flush=True)
     # 수거함 안·바로 앞에 보인 것은 물품이 아님 (수거함 안 쓰레기·앞 턱)
     bin_xys = [b['xy'] for b in bins.values()]
     items = [it for it in geo.merge_items(dets) if geo.far_from(it['xy'], bin_xys, 0.2)]
     # pose = 마지막 촬영 자리 = 지금 로봇 위치 (경로는 여기서 시작)
     summary = {'pose': poses[-1], 'views': poses, 'bins': bins, 'items': items, 'bin_sightings': found_bins,
-               'detections': dets, 'expected_bins': expected_bins(), 'tag_size': args.tag_size,
+               'detections': dets, 'expected_bins': exp, 'tag_size': args.tag_size,
                'missing_bins': [c for c in geo.CLASSES if c not in bins]}
     save_json(os.path.join(args.dir, 'summary.json'), summary)
     save_json(os.path.join(args.dir, 'vlm.json'), vlm_log)
@@ -806,6 +812,8 @@ def cmd_paths(args):
 VIEW2 = 'view2'          # 두 번째 관측 자리 결과 하위 폴더
 ITEM_CLEARANCE = 0.35    # 로봇 가운데 ↔ 바닥 물품 [m]. 차체 외곽 반지름 0.26 (Nav2 footprint) + 여유
 PATH_CLEARANCE = 0.25    # 경로 ↔ 바닥 물품 [m]. 차체 반폭 0.16 + 여유 (Nav2 지도에는 낮은 물품이 없음)
+WALL_CLEARANCE = 0.32    # 로봇 가운데 ↔ 지도 벽 [m]. 차체 외곽 반지름 0.26 + 여유. 12-05: 벽 기둥 끝에서 0.23 m 인
+                         # 후보로 가다 차체가 기둥에 걸려 Nav2 가 경로 무효·충돌 감시 감속·진행 없음으로 실패
 SKIP = 10                # vantage 종료 코드: 수거함을 다 찾아 두 번째 자리가 필요 없음
 
 
@@ -825,9 +833,23 @@ def pick_vantages(summary, polygon):
     wall = geo.nearest_wall(center, polygon)
     row = geo.bin_row(polygon, wall, tags + expected)
     items = [it['xy'] for it in summary['items']]
+    clear = wall_distance()
     cands = [v for v in geo.vantage_candidates(polygon, wall, row, dists=(0.9, 1.0, 1.2, 1.4))
-             if geo.far_from(v[:2], items, ITEM_CLEARANCE)]
+             if geo.far_from(v[:2], items, ITEM_CLEARANCE) and clear(v[:2]) > WALL_CLEARANCE]
     return cands, row
+
+
+def wall_distance(path=MAP_YAML):
+    """지도 점 (x, y) → 가장 가까운 벽(점유 칸)까지 거리 [m] 를 돌려주는 함수. 지도 밖은 0."""
+    import cv2
+    grid, res, ox, oy = load_map(path)
+    h, w = grid.shape
+    dist = cv2.distanceTransform((grid > 100).astype(np.uint8), cv2.DIST_L2, 5) * res   # 빈 칸 → 벽까지
+
+    def at(xy):
+        c, r = int((xy[0] - ox) / res), int(h - 1 - (xy[1] - oy) / res)
+        return float(dist[r, c]) if 0 <= r < h and 0 <= c < w else 0.0
+    return at
 
 
 def navigate(node, goal, timeout=120.0):

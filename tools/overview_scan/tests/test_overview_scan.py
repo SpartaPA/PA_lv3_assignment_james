@@ -133,9 +133,9 @@ def test_detect_rendered_tag_and_locate_bin(dist):
     assert abs(geo.wrap(b['facing'] - math.pi)) < math.radians(8)
 
 
-def test_real_bins_have_tag_on_front_face():
-    # 12-04 실물: 태그가 흰 상자 바깥 앞면 → 가운데는 태그 뒤 (카메라에서 먼 쪽)
-    assert -0.12 < geo.TAG_TO_BIN_CENTER < -0.07
+def test_real_bins_have_tag_on_inner_back_wall():
+    # 12-05 실물: 태그가 상자 안쪽 뒷벽 → 가운데는 태그 앞 (카메라 쪽)
+    assert 0.07 < geo.TAG_TO_BIN_CENTER < 0.12
 
 
 def test_item_size_from_depth():

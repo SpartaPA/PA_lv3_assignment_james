@@ -1,0 +1,548 @@
+#!/usr/bin/env python3
+"""Lens-0 + ACT 를 한 번 띄워 두고 ROS 로 제공하는 노드 (2026-12-05). 노트북(GPU)에서 실행.
+
+  1) /act_pick 액션 (recycle_interfaces/action/ActPick): act_runner.py --execute --return-to carry 와 같은 집기.
+     접힌 시작 자세 → 그리퍼 닫힘값 측정 → Lens-0 로 대상 찾기 → joint1 조준 → 그리퍼 열기 → ACT → 닫기 → 운반 자세.
+  2) 탐지기: 손목 카메라 사진에서 Lens-0 로 물품 상자를 찾아 바닥 평면에 투영 → /recycle/objects (odom).
+     mission_manager 의 SEARCH·REOBSERVE·VERIFY 입력. 깊이(Wi-Fi 로 무거움)를 쓰지 않는다.
+     Pi·노트북 시계가 0.5~1 s 어긋나 있어 촬영 시각의 TF 대신, 촬영부터 판정 끝까지 로봇(odom)과 팔이
+     멈춰 있었던 사진만 최신 TF 로 계산한다 (미션은 멈춰서 관측한다).
+
+  source ~/act_pick_env/env.bash   # ACT_PY, LENS_*, ACT_CKPT
+  python3 tools/act_pick/act_pick_server.py --ros-args --params-file tools/act_pick/cfg/act_pick_pa05.yaml
+
+모든 팔·그리퍼 명령은 Safety Gate 토픽을 거친다. ACT 궤적 때문에 bringup 은 충돌 검사를 끈 Gate 설정
+(safety_params:=.../safety_gate_nocollision.yaml) 으로 띄운다 (act_runner.py 와 같음).
+"""
+import base64
+import json
+import math
+import os
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+import rclpy
+from rclpy.action import ActionServer, CancelResponse, GoalResponse
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.executors import MultiThreadedExecutor
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from nav_msgs.msg import Odometry
+from sensor_msgs.msg import CameraInfo, CompressedImage, JointState
+from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
+import tf2_ros
+from recycle_interfaces.action import ActPick
+from recycle_interfaces.msg import DetectedObject, DetectedObjectArray, SafetyEvent
+
+import act_runner as ar  # Server, clamp_check, env_vector, infer_class, CARRY_POSE, JOINTS, ACT_PY, LENS_PY
+
+HERE = Path(__file__).resolve().parent
+# 탐지기가 Lens-0 에 줄 설명 (영어 프롬프트 틀에 들어감). 골판지 상자를 종이팩으로 본 적이 있어 따로 적는다 (12-05 스캔)
+DEFAULT_PROMPTS = {
+    "can": "aluminum beverage can lying or standing on the floor",
+    "pet": "plastic PET drink bottle on the floor",
+    "carton": "small paper drink carton (milk or juice box) on the floor, not a cardboard shipping box",
+}
+# 집기 명령 기본값 (goal.command 가 비었을 때)
+DEFAULT_COMMANDS = {"can": "캔을 집어", "pet": "페트병을 집어", "carton": "종이팩을 집어"}
+
+
+def floor_point(K, R, t, u, v, z0=0.0):
+    """픽셀 (u, v) 의 시선이 바닥 z = z0 (odom) 과 만나는 점과 광학축 깊이. 위를 보면 None.
+    K = [fx, 0, cx, 0, fy, cy, 0, 0, 1], R·t = odom ← 카메라 광학 좌표계."""
+    fx, cx, fy, cy = K[0], K[2], K[4], K[5]
+    ray = R @ np.array([(u - cx) / fx, (v - cy) / fy, 1.0])
+    if ray[2] > -1e-3:
+        return None, None
+    s = (z0 - t[2]) / ray[2]  # 광학축 방향 깊이 (ray 의 카메라 z 성분 = 1)
+    return t + s * ray, s
+
+
+def box_to_object(K, R, t, box, half_depth):
+    """Lens 상자 [x1, y1, x2, y2] (픽셀) → (중심 xy, 폭, 높이, 거리) 또는 None.
+    상자 아래 가운데 = 물체가 바닥에 닿은 앞쪽 가장자리로 보고, 시선의 수평 방향으로 half_depth 만큼 더 들어간 곳을 중심으로."""
+    x1, y1, x2, y2 = box
+    p, depth = floor_point(K, R, t, (x1 + x2) / 2.0, y2)
+    if p is None:
+        return None
+    h = p[:2] - t[:2]
+    dist = float(np.linalg.norm(h))
+    if dist < 1e-6:
+        return None
+    center = p[:2] + h / dist * half_depth
+    width = (x2 - x1) * depth / K[0]
+    height = (y2 - y1) * depth / K[4]
+    return center, float(width), float(height), dist
+
+
+def set_time_from_start(pt, t):
+    """궤적 점 pt 의 time_from_start 를 t [s] 로 (초·나노초로 나눠 넣는다)."""
+    pt.time_from_start.sec = int(t)
+    pt.time_from_start.nanosec = int(round((t - int(t)) * 1e9))
+
+
+def quat_to_matrix(q):
+    x, y, z, w = q.x, q.y, q.z, q.w
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ])
+
+
+class ActPickServer(Node):
+    def __init__(self):
+        super().__init__("act_pick_server")
+        d = self.declare_parameter
+        self.ckpt = d("ckpt", os.environ.get("ACT_CKPT", "")).value
+        self.offset = list(d("joint_offset", [0.0, 0.0, 0.0, 0.0]).value)
+        self.gripper_dir = int(d("gripper_dir", 1).value)
+        lim = list(d("gripper_limits", [-math.inf, math.inf]).value)
+        self.grip_lo, self.grip_hi = lim[0], lim[1]
+        self.open_span = d("open_span", 0.028).value
+        self.start_pose = list(d("start_pose_model", [0.89, -2.581, 0.63, 0.712]).value)  # 학습 로봇 기준 접힌 자세
+        self.exec_steps = d("exec_steps", 10).value
+        self.speed = d("speed", 0.5).value
+        self.vmax = d("vmax", 0.4).value
+        self.max_cycles = d("max_cycles", 25).value
+        self.converge_tol = d("converge_tol", 0.08).value
+        self.stall_tol = d("stall_tol", 0.02).value
+        self.max_excess = d("max_excess", 0.15).value
+        self.think = d("think", True).value
+        self.odom_frame = d("odom_frame", "odom").value
+        self.det_enabled = d("detect.enabled", True).value
+        self.det_classes = list(d("detect.classes", ["carton"]).value)
+        self.det_period = d("detect.period_s", 0.5).value
+        self.det_min_range = d("detect.min_range_m", 0.30).value
+        self.det_max_range = d("detect.max_range_m", 2.5).value
+        self.det_max_width = d("detect.max_width_m", 0.15).value    # 골판지 상자 (≈0.3 m) 거르기
+        self.det_max_height = d("detect.max_height_m", 0.28).value
+        self.det_half_depth = d("detect.half_depth_m", 0.02).value   # 앞 가장자리 → 중심
+        # 손목 카메라에 늘 찍히는 자기 부품(그리퍼 손가락) 영역 [u0, v0, u1, v1, ...] (4 개씩, px).
+        # 상자 넓이의 self_overlap 이상이 이 안이면 버린다 (12-05: 오른쪽 손가락을 종이팩으로 봄)
+        m = [int(v) for v in d("detect.self_mask_px", [0]).value]
+        self.det_self_masks = [m[i:i + 4] for i in range(0, len(m) - 3, 4)]
+        self.det_self_overlap = d("detect.self_overlap", 0.6).value
+        self.still_lin = d("detect.still_m", 0.005).value
+        self.still_ang = d("detect.still_rad", 0.01).value
+        self.det_score = d("detect.score", 0.9).value
+        self.prompts = dict(DEFAULT_PROMPTS)
+        for c in ar.CLASSES:
+            self.prompts[c] = d(f"detect.prompt_{c}", DEFAULT_PROMPTS[c]).value
+        if len(self.offset) != 4:
+            raise ValueError("joint_offset 은 4 개")
+        if not (math.isfinite(self.grip_lo) and math.isfinite(self.grip_hi)):
+            raise ValueError("gripper_limits [lo, hi] 가 필요 (닫힘 기준값을 잴 때 끝까지 닫는 목표)")
+        if not self.ckpt:
+            raise ValueError("ckpt (또는 ACT_CKPT) 가 필요")
+
+        self.run = Path(d("log_dir", str(ar.RUNS_DIR)).value) / time.strftime("server_%Y%m%d_%H%M%S")
+        self.run.mkdir(parents=True, exist_ok=True)
+        self.logf = (self.run / "log.jsonl").open("w")
+        self.log_lock = threading.Lock()
+
+        self.st = {"js": None, "js_raw": None, "img": None, "img_t": 0.0, "img_frame": "", "info": None,
+                   "odom": None, "events": []}
+        self.lock = threading.Lock()        # st
+        self.lens_lock = threading.Lock()   # Lens 서브프로세스 (집기와 탐지가 같이 씀)
+        self.picking = threading.Event()
+        cb = ReentrantCallbackGroup()
+        self.create_subscription(JointState, "/joint_states", self.on_js, qos_profile_sensor_data, callback_group=cb)
+        self.create_subscription(CompressedImage, "/camera/color/image_raw/compressed", self.on_img,
+                                 qos_profile_sensor_data, callback_group=cb)
+        self.create_subscription(CameraInfo, "/camera/color/camera_info", self.on_info, qos_profile_sensor_data,
+                                 callback_group=cb)
+        self.create_subscription(Odometry, "/odom", self.on_odom, 10, callback_group=cb)
+        self.create_subscription(SafetyEvent, "/safety/events", self.on_event, 50, callback_group=cb)
+        self.arm_pub = self.create_publisher(JointTrajectory, "/arm_controller/joint_trajectory", 10)
+        self.grip_pub = self.create_publisher(JointTrajectory, "/gripper_controller/joint_trajectory", 10)
+        self.obj_pub = self.create_publisher(DetectedObjectArray, d("detect.topic", "/recycle/objects").value, 10)
+        self.tf_buffer = tf2_ros.Buffer()
+        self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
+
+        self.get_logger().info("ACT 서버 시작 중 ...")
+        self.act = ar.Server([ar.ACT_PY, str(HERE / "act_server.py"), "--ckpt", self.ckpt], 120)
+        self.get_logger().info("Lens-0 서버 시작 중 ...")
+        self.lens = ar.Server([ar.LENS_PY, "-B", str(HERE / "lens_server.py")], 300)
+        self.action = ActionServer(self, ActPick, "/act_pick", execute_callback=self.execute,
+                                   goal_callback=self.on_goal, cancel_callback=lambda _: CancelResponse.ACCEPT,
+                                   callback_group=cb)
+        self.det_thread = threading.Thread(target=self.detect_loop, daemon=True)
+        self.det_thread.start()
+        self.get_logger().info(f"준비: /act_pick, 탐지 {'켬 ' + str(self.det_classes) if self.det_enabled else '끔'}, "
+                               f"joint_offset {self.offset}, 기록 {self.run}")
+
+    # ---------------- 입력 ----------------
+    def on_js(self, m):
+        raw = dict(zip(m.name, m.position))
+        js = dict(raw)
+        for name, off in zip(ar.JOINTS, self.offset):  # 이 로봇 값 → 학습 로봇 기준 값 (이후 계산은 모두 이 기준)
+            if name in js:
+                js[name] += off
+        with self.lock:
+            self.st["js"], self.st["js_raw"] = js, raw
+
+    def on_img(self, m):
+        with self.lock:
+            self.st["img"], self.st["img_t"], self.st["img_frame"] = bytes(m.data), time.monotonic(), m.header.frame_id
+
+    def on_info(self, m):
+        with self.lock:
+            self.st["info"] = m
+
+    def on_odom(self, m):
+        p, q = m.pose.pose.position, m.pose.pose.orientation
+        with self.lock:
+            self.st["odom"] = (p.x, p.y, math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z)))
+
+    def on_event(self, m):
+        with self.lock:
+            self.st["events"].append((m.channel, m.verdict, m.reason))
+
+    def log(self, **kw):
+        kw["t"] = time.time()
+        with self.log_lock:
+            self.logf.write(json.dumps(kw, ensure_ascii=False) + "\n")
+            self.logf.flush()
+
+    def get(self, key):
+        with self.lock:
+            return self.st[key]
+
+    # ---------------- 팔·그리퍼 ----------------
+    def q_now(self):
+        js = self.get("js")
+        return [js[j] for j in ar.JOINTS]
+
+    def fresh_frame(self, after, timeout=6.0):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            with self.lock:
+                if self.st["img"] is not None and self.st["img_t"] > after and self.st["js"] is not None:
+                    return self.st["img"], dict(self.st["js"])
+            time.sleep(0.02)
+        return None, None
+
+    def send_arm(self, points, dts):
+        """points: 학습 로봇 기준 4 관절 목표들, dts: 앞 점에서 걸리는 시간. (총 시간, 보내기 전 이벤트 수)"""
+        msg = JointTrajectory()
+        msg.joint_names = ar.JOINTS
+        t = 0.0
+        for q, dt in zip(points, dts):
+            t += dt
+            pt = JointTrajectoryPoint()
+            pt.positions = [float(v) - off for v, off in zip(q, self.offset)]  # 학습 로봇 기준 → 이 로봇 값
+            set_time_from_start(pt, t)
+            msg.points.append(pt)
+        with self.lock:
+            n0 = len(self.st["events"])
+        self.arm_pub.publish(msg)
+        return t, n0
+
+    def gate_verdict(self, n0, wait=1.5):
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
+            with self.lock:
+                for ch, verdict, reason in self.st["events"][n0:]:
+                    if ch == "arm":
+                        return verdict, reason
+            time.sleep(0.02)
+        return None, None
+
+    def move_arm(self, points, dts):
+        """보내고 Gate 판정을 본 뒤 끝날 때까지 기다린다. 거부면 사유 문자열, 아니면 None"""
+        tt, n0 = self.send_arm(points, dts)
+        v, why = self.gate_verdict(n0)
+        if v == "reject":
+            return f"Gate 거부: {why}"
+        time.sleep(tt + 0.3)  # Gate(토픽)는 실행 중인 궤적 위에 새 궤적을 거부한다
+        return None
+
+    def gripper(self, target):
+        target = min(max(target, self.grip_lo), self.grip_hi)  # 한계 밖 목표는 Gate 가 거부하므로 안쪽으로
+        now = self.get("js").get("gripper_left_joint")
+        dur = max(1.5, abs(target - now) / 0.025)
+        g = JointTrajectory()
+        g.joint_names = ["gripper_left_joint"]
+        pt = JointTrajectoryPoint()
+        pt.positions = [float(target)]
+        set_time_from_start(pt, dur)
+        g.points = [pt]
+        self.grip_pub.publish(g)
+        time.sleep(dur + 0.8)
+        return self.get("js").get("gripper_left_joint")
+
+    def timed(self, points, start, min_dt=0.3):
+        """vmax 를 넘지 않게 각 구간 시간. 구간마다 min_dt 이상, 첫 점은 0.5 s 이상 (Gate)"""
+        dts, prev = [], np.array(start)
+        for i, q in enumerate(points):
+            step = float(np.max(np.abs(np.array(q) - prev)))
+            dts.append(max(min_dt, step / self.vmax, 0.5 if i == 0 else 0.0))
+            prev = np.array(q)
+        return dts
+
+    # ---------------- /act_pick ----------------
+    def on_goal(self, goal):
+        if self.picking.is_set():
+            return GoalResponse.REJECT
+        return GoalResponse.ACCEPT
+
+    def execute(self, gh):
+        self.picking.set()
+        try:
+            r = self.pick(gh)
+        except Exception as e:  # 노드는 살려 둔다
+            self.get_logger().error(f"집기 중 예외: {e}")
+            r = (False, False, f"예외: {e}", math.nan)
+        finally:
+            self.picking.clear()
+        res = ActPick.Result()
+        res.success, res.holding, res.message, res.gripper_position = r
+        self.log(event="result", success=res.success, holding=res.holding, message=res.message,
+                 gripper=res.gripper_position)
+        if gh.is_cancel_requested:
+            gh.canceled()
+        elif res.success:
+            gh.succeed()
+        else:
+            gh.abort()
+        return res
+
+    def pick(self, gh):
+        g = gh.request
+        cls = g.class_name or ar.infer_class(g.command)
+        if cls not in ar.CLASSES:
+            return False, False, f"종류를 모름: class '{g.class_name}', command '{g.command}'", math.nan
+        command = g.command or DEFAULT_COMMANDS[cls]
+        fb = ActPick.Feedback()
+
+        def stage(name):
+            fb.stage = name
+            gh.publish_feedback(fb)
+            self.get_logger().info(f"[{cls}] {name}")
+
+        def cancelled():
+            return gh.is_cancel_requested
+
+        img, js = self.fresh_frame(0.0, timeout=8.0)
+        if img is None:
+            return False, False, "카메라·joint_states 없음 (bringup? ROS_STATIC_PEERS?)", math.nan
+        self.log(event="start", cls=cls, command=command, q_model=self.q_now())
+        # 1) 접힌 시작 자세 (ACT 시연이 여기서 시작). 그리퍼는 아직 비어 있다
+        stage("start_pose")
+        q0 = self.q_now()
+        tgt, _ = ar.clamp_check(self.start_pose)
+        err = self.move_arm([tgt], self.timed([tgt], q0))
+        if err:
+            return False, False, "시작 자세: " + err, math.nan
+        # 그리퍼 닫힘 기준값 (부팅마다 바뀐다): 빈손으로 끝까지 닫아서 읽는다
+        closed = self.gripper(self.grip_hi - 0.001 if self.gripper_dir > 0 else self.grip_lo + 0.001)
+        self.log(event="gripper_closed_ref", value=closed)
+        if cancelled():
+            return False, False, "취소", math.nan
+        path = [self.q_now()]
+        # 2) Lens-0: 대상 찾기
+        stage("lens")
+        img, js = self.fresh_frame(time.monotonic())
+        view = self.run / f"pick_{time.strftime('%H%M%S')}.jpg"
+        view.write_bytes(img)
+        with self.lens_lock:
+            r = self.lens.ask({"image": str(view), "command": command, "think": self.think})
+        self.log(event="lens", **{k: r.get(k) for k in ("decision", "boxes", "center", "gen_s")})
+        if r.get("decision") != "found":
+            return False, False, f"Lens-0: {r.get('decision')} (대상을 하나로 못 찾음)", math.nan
+        # 3) joint1 조준
+        stage("aim")
+        info = self.get("info")
+        if info is not None:
+            dj1 = -math.atan((r["center"][0] - info.k[2]) / info.k[0])
+            q0 = self.q_now()
+            tgt, _ = ar.clamp_check([q0[0] + dj1, q0[1], q0[2], q0[3]])
+            self.log(event="aim", dj1=dj1, target=tgt)
+            err = self.move_arm([tgt], [max(1.0, abs(tgt[0] - q0[0]) / self.vmax)])
+            if err:
+                return False, False, "조준: " + err, math.nan
+            path.append(self.q_now())
+        # 4) 그리퍼 열기
+        stage("open")
+        self.gripper(closed - self.gripper_dir * self.open_span)
+        # 5) ACT
+        stage("act")
+        env = ar.env_vector(cls)
+        dt = 0.1 / self.speed
+        calm = stall = 0
+        for cyc in range(self.max_cycles):
+            if cancelled():
+                return False, False, "취소", math.nan
+            img, js = self.fresh_frame(time.monotonic() - 0.05)
+            if img is None:
+                return False, False, "카메라 끊김", math.nan
+            state = [js[j] for j in ar.JOINTS] + [0.0]  # 학습 때 그리퍼 입력은 0 (recycle_v2)
+            a = self.act.ask({"jpeg_b64": base64.b64encode(img).decode(), "state": state, "env": env})
+            if "error" in a:
+                return False, False, f"ACT 오류: {a['error']}", math.nan
+            chunk = np.array(a["chunk"])
+            q0 = np.array(state[:4])
+            path.append(q0.tolist())
+            pts, excess = [], 0.0
+            for q in chunk[: self.exec_steps]:
+                c, e = ar.clamp_check(q.tolist())
+                pts.append(c)
+                excess = max(excess, e)
+            if excess > self.max_excess:
+                return False, False, f"ACT 가 관절 한계 밖 {excess:.2f} rad 를 요구", math.nan
+            dts = self.timed(pts, q0, min_dt=dt)
+            reach = float(np.max(np.abs(chunk[-1] - q0)))
+            self.log(event="cycle", cyc=cyc, state=state, reach=reach, ms=a.get("ms"))
+            err = self.move_arm(pts, dts)
+            if err:
+                return False, False, "ACT: " + err, math.nan
+            calm = calm + 1 if reach < self.converge_tol else 0
+            moved = float(np.max(np.abs(np.array(self.q_now()) - q0)))
+            stall = stall + 1 if moved < self.stall_tol else 0
+            if calm >= 2 or stall >= 2:
+                break
+        # 6) 닫기: 물체에 막혀 닫힘값보다 0.004 이상 덜 닫혔으면 잡은 것
+        stage("close")
+        got = self.gripper(closed + self.gripper_dir * 0.004)
+        holding = got is not None and self.gripper_dir * (got - closed) < -0.004
+        self.log(event="close", got=got, closed=closed, holding=holding)
+        # 7) 지나온 자세를 거슬러 운반 자세로 (접힌 영역 앞에서 끊고 CARRY_POSE)
+        stage("return")
+        back = list(reversed(path))
+        cut = next((i for i, q in enumerate(back) if q[1] < -2.0), len(back))
+        back = back[:cut] + [ar.CARRY_POSE]
+        err = self.move_arm(back, self.timed(back, self.q_now()))
+        raw = self.get("js_raw").get("gripper_left_joint", math.nan)
+        if err:
+            return False, holding, "복귀: " + err, raw
+        if not holding:
+            return False, False, f"빈손 (그리퍼 {got:.4f}, 닫힘 기준 {closed:.4f})", raw
+        return True, True, f"집음 (그리퍼 {got:.4f}, 닫힘 기준 {closed:.4f})", raw
+
+    # ---------------- 탐지기 ----------------
+    def in_self_mask(self, box):
+        """영상 상자가 자기 부품 영역과 넓이 self_overlap 이상 겹치나"""
+        u0, v0, u1, v1 = box
+        area = max(u1 - u0, 1) * max(v1 - v0, 1)
+        for a0, b0, a1, b1 in self.det_self_masks:
+            iw = min(u1, a1) - max(u0, a0)
+            ih = min(v1, b1) - max(v0, b0)
+            if iw > 0 and ih > 0 and iw * ih >= self.det_self_overlap * area:
+                return True
+        return False
+
+    def reject_reason(self, rng, width, height):
+        """탐지 상자를 버릴 이유 (near·far·wide·tall). 받아들이면 빈 문자열"""
+        if rng < self.det_min_range:
+            return "near"
+        if rng > self.det_max_range:
+            return "far"
+        if width > self.det_max_width:
+            return "wide"
+        if height > self.det_max_height:
+            return "tall"
+        return ""
+
+    def still_since(self, ref):
+        """ref = (odom, q) 이후 로봇·팔이 움직이지 않았나"""
+        o0, q0 = ref
+        o1, js = self.get("odom"), self.get("js")
+        if o0 is None or o1 is None or js is None:
+            return False
+        q1 = [js[j] for j in ar.JOINTS]
+        lin = math.hypot(o1[0] - o0[0], o1[1] - o0[1])
+        ang = abs(math.atan2(math.sin(o1[2] - o0[2]), math.cos(o1[2] - o0[2])))
+        return lin < self.still_lin and ang < self.still_ang and max(abs(a - b) for a, b in zip(q0, q1)) < 0.01
+
+    def detect_loop(self):
+        k = 0
+        while rclpy.ok():
+            time.sleep(self.det_period)
+            if not self.det_enabled or self.picking.is_set() or not self.det_classes:
+                continue
+            with self.lock:
+                img, frame, info, odom, js = (self.st["img"], self.st["img_frame"], self.st["info"], self.st["odom"],
+                                              self.st["js"])
+            if img is None or info is None or odom is None or js is None:
+                continue
+            ref = (odom, [js[j] for j in ar.JOINTS])
+            time.sleep(0.2)  # 사진이 멈춘 뒤 찍혔는지: 잠깐 뒤에도 그대로여야 한다
+            if not self.still_since(ref):
+                continue
+            cls = self.det_classes[k % len(self.det_classes)]
+            k += 1
+            try:
+                self.detect_once(cls, img, frame, info, ref)
+            except Exception as e:
+                self.get_logger().warn(f"탐지 실패 ({cls}): {e}", throttle_duration_sec=5.0)
+
+    def detect_once(self, cls, img, frame, info, ref):
+        path = self.run / "detect.jpg"
+        path.write_bytes(img)
+        with self.lens_lock:
+            if self.picking.is_set():
+                return
+            r = self.lens.ask({"image": str(path), "command": self.prompts[cls], "think": False})
+        if not self.still_since(ref) or self.picking.is_set():
+            return  # 판정하는 동안 움직였으면 이 사진의 위치는 믿지 않는다
+        tf = self.tf_buffer.lookup_transform(self.odom_frame, frame, rclpy.time.Time())
+        R = quat_to_matrix(tf.transform.rotation)
+        tv = tf.transform.translation
+        t = np.array([tv.x, tv.y, tv.z])
+        robot = np.array(ref[0][:2])
+        out = DetectedObjectArray()
+        out.header.frame_id = self.odom_frame
+        out.header.stamp = self.get_clock().now().to_msg()
+        kept, dropped = [], []
+        for box in r.get("boxes") or []:
+            if self.in_self_mask(box):
+                dropped.append((box, "self"))
+                continue
+            got = box_to_object(info.k, R, t, box, self.det_half_depth)
+            if got is None:
+                dropped.append((box, "above_horizon"))
+                continue
+            c, w, h, _ = got
+            rng = float(np.linalg.norm(c - robot))
+            why = self.reject_reason(rng, w, h)
+            if why:
+                dropped.append((box, why))
+                continue
+            o = DetectedObject()
+            o.class_name, o.source_label, o.score = cls, "lens0", float(self.det_score)
+            o.position.x, o.position.y, o.position.z = float(c[0]), float(c[1]), 0.0
+            o.width_m, o.height_m = w, h
+            o.u_min, o.v_min, o.u_max, o.v_max = (int(v) for v in box)
+            out.objects.append(o)
+            kept.append([round(float(c[0]), 3), round(float(c[1]), 3), round(w, 3), round(rng, 2),
+                         [int(v) for v in box]])
+        self.obj_pub.publish(out)
+        self.log(event="detect", cls=cls, decision=r.get("decision"), gen_s=r.get("gen_s"), kept=kept,
+                 dropped=[[list(map(int, b)), why] for b, why in dropped])
+
+    def close(self):
+        for s in (self.lens, self.act):
+            if s is not None:
+                s.close()
+
+
+def main():
+    rclpy.init()
+    node = ActPickServer()
+    ex = MultiThreadedExecutor(num_threads=4)
+    ex.add_node(node)
+    try:
+        ex.spin()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.close()
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()

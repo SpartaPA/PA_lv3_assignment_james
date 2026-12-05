@@ -20,10 +20,10 @@ DEFAULT_HFOV = 1.21              # D435 컬러 수평 시야 약 69° (camera_in
 # 발제 에셋 (models/arena/tools/build_usd.py BIN_TAG): tag36h11 30 = 캔, 31 = 페트, 32 = 종이(팩)
 TAG_CLASS = {30: 'can', 31: 'pet', 32: 'carton'}
 TAG_SIZE = 0.048                 # 검은 테두리 바깥 한 변 [m] (흰 여백 포함 60 mm 중 8/10 칸)
-# 태그 면이 보는 방향(앞)으로 태그 → 수거함 가운데 거리 [m]. 음수 = 가운데가 태그 뒤.
-# 실물(12-04 사진)은 흰 상자 바깥 앞면 위쪽에 태그가 붙어 있다 → 가운데는 상자 깊이 절반만큼 뒤.
-# [추정] 깊이는 에셋 D = 0.196 m 를 썼다 (실물 미측정). 에셋(안쪽 뒷벽에 붙임)이면 +0.0975.
-TAG_TO_BIN_CENTER = -0.098
+# 태그 면이 보는 방향(앞)으로 태그 → 수거함 가운데 거리 [m]. 양수 = 가운데가 태그 앞, 음수 = 태그 뒤.
+# 실물(12-05 오후 다시 붙임)은 에셋과 같이 상자 안쪽 뒷벽에 태그가 있다 → 가운데는 상자 깊이 절반만큼 앞.
+# (12-04 에는 바깥 앞면이라 -0.098 이었다.) [추정] 깊이는 에셋 D = 0.196 m 를 썼다 (실물 미측정).
+TAG_TO_BIN_CENTER = 0.0975
 BIN_STANDOFF = 0.45              # 수거함 가운데에서 이만큼 앞에 서서 수거함을 본다 (say.py BIN_STANDOFF 와 같게)
 ITEM_STANDOFF = 0.35             # 물품 가운데에서 이만큼 앞에 서서 물품을 본다 (say.py SPOT_STANDOFF 와 같게)
 CLASSES = ('can', 'pet', 'carton')
@@ -270,6 +270,38 @@ def merge_bins(found):
         facing = math.atan2(sin_sum, cos_sum)
         out[cls] = {'tag': tag, 'xy': xy, 'facing': round(facing, 3), 'seen': len(bs),
                     'approach': bin_approach(xy, facing)}
+    return out
+
+
+def infer_missing_bins(bins, expected, max_slot_err=0.25):
+    """
+    태그를 못 읽은 수거함을 남은 자리로 채운다 {class: bin} (bins 는 그대로, 새 dict 반환).
+
+    수거함 자리(발제 배치 expected 의 위치들)는 고정이고 어느 종류가 어느 자리인지만 바뀐다 (12-05 실물: 종이팩
+    수거함이 발제의 캔 자리). 찾은 수거함을 가장 가까운 자리에 맞춰 평균 어긋남을 구하고, 빈 자리가 하나·못 찾은
+    종류가 하나면 그 자리 + 어긋남에 둔다. 12-05: 캔 수거함 태그가 앞 상자에 반쯤 가려 못 읽음 → 바퀴로 두 번째
+    자리에 가다 막힘. 찾은 수거함이 자리에서 max_slot_err 넘게 떨어져 있으면 배치가 다른 것으로 보고 안 채운다.
+    """
+    out = dict(bins)
+    missing = [c for c in CLASSES if c not in bins]
+    slots = [tuple(xy) for xy in expected.values()]
+    if len(missing) != 1 or len(bins) < 2 or len(slots) != len(bins) + 1:
+        return out
+    free = list(slots)
+    dx = dy = 0.0
+    for b in bins.values():
+        s = min(free, key=lambda p: math.dist(p, b['xy']))
+        if math.dist(s, b['xy']) > max_slot_err:
+            return out
+        free.remove(s)
+        dx += b['xy'][0] - s[0]
+        dy += b['xy'][1] - s[1]
+    n = len(bins)
+    xy = [round(free[0][0] + dx / n, 3), round(free[0][1] + dy / n, 3)]
+    facing = math.atan2(sum(math.sin(b['facing']) for b in bins.values()),
+                        sum(math.cos(b['facing']) for b in bins.values()))
+    out[missing[0]] = {'tag': None, 'xy': xy, 'facing': round(facing, 3), 'seen': 0, 'inferred': True,
+                       'approach': bin_approach(xy, facing)}
     return out
 
 

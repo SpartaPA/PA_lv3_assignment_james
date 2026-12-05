@@ -315,7 +315,11 @@ private:
 
     Eigen::Vector3d target;
     double pitch = goal->approach_pitch_rad;
-    if (goal->task == ArmTask::Goal::PICK) {
+    // PLACE 도 place_pose 를 비우고 target(frame 있음)을 주면 그 점에 놓는다 (approach_pitch_rad 사용).
+    // mission 이 라이다로 잰 수거함 안쪽 점을 겨냥할 때 쓴다 (2026-12-05). 둘 다 비면 예전처럼 "drop"
+    const bool place_at_target = goal->task == ArmTask::Goal::PLACE && goal->place_pose.empty() &&
+      !goal->target.header.frame_id.empty();
+    if (goal->task == ArmTask::Goal::PICK || place_at_target) {
       geometry_msgs::msg::PointStamped in = goal->target, out;
       in.header.stamp = rclcpp::Time(0, 0, get_clock()->get_clock_type());  // 최신 TF
       try {

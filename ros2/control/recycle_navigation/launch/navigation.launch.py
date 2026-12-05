@@ -115,6 +115,13 @@ def start(context):
                  arguments=[arg('robot_domain'), arg('local_domain')],
                  additional_env={'ROS_STATIC_PEERS': robot_ip}),
         ]
+        if arg('mission_bridge').lower() == 'true':
+            # 로봇 도메인의 mission_manager 가 Nav2 액션·map→odom(/tf_mission)·AMCL 갱신을
+            # 쓰게 한다 (nav_bridge.py)
+            actions.append(Node(
+                package='recycle_navigation', executable='nav_bridge', output='screen',
+                arguments=[arg('robot_domain'), arg('local_domain')],
+                additional_env={'ROS_STATIC_PEERS': robot_ip}))
 
     padding = float(arg('footprint_padding'))
     pose, pose_given = launch_pose(arg('x'), arg('y'), arg('yaw'))   # 비우면 0 (안 준 것)
@@ -211,6 +218,10 @@ def generate_launch_description():
                               description='로봇(Pi) ROS_DOMAIN_ID'),
         DeclareLaunchArgument('local_domain', default_value='31',
                               description='중계를 쓸 때 노트북 안 Nav2·RViz 도메인'),
+        DeclareLaunchArgument('mission_bridge', default_value='false',
+                              description='robot_ip 를 줄 때 미션 중계(nav_bridge)도 띄움. '
+                                          '미션은 mission.launch.py tf_topic:=/tf_mission 으로 '
+                                          '로봇 도메인에서 띄운다'),
         DeclareLaunchArgument('rviz', default_value='false'),
         OpaqueFunction(function=start),
     ])
