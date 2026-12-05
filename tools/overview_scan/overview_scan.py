@@ -33,8 +33,8 @@ sys.path.insert(0, HERE)
 import scan_geometry as geo  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
-MISSION_YAML = os.path.join(REPO, 'ros2', 'recycle_mission', 'config', 'mission.yaml')
-MAP_YAML = os.path.join(REPO, 'ros2', 'recycle_navigation', 'config', 'real', 'map', 'arena_slam.yaml')
+MISSION_YAML = os.path.join(REPO, 'ros2', 'mission', 'recycle_mission', 'config', 'mission.yaml')
+MAP_YAML = os.path.join(REPO, 'ros2', 'control', 'recycle_navigation', 'config', 'real', 'map', 'arena_slam.yaml')
 JOINTS = ['joint1', 'joint2', 'joint3', 'joint4']
 REST = [-0.02, -2.06, 1.48, 0.72]          # 접힌 시작 자세 (12-04 기동 로그, 학습 시연 시작 자세와 같음)
 ARM_SPEED = 0.3                            # rad/s. Safety Gate 한계 0.6 의 절반

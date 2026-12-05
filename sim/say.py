@@ -35,7 +35,7 @@ import p3_assets  # noqa: E402
 
 SPOT_STANDOFF = 0.35  # 바닥 구역: 구역 중심에서 이만큼 앞에 서서 바라본다 [m]
 BIN_STANDOFF = 0.45   # 바닥 배치 수거함: 수거함 중심에서 이만큼 앞 (0.75 면 수거함 앞 짧은 내벽 I1 뒤에 선다) [m]
-MISSION_YAML = os.path.join(HERE, '..', 'ros2', 'recycle_mission', 'config', 'mission.yaml')
+MISSION_YAML = os.path.join(HERE, '..', 'ros2', 'mission', 'recycle_mission', 'config', 'mission.yaml')
 OVERVIEW_SCAN = os.path.abspath(os.path.join(HERE, '..', 'tools', 'overview_scan', 'overview_scan.py'))
 
 
