@@ -4,10 +4,8 @@
 // 높이로 클래스를 정한다 (예: 종이팩 < 0.115 m < 캔 < 0.17 m < 페트).
 //   받침대 → /recycle/objects      (mission 이 목표로 사용, source_label = 영역 이름)
 //   수거함 → /recycle/bin_objects  (놓은 뒤 확인)
-//   바닥   → /recycle/objects      (운반 중 떨어뜨린 물체 재탐색. source_label = 바닥 영역 이름, 물체마다 하나)
-// 바닥 영역은 mission 이 /recycle/floor_regions (std_msgs/String, transient_local) 로 그때그때 준다.
-// 실물은 regions 파라미터에 경기장 전체 고정 바닥 영역도 둔다 (project3_arena_real.yaml → search 모드 후보).
-//   "이름:floor:cx,cy,yaw_deg,half_x,half_y,surface_z" 를 ';' 로 이어 붙임, 빈 문자열 = 해제.
+//   바닥   → /recycle/objects      (source_label = 바닥 영역 이름, 물체마다 하나)
+// 바닥 영역은 regions 파라미터의 고정 영역 (실물: project3_arena_real.yaml 의 경기장 전체 바닥 → search 모드 후보).
 // 바닥 점 중 /map 의 점유 칸(벽·블록) 근처는 버린다. 모든 물품에 수평 주축(axis_yaw_rad, length_m)을 채운다.
 #include <algorithm>
 #include <chrono>
@@ -26,7 +24,6 @@
 #include "recycle_perception/region_items.hpp"
 #include "sensor_msgs/msg/camera_info.hpp"
 #include "sensor_msgs/msg/image.hpp"
-#include "std_msgs/msg/string.hpp"
 #include "tf2_eigen/tf2_eigen.hpp"
 #include "tf2_ros/buffer.hpp"
 #include "tf2_ros/transform_listener.hpp"
@@ -96,9 +93,6 @@ public:
       declare_parameter("depth_topic", std::string("/camera/aligned_depth_to_color/image_raw")),
       rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::Image::ConstSharedPtr m) {on_depth(m);});
     const auto latched = rclcpp::QoS(1).reliable().transient_local();
-    floor_sub_ = create_subscription<std_msgs::msg::String>(
-      declare_parameter("floor_regions_topic", std::string("/recycle/floor_regions")), latched,
-      [this](std_msgs::msg::String::ConstSharedPtr m) {on_floor_regions(m->data);});
     map_sub_ = create_subscription<nav_msgs::msg::OccupancyGrid>(
       declare_parameter("map_topic", std::string("/map")), latched,
       [this](nav_msgs::msg::OccupancyGrid::ConstSharedPtr m) {
@@ -114,30 +108,6 @@ public:
   }
 
 private:
-  // "이름:floor:cx,cy,yaw_deg,half_x,half_y,surface_z;..." → 바닥 영역 목록 교체. 하나라도 틀리면 메시지 전체 무시.
-  void on_floor_regions(const std::string & data)
-  {
-    std::vector<Region> floors;
-    std::stringstream ss(data);
-    std::string spec;
-    while (std::getline(ss, spec, ';')) {
-      spec.erase(std::remove_if(spec.begin(), spec.end(), [](unsigned char c) {return std::isspace(c);}), spec.end());
-      if (spec.empty()) {
-        continue;
-      }
-      const auto r = parse_region(spec);
-      if (!r || r->kind != "floor") {
-        RCLCPP_WARN(get_logger(), "바닥 영역 형식 오류, 메시지 무시 (이름:floor:cx,cy,yaw_deg,half_x,half_y,surface_z): %s",
-          spec.c_str());
-        return;
-      }
-      floors.push_back(*r);
-    }
-    RCLCPP_INFO(get_logger(), "바닥 영역 %zu 개%s", floors.size(), floors.empty() ? " (해제)" : "");
-    std::lock_guard<std::mutex> lock(mutex_);
-    floor_regions_ = std::move(floors);
-  }
-
   // 지도에서 (x, y) 둘레 clearance 안 (정사각형) 에 점유 칸이 있으면 막힘. 지도 밖도 막힘.
   static bool map_blocked(const nav_msgs::msg::OccupancyGrid & m, double clearance, double x, double y)
   {
@@ -187,7 +157,6 @@ private:
       std::lock_guard<std::mutex> lock(mutex_);
       info = info_;
       map = map_;
-      regions.insert(regions.end(), floor_regions_.begin(), floor_regions_.end());
     }
     if (!info) {
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "camera_info 를 아직 받지 못함");
@@ -261,7 +230,6 @@ private:
   double max_range_, min_range_, depth_unit_, period_, floor_clearance_;
   RegionParams params_;
   std::vector<Region> regions_;        // 파라미터 (고정)
-  std::vector<Region> floor_regions_;  // /recycle/floor_regions (mutex_)
   std::vector<HeightClass> classes_;
   std::optional<rclcpp::Time> last_;
   std::mutex mutex_;
@@ -272,7 +240,6 @@ private:
   rclcpp::Publisher<DetectedObjectArray>::SharedPtr stands_pub_, bins_pub_;
   rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr info_sub_;
   rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr depth_sub_;
-  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr floor_sub_;
   rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr map_sub_;
 };
 

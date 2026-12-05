@@ -11,7 +11,7 @@
 bag 하나에 여러 회차가 들어가도 run_id 로 나눌 수 있다. 평가 회차는 영상을 끄지 말 것 (원본 영상이 확인 자료).
 
 영상 솎기: image_throttle.py 가 /camera/color/image_raw/compressed 를 image_hz 로 솎아
-/camera/color/image_throttled/compressed 로 내고 그것을 기록한다 (디버그 영상도 /recycle/debug_image_throttled/compressed).
+/camera/color/image_throttled/compressed 로 내고 그것을 기록한다.
 재생할 때 원래 이름이 필요하면 --remap /camera/color/image_throttled/compressed:=/camera/color/image_raw/compressed.
 
 디스크 사용 (추정, 640x480 기준 — 실측 전. 실제 값은 1 분 기록 후 du -sh <bag> 로 확인해 README 에 고칠 것):
@@ -59,8 +59,7 @@ ACTIONS = ['/navigate_to_pose', '/arm_task', '/safety/arm/follow_joint_trajector
            '/safety/gripper/follow_joint_trajectory', '/perception/search_object', '/perception/observe_check',
            '/control/drive', '/control/pick', '/control/place', '/control/recover']
 # (원본, 솎은 토픽)
-IMAGES = [('/camera/color/image_raw/compressed', '/camera/color/image_throttled/compressed'),
-          ('/recycle/debug_image/compressed', '/recycle/debug_image_throttled/compressed')]
+IMAGES = [('/camera/color/image_raw/compressed', '/camera/color/image_throttled/compressed')]
 DEPTH = ['/camera/aligned_depth_to_color/image_raw/compressedDepth', '/camera/aligned_depth_to_color/camera_info']
 
 
