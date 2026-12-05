@@ -12,7 +12,7 @@ E-stop 해제(/safety/reset) 는 사람만 한다 (여기서는 하지 않음).
 (회차가 정해지지 않은 해석·되묻기·대기열은 <뿌리>/no_run/). 멈춤·E-stop 은 보낸 뒤 'sent' 로 남긴다.
 
   동작      go(장소로 이동) | collect(지정 종류[·구역]만 수거, /mission/collect) | mission_start(전부 수거) | mission_stop
-            | estop | ask(카메라 장면 질문) | none(해석 불가)
+            | estop | ask(카메라 장면 질문) | scan(전체 스캔, 실물만) | none(해석 불가)
   장소      start, Space1~3 (관측 자세), bin_can·bin_pet·bin_carton (수거함 앞 확인 자세)
 """
 import argparse
@@ -33,24 +33,99 @@ import make_mission_params  # noqa: E402  (observe_pose)
 import p3_assets  # noqa: E402
 
 
+SPOT_STANDOFF = 0.35  # 바닥 구역: 구역 중심에서 이만큼 앞에 서서 바라본다 [m]
+BIN_STANDOFF = 0.45   # 바닥 배치 수거함: 수거함 중심에서 이만큼 앞 (0.75 면 수거함 앞 짧은 내벽 I1 뒤에 선다) [m]
+MISSION_YAML = os.path.join(HERE, '..', 'ros2', 'recycle_mission', 'config', 'mission.yaml')
+OVERVIEW_SCAN = os.path.abspath(os.path.join(HERE, '..', 'tools', 'overview_scan', 'overview_scan.py'))
+
+
+def find_key(node, key):
+    """중첩 dict 에서 key 의 첫 값 (없으면 None)."""
+    if isinstance(node, dict):
+        if key in node:
+            return node[key]
+        for v in node.values():
+            found = find_key(v, key)
+            if found is not None:
+                return found
+    return None
+
+
+def real_map_transform(size, flip=False, mission_yaml=MISSION_YAML):
+    """에셋 좌표 (x, y, yaw) → 실물 SLAM 지도 좌표로 바꾸는 함수와 설명 문자열.
+    실물 경기장 외벽 사각형 (mission.yaml vlm_select.arena.polygon, 지도를 다시 만들면 같이 바뀜) 의 가운데·긴 변에
+    에셋 경기장의 가운데·x 축(긴 변)을 맞춘다. 크기 차이(외벽 2.25 × 1.91 vs 2.28 × 1.93 m)는 무시한다.
+    경기장 벽은 앞뒤(180°) 대칭이라 지도만으로는 방향을 정할 수 없다 → flip=True 면 180° 돌린다
+    (수거함이 지도에서 어느 쪽인지 사람이 확인해서 정함)."""
+    import yaml
+    with open(mission_yaml) as f:
+        poly = find_key(find_key(yaml.safe_load(f), 'vlm_select'), 'arena')['polygon']
+    pts = [(poly[i], poly[i + 1]) for i in range(0, 8, 2)]
+    mx, my = sum(p[0] for p in pts) / 4, sum(p[1] for p in pts) / 4
+    e01 = (pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])
+    e12 = (pts[2][0] - pts[1][0], pts[2][1] - pts[1][1])
+    if math.hypot(*e01) >= math.hypot(*e12):  # 긴 변
+        ex, ey = e01
+    else:
+        ex, ey = e12
+    if ex < 0:  # flip=False 면 에셋 +x 가 지도 +x 쪽
+        ex, ey = -ex, -ey
+    th = math.atan2(ey, ex)
+    if flip:
+        th += math.pi
+    cx, cy = size[0] / 2, size[1] / 2
+    c, s = math.cos(th), math.sin(th)
+
+    def to_map(x, y, yaw):
+        dx, dy = x - cx, y - cy
+        return (mx + c * dx - s * dy, my + s * dx + c * dy, math.atan2(math.sin(yaw + th), math.cos(yaw + th)))
+    return to_map, f'실물 SLAM 지도 (경기장 가운데 {mx:.2f}, {my:.2f}, 회전 {math.degrees(th):.1f}°, flip={int(flip)})'
+
+
 def places():
-    """장소 이름 → (x, y, yaw) map. 미션과 같은 규칙으로 계산 (make_mission_params)."""
+    """장소 이름 → (x, y, yaw) map.
+    받침대 배치: 미션과 같은 규칙 (make_mission_params.observe_pose, bin_verify_pose).
+    바닥 배치 (12-03 에셋): 구역은 시작 위치 쪽에서 SPOT_STANDOFF 앞, 수거함은 경기장 안쪽에서 BIN_STANDOFF 앞.
+    SAY_FRAME=real (sim/say_real.sh) 이면 실물 SLAM 지도 좌표로 바꾼다 (REAL_FLIP=1 이면 180° 반대)."""
     a = p3_assets.arena()
+    sx, sy, _ = a['robot_start']
     out = {'start': a['robot_start']}
     for st in a['stands']:
         out[st['name']] = tuple(make_mission_params.observe_pose(st, a['walls']))
+    for sp in a['floor_spots']:
+        px, py = sp['xy']
+        dx, dy = px - sx, py - sy
+        d = math.hypot(dx, dy)
+        out[sp['name']] = (px - SPOT_STANDOFF * dx / d, py - SPOT_STANDOFF * dy / d, math.atan2(dy, dx))
     for b in a['bins']:
-        out['bin_' + b['class']] = (b['xy'][0] + 0.75, b['xy'][1], math.pi)  # bin_verify_pose 와 같음
+        name = 'bin_' + b['class']
+        bx, by = b['xy']
+        if a['stands']:
+            out[name] = (bx + 0.75, by, math.pi)  # bin_verify_pose 와 같음
+        elif bx > a['size'][0] / 2:  # 동쪽 벽 수거함 → 서쪽에서 동쪽을 본다
+            out[name] = (bx - BIN_STANDOFF, by, 0.0)
+        else:
+            out[name] = (bx + BIN_STANDOFF, by, math.pi)
+    if os.environ.get('SAY_FRAME') == 'real':
+        to_map, _ = real_map_transform(a['size'], os.environ.get('REAL_FLIP') == '1')
+        out = {k: to_map(*v) for k, v in out.items()}
     return out
 
 
-ACTIONS = ['go', 'collect', 'mission_start', 'mission_stop', 'estop', 'ask', 'none']
+# 미션이 안 떠 있으면 ros2 service call 이 서비스를 끝없이 기다린다 → 10 s 뒤 알리고 끝냄 (멈출 미션이 없음)
+MISSION_STOP = ('timeout 10 ros2 service call /mission/stop std_srvs/srv/Trigger'
+                ' || echo "/mission/stop 응답 없음 (미션이 안 떠 있음). 팔·바퀴를 바로 세우려면 “위험해” (E-stop)"')
+ACTIONS = ['go', 'collect', 'mission_start', 'mission_stop', 'estop', 'ask', 'scan', 'none']
 CLASSES = ['can', 'pet', 'carton']
-STATIONS = [st['name'] for st in p3_assets.arena()['stands']]
+_ARENA = p3_assets.arena()
+# 받침대 이름, 받침대가 없는 바닥 배치(12-03 에셋)면 바닥 구역 이름
+STATIONS = [st['name'] for st in _ARENA['stands']] or [sp['name'] for sp in _ARENA['floor_spots']]
 SYSTEM = """너는 분리수거 로봇의 명령 해석기다. 사용자 문장을 아래 JSON 으로만 답한다.
 action: go(장소로 이동) | collect(특정 종류만 수거: "페트병 수거해", "캔 치워줘")
         | mission_start(종류를 말하지 않고 전부 수거: "다 치워", "정리해") | mission_stop(멈춰, 그만)
-        | estop(비상정지, 위험) | ask(카메라로 보이는 것 질문) | none(해석 불가)
+        | estop(비상정지, 위험) | ask(카메라로 보이는 것 질문)
+        | scan(제자리에서 팔을 들어 경기장 전체를 찍고 수거함·쓰레기 위치 지도 만들기: "전체 스캔해", "둘러봐")
+        | none(해석 불가)
 place: go 일 때 장소. start(시작 구역), Space1·Space2·Space3(받침대 1·2·3), bin_can(캔 수거함), bin_pet(페트 수거함),
        bin_carton(종이팩 수거함). go 가 아니면 "".
 classes: collect 일 때 수거할 종류. can(알루미늄·음료 캔), pet(페트병·플라스틱 병), carton(우유팩·종이팩). 아니면 [].
@@ -74,6 +149,8 @@ STOP_WORDS = ['멈춰', '멈춰라', '정지', '그만', '스톱', 'stop']
 SCENE_WORDS = ['보여', '보이', '뭐가있', '뭐있', '무엇이있', '뭐가놓', '뭐야', '뭐지', '무엇인']
 ACTION_WORDS = ['수거', '치워', '치우', '정리', '주워', '집어', '옮겨', '가줘', '가라', '로가', '으로가', '멈', '정지']
 ESTOP_WORDS = ['위험', '비상', '긴급']
+# 전체 스캔은 해석 없이 바로 ("전체" 가 ALL_WORDS 라 VLM 이 전부 수거로 읽을 수 있음)
+SCAN_WORDS = ['스캔', '둘러봐', '둘러보', '훑어', 'scan']
 
 
 def grounded(cmd, text):
@@ -97,6 +174,8 @@ def grounded(cmd, text):
     for st in stations:
         if not has(STATION_WORDS[st]):
             return False, f'{st} 로 해석했지만 문장의 구역 번호와 맞지 않습니다. 구역 1·2·3 중 어디인가요?'
+    if cmd['action'] == 'scan' and not has(SCAN_WORDS + ['찍어', '촬영', '살펴']):
+        return False, '전체 스캔을 할까요? (예: "전체 스캔해")'
     if cmd['action'] == 'go':
         place = cmd.get('place', '')
         if place.startswith('Space') and not (has(ZONE_WORDS) and has(STATION_WORDS[place])):
@@ -185,12 +264,15 @@ def interpret(text, url, model, names, with_raw=False):
     return (cmd, time.time() - t, out) if with_raw else (cmd, time.time() - t)
 
 
-def ros(container, domain, command, interactive=False, capture=None, stdin_text=None, quiet=False):
+def ros(container, domain, command, interactive=False, capture=None, stdin_text=None, quiet=False, nav=False):
     """ROS 명령 실행. sim/common.sh 가 넘긴 SIM_MODE·ENV_ROS 를 쓴다 (native = 이 PC, docker = 컨테이너).
     capture 에 list 를 주면 출력을 화면에 그대로 보이면서 그 list 에도 덧붙인다.
-    stdin_text 를 주면 명령의 표준 입력으로 보낸다 (quiet = 출력 숨김)."""
+    stdin_text 를 주면 명령의 표준 입력으로 보낸다 (quiet = 출력 숨김).
+    nav=True 면 NAV_ENV_ROS 가 있을 때 그것을 쓴다 (실물: Wi-Fi 중계 뒤 노트북 안 Nav2 도메인, sim/common.sh)."""
     env = os.environ.get('ENV_ROS') or (f'export ROS_DOMAIN_ID={domain} ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST; '
                                          'source /root/lv3_ws/install/setup.bash')
+    if nav and os.environ.get('NAV_ENV_ROS'):
+        env = os.environ['NAV_ENV_ROS']
     if os.environ.get('SIM_MODE', 'native') == 'native':
         argv = ['bash', '-c', env + '; ' + command]
     else:
@@ -207,6 +289,85 @@ def ros(container, domain, command, interactive=False, capture=None, stdin_text=
     sys.stdout.write(p.stdout)
     capture.append(p.stdout)
     return p.returncode
+
+
+def run_scan(args, log, ctx):
+    """
+    전체 스캔 (tools/overview_scan): 위치 → 팔 들고 joint1 회전 촬영 → 태그·VLM 분석 → (두 번째 자리) → Nav2 경로. 실물만.
+
+    시작 자리에서 수거함 태그를 다 못 찾으면 수거함 줄 앞 약 1 m 두 번째 자리로 바퀴로 옮겨 한 번 더 찍고
+    두 자리 사진을 함께 분석한다 (SCAN_SECOND_VIEW=0 이면 하지 않음). 태그 실측 크기는 SCAN_TAG_SIZE [m].
+    결과 폴더 <뿌리>/scans/<시각>/ (summary.json, contact.jpg, map.png, paths.json, 두 번째 자리는 view2/).
+    """
+    if os.environ.get('REAL_ROBOT') != '1':
+        print('전체 스캔은 실물 로봇에서만 (sim/say_real.sh). 시뮬레이션 지도 좌표는 아직 없음')
+        return 2
+    root = os.environ.get('LV3_RUN_DIR') or os.path.expanduser('~/lv3_runs')
+    out = os.path.join(root, 'scans', time.strftime('%Y%m%d_%H%M%S'))
+    second = os.environ.get('SCAN_SECOND_VIEW', '1') != '0'
+    if second:
+        wheels = '수거함 태그를 다 못 찾으면 수거함 앞 약 1 m 로 바퀴로 옮겨 한 번 더 찍음. '
+    else:
+        wheels = '바퀴는 안 움직임. '
+    what = ('제자리에서 팔을 위로 뻗고 joint1 을 돌려 여러 장 촬영 → 수거함 태그·쓰레기 위치·경로 지도 (팔 주변 비우기). '
+            + wheels + f'결과 {out}')
+    if not args.yes:
+        try:
+            if input(f'{what} — 실행할까요? [y/N] ').strip().lower() not in ('y', 'yes', 'ㅛ'):
+                print('취소')
+                say_log(dict(log, decision='cancelled'), ctx)
+                return 1
+        except EOFError:
+            print('확인 입력이 없어 취소 (-y 로 생략 가능)')
+            say_log(dict(log, decision='cancelled'), ctx)
+            return 1
+    say_log(dict(log, decision='started (overview_scan)', scan_dir=out), ctx)
+    container, domain = ctx
+    scan = f'python3 {shlex.quote(OVERVIEW_SCAN)}'
+    d = shlex.quote(out)
+    view2 = os.path.join(out, 'view2')
+    # 분석은 ROS 없이 이 PC 에서 (Ollama). 두 번째 자리를 찍으면 두 자리를 함께 다시 분석한다
+    analyze = [sys.executable, OVERVIEW_SCAN, 'analyze', '--dir', out,
+               '--model', os.environ.get('VLM_MODEL') or 'qwen3.5:4b']
+    if os.environ.get('SCAN_TAG_SIZE'):
+        analyze += ['--tag-size', os.environ['SCAN_TAG_SIZE']]
+
+    def step(name, command=None, nav=False):
+        """한 단계 실행 (command 가 없으면 분석). nav=True 면 Nav2 도메인, 아니면 로봇 도메인."""
+        print(f'— {name}', flush=True)
+        if command is None:
+            return subprocess.call(analyze)
+        return ros(container, domain, command, nav=nav)
+
+    def failed(name, rc):
+        print(f'전체 스캔: {name} 단계 실패 (코드 {rc}). 결과 폴더 {out}')
+        return rc
+
+    for name, command, nav in (('위치', f'{scan} pose --dir {d}', True),
+                               ('촬영', f'{scan} capture --dir {d}', False),
+                               ('분석', None, False)):
+        rc = step(name, command, nav)
+        if rc != 0:
+            return failed(name, rc)
+    if second:
+        rc = step('두 번째 자리', f'{scan} vantage --dir {d}', True)
+        if rc == 0:
+            with open(os.path.join(view2, 'vantage.json')) as f:
+                angles = ','.join(str(a) for a in json.load(f)['angles'])
+            rc = step('두 번째 촬영', f'{scan} capture --dir {shlex.quote(view2)} --angles={angles}')
+            if rc != 0:
+                return failed('두 번째 촬영', rc)
+            rc = step('다시 분석 (두 자리 함께)')
+            if rc != 0:
+                return failed('다시 분석', rc)
+        elif rc != 10:          # 10 = 수거함을 다 찾아 생략
+            print(f'두 번째 자리 실패 (코드 {rc}) → 시작 자리 결과로 경로만 계산 '
+                  '(이동하다 멈췄으면 로봇이 시작 자리에 없으니 경로 시작점이 틀림)')
+    rc = step('경로', f'{scan} paths --dir {d}', True)
+    if rc != 0:
+        return failed('경로', rc)
+    print(f'전체 스캔 끝: {out}/map.png (지도), contact.jpg (사진)')
+    return 0
 
 
 def main():
@@ -233,9 +394,15 @@ def main():
         return rc
     if any(w in t for w in STOP_WORDS):
         print('멈춤 말 → 미션 정지 (VLM 거치지 않음)')
-        rc = ros(container, domain, 'ros2 service call /mission/stop std_srvs/srv/Trigger')
+        rc = ros(container, domain, MISSION_STOP)
         say_log({'text': args.text, 'model': '', 'decision': 'sent', 'action': 'mission_stop', 'returncode': rc}, ctx)
         return rc
+
+    if any(w in t for w in SCAN_WORDS):
+        print('전체 스캔 말 → 해석 없이 바로 (제자리에서 팔만 움직임)')
+        if args.dry_run:
+            return 0
+        return run_scan(args, {'text': args.text, 'model': '', 'action': 'scan'}, ctx)
 
     if any(w in t for w in SCENE_WORDS) and not any(w in t for w in ACTION_WORDS):
         print('카메라 장면 질문 → VLM 에 바로 물음 (5~20 초)', flush=True)
@@ -279,16 +446,20 @@ def main():
         say_log(dict(log, decision='sent', returncode=rc), ctx)
         return rc
     if action == 'mission_stop':
-        rc = ros(container, domain, 'ros2 service call /mission/stop std_srvs/srv/Trigger')
+        rc = ros(container, domain, MISSION_STOP)
         say_log(dict(log, decision='sent', returncode=rc), ctx)
         return rc
     if action == 'ask':
         say_log(dict(log, decision='started (ask_vlm.sh)'), ctx)
         return subprocess.call([os.path.join(HERE, 'ask_vlm.sh'), cmd['question'] or args.text])
+    if action == 'scan':
+        return run_scan(args, log, ctx)
 
     if action == 'go':
         x, y, yaw = pl[cmd['place']]
         what = f"Nav2 로 {cmd['place']} ({x:.2f}, {y:.2f}, {math.degrees(yaw):.0f}°) 이동"
+        if os.environ.get('SAY_FRAME') == 'real':
+            what += f" [실물 지도, REAL_FLIP={os.environ.get('REAL_FLIP', '0')}]"
     elif action == 'collect':
         classes = sorted(set(cmd['classes']))
         stations = sorted(set(cmd.get('stations') or []))
@@ -322,7 +493,7 @@ def main():
     goal = ('{pose: {header: {frame_id: map}, pose: {position: {x: %.4f, y: %.4f}, '
             'orientation: {z: %.6f, w: %.6f}}}}' % (x, y, math.sin(yaw / 2), math.cos(yaw / 2)))
     return ros(container, domain, f"ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose '{goal}'",
-               interactive=True)
+               interactive=True, nav=True)
 
 
 if __name__ == '__main__':

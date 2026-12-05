@@ -12,17 +12,24 @@ Q="${1:?질문을 따옴표로 주세요. 예) sim/ask_vlm.sh \"앞에 보이는
 OUT="$HERE/runs/_vlm_last.jpg"
 mkdir -p "$HERE/runs"
 
-# 카메라 한 장 (/camera/color/image_raw → JPEG, base64)
+# 카메라 한 장 → JPEG. CAMERA_TOPIC (기본 /camera/color/image_raw). 이름이 /compressed 로 끝나면 CompressedImage
+# (실물은 Wi-Fi 라 압축 영상, sim/say_real.sh). 센서 QoS (best effort) 로 받아 실물 카메라와도 맞는다.
 ros_sh "timeout 15 python3 -c \"
 import rclpy, cv2, numpy as np, sys
-from sensor_msgs.msg import Image
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import Image, CompressedImage
+topic = sys.argv[1]; comp = topic.endswith('/compressed')
 rclpy.init(); n = rclpy.create_node('ask_vlm_snap'); box = []
-n.create_subscription(Image, '/camera/color/image_raw', box.append, 1)
+n.create_subscription(CompressedImage if comp else Image, topic, box.append, qos_profile_sensor_data)
 while not box: rclpy.spin_once(n, timeout_sec=0.2)
-m = box[-1]; a = np.frombuffer(m.data, np.uint8).reshape(m.height, m.width, -1)
-a = cv2.cvtColor(a, cv2.COLOR_RGB2BGR) if m.encoding == 'rgb8' else a
+m = box[-1]
+if comp:
+    a = cv2.imdecode(np.frombuffer(m.data, np.uint8), cv2.IMREAD_COLOR)
+else:
+    a = np.frombuffer(m.data, np.uint8).reshape(m.height, m.width, -1)
+    a = cv2.cvtColor(a, cv2.COLOR_RGB2BGR) if m.encoding == 'rgb8' else a
 sys.stdout.buffer.write(cv2.imencode('.jpg', a)[1].tobytes())
-\"" > "$OUT" || { echo "카메라 이미지를 못 받음 (시뮬레이션이 떠 있나?)" >&2; exit 1; }
+\" ${CAMERA_TOPIC:-/camera/color/image_raw}" > "$OUT" || { echo "카메라 이미지를 못 받음 (시뮬레이션·로봇 카메라가 떠 있나? ${CAMERA_TOPIC:-/camera/color/image_raw})" >&2; exit 1; }
 
 start=$(date +%s.%N)
 python3 - "$Q" "$OUT" "$MODEL" <<'EOF' | curl -s -m 90 "$URL/api/chat" -d @- | python3 -c "import json,sys; print(json.load(sys.stdin)['message']['content'])"

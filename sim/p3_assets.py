@@ -53,17 +53,22 @@ def constants(assets=None):
 def arena(assets=None):
     """m 단위로 정리한 경기장."""
     c = constants(assets)
-    stands = [{'name': n, 'tag': t, 'xy': (x * MM, y * MM), 'yaw_deg': yaw} for n, t, x, y, yaw in c['STANDS']]
+    # 받침대 배치(STANDS·INNER_WALLS, 12-03 이전)와 바닥 수거 배치(FLOOR_SPOTS·WALL_SEGMENTS, 12-03 닫힌 미로) 둘 다 읽는다
+    stands = [{'name': n, 'tag': t, 'xy': (x * MM, y * MM), 'yaw_deg': yaw} for n, t, x, y, yaw in c.get('STANDS', [])]
+    floor_spots = [{'name': n, 'xy': (x * MM, y * MM)} for n, (x, y) in sorted(c.get('FLOOR_SPOTS', {}).items())]
     bins = [{'name': n, 'class': BIN_CLASS[k], 'xy': (x * MM, y * MM)} for n, k, x, y in c['BINS']]
-    walls = [{'name': n, 'a': (x1 * MM, y1 * MM), 'b': (x2 * MM, y2 * MM)} for n, x1, y1, x2, y2 in c['INNER_WALLS']]
+    # 내벽: INNER_WALLS, 없으면 WALL_SEGMENTS 중 이름이 I 로 시작하는 것 (외벽 4개는 아래에서 따로 넣는다)
+    inner = c.get('INNER_WALLS') or [w for w in c.get('WALL_SEGMENTS', []) if w[0].startswith('I')]
+    walls = [{'name': n, 'a': (x1 * MM, y1 * MM), 'b': (x2 * MM, y2 * MM)} for n, x1, y1, x2, y2 in inner]
     fx, fy = c['OUTER_C'][0] * MM, c['OUTER_C'][1] * MM
     walls += [{'name': 'South', 'a': (0, 0), 'b': (fx, 0)}, {'name': 'North', 'a': (0, fy), 'b': (fx, fy)},
               {'name': 'West', 'a': (0, 0), 'b': (0, fy)}, {'name': 'East', 'a': (fx, 0), 'b': (fx, fy)}]
     obstacles = {k: {'xy': (x * MM, y * MM), 'yaw_deg': yaw, 'size': (0.300, 0.200)} for k, (x, y, yaw) in
                  c['OBSTACLES'].items()}
     sx, sy, syaw = c['ROBOT_START']
-    return {'size': (fx, fy), 'wall_t': c['WALL_T'] * MM, 'walls': walls, 'stands': stands, 'bins': bins,
-            'obstacles': obstacles, 'robot_start': (sx * MM, sy * MM, math.radians(syaw))}
+    return {'size': (fx, fy), 'wall_t': c['WALL_T'] * MM, 'walls': walls, 'stands': stands,
+            'floor_spots': floor_spots, 'bins': bins, 'obstacles': obstacles,
+            'robot_start': (sx * MM, sy * MM, math.radians(syaw))}
 
 
 def round_items(round_json, assets=None):
