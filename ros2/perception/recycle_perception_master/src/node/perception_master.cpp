@@ -61,6 +61,8 @@ PerceptionMaster::PerceptionMaster(const rclcpp::NodeOptions & options)
   timer_ = create_wall_timer(std::chrono::duration<double>(1.0 / kTickHz), [this] {tick();});
   // 생존 신호 (mission 이 신선도로 서버 사망을 안다 — action server_is_ready 는 늦게 바뀐다)
   status_pub_ = create_publisher<recycle_interfaces::msg::PerceptionStatus>(kPerceptionStatusTopic, 10);
+  known_pub_ = create_publisher<geometry_msgs::msg::PoseArray>(
+    "/perception/known_items", rclcpp::QoS(1).reliable().transient_local());
   status_timer_ = create_wall_timer(std::chrono::milliseconds(250), [this] {publish_status();});
   RCLCPP_INFO(get_logger(), "perception_master 준비: %s · %s, VLM 확인 %s, VLM 대상 선택 %s (반사 필터 %s)",
     kSearchObjectAction, kObserveCheckAction, p_.use_vlm ? "켬" : "끔", select_step_->enabled_param() ? "켬" : "끔",
@@ -69,13 +71,32 @@ PerceptionMaster::PerceptionMaster(const rclcpp::NodeOptions & options)
 
 PerceptionMaster::~PerceptionMaster() = default;
 
-std::optional<Pose2d> PerceptionMaster::robot_pose(std::string & why) const
+std::optional<Pose2d> PerceptionMaster::robot_pose(std::string & why, const std::string & frame) const
 {
+  const std::string & f = frame.empty() ? p_.odom_frame : frame;
   try {
-    const auto t = tf_buffer_->lookupTransform(p_.odom_frame, p_.base_frame, tf2::TimePointZero);
+    const auto t = tf_buffer_->lookupTransform(f, p_.base_frame, tf2::TimePointZero);
     return Pose2d{t.transform.translation.x, t.transform.translation.y, tf2::getYaw(t.transform.rotation)};
   } catch (const tf2::TransformException & e) {
-    why = p_.odom_frame + "→" + p_.base_frame + " TF: " + e.what();
+    why = f + "→" + p_.base_frame + " TF: " + e.what();
+    return std::nullopt;
+  }
+}
+
+std::optional<std::vector<Vec2>> PerceptionMaster::to_odom(const std::string & frame, const std::vector<Vec2> & pts,
+  std::string & why) const
+{
+  try {
+    const auto t = tf_buffer_->lookupTransform(p_.odom_frame, frame, tf2::TimePointZero);
+    const Pose2d T{t.transform.translation.x, t.transform.translation.y, tf2::getYaw(t.transform.rotation)};
+    std::vector<Vec2> out;
+    out.reserve(pts.size());
+    for (const auto & q : pts) {
+      out.push_back(to_world(T, q));
+    }
+    return out;
+  } catch (const tf2::TransformException & e) {
+    why = p_.odom_frame + "→" + frame + " TF: " + e.what();
     return std::nullopt;
   }
 }
@@ -152,6 +173,22 @@ void PerceptionMaster::publish_status()
   s.header.stamp = now();
   s.active_goal = search_->active() ? "SearchObject" : check_->active() ? "ObserveCheck" : "";
   status_pub_->publish(s);
+}
+
+void PerceptionMaster::publish_known_items(const std::vector<Cluster> & clusters)
+{
+  geometry_msgs::msg::PoseArray m;
+  m.header.frame_id = p_.odom_frame;
+  m.header.stamp = now();
+  for (const auto & c : clusters) {
+    geometry_msgs::msg::Pose q;
+    q.position.x = c.mean().x;
+    q.position.y = c.mean().y;
+    q.orientation.w = 1.0;
+    m.poses.push_back(q);
+  }
+  known_pub_->publish(m);
+  RCLCPP_INFO(get_logger(), "바닥 물체 %zu 개 위치를 control 에 알림 (이동 때 피함)", m.poses.size());
 }
 
 }  // namespace recycle_mission
