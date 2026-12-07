@@ -76,8 +76,19 @@ def main():
     ap.add_argument("--first-point", type=float, default=0.55, help="s (sim Gate arm.min_first_point_time 0.5)")
     ap.add_argument("--tip-advance", type=float, default=0.02,
                     help="m: standing grasp puts the tip this far past the object axis (finger pads on the axis)")
+    ap.add_argument("--lying-down", type=float, default=0.0,
+                    help="m: lying grasp puts the tip this far below the object centre (finger pads at or below its widest part)")
     ap.add_argument("--grip-open", type=float, default=0.019)
     ap.add_argument("--grip-close", type=float, default=-0.009)
+    ap.add_argument("--eval-cmd", default="",
+                    help="evaluate a policy instead of demonstrating: shell command run after each scene reset, "
+                         "{cls} and {task} are filled in (e.g. act_runner.py --execute ...); success = object lifted 3 cm")
+    ap.add_argument("--eval-timeout", type=float, default=200.0)
+    ap.add_argument("--eval-scripted", action="store_true",
+                    help="positive control: scripted approach to the grasp pose first, then --eval-cmd (e.g. runner --max-cycles 0)")
+    ap.add_argument("--eval-aim", action="store_true",
+                    help="stand-in for the Lens-0 aim of the real pipeline: turn joint1 to the target's bearing "
+                         "(ground truth) before --eval-cmd (runner --no-aim)")
     ap.add_argument("--max-tries", type=int, default=0, help="stop after this many attempts (0 = 3x episodes)")
     a = ap.parse_args()
     rng = random.Random(a.seed)
@@ -285,7 +296,7 @@ def main():
     def plan_for(posture, center, h, near):
         if posture == "standing":
             return P.side_grasp(center[:2], min(0.07, h - 0.03), near, tip_advance=a.tip_advance)
-        return P.lying_grasp(center, near)
+        return P.lying_grasp(np.asarray(center, float) - np.array([0, 0, a.lying_down]), near)
 
     # ---------------------------------------------------------------- episode writer (bag_to_episode format)
     def write_episode(folder, info):
@@ -365,6 +376,48 @@ def main():
             plan = plan_for(scene["posture"], center, scene["h"], q_now())
             if plan is None:
                 print("no plan for the settled pose -> skip")
+                continue
+            if a.eval_cmd:  # policy evaluation: the policy drives the arm, we only judge the lift
+                import shlex
+                import subprocess
+                cmd = a.eval_cmd.format(cls=scene["cls"], task=shlex.quote(TASK[scene["cls"]]))
+                t0 = time.monotonic()
+                if a.eval_aim and not a.eval_scripted:
+                    q_a = q_now().copy()
+                    q_a[0] = plan["q_pre"][0]  # demo grasp joint1 == target bearing (fit 1.00, 2026-12-05)
+                    if not send(*P.joint_move(q_now(), q_a, a.vmax), "aim"):
+                        continue
+                if a.eval_scripted:
+                    line = P.line_move(plan["pre"], plan["grasp"], plan["pitch"], a.approach_speed, plan["q_pre"], vmax=a.vmax)
+                    if line is None:
+                        print("no IK along the approach line -> skip")
+                        continue
+                    pts, times = P.chain(P.joint_move(q_now(), q_now(), a.vmax, tmin=0.6),
+                                         P.joint_move(q_now(), plan["q_pre"], a.vmax), line,
+                                         P.joint_move(line[0][-1], line[0][-1], a.vmax, tmin=0.6))
+                    if not send(pts, times, "approach"):
+                        continue
+                try:
+                    rc = subprocess.run(cmd, shell=True, timeout=a.eval_timeout,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+                except subprocess.TimeoutExpired:
+                    rc = "timeout"
+                spin(3.0)  # let the lift finish before judging
+                pos1, R1 = gt_pose(scene["name"])
+                c1 = pos1 + R1 @ np.array([0, 0, scene["h"] / 2])  # centre: a knocked-over object goes down, not up
+                success = c1[2] - center[2] > 0.03
+                info = dict(scene, center=center.tolist(), r=P.radius(center[:2]), bearing=P.bearing(center[:2]),
+                            lift_dz=float(c1[2] - center[2]), base_dz=float(pos1[2] - pos0[2]),
+                            upright=float(R1[2, 2]), success=success, rc=rc, secs=time.monotonic() - t0)
+                stats.setdefault(key, [0, 0])
+                stats[key][1] += 1
+                stats[key][0] += bool(success)
+                ok_n += 1
+                logf.write(json.dumps(dict(info, t=time.time()), default=float) + "\n")
+                logf.flush()
+                print(f"[eval {tries}] {key:16s} {scene['name']:14s} r {info['r']:.2f} "
+                      f"{'OK' if success else 'MISS'} dz {info['lift_dz']:+.3f} rc {rc} {info['secs']:.0f}s")
+                gripper(a.grip_open, wait=0.5)
                 continue
             moves = [P.joint_move(q_now(), q_now(), a.vmax, tmin=0.6)]  # still start: the policy sees the scene first
             recover = rng.random() < a.recover_prob
