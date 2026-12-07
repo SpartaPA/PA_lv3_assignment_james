@@ -32,6 +32,11 @@ struct MissionParams
   // ±local_look_deg (0 이면 정면만) 로 관측 → 기억 위치 local_match_radius_m 안의 같은 종류로 위치를 고친다
   bool local_search = true;
   double local_look_deg = 25.0;
+  // true 면 팔을 둘러보기 자세(arm_look_q234, 멀리 보기)로 바꿔서 본다. 운반 자세 카메라가 차체만 보는 로봇용 (12-07 papimon)
+  bool local_look_far = false;
+  // 집기 직전 재관측 (Pick/CONFIRM_TARGET). false 면 건너뛰고 근처 다시 보기 위치로 바로 집는다:
+  // 운반 자세 카메라가 차체만 보는 로봇은 여기서 늘 0/3 (12-07 papimon), 집기(ACT)가 Lens 로 다시 찾는다
+  bool pick_confirm_target = true;
   double local_view_min_m = 0.45;
   double local_view_max_m = 0.65;
   double local_match_radius_m = 0.25;

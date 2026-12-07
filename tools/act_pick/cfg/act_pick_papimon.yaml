@@ -12,7 +12,7 @@ act_pick_server:
       enabled: true
       # 수거 대상 종류만 (12-07 15:50: 세 종류를 번갈아 보면 같은 종류가 3.6 s 에 한 번 → 탐색이 느리고, 같은 종이팩이
       # pet·can 으로도 확정돼 물체 지도에 겹친 점이 남았다). 다른 종류를 수거할 때는 여기를 바꾼다
-      classes: [carton]
+      classes: [carton, can]           # 12-07 17:20 캔·종이팩 같이 수거 시험
       period_s: 0.5
       min_range_m: 0.30              # 이보다 가까운 것은 차체·손가락 (집을 자리 0.23 m 는 REOBSERVE 0.55 m 에서 본다)
       max_range_m: 2.5
