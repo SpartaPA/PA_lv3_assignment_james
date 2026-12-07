@@ -51,6 +51,8 @@ TOPICS = [
     # VLA (아직 없으면 기록 안 됨. 생기면 그대로 들어간다)
     '/learning/predicted_action', '/vla/decision', '/vla/result',
     '/camera/color/camera_info',
+    # 실물 디버깅 (12-05): 노드 로그 · 수동 집기 요청/확인 · 실물 Nav2 중계 TF (map→odom)
+    '/rosout', '/manipulation/handover_request', '/manipulation/handover_done', '/tf_mission',
 ]
 # 액션은 목표·결과·피드백·상태를 모두 (ros2 bag record --actions)
 # 보류 뒤 Nav 목표·팔 동작이 없었는지 (tools/metrics/replay_check.py) 는 이 액션들의 status·feedback 으로 재계산한다

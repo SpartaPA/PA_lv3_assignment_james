@@ -190,6 +190,138 @@ bool vlm_allows(bool accepted, const std::string & answer, const std::string & c
   return only.empty() || answer == cls;
 }
 
+namespace
+{
+// 점 o 가 선분 a-b 에서 clearance 안에 있고 양 끝 사이(끝점 제외)에 투영되면 그 위치 t (0~1), 아니면 음수
+double blocking_t(const Vec2 & a, const Vec2 & b, const Vec2 & o, double clearance)
+{
+  const double dx = b.x - a.x, dy = b.y - a.y;
+  const double len2 = dx * dx + dy * dy;
+  if (len2 < 1e-9) {
+    return -1.0;
+  }
+  const double t = ((o.x - a.x) * dx + (o.y - a.y) * dy) / len2;
+  if (t <= 0.0 || t >= 1.0) {
+    return -1.0;
+  }
+  const double px = a.x + t * dx - o.x, py = a.y + t * dy - o.y;
+  return std::hypot(px, py) < clearance ? t : -1.0;
+}
+
+int count_blocking(const Vec2 & a, const Vec2 & b, const std::vector<Vec2> & obs, double clearance)
+{
+  int n = 0;
+  for (const auto & o : obs) {
+    n += blocking_t(a, b, o, clearance) >= 0.0 ? 1 : 0;
+  }
+  return n;
+}
+}  // namespace
+
+std::vector<Vec2> detour_waypoints(const Vec2 & a, const Vec2 & b, const std::vector<Vec2> & obstacles,
+  double clearance)
+{
+  const Vec2 * first = nullptr;
+  double first_t = 2.0;
+  for (const auto & o : obstacles) {
+    const double t = blocking_t(a, b, o, clearance);
+    if (t >= 0.0 && t < first_t) {
+      first_t = t;
+      first = &o;
+    }
+  }
+  if (!first) {
+    return {};
+  }
+  const double len = distance(a, b);
+  const Vec2 n{-(b.y - a.y) / len, (b.x - a.x) / len};  // 진행 방향 왼쪽
+  const double off = clearance + 0.03;
+  std::optional<Vec2> best;
+  int best_block = 0;
+  double best_len = 0.0;
+  for (const double side : {1.0, -1.0}) {
+    const Vec2 w{first->x + side * off * n.x, first->y + side * off * n.y};
+    const int block = count_blocking(a, w, obstacles, clearance) + count_blocking(w, b, obstacles, clearance);
+    const double l = distance(a, w) + distance(w, b);
+    if (!best || block < best_block || (block == best_block && l < best_len)) {
+      best = w;
+      best_block = block;
+      best_len = l;
+    }
+  }
+  return {*best};
+}
+
+namespace
+{
+// 짝홀 규칙 (다각형 꼭짓점 순서 무관)
+bool inside_polygon(const std::vector<Vec2> & poly, double x, double y)
+{
+  bool inside = false;
+  for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
+    const Vec2 & a = poly[i];
+    const Vec2 & b = poly[j];
+    if ((a.y > y) != (b.y > y) && x < a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y)) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+}  // namespace
+
+std::vector<double> sweep_angles(const Pose2d & robot, const std::vector<Vec2> & polygon, double hfov,
+  double overlap, double min_dist, double limit, double min_share)
+{
+  if (polygon.size() < 3) {
+    return {0.0};
+  }
+  double x0 = polygon[0].x, x1 = x0, y0 = polygon[0].y, y1 = y0;
+  for (const auto & v : polygon) {
+    x0 = std::min(x0, v.x);
+    x1 = std::max(x1, v.x);
+    y0 = std::min(y0, v.y);
+    y1 = std::max(y1, v.y);
+  }
+  // 덮어야 할 점들의 방향 (차체 앞 기준, -π ~ π)
+  std::vector<double> remaining;
+  constexpr double kGrid = 0.05;
+  for (double y = y0; y < y1; y += kGrid) {
+    for (double x = x0; x < x1; x += kGrid) {
+      if (inside_polygon(polygon, x, y) && std::hypot(x - robot.x, y - robot.y) > min_dist) {
+        remaining.push_back(wrap_angle(std::atan2(y - robot.y, x - robot.x) - robot.yaw));
+      }
+    }
+  }
+  if (remaining.empty()) {
+    return {0.0};
+  }
+  std::sort(remaining.begin(), remaining.end());
+  const double half = hfov / 2.0 * (1.0 - overlap);  // 한 장이 확실히 덮는 반폭
+  const std::size_t total = remaining.size();
+  std::vector<double> angles;
+  std::size_t i = 0;  // remaining[i] = 아직 안 덮인 가장 작은 방향
+  while (i < total) {
+    const double a = std::clamp(remaining[i] + half, -limit, limit);
+    std::size_t covered = 0;
+    while (i < total && remaining[i] <= a + half) {
+      ++i;
+      ++covered;
+    }
+    const bool too_few = static_cast<double>(covered) < min_share * static_cast<double>(total);
+    const bool too_close = !angles.empty() && a - angles.back() < half;
+    if (!too_few && !too_close) {
+      angles.push_back(a);
+    }
+    if (a >= limit) {  // 더 돌 수 없음 (남은 것은 바로 뒤쪽)
+      break;
+    }
+  }
+  if (angles.empty()) {
+    angles.push_back(0.0);
+  }
+  return angles;
+}
+
 std::optional<std::size_t> select_target(
   const std::vector<Cluster> & clusters, const Pose2d & robot, const SelectParams & p, const RetryBook & retries)
 {

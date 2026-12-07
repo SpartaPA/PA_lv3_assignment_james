@@ -497,6 +497,9 @@ bool MissionMaster::start_mission(const Job & job, std::string & msg)
   }
   ctx_.cycle = ctx_.succeeded = ctx_.failed = 0;
   ctx_.retries.clear();
+  ctx_.memory_valid = false;  // 새 회차는 전체 스캔 (또는 도구 스캔 물품) 부터
+  ctx_.seeded = false;
+  ctx_.collected.clear();
   ctx_.place_retries = 0;
   ctx_.retry_target = RetryTarget::SEARCH;
   job_ = job;
@@ -957,6 +960,10 @@ void MissionMaster::finish_cycle(bool success, const std::string & reason)
   const auto & t = ctx_.target;
   write_log(ctx_.rec.close_cycle(success, reason, now().seconds(), run_.run_id(), t.p.x, t.p.y, t.z), nullptr);
   success ? ++ctx_.succeeded : ++ctx_.failed;
+  if (success) {  // 전체 스캔 기억에서 빼기 (기억 위치와 근처 다시 보기·재관측으로 고친 위치가 다를 수 있어 둘 다)
+    ctx_.collected.push_back(t);
+    ctx_.collected.push_back(Target{t.cls, ctx_.target_memory, t.z});
+  }
   if (ros_down_) {
     return;
   }

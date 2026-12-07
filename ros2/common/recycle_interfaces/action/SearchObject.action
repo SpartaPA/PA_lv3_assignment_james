@@ -2,8 +2,13 @@
 #   OBSERVE  observe_s 동안 /recycle/objects 를 관측 묶음에 더한다 (observe_settle_s 뒤부터). reset 이면 앞 관측을 비움
 #   SELECT   지금까지의 관측 묶음에서 대상을 고른다: use_vlm_select 면 VLM 대상 선택 (/recycle/vlm_select, 보류 가능),
 #            아니면 규칙 (가장 가까운 조건 통과 묶음). 차체 위치는 TF (odom → base_frame)
+#   PLAN     전체 스캔 joint1 각도: 경기장 다각형 (vlm_select.arena.polygon, map) · 차체 map 위치 · 카메라 시야로 계산
+#   local=true (근처 다시 보기): OBSERVE 는 따로 둔 근처 관측 묶음에 더하고 (reset 은 근처 묶음만 비움, 전체 스캔 기억은 그대로),
+#            SELECT 는 근처 묶음에서 near_class 이고 near 에서 near_radius_m 안의 가장 가까운 묶음 (규칙만, VLM 없음)
 uint8 OBSERVE = 0
 uint8 SELECT = 1
+uint8 PLAN = 2
+uint8 SEED = 3                 # 전체 스캔 기억을 seed_* (도구 전체 스캔 물품) 로 채운다 (앞 기억은 비움, seed_frame → odom)
 string run_id                  # 회차 ID (VLM 영상 기록 폴더)
 uint32 cycle
 uint32 seq                     # 클라이언트 증가 번호 (늦게 수락된 goal 을 클라이언트가 걸러 취소)
@@ -23,6 +28,13 @@ string[] retry_classes
 geometry_msgs/Point[] retry_positions   # odom
 bool[] retry_excluded
 float64 retry_match_radius_m
+bool local                     # OBSERVE·SELECT: 근처 다시 보기
+geometry_msgs/Point near       # SELECT local: 기억한 대상 위치 (odom)
+string near_class
+float64 near_radius_m
+string[] seed_classes          # SEED
+geometry_msgs/Point[] seed_points
+string seed_frame              # SEED 좌표계 (보통 map)
 ---
 bool success                   # OBSERVE: 관측 끝. SELECT: 대상을 골랐거나 대상 없음 (보류는 false, code HOLD)
 uint16 code                    # FailureCode
@@ -33,6 +45,7 @@ bool found                     # SELECT: 대상을 골랐다 (code NONE)
 ObjectTarget target            # SELECT found 일 때
 uint32 clusters                # 관측 묶음 수
 string hold_reason             # code HOLD: ambiguous | absent | vlm_error | filter_conflict | arena_map_mismatch ...
+float64[] look_angles          # PLAN: joint1 각도 [rad] (작은 각부터)
 string select_record           # VLM 대상 선택 기록 줄 ({"type":"vlm_select",...}). mission 이 회차 기록에 그대로. 규칙 선택이면 ""
 ---
 string step                    # OBSERVE | SELECT

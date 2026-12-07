@@ -16,6 +16,11 @@ namespace recycle_manipulation
 // 닫으라고 했는데 아직 거의 열린 위치인가 (열기·닫기 거리의 10 % 안)
 bool gripper_still_open(double grip, double open_position, double close_position);
 
+// 그리퍼 값을 URDF 규약(상한 = 열림, 하한 = 닫힘)과 실물 값 사이에서 바꾼다.
+// reversed 면 상·하한의 가운데를 기준으로 뒤집는다 (로봇마다 그리퍼 방향이 다르다. pa05 는 값이 커질수록 닫힘, 2026-12-05).
+// 뒤집기는 두 번 하면 원래 값이라 읽을 때(실물 → URDF)와 보낼 때(URDF → 실물) 같은 함수를 쓴다.
+double mirror_gripper(double value, double lower, double upper, bool reversed);
+
 // 손가락 부위별 안쪽 면 (관절 프레임 간격 대비, 양쪽 합) [m]. 팀 URDF(12-02) Onshape 손가락 메시에서 계산 (CAD, 실물 미측정):
 //   손끝~깊이 4.5 cm 패드 −37.6 mm (한쪽 18.8 mm 안쪽), 4.5~5.5 cm −43.4 mm, 5.5 cm 이상(뿌리) −51 mm.
 //   → 손끝 안쪽 간격 ≈ 2·q + 19.2 mm (q −0.003 → 13 mm, 0.020 → 59 mm)

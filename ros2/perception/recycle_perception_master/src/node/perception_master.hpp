@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include <geometry_msgs/msg/pose_array.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <tf2_ros/buffer.hpp>
 #include <tf2_ros/transform_listener.hpp>
@@ -44,11 +45,16 @@ public:
   // ---- 서버들이 쓰는 공용 ----
   const PerceptionParams & params() const { return p_; }
   TargetSelectStep & select_step() { return *select_step_; }
-  // 차체 pose (odom, TF 최신). 못 구하면 nullopt 와 why
-  std::optional<Pose2d> robot_pose(std::string & why) const;
+  // 차체 pose (frame 이 비면 odom, TF 최신). 못 구하면 nullopt 와 why
+  std::optional<Pose2d> robot_pose(std::string & why, const std::string & frame = "") const;
+  // frame 의 점들을 odom 으로 (TF 최신). 못 구하면 nullopt 와 why
+  std::optional<std::vector<Vec2>> to_odom(const std::string & frame, const std::vector<Vec2> & pts,
+    std::string & why) const;
   // lease (R6): accepted 이후 마지막 /mission/status 가 lease_s 보다 오래됐나. 만료면 사유
   std::optional<std::string> lease_expired(const rclcpp::Time & accepted_steady, double lease_s) const;
   rclcpp::Time steady_now() const { return steady_.now(); }
+  // 탐색에서 찾은 바닥 물체 (odom) 를 /perception/known_items 로 낸다 (control 이 이동 때 피함, 마지막 값 유지)
+  void publish_known_items(const std::vector<Cluster> & clusters);
   // 단계 기록 하나
   recycle_interfaces::msg::StepTrace trace(const std::string & name, const rclcpp::Time & start,
     const std::string & outcome, const std::string & note) const;
@@ -70,6 +76,7 @@ private:
   rclcpp::Subscription<recycle_interfaces::msg::MissionStatus>::SharedPtr status_sub_;
   rclcpp::TimerBase::SharedPtr timer_, status_timer_;
   rclcpp::Publisher<recycle_interfaces::msg::PerceptionStatus>::SharedPtr status_pub_;
+  rclcpp::Publisher<geometry_msgs::msg::PoseArray>::SharedPtr known_pub_;
 };
 
 // ObservationMerger 묶음 → ObjectTarget (odom, stamp = 지금)

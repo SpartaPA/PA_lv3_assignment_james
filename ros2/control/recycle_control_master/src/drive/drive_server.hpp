@@ -3,6 +3,8 @@
 //   BIN      final_pose 없음: use_nav2 이고 서버가 있으면 Nav2 로 target, 아니면 odom 직선 (target → odom TF)
 //            final_pose 있음 (nav2_approach): Nav2 로 target (수거함 앞) → RELOCALIZE (AMCL) → odom 직선 final_pose
 //   HEADING  제자리 회전 (target yaw, frame 이 base_frame 이면 지금 방향 기준 상대)
+//   ARM_LOOK 바퀴는 그대로, 팔 joint1 을 target yaw 로 (joint2~4 = arm_look_q234, look_keep_pose 면 지금 값).
+//            look_restore = 둘러보기 전 자세로
 //   VIEW     view_max_m > 0: target 을 바라보며 [view_min_m, view_max_m] (verify_pose), 아니면 target 자세 → RELOCALIZE
 // Action: SET_DRIVE_GOAL → PLAN_PATH → PATH_CHECK → FOLLOW_PATH [→ RELOCALIZE → FOLLOW_PATH] → ARRIVE_CHECK.
 // PATH_MONITOR (전방 장애물 정지·대기, odom/scan 끊김, 운반 중 낙하) 는 FOLLOW_PATH 중 바퀴 루프 안 (R2).
@@ -14,6 +16,9 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#include <sensor_msgs/msg/joint_state.hpp>
+#include <trajectory_msgs/msg/joint_trajectory.hpp>
 
 #include "recycle_interfaces/action/drive.hpp"
 #include "safety/goal_server.hpp"
@@ -28,7 +33,7 @@ public:
 
 private:
   enum class Route { ODOM, NAV2, NAV2_APPROACH };
-  enum class Phase { MOVE, RELOCALIZE, FINAL };
+  enum class Phase { MOVE, RELOCALIZE, FINAL, LOOK };
 
   std::pair<uint16_t, std::string> check_goal(const Goal & g) override;
   void start() override;
@@ -40,6 +45,19 @@ private:
   void arrive(const std::string & note);
   bool check_drop();
   std::optional<Vec2> target_odom(std::string & why) const;
+  void start_look();
+  void step_look();
+
+  // ARM_LOOK: /arm_controller/joint_trajectory (Safety Gate 를 거침) 로 4 관절 목표를 보내고 /joint_states 로 도착 확인
+  rclcpp::Publisher<trajectory_msgs::msg::JointTrajectory>::SharedPtr look_pub_;
+  rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joints_sub_;
+  std::optional<std::vector<double>> q_;           // 지금 joint1~4
+  std::optional<std::vector<double>> look_home_;   // 첫 ARM_LOOK 전 자세 (look_restore 로 돌아갈 곳)
+  std::vector<double> look_target_;
+  std::vector<double> look_q234_;
+  double look_speed_ = 0.5;                         // [rad/s] 가장 많이 움직이는 관절 기준 (Gate 0.6 보다 낮게)
+  rclcpp::Time look_t0_;
+  double look_dur_ = 0.0;
 
   Route route_ = Route::ODOM;
   Phase phase_ = Phase::MOVE;

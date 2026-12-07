@@ -38,6 +38,9 @@ def start(context):
     vx_max, wz_max, ax_max, az_max = (lim('vx_max', 'max_linear'), lim('wz_max', 'max_angular'),
                                       lim('ax_max', 'max_linear_accel'), lim('az_max', 'nav_angular_accel'))
     sim = arg('use_sim_time').lower() == 'true'
+    # 명령 → 바퀴 지연: 실물은 0 명령 뒤 약 0.11 s (docs/real_robot_report_20261203.md §4).
+    # MPPI 가 모르면 '명령이 바로 먹힌다'고 보고 회전·정지를 지나친다. 시뮬레이션은 0 (지연 미측정)
+    model_delay = arg('model_delay') or ('0.0' if sim else '0.1')
     map_yaml = arg('map') or (str(Path(share('recycle_bringup')) / 'maps/project3.yaml') if sim else
                               str(Path(share('recycle_navigation')) / 'config/real/map/arena_slam.yaml'))
     x, y, yaw = (float(v) for v in (arg('initial_pose') or ('0.55 0.55 0.0' if sim else '0.0 0.0 0.0')).split())
@@ -62,7 +65,8 @@ def start(context):
         # 제자리 회전이 끼면 지킬 수 없어 수거함 가는 길에 계속 실패했다 (Isaac) → 시간을 늘린다
         'movement_time_allowance': arg('movement_time_allowance'),
         # 복구 동작(spin) 도 같은 한계로 (upstream 1.0 rad/s, 3.2 rad/s²)
-        'max_rotational_vel': wz_max, 'rotational_acc_lim': az_max}, convert_types=True)
+        'max_rotational_vel': wz_max, 'rotational_acc_lim': az_max,
+        'model_delay_vx': model_delay, 'model_delay_wz': model_delay}, convert_types=True)
     return [
         IncludeLaunchDescription(PythonLaunchDescriptionSource(
             str(Path(share('nav2_bringup')) / 'launch/bringup_launch.py')), launch_arguments={
@@ -87,6 +91,8 @@ def generate_launch_description():
                               description='x y yaw(rad), map 기준. 비우면 실물 0 0 0 (SLAM 원점), Isaac 0.55 0.55 0'),
         DeclareLaunchArgument('footprint', default_value='[[-0.205,-0.16],[0.125,-0.16],[0.125,0.22],[-0.205,0.22]]',
                               description='base_link 기준 [m]. 왼쪽 0.22 = 옆 운반 자세의 팔·물체'),
+        DeclareLaunchArgument('model_delay', default_value='',
+                              description='MPPI 명령 지연 [s]. 비우면 실물 0.1, use_sim_time:=true 면 0'),
         DeclareLaunchArgument('amcl_update_min_d', default_value='0.1', description='AMCL 갱신 이동 거리 [m]'),
         DeclareLaunchArgument('amcl_update_min_a', default_value='0.1', description='AMCL 갱신 회전 [rad]'),
         DeclareLaunchArgument('movement_time_allowance', default_value='30.0',

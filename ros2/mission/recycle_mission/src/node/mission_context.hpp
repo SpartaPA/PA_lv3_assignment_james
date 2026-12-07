@@ -145,6 +145,11 @@ struct MissionContext
   bool target_valid = false;
   RetryBook retries;
   bool picked = false;  // 물체를 들고 있음 (Drive carrying, Retry 는 HOME 대신 CARRY_IF_HOLDING)
+  // 전체 스캔 기억 (관측 묶음은 perception_master 가 갖고, mission 은 쓸 수 있는지·뺄 것만 안다)
+  bool seeded = false;           // 이번 회차에 도구 전체 스캔 물품 (클래스 scan_items) 으로 기억을 채웠다 (한 번만)
+  bool memory_valid = false;     // 이번 회차에 전체 스캔을 마쳤다 (search_reuse 면 다음 사이클은 스캔 없이 고름)
+  Vec2 target_memory;            // 지금 대상을 고른 기억 위치 (odom, 근처 다시 보기 전)
+  std::vector<Target> collected; // 수거를 마친 대상 (기억 위치·고친 위치 둘 다) — 다시 고르지 않음
 
   // 마지막 실패 (일반 Task 실패 때 MissionMaster::finish 가 채움 → Fail 이 원인 판단, Retry 가 사유 표시)
   struct Failure

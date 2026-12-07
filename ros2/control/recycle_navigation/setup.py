@@ -36,6 +36,8 @@ setup(
             'footprint_marker = recycle_navigation.footprint_marker:main',
             'auto_localize = recycle_navigation.auto_localize:main',
             'wifi_relay = recycle_navigation.wifi_relay:main',
+            'nav_bridge = recycle_navigation.nav_bridge:main',
+            'scan_items = recycle_navigation.scan_items:main',
         ],
     },
 )

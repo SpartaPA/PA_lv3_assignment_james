@@ -6,7 +6,7 @@ https://github.com/ROBOTIS-GIT/turtlebot3/blob/kinetic-devel/turtlebot3_descript
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-  <xacro:macro name="recycle_bot_base" params="prefix">
+  <xacro:macro name="recycle_bot_base" params="prefix scan_yaw:=0">
 
   <xacro:property
     name="meshes_file_direction"
@@ -166,7 +166,8 @@ https://github.com/ROBOTIS-GIT/turtlebot3/blob/kinetic-devel/turtlebot3_descript
   <joint name="${prefix}scan_joint" type="fixed">
     <parent link="${prefix}base_link"/>
     <child link="${prefix}base_scan"/>
-    <origin xyz="-0.024 0 0.122" rpy="0 0 0"/>
+    <!-- scan_yaw: 라이다 장착 방향 (recycle_bot.urdf.xacro 인자). 본체 그림도 같이 돈다 (실물과 같게) -->
+    <origin xyz="-0.024 0 0.122" rpy="0 0 ${scan_yaw}"/>
   </joint>
 
   <link name="${prefix}base_scan">

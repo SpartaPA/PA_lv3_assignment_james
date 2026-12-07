@@ -25,6 +25,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   action/Pick.action
   action/Place.action
   action/Recover.action
+  action/ActPick.action
   srv/CheckObject.srv
   srv/Collect.srv
   srv/Intervention.srv

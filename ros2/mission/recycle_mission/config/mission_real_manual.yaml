@@ -1,0 +1,59 @@
+# 실물 pa05 · 수동 집기 연습 (2026-12-05). VLA 는 팀원이 개발 중이라 집기만 사람이 그리퍼에 쥐여 주고,
+# 탐색 · 물체 앞 이동 · 수거함 이동 · 놓기 · 원위치 확인은 미션이 한다.
+# mission.yaml 위에 덮어쓰고 수거함 좌표(전체 스캔 bins.yaml)를 합쳐 한 파일로 만든다:
+#   python3 tools/manual_grasp/make_params.py -o ~/lv3_runs/mission_manual.yaml
+# 함께 필요한 것: Pi bringup manual_grasp:=true (arm_task_server 가 PICK 때 운반 자세로 그리퍼를 열고 기다림),
+#   노트북 Nav2 (지도·AMCL), 탐지기 (/recycle/objects), tools/manual_grasp/handover.py (쥐여 준 뒤 Enter)
+mission_master:
+  ros__parameters:
+    # 수거함 좌표는 전체 스캔이 지도(map) 기준으로 재서 넣는다. Nav2 로 수거함 앞 → AMCL 재보정 → odom 직선
+    bin_frame: map
+    bin_path_method: nav2_approach
+    # 마지막 직진 시작점 = 집을 자리 뒤 0.30 m (0.40 이면 재관측 자리 물체 0.55 m 보다 뒤라 되돌아감, 12-05)
+    final_pre_m: 0.30
+    # 사람이 쥐여 주므로 팔 IK 로 집는 자리 검사는 끈다
+    check_grasp_ik: false
+    # 탐색: 제자리 회전하며 방향마다 멈춰 본다. 탐지기가 종류 3 개를 번갈아 1 장 ≈1.1 s 라 기본 1.5 s 는
+    # 방향마다 1 장뿐 → 후보가 min_observations(2) 를 못 채워 "목표 없음" (12-05 실물: 360° 돌고 후보 1 묶음, 선택 0)
+    # 전체 스캔 각도는 경기장 모양으로 계산 (perception_master scan.*). 아래 두 값은 계산 못 할 때 고정 간격
+    search_max_deg: 300.0          # joint1 ±150° (URDF ±162°)
+    search_step_deg: 50.0
+    search_dwell_s: 7.0
+    # 기억은 도구 전체 스캔 물품 (scan_items, make_params.py 가 bins.yaml 에서 넣음) 으로 시작. 도구 스캔 위치는
+    # VLM 상자 + 깊이라 오차가 커서 근처 다시 보기에서 조금 넓게 찾는다
+    local_search:
+      match_radius_m: 0.30
+    classes: [carton, pet, can]
+    # 물체가 차체 정면 0.23 m 에 오게 선다 (사람이 줍기 쉬운 자리). 놓기는 정면 수거함 (manipulation.yaml place front)
+    carton:
+      grasp_cell: [0.23, 0.0]
+      place_pose: front
+    pet:
+      grasp_cell: [0.23, 0.0]
+      grasp_inward_m: 0.0
+      place_pose: front
+    can:
+      grasp_cell: [0.23, 0.0]
+      place_pose: front
+
+control_master:
+  ros__parameters:
+    # 수동 집기: arm_task_server 가 쥐여 주기를 최대 manual_grasp.timeout_s(300 s) 기다린다 → 그보다 길게 (12-05: 60 s 에 끊김)
+    arm_task_timeout_s: 330.0
+    # pa05 라이다 0° 가 차체 왼쪽(+90°): 빔 각도 + 이 값 = 차체 기준 각도 (12-04 실측)
+    scan_yaw_offset_rad: 1.5708
+    use_nav2: true
+    use_vla_approach: false
+
+perception_master:
+  ros__parameters:
+    # 탐지기가 느려(종류 3 개 번갈아, 1 장 ≈1.1 s) 기본 장 수·시간으로는 못 채운다 (12-05 실물)
+    min_observations: 1
+    reobserve_frames: 3
+    reobserve_timeout_s: 20.0
+    max_position_std_m: 0.03
+    verify_frames: 3
+    verify_timeout_s: 20.0
+    use_vlm: false
+    vlm_select:
+      enabled: false

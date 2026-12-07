@@ -22,8 +22,18 @@ struct MissionParams
 
   // 탐색 (방향 바꾸기 = control_master Drive(HEADING), 방향마다 관측 시간 = perception_master SearchObject OBSERVE)
   double search_step_deg = 30.0;
-  double search_max_deg = 360.0;
+  double search_max_deg = 300.0;  // 팔 joint1 을 앞쪽 중심 ±절반으로 (차체는 돌지 않음)
   double search_dwell_s = 1.5;
+  // 전체 스캔 각도는 perception_master (SearchObject PLAN, 경기장 모양) 가 계산. 못 하면 위 고정 간격 (search_max·step)
+  // search_reuse: 전체 스캔 결과를 회차 안에서 기억해 다음 사이클은 스캔 없이 고른다 (다 쓰면 그 자리에서 다시 스캔)
+  bool search_reuse = true;
+  // 근처 다시 보기: 고른 대상을 [local_view_min_m, local_view_max_m] 거리에서 바라보고, 팔 자세는 그대로 joint1 만
+  // ±local_look_deg (0 이면 정면만) 로 관측 → 기억 위치 local_match_radius_m 안의 같은 종류로 위치를 고친다
+  bool local_search = true;
+  double local_look_deg = 25.0;
+  double local_view_min_m = 0.45;
+  double local_view_max_m = 0.65;
+  double local_match_radius_m = 0.25;
   // classes (이번 회차 고를 수 있는 종류) · max_retries (RetryBook 제외 기준) 만 쓴다.
   // min_score · min_observations · max_target_distance_m 은 perception_master (PerceptionParams)
   SelectParams select;
@@ -190,6 +200,12 @@ struct PerceptionParams
   double observe_settle_s = 0.3;     // goal 을 받은 뒤 이 시간이 지난 프레임부터 쓴다 (회전 직후 흔들림)
   double merge_radius_m = 0.10;
   SelectParams select;               // min_score · min_observations · max_distance (classes 는 goal, 재시도 제외는 goal)
+  // 전체 스캔 각도 (SearchObject PLAN, sweep_angles). 경기장 다각형은 vlm_select.arena.polygon
+  double scan_hfov_deg = 55.0;       // 손목 카메라 수평 시야 (640×480 은 약 55°)
+  double scan_overlap = 0.15;        // 옆 장과 겹치는 비율
+  double scan_min_dist_m = 0.45;     // 이보다 가까운 바닥은 둘러보기 자세로 안 보임 (스캔 뒤 원래 자세로 한 번 더 봄)
+  double scan_joint1_limit_rad = 2.677;  // URDF ±0.9π 에서 0.15 여유
+  double scan_min_share = 0.03;      // 전체 점의 이 비율도 못 덮는 장은 찍지 않음
   // Pick 첫 단계 재관측 (ObserveCheck TARGET)
   int reobserve_frames = 10;
   double reobserve_match_radius_m = 0.15;
