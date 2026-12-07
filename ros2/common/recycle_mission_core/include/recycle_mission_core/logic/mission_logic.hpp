@@ -204,6 +204,11 @@ GoToStep reverse_step(const Pose2d & cur, const Pose2d & goal, const GoToParams 
 double sector_min_range(
   const std::vector<float> & ranges, double angle_min, double angle_increment, double range_min,
   double range_max, double half_angle, double yaw_offset = 0.0);
+// 위와 같되 섹터 안의 점 (스캐너 기준 xy, 각도에 yaw_offset 적용) 중 ignore 에서 ignore_r 안의 것은 뺀다.
+// Pick/ALIGN_BASE 가 집을 물체 자체를 전방 장애물로 보고 멈추지 않게 (물체가 정면 grasp_cell 0.23 m < stop 0.25 m)
+double sector_min_range(
+  const std::vector<float> & ranges, double angle_min, double angle_increment, double range_min,
+  double range_max, double half_angle, double yaw_offset, const Vec2 & ignore, double ignore_r);
 
 // ---------- 미션 3계층 (상위 Mission → 중위 Task → 하위 Action) ----------
 // 팀 설계 문서 (recycling_robot_master_state_task_architecture.md 4절·13절) 이름을 따른다.

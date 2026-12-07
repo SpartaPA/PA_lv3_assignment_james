@@ -301,6 +301,7 @@ ControlParams declare_control_params(rclcpp::Node & n)
   p.stop_distance_m = d("stop_distance_m", p.stop_distance_m);
   p.front_half_angle_deg = d("front_half_angle_deg", p.front_half_angle_deg);
   p.final_front_half_angle_deg = d("final_front_half_angle_deg", p.final_front_half_angle_deg);
+  p.pick_target_ignore_m = d("pick_target_ignore_m", p.pick_target_ignore_m);
   p.obstacle_wait_s = d("obstacle_wait_s", p.obstacle_wait_s);
   p.stall_s = d("stall_s", p.stall_s);
   p.stall_move_m = d("stall_move_m", p.stall_move_m);
@@ -353,6 +354,7 @@ ControlParams declare_control_params(rclcpp::Node & n)
   require(g.near_goal_drive >= 0.0 && g.steer_off_distance >= 0.0, "near_goal_drive_m, steer_off_distance_m >= 0");
   require(p.stop_distance_m > 0.0, "stop_distance_m > 0");
   require(p.front_half_angle_deg > 0.0 && p.final_front_half_angle_deg > 0.0, "전방 섹터 각도 > 0");
+  require(p.pick_target_ignore_m >= 0.0 && p.pick_target_ignore_m < p.stop_distance_m, "0 <= pick_target_ignore_m < stop_distance_m");
   require(p.carry_speed_scale > 0.0 && p.carry_speed_scale <= 1.0, "carry_speed_scale 는 (0, 1]");
   require(p.carry_angular_accel_rps2 >= 0.0 && p.nav_angular_accel_rps2 >= 0.0, "carry/nav_angular_accel_rps2 >= 0");
   require(p.carry_linear_accel_mps2 >= 0.0 && p.nav_linear_accel_mps2 >= 0.0, "carry/nav_linear_accel_mps2 >= 0");

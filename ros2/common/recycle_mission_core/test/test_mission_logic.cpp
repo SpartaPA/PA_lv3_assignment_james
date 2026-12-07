@@ -261,6 +261,22 @@ TEST(Scan, FrontSector)
   EXPECT_NEAR(sector_min_range(r2, amin, inc, 0.1, 10, 10 * M_PI / 180, M_PI), 0.2, 1e-6);
 }
 
+TEST(Scan, FrontSectorIgnoresTarget)
+{
+  std::vector<float> r(360, 5.0f);
+  const double amin = -M_PI, inc = 2 * M_PI / 360;
+  auto idx = [&](double deg) {return static_cast<size_t>(std::lround((deg * M_PI / 180 - amin) / inc));};
+  r[idx(0)] = 0.20f;   // 집을 물체 (정면 0.23 m 중심, 앞면 0.20 m)
+  r[idx(-2)] = 0.21f;
+  const double h = 15 * M_PI / 180;
+  EXPECT_NEAR(sector_min_range(r, amin, inc, 0.1, 10, h), 0.20, 1e-6);
+  EXPECT_NEAR(sector_min_range(r, amin, inc, 0.1, 10, h, 0.0, Vec2{0.23, 0.0}, 0.10), 5.0, 1e-6);
+  r[idx(12)] = 0.45f;  // 물체에서 0.10 m 밖 (0.23 m 떨어짐) 의 다른 장애물은 그대로
+  EXPECT_NEAR(sector_min_range(r, amin, inc, 0.1, 10, h, 0.0, Vec2{0.23, 0.0}, 0.10), 0.45, 1e-6);
+  r[idx(-14)] = 0.12f;  // 물체보다 가까운 장애물 (물체에서 0.117 m, 반경 밖) 도 그대로
+  EXPECT_NEAR(sector_min_range(r, amin, inc, 0.1, 10, h, 0.0, Vec2{0.23, 0.0}, 0.10), 0.12, 1e-6);
+}
+
 // 정상 흐름 (팀 설계 4.2): IDLE →(시작) RUN: Search → Drive(OBJECT) → Pick → Drive(BIN) → Place → Search
 TEST(TaskMachine, HappyPath)
 {

@@ -168,6 +168,9 @@ control_master:
     stop_distance_m: 0.25
     front_half_angle_deg: 30.0     # 전방 섹터 반각 (일반 이동)
     final_front_half_angle_deg: 15.0  # Pick/ALIGN_BASE 마지막 직진 (물체가 옆으로 지나감)
+    # Pick/ALIGN_BASE: 집을 물체 중심에서 이 반경 안의 라이다 점은 전방 장애물로 안 본다. grasp_cell 이 정면 0.23 m 면
+    # 서 있는 캔·페트병이 stop_distance_m 안에 들어와 "전방 장애물 0.22 m" 로 실패했다 (12-07 실물 papimon 3 회)
+    pick_target_ignore_m: 0.10
     obstacle_wait_s: 5.0
 
     speed_limit_topic: /speed_limit

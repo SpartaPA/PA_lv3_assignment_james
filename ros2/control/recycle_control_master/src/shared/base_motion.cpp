@@ -75,8 +75,16 @@ BaseMotion::Result BaseMotion::tick(std::string & why, uint16_t & code)
     double front = std::numeric_limits<double>::infinity();
     if (m_.scan_fresh()) {  // 진행 방향 섹터
       const auto & s = m_.scan();
-      front = sector_min_range(s->ranges, s->angle_min, s->angle_increment, s->range_min,
-          s->range_max, seg.front_half_angle, p.scan_yaw_offset_rad);
+      if (seg.ignore_odom) {  // 집을 물체는 장애물이 아님 → 로봇 기준으로 옮겨 그 주변 점을 뺀다
+        const double dx = seg.ignore_odom->x - pose.x, dy = seg.ignore_odom->y - pose.y;
+        const double c = std::cos(pose.yaw), sn = std::sin(pose.yaw);
+        front = sector_min_range(s->ranges, s->angle_min, s->angle_increment, s->range_min,
+            s->range_max, seg.front_half_angle, p.scan_yaw_offset_rad,
+            Vec2{c * dx + sn * dy, -sn * dx + c * dy}, seg.ignore_r);
+      } else {
+        front = sector_min_range(s->ranges, s->angle_min, s->angle_increment, s->range_min,
+            s->range_max, seg.front_half_angle, p.scan_yaw_offset_rad);
+      }
     } else if (p.require_scan) {
       why = "/scan 끊김";
       code = Code::SCAN_LOST;
