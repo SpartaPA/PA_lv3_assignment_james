@@ -6,6 +6,7 @@
   ros2 launch recycle_bringup robot.launch.py                 # 실물 (hardware)
   ros2 launch recycle_bringup robot.launch.py mode:=mock      # 하드웨어 없이 (mock_components)
   ros2 launch recycle_bringup robot.launch.py mode:=isaac     # Isaac Sim (sim/run.sh 가 사용)
+  ros2 launch recycle_bringup robot.launch.py foxglove:=true  # + Foxglove 브리지 (ws://<로봇>:8765, 읽기 전용)
 """
 import os
 import sys
@@ -31,6 +32,33 @@ INTERNAL = {
     'arm_action': '/safety/internal/arm_controller/follow_joint_trajectory',
     'gripper_action': '/safety/internal/gripper_controller/follow_joint_trajectory',
 }
+
+# Foxglove 로 보내는 토픽 (정규식, 전체 일치). 원본 영상·깊이는 Wi-Fi 를 막으므로 빼고 솎은 영상만
+FOXGLOVE_TOPICS = [
+    '/tf', '/tf_static', '/robot_description', '/joint_states', '/odom', '/scan', '/imu',
+    '/map', '/amcl_pose', '/plan', '/local_plan', '/global_costmap/costmap', '/local_costmap/costmap',
+    '/cmd_vel', '/safety/cmd_vel_out', '/safety/status', '/safety/events', '/safety/estop',
+    '/mission/.*', '/control/status', '/perception/status', '/recycle/.*', '/vla/.*', '/manipulation/holding',
+    '/foxglove/camera/compressed', '/camera/color/camera_info', '/rosout',
+]
+
+
+def foxglove(arg, clock):
+    """읽기 전용 Foxglove 브리지 + 영상 솎기. 브리지는 Foxglove 가 구독한 토픽만 받으므로 접속이 없으면 거의 0 부하."""
+    nodes = [Node(package='foxglove_bridge', executable='foxglove_bridge', parameters=[clock, {
+        'port': int(arg('foxglove_port')),
+        'topic_whitelist': FOXGLOVE_TOPICS,
+        # 발행·서비스·파라미터 변경을 막는다 (Foxglove 에서 /cmd_vel 등을 보내 Gate 를 건드리지 않게). 보기 + URDF 메시만
+        'capabilities': ['connectionGraph', 'assets'],
+        # Wi-Fi 가 밀리면 쌓지 말고 버린다 (기본 10 MB 는 영상이 몇 초씩 늦게 도착)
+        'send_buffer_limit': 2_000_000,
+    }])]
+    hz = float(arg('foxglove_image_hz'))
+    if hz > 0:
+        nodes.append(Node(package='recycle_bringup', executable='image_throttle.py', name='image_throttle_foxglove',
+                          parameters=[clock],
+                          arguments=['/camera/color/image_raw/compressed', '/foxglove/camera/compressed', str(hz)]))
+    return nodes
 
 
 def start(context):
@@ -117,6 +145,8 @@ def start(context):
                       arguments=[*controllers, '--param-file', controller_config, '--activate-as-group',
                                  '--switch-timeout', '120', '--controller-ros-args',
                                  ' '.join(f'-r {r}' for r in remaps)]))
+    if arg('foxglove') == 'true':
+        nodes += foxglove(arg, clock)
     return nodes
 
 
@@ -162,5 +192,10 @@ def generate_launch_description():
         DeclareLaunchArgument('safety_params', default_value=str(
             Path(share('recycle_safety_gate')) / 'config/safety_gate.yaml')),
         DeclareLaunchArgument('manipulation_params', default_value=str(bringup / 'manipulation.yaml')),
+        DeclareLaunchArgument('foxglove', default_value='false', choices=['true', 'false'],
+                              description='true 면 Foxglove 브리지 (읽기 전용, docs/foxglove.md)'),
+        DeclareLaunchArgument('foxglove_port', default_value='8765'),
+        DeclareLaunchArgument('foxglove_image_hz', default_value='5',
+                              description='Foxglove 로 보낼 손목 영상 Hz (0 = 영상 안 보냄)'),
         OpaqueFunction(function=start),
     ])

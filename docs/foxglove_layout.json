@@ -1,0 +1,257 @@
+{
+  "configById": {
+    "3D!main": {
+      "followTf": "base_footprint",
+      "followMode": "follow-pose",
+      "cameraState": {
+        "distance": 4,
+        "perspective": true,
+        "phi": 55,
+        "thetaOffset": 45,
+        "targetOffset": [
+          0,
+          0,
+          0
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "fovy": 45,
+        "near": 0.01,
+        "far": 5000
+      },
+      "scene": {
+        "transforms": {
+          "labelSize": 0.04,
+          "axisSize": 0.08
+        }
+      },
+      "transforms": {},
+      "topics": {
+        "/robot_description": {
+          "visible": true
+        },
+        "/scan": {
+          "visible": true,
+          "colorMode": "flat",
+          "flatColor": "#ff3b30ff",
+          "pointSize": 4
+        },
+        "/map": {
+          "visible": true
+        },
+        "/local_costmap/costmap": {
+          "visible": true,
+          "colorMode": "costmap",
+          "alpha": 0.5
+        },
+        "/global_costmap/costmap": {
+          "visible": false
+        },
+        "/plan": {
+          "visible": true,
+          "lineWidth": 0.03
+        },
+        "/local_plan": {
+          "visible": true,
+          "lineWidth": 0.03
+        },
+        "/odom": {
+          "visible": true
+        },
+        "/amcl_pose": {
+          "visible": true
+        }
+      },
+      "layers": {
+        "grid": {
+          "layerId": "foxglove.Grid",
+          "instanceId": "grid",
+          "label": "Grid",
+          "visible": true,
+          "frameLocked": true,
+          "size": 10,
+          "divisions": 20,
+          "lineWidth": 1,
+          "color": "#248eff66",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "order": 1
+        }
+      },
+      "imageMode": {}
+    },
+    "Image!wrist": {
+      "imageMode": {
+        "imageTopic": "/foxglove/camera/compressed",
+        "calibrationTopic": "/camera/color/camera_info"
+      }
+    },
+    "Plot!vel": {
+      "title": "주행 속도: 명령 → Gate 출력 → 실제",
+      "paths": [
+        {
+          "value": "/cmd_vel.twist.linear.x",
+          "label": "cmd v",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/safety/cmd_vel_out.twist.linear.x",
+          "label": "gate v",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/odom.twist.twist.linear.x",
+          "label": "odom v",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/cmd_vel.twist.angular.z",
+          "label": "cmd w",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/safety/cmd_vel_out.twist.angular.z",
+          "label": "gate w",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/odom.twist.twist.angular.z",
+          "label": "odom w",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        }
+      ],
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "followingViewWidth": 30
+    },
+    "Plot!joints": {
+      "title": "관절 위치 (rad) — 순서는 /joint_states.name 확인",
+      "paths": [
+        {
+          "value": "/joint_states.position[0]",
+          "label": "position[0]",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/joint_states.position[1]",
+          "label": "position[1]",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/joint_states.position[2]",
+          "label": "position[2]",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/joint_states.position[3]",
+          "label": "position[3]",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/joint_states.position[4]",
+          "label": "position[4]",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/joint_states.position[5]",
+          "label": "position[5]",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        },
+        {
+          "value": "/joint_states.position[6]",
+          "label": "position[6]",
+          "enabled": true,
+          "timestampMethod": "receiveTime"
+        }
+      ],
+      "showLegend": true,
+      "legendDisplay": "floating",
+      "showPlotValuesInLegend": true,
+      "isSynced": true,
+      "xAxisVal": "timestamp",
+      "followingViewWidth": 30
+    },
+    "RawMessages!safety": {
+      "topicPath": "/safety/status",
+      "diffEnabled": false,
+      "expansion": "all"
+    },
+    "RawMessages!mission": {
+      "topicPath": "/mission/status",
+      "diffEnabled": false,
+      "expansion": "all"
+    },
+    "RosOut!log": {
+      "searchTerms": [],
+      "minLogLevel": 2
+    }
+  },
+  "globalVariables": {},
+  "userNodes": {},
+  "playbackConfig": {
+    "speed": 1
+  },
+  "layout": {
+    "direction": "row",
+    "splitPercentage": 58,
+    "first": {
+      "direction": "column",
+      "splitPercentage": 68,
+      "first": "3D!main",
+      "second": {
+        "direction": "row",
+        "splitPercentage": 50,
+        "first": "RawMessages!safety",
+        "second": "RawMessages!mission"
+      }
+    },
+    "second": {
+      "direction": "column",
+      "splitPercentage": 34,
+      "first": "Image!wrist",
+      "second": {
+        "direction": "column",
+        "splitPercentage": 36,
+        "first": "Plot!vel",
+        "second": {
+          "direction": "column",
+          "splitPercentage": 55,
+          "first": "Plot!joints",
+          "second": "RosOut!log"
+        }
+      }
+    }
+  }
+}
