@@ -57,6 +57,8 @@ ControlMaster::ControlMaster(const rclcpp::NodeOptions & options)
   hb_pub_ = create_publisher<std_msgs::msg::Empty>("/safety/heartbeat", 10);
   status_pub_ = create_publisher<recycle_interfaces::msg::ControlStatus>(kControlStatusTopic, 10);
   run_log_pub_ = create_publisher<std_msgs::msg::String>(kControlRunLogTopic, rclcpp::QoS(50).reliable());
+  action_buzzer_ = declare_parameter<bool>("action_buzzer", true);
+  buzzer_pub_ = create_publisher<std_msgs::msg::UInt8>("/recycle/buzzer", rclcpp::QoS(10).reliable());
   odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
     "/odom", rclcpp::SensorDataQoS(), [this](nav_msgs::msg::Odometry::ConstSharedPtr m) {on_odom(*m);});
   scan_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
@@ -383,6 +385,16 @@ void ControlMaster::tick()
   place_->tick();
   recover_->tick();
   motion_->tick_stop();
+}
+
+void ControlMaster::beep_result(bool ok, bool canceled)
+{
+  if (!action_buzzer_ || !buzzer_pub_) {
+    return;
+  }
+  std_msgs::msg::UInt8 m;
+  m.data = ok ? 1 : canceled ? 0 : 3;  // OpenCR melody: 1 ON(올라감) · 0 OFF(내려감) · 3 ERROR
+  buzzer_pub_->publish(m);
 }
 
 void ControlMaster::publish_status()

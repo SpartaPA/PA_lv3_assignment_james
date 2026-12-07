@@ -187,6 +187,8 @@ def main():
     ap.add_argument("--grip-min-time", type=float, default=1.5, help="s: shortest gripper move")
     ap.add_argument("--grip-speed", type=float, default=0.025, help="m/s gripper move speed (Gate limit 0.03)")
     ap.add_argument("--grip-settle", type=float, default=0.8, help="s: wait after a gripper move before reading it")
+    ap.add_argument("--no-beep", action="store_true",
+                    help="no OpenCR buzzer at the end of each pick (/recycle/buzzer: 1 holding, 3 otherwise)")
     ap.add_argument("--trials", type=int, default=1,
                     help="attempts in a row with the same ACT/Lens servers (no restart between attempts)")
     ap.add_argument("--place-back", action="store_true",
@@ -322,6 +324,13 @@ def main():
                                  lambda m: st["events"].append((m.channel, m.verdict, m.reason)), 50)
     arm_pub = node.create_publisher(JointTrajectory, "/arm_controller/joint_trajectory", 10) if a.execute else None
     grip_pub = node.create_publisher(JointTrajectory, "/gripper_controller/joint_trajectory", 10) if a.execute else None
+    # 집기 결과 부저 (2026-12-07): 실물 하드웨어 플러그인이 OpenCR 소리로 울림. 1 = 올라감(잡음), 3 = ERROR(그 밖)
+    from std_msgs.msg import UInt8
+    buzz_pub = node.create_publisher(UInt8, "/recycle/buzzer", 10) if a.execute and not a.no_beep else None
+
+    def beep(ok):
+        if buzz_pub is not None:
+            buzz_pub.publish(UInt8(data=1 if ok else 3))
 
     def spin(sec):
         end = time.monotonic() + sec
@@ -941,6 +950,7 @@ def main():
             finally:
                 log(event="end", status=status)
                 print(f"END {status}  ({time.monotonic() - t0:.1f} s, log {cur['run']}/log.jsonl)")
+                beep(status == "DONE(holding)")
             results.append((status, time.monotonic() - t0))
             if status.startswith(("ERROR", "HOLD(no_data)", "HOLD(gate")):
                 break  # do not keep going on a broken setup

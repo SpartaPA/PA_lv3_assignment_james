@@ -161,6 +161,10 @@ class ActPickServer(Node):
         self.arm_pub = self.create_publisher(JointTrajectory, "/arm_controller/joint_trajectory", 10)
         self.grip_pub = self.create_publisher(JointTrajectory, "/gripper_controller/joint_trajectory", 10)
         self.obj_pub = self.create_publisher(DetectedObjectArray, d("detect.topic", "/recycle/objects").value, 10)
+        # 집기 결과 부저 (2026-12-07): 실물 하드웨어 플러그인이 OpenCR 소리로 울림 (control_master 액션과 같은 값)
+        from std_msgs.msg import UInt8
+        self._UInt8 = UInt8
+        self.buzz_pub = self.create_publisher(UInt8, "/recycle/buzzer", 10) if d("action_buzzer", True).value else None
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
 
@@ -304,6 +308,8 @@ class ActPickServer(Node):
         res.success, res.holding, res.message, res.gripper_position = r
         self.log(event="result", success=res.success, holding=res.holding, message=res.message,
                  gripper=res.gripper_position)
+        if self.buzz_pub is not None:  # 1 = 올라감(성공) · 0 = 내려감(취소) · 3 = ERROR(실패)
+            self.buzz_pub.publish(self._UInt8(data=0 if gh.is_cancel_requested else 1 if res.success else 3))
         if gh.is_cancel_requested:
             gh.canceled()
         elif res.success:
