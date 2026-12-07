@@ -19,11 +19,14 @@
 #include <utility>
 #include <vector>
 
+#include <deque>
+
 #include <geometry_msgs/msg/pose_array.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <trajectory_msgs/msg/joint_trajectory.hpp>
 
 #include "recycle_interfaces/action/drive.hpp"
+#include "recycle_interfaces/msg/detected_object_array.hpp"
 #include "safety/goal_server.hpp"
 
 namespace recycle_mission
@@ -50,6 +53,9 @@ private:
   std::optional<Vec2> target_odom(std::string & why) const;
   void start_look();
   void step_look();
+  void send_arm(const std::vector<double> & q, const std::string & note);
+  void start_object_move();
+  void retarget();
   // 물체 앞 odom 직선이 다른 바닥 물체(/perception/known_items, odom)를 지나가면 옆으로 비켜 가는 경유점 하나를 넣는다.
   // 라이다(전방 섹터)는 캔·종이팩 높이를 못 봐서 직선이 물체를 밀어냈다 (12-07 18:06 papimon)
   std::vector<BaseMotion::Segment> object_segments(const Pose2d & here, const Pose2d & g, const Vec2 & target,
@@ -71,6 +77,18 @@ private:
   double look_speed_ = 0.5;                         // [rad/s] 가장 많이 움직이는 관절 기준 (Gate 0.6 보다 낮게)
   rclcpp::Time look_t0_;
   double look_dur_ = 0.0;
+
+  // 물체로 갈 때 팔 자세 (12-07): 손목 카메라가 앞 바닥을 보게 해 가는 동안 /recycle/objects 로 목표를 고친다.
+  // 비우면 안 씀. 라이다보다 낮은 캔·종이팩(서 있든 누웠든)을 이동 중에 계속 본다
+  std::vector<double> drive_look_q_;
+  bool object_pending_ = false;                    // 팔이 drive_look_q 에 도착하면 물체 앞으로 출발
+  std::optional<Vec2> obj_target_;                 // 지금 가는 물체 (odom) — 이동 중 탐지로 고침
+  double retarget_radius_m_ = 0.30;                // 이만큼 안의 탐지를 같은 물체로 봄
+  double retarget_min_shift_m_ = 0.04;             // 이보다 작게 옮겨지면 목표 그대로
+  double retarget_agree_m_ = 0.08;                 // 탐지 두 번이 이만큼 안에서 맞아야 믿음
+  int retargets_ = 0;
+  rclcpp::Subscription<recycle_interfaces::msg::DetectedObjectArray>::SharedPtr det_sub_;
+  std::deque<std::pair<rclcpp::Time, Vec2>> det_hits_;  // 대상 근처 최근 탐지 (odom)
 
   Route route_ = Route::ODOM;
   Phase phase_ = Phase::MOVE;

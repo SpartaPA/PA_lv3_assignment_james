@@ -163,6 +163,10 @@ class ActPickServer(Node):
         self.det_self_overlap = d("detect.self_overlap", 0.6).value
         self.still_lin = d("detect.still_m", 0.005).value
         self.still_ang = d("detect.still_rad", 0.01).value
+        # 이동 중 사진도 쓴다 (12-07): 팔만 멈춰 있으면 되고, 차체 위치는 사진이 들어온 순간의 /odom 으로 보정한다.
+        # 물체로 가는 동안 바닥 보는 자세로 계속 보며 목표를 고치려고 (control_master drive_look_q)
+        self.det_moving = d("detect.moving", False).value
+        self.base_frame = d("base_frame", "base_footprint").value
         self.det_score = d("detect.score", 0.9).value
         self.prompts = dict(DEFAULT_PROMPTS)
         for c in ar.CLASSES:
@@ -180,7 +184,7 @@ class ActPickServer(Node):
         self.log_lock = threading.Lock()
 
         self.st = {"js": None, "js_raw": None, "img": None, "img_t": 0.0, "img_frame": "", "info": None,
-                   "odom": None, "events": []}
+                   "odom": None, "img_odom": None, "events": []}
         self.lock = threading.Lock()        # st
         self.lens_lock = threading.Lock()   # Lens 서브프로세스 (집기와 탐지가 같이 씀)
         self.picking = threading.Event()
@@ -243,6 +247,7 @@ class ActPickServer(Node):
     def on_img(self, m):
         with self.lock:
             self.st["img"], self.st["img_t"], self.st["img_frame"] = bytes(m.data), time.monotonic(), m.header.frame_id
+            self.st["img_odom"] = self.st["odom"]  # 이동 중 사진: 찍힌 때 차체 위치 (Wi-Fi 지연만큼 늦음, 0.1 m/s 에서 1~2 cm)
 
     def on_info(self, m):
         with self.lock:
@@ -529,12 +534,14 @@ class ActPickServer(Node):
         return ""
 
     def still_since(self, ref):
-        """ref = (odom, q) 이후 로봇·팔이 움직이지 않았나"""
+        """ref = (odom, q) 이후 로봇·팔이 움직이지 않았나 (detect.moving 이면 팔만 본다)"""
         o0, q0 = ref
         o1, js = self.get("odom"), self.get("js")
         if o0 is None or o1 is None or js is None:
             return False
         q1 = [js[j] for j in ar.JOINTS]
+        if self.det_moving:
+            return max(abs(a - b) for a, b in zip(q0, q1)) < 0.01
         lin = math.hypot(o1[0] - o0[0], o1[1] - o0[1])
         ang = abs(math.atan2(math.sin(o1[2] - o0[2]), math.cos(o1[2] - o0[2])))
         return lin < self.still_lin and ang < self.still_ang and max(abs(a - b) for a, b in zip(q0, q1)) < 0.01
@@ -548,6 +555,8 @@ class ActPickServer(Node):
             with self.lock:
                 img, frame, info, odom, js = (self.st["img"], self.st["img_frame"], self.st["info"], self.st["odom"],
                                               self.st["js"])
+                if self.det_moving and self.st["img_odom"] is not None:
+                    odom = self.st["img_odom"]
             if img is None or info is None or odom is None or js is None:
                 continue
             ref = (odom, [js[j] for j in ar.JOINTS])
@@ -574,6 +583,18 @@ class ActPickServer(Node):
         R = quat_to_matrix(tf.transform.rotation)
         tv = tf.transform.translation
         t = np.array([tv.x, tv.y, tv.z])
+        if self.det_moving:
+            # 최신 TF 의 카메라 = 지금 차체 기준. 사진을 찍은 때 차체(ref odom)로 옮긴다: T_then · T_now⁻¹
+            bt = self.tf_buffer.lookup_transform(self.odom_frame, self.base_frame, rclpy.time.Time())
+            q = bt.transform.rotation
+            yaw_now = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+            x0, y0, yaw0 = ref[0]
+            dyaw = yaw0 - yaw_now
+            c_, s_ = math.cos(dyaw), math.sin(dyaw)
+            Rz = np.array([[c_, -s_, 0.0], [s_, c_, 0.0], [0.0, 0.0, 1.0]])
+            now_xy = np.array([bt.transform.translation.x, bt.transform.translation.y, 0.0])
+            R = Rz @ R
+            t = Rz @ (t - now_xy) + np.array([x0, y0, 0.0])
         robot = np.array(ref[0][:2])
         out = DetectedObjectArray()
         out.header.frame_id = self.odom_frame

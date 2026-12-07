@@ -57,6 +57,25 @@ DriveServer::DriveServer(ControlMaster & m, const std::string & action_name)
       q_ = q;
     });
   avoid_clearance_m_ = m_.declare_parameter("avoid_clearance_m", avoid_clearance_m_);
+  drive_look_q_ = m_.declare_parameter("drive_look_q", std::vector<double>{});
+  retarget_radius_m_ = m_.declare_parameter("retarget_radius_m", retarget_radius_m_);
+  retarget_min_shift_m_ = m_.declare_parameter("retarget_min_shift_m", retarget_min_shift_m_);
+  retarget_agree_m_ = m_.declare_parameter("retarget_agree_m", retarget_agree_m_);
+  det_sub_ = m_.create_subscription<recycle_interfaces::msg::DetectedObjectArray>("/recycle/objects", 10,
+    [this](const recycle_interfaces::msg::DetectedObjectArray & a) {
+      if (!obj_target_ || (!a.header.frame_id.empty() && a.header.frame_id != m_.params().odom_frame)) {
+        return;
+      }
+      for (const auto & o : a.objects) {
+        const Vec2 v{o.position.x, o.position.y};
+        if (std::hypot(v.x - obj_target_->x, v.y - obj_target_->y) <= retarget_radius_m_) {
+          det_hits_.emplace_back(m_.now(), v);
+        }
+      }
+      while (det_hits_.size() > 6) {
+        det_hits_.pop_front();
+      }
+    });
   avoid_target_radius_m_ = m_.declare_parameter("avoid_target_radius_m", avoid_target_radius_m_);
   known_sub_ = m_.create_subscription<geometry_msgs::msg::PoseArray>("/perception/known_items",
     rclcpp::QoS(1).reliable().transient_local(), [this](const geometry_msgs::msg::PoseArray & a) {
@@ -230,13 +249,16 @@ void DriveServer::start()
       fail_later(Code::TF_FAIL, why);
       return;
     }
-    const Pose2d g = standoff_pose(*m_.pose(), *obj, goal_->standoff_m);
-    feedback("PLAN_PATH");
-    std::snprintf(note, sizeof(note), "물체 앞 standoff (%.3f, %.3f, %.0f°) %s, odom 직선", g.x, g.y, g.yaw / kDeg,
-      p.odom_frame.c_str());
-    std::string n = note;
-    segs_ = object_segments(*m_.pose(), g, *obj, front, n);
-    begin_follow_path(n);
+    obj_target_ = *obj;
+    det_hits_.clear();
+    retargets_ = 0;
+    if (drive_look_q_.size() == 4 && !carrying_ && q_) {  // 먼저 팔을 바닥 보는 자세로 → 도착하면 출발 (step_look)
+      object_pending_ = true;
+      phase_ = Phase::LOOK;
+      send_arm(drive_look_q_, "물체로 가기 전 팔을 바닥 보는 자세로");
+      return;
+    }
+    start_object_move();
     return;
   }
   if (kind == Goal::HEADING) {
@@ -330,6 +352,53 @@ void DriveServer::start()
   begin_follow_path("수거함까지 odom 직선");
 }
 
+void DriveServer::start_object_move()
+{
+  const auto & p = m_.params();
+  object_pending_ = false;
+  phase_ = Phase::MOVE;
+  const Pose2d g = standoff_pose(*m_.pose(), *obj_target_, goal_->standoff_m);
+  char note[160];
+  std::snprintf(note, sizeof(note), "물체 앞 standoff (%.3f, %.3f, %.0f°) %s, odom 직선", g.x, g.y, g.yaw / kDeg,
+    p.odom_frame.c_str());
+  std::string n = note;
+  segs_ = object_segments(*m_.pose(), g, *obj_target_, p.front_half_angle_deg * kDeg, n);
+  begin_follow_path(n);
+}
+
+// 이동 중 탐지로 물체 위치 고치기: 대상 근처 최근 두 탐지가 서로 맞으면 그 평균으로 standoff 를 다시 잡는다
+void DriveServer::retarget()
+{
+  if (!obj_target_ || det_hits_.size() < 2 || route_ != Route::ODOM || phase_ != Phase::MOVE) {
+    return;
+  }
+  const auto & a = det_hits_[det_hits_.size() - 2];
+  const auto & b = det_hits_.back();
+  det_hits_.clear();
+  if ((b.first - a.first).seconds() > 8.0 || std::hypot(a.second.x - b.second.x, a.second.y - b.second.y) >
+    retarget_agree_m_)
+  {
+    return;
+  }
+  const Vec2 v{(a.second.x + b.second.x) / 2.0, (a.second.y + b.second.y) / 2.0};
+  const double shift = std::hypot(v.x - obj_target_->x, v.y - obj_target_->y);
+  const Pose2d here = *m_.pose();
+  if (shift < retarget_min_shift_m_ || std::hypot(v.x - here.x, v.y - here.y) < goal_->standoff_m + 0.10) {
+    return;  // 거의 그대로이거나 이미 코앞 (마지막 맞춤은 집기가 한다)
+  }
+  const auto & p = m_.params();
+  RCLCPP_INFO(m_.get_logger(), "이동 중 탐지로 물체 위치 고침: (%.2f, %.2f) → (%.2f, %.2f), %.0f cm", obj_target_->x,
+    obj_target_->y, v.x, v.y, shift * 100.0);
+  obj_target_ = v;
+  ++retargets_;
+  const Pose2d g = standoff_pose(here, v, goal_->standoff_m);
+  segs_ = {BaseMotion::Segment{g, false, p.front_half_angle_deg * kDeg}};
+  char buf[96];
+  std::snprintf(buf, sizeof(buf), ", 이동 중 고침 %d 회 → 물체 (%.2f, %.2f)", retargets_, v.x, v.y);
+  plan_note_ += buf;
+  m_.motion().start(segs_, carrying_);
+}
+
 // PATH_CHECK 는 지금 통과 단계: Nav2 경로의 장애물·통과 가능 여부는 Nav2 (planner·costmap) 가 보고,
 // odom 직선은 따로 미리 검사하지 않고 FOLLOW_PATH 중 전방 scan 섹터로 막힘을 본다 (BaseMotion::tick).
 void DriveServer::begin_follow_path(const std::string & note)
@@ -379,6 +448,13 @@ void DriveServer::start_look()
     }
     std::snprintf(note, sizeof(note), "팔 둘러보기 joint1 → %.0f°%s", j1 / kDeg, goal_->look_keep_pose ? " (자세 유지)" : "");
   }
+  send_arm(look_target_, note);
+}
+
+// 팔 4 관절 목표를 한 점 궤적으로 (Safety Gate 경유) + 그리퍼 arm_look_gripper. 도착은 step_look 이 본다
+void DriveServer::send_arm(const std::vector<double> & q, const std::string & note)
+{
+  look_target_ = q;
   double gap = 0.0;
   for (std::size_t i = 0; i < look_target_.size(); ++i) {
     gap = std::max(gap, std::fabs(look_target_[i] - (*q_)[i]));
@@ -414,6 +490,10 @@ void DriveServer::step_look()
   }
   const double elapsed = (m_.now() - look_t0_).seconds();
   if (err < kLookTolerance && elapsed >= look_dur_) {
+    if (object_pending_) {
+      start_object_move();
+      return;
+    }
     arrive("");
     return;
   }
@@ -476,6 +556,7 @@ void DriveServer::step()
     feedback("FOLLOW_PATH");
     return;
   }
+  retarget();
   std::string why;
   uint16_t code = Code::NONE;
   const auto r = m_.motion().tick(why, code);  // 전방 장애물이면 FOLLOW_PATH 안에서 멈춰 기다린다 (PATH_MONITOR)
@@ -507,6 +588,9 @@ void DriveServer::arrive(const std::string & note)
 
 void DriveServer::on_finish(bool)
 {
+  obj_target_.reset();
+  object_pending_ = false;
+  det_hits_.clear();
   m_.nav().cancel();  // 남은 Nav2 goal (낙하·취소·실패) — 이미 끝났으면 아무것도 안 함
   if (m_.pose()) {
     result_->final_pose_reached = m_.stamped(m_.params().odom_frame, *m_.pose());
