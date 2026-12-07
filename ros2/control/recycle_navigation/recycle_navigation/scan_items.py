@@ -48,7 +48,7 @@ class ScanItems(Node):
         self.pub = self.create_publisher(PointCloud2, '/scan_items_cloud', qos)
         from nav2_msgs.srv import ClearEntireCostmap
         self.clear_srv = ClearEntireCostmap
-        self.clients = [self.create_client(ClearEntireCostmap, s) for s in CLEAR_SERVICES]
+        self.clear_clients = [self.create_client(ClearEntireCostmap, s) for s in CLEAR_SERVICES]
         self.path = None
         self.mtime = 0.0
         self.items = []
@@ -75,7 +75,7 @@ class ScanItems(Node):
             return
         self.items = items
         self.get_logger().info(f'바닥 물품 {len(items)} 개를 Nav2 장애물로 ({where})')
-        for c in self.clients:
+        for c in self.clear_clients:
             if c.service_is_ready():
                 c.call_async(self.clear_srv.Request())
 

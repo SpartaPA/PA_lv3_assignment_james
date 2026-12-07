@@ -61,6 +61,8 @@ case "${1:-up}" in
   collect)
     bash -c "$ENV_RW && timeout 8 ros2 service list 2>/dev/null | grep -q '^/mission/collect\$'" \
       || { echo "미션이 안 떠 있음 — sim/real_manual.sh 로 켜고 RViz 위치 지정 뒤 sim/real_manual.sh go (detect·mission 탭은 go 전까지 기다림)" >&2; exit 1; }
+    # 시작해도 되는 상태 (제어·안전·카메라·탐지기·위치·미션, tools/real/ready_check.py) 가 될 때까지 기다린 뒤 보낸다
+    bash -c "$ENV_RW && python3 $REPO/tools/real/ready_check.py --timeout ${READY_TIMEOUT:-120}" || exit 1
     bash -c "$ENV_RW && ros2 service call /mission/collect recycle_interfaces/srv/Collect \"{classes: [$CLASSES], instruction: '쓰레기 수거해'}\""
     exit ;;
   stop)
@@ -87,7 +89,10 @@ case "${1:-up}" in
     echo "▶ 탐지(Lens-0)·미션이 뜨기를 기다림 (1~2 분)"
     bash -c "$ENV_RW && for i in \$(seq 150); do ros2 service list 2>/dev/null | grep -q '^/mission/collect\$' && exit 0; sleep 2; done; exit 1" \
       || { echo "미션이 5 분 안에 안 뜸 — detect·mission 탭 확인" >&2; exit 1; }
-    sleep 3
+    # 서비스가 떠도 노드가 로봇 데이터를 받기 전일 수 있다 ("/odom 없음" 거절, 12-07) → 준비 상태까지 기다림
+    echo "▶ 준비 확인 (제어·안전·카메라·탐지기·위치·미션)"
+    bash -c "$ENV_RW && python3 $REPO/tools/real/ready_check.py --timeout ${READY_TIMEOUT:-120}" \
+      || { echo "준비가 안 돼 수거를 보내지 않음 — 위 항목 확인 뒤 sim/real_manual.sh collect" >&2; exit 1; }
     echo "▶ 수거 시작 ($CLASSES)"
     bash -c "$ENV_RW && ros2 service call /mission/collect recycle_interfaces/srv/Collect \"{classes: [$CLASSES], instruction: '쓰레기 수거해'}\""
     exit ;;

@@ -7,11 +7,19 @@ mission_master:
   ros__parameters:
     # 각도마다 머무는 시간. 탐지(act_pick_server detect.classes)를 수거 대상 종류만 돌리면 같은 종류가 약 1.2 s 마다 잡혀
     # 6 s 면 확정(2 프레임)에 충분. 세 종류를 번갈아 보면 종류마다 약 3.6 s 에 한 번이라 14 s 가 필요했다 (12-07 13:17)
-    search_dwell_s: 6.0
+    search_dwell_s: 10.0
+    # 집기 직전 재관측은 운반 자세 카메라가 차체만 봐서 늘 0/3 (12-07 17:51) → 건너뜀. ACT 집기가 Lens 로 다시 찾는다
+    pick_confirm_target: false
     # 근처 다시 보기: 기억 위치를 바라보는 거리로 와서 정면만 한 번 (±25° 세 각도 → 약 45 s 줄임).
     # 집기 직전 CONFIRM_TARGET 이 다시 재관측하므로 옆 각도까지 볼 필요 없음 (12-07 15:50)
     local_search:
+      # 근처 다시 보기 끔 (12-07 18:05): 둘러보기 오차 10 cm 는 주행에 문제없고, 물체 앞에 서면 집기(ACT+Lens)가
+      # 화면에서 다시 찾아 정밀하게 잰다. 다시 보기 → 다시 고르기 → 한 번 더 이동이 사이클마다 20~30 s 를 썼다
+      enabled: false
       look_deg: 0.0
+      look_far: true     # 운반 자세 손목 카메라는 차체만 봄 → 둘러보기 자세로 (12-07 17:26 캔 앞에서 못 봄)
+      view_min_m: 0.55   # 둘러보기 자세는 0.45 m 보다 가까운 바닥이 안 보임
+      view_max_m: 0.75
     # 수거함 위치는 이번 실행의 AprilTag 관측으로만 (bin_tags 가 미션과 같이 뜸). yaml(전체 스캔) 값으로 대체하지 않는다:
     # 12-07 13:27 스캔 값을 오후 내내 써서 옮겨진 수거함 대신 빈 벽으로 감. 못 본 종류는 "수거함 위치 없음" 으로 실패
     bin_source: live
@@ -26,7 +34,7 @@ control_master:
     # papimon 라이다 0° = 차체 정면 (robot.launch scan_yaw 기본 0, Pi ~/.bashrc 에 RECYCLE_SCAN_YAW 없음). pa05 는 1.5708
     scan_yaw_offset_rad: 0.0
     # 둘러보기·되돌리기 때 그리퍼 활짝 (papimon 은 열수록 값이 커짐, 한계 0.020). 닫힌 손가락이 카메라 아래를 가렸음
-    arm_look_gripper: 0.019
+    arm_look_gripper: 0.012   # 0.019 (한계 0.020 바로 앞) 로 열어 두면 몇 초 뒤 OpenCR 쓰기 실패로 하드웨어가 꺼짐 (12-07 17:40·17:58)
 
 perception_master:
   ros__parameters:
