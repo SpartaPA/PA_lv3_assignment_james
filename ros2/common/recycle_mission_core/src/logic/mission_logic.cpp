@@ -68,6 +68,31 @@ Pose2d verify_pose(const Pose2d & robot, const Vec2 & object, double min_dist, d
   return {object.x + r * std::cos(away), object.y + r * std::sin(away), wrap_angle(away + M_PI)};
 }
 
+ArmLookAt arm_look_at(const Pose2d & robot, const Vec2 & target, double j1x, double min_dist, double max_dist,
+  double max_joint1)
+{
+  constexpr double kDeg = M_PI / 180.0;
+  const Vec2 b = to_local(robot, target);  // base_footprint
+  ArmLookAt a;
+  a.dist = std::hypot(b.x - j1x, b.y);
+  a.joint1 = a.dist < 1e-9 ? 0.0 : std::atan2(b.y, b.x - j1x);
+  char buf[160];
+  if (a.dist < min_dist || a.dist > max_dist) {
+    std::snprintf(buf, sizeof(buf), "거리 %.2f m — 팔로 보기 범위 %.2f~%.2f m 밖", a.dist, min_dist, max_dist);
+    a.why = buf;
+    return a;
+  }
+  if (std::fabs(a.joint1) > max_joint1) {
+    std::snprintf(buf, sizeof(buf), "방향 %+.0f° — joint1 한도 ±%.0f° 밖", a.joint1 / kDeg, max_joint1 / kDeg);
+    a.why = buf;
+    return a;
+  }
+  a.ok = true;
+  std::snprintf(buf, sizeof(buf), "거리 %.2f m, joint1 %+.0f°", a.dist, a.joint1 / kDeg);
+  a.why = buf;
+  return a;
+}
+
 // ---------- 관측 ----------
 double Cluster::std_xy() const
 {

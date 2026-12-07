@@ -21,11 +21,14 @@ void SearchTask::enter()
   scanned_ = false;
   clusters_ = 0;
   bin_located_ = false;
+  reused_ = false;
+  looking_next_ = false;
   c_.ops.set_action(Action::DETECT_ITEMS);
   if (!c_.seeded && start_seed()) {  // 도구 전체 스캔 물품으로 기억 시작 (결과는 tick)
     return;
   }
   if (c_.p.search_reuse && c_.memory_valid) {
+    reused_ = true;
     begin_select();  // 전체 스캔 기억에서 바로 고른다 (다 떨어졌으면 on_select_result 가 스캔)
     return;
   }
@@ -125,7 +128,7 @@ void SearchTask::send_observe(bool reset, bool local)
   g.mode = SearchObjectA::Goal::OBSERVE;
   g.reset = reset;
   g.local = local;
-  g.observe_s = c_.p.search_dwell_s;
+  g.observe_s = looking_next_ && c_.p.look_next_observe_s > 0.0 ? c_.p.look_next_observe_s : c_.p.search_dwell_s;
   c_.search->send(g, c_.p.master_lease_s, c_.p.perception_goal_timeout_s);
 }
 
@@ -221,7 +224,7 @@ std::optional<TaskResult> SearchTask::step_observe(Phase look_phase, bool local)
     ++index_;
   }
   phase_ = look_phase;
-  send_look(restoring_ ? 0.0 : angles_[index_], local && !c_.p.local_look_far, restoring_);
+  send_look(restoring_ ? 0.0 : angles_[index_], local && !c_.p.local_look_far && !looking_next_, restoring_);
   return std::nullopt;
 }
 
@@ -230,6 +233,7 @@ std::optional<TaskResult> SearchTask::step_observe(Phase look_phase, bool local)
 void SearchTask::begin_select()
 {
   phase_ = Phase::SELECT;
+  looking_next_ = false;
   SearchObjectA::Goal g;
   c_.fill(g);
   g.mode = SearchObjectA::Goal::SELECT;
@@ -272,6 +276,9 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
   if (r.found) {
     const auto & p = r.target.pose.pose.position;
     mem_ = Target{r.target.class_name, Vec2{p.x, p.y}, p.z};
+    if (start_look_next()) {  // 선 자리에서 팔만 돌려 다시 본다 (근처 다시 보기 대신)
+      return std::nullopt;
+    }
     if (!c_.p.local_search) {
       c_.target_memory = mem_.p;
       return select_and_finish(r.target, r.clusters, r.reason);
@@ -294,6 +301,41 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
     return TaskResult::ok(r.reason, false);
   }
   return TaskResult::fail("대상 선택 실패: " + r.reason, r.code);
+}
+
+// ---------------- 다음 대상 쪽 보기 ----------------
+// 앞 사이클 기억으로 고른 대상을 지금 자리 (보통 수거함에 넣은 자리) 에서 팔 joint1 만 돌려 본다. 차체는 그대로.
+// 관측·선택은 근처 다시 보기와 같은 근처 묶음 (LOCAL_LOOK → LOCAL_OBSERVE → 팔 원래 자세 → LOCAL_SELECT)
+bool SearchTask::start_look_next()
+{
+  if (!c_.p.look_next || !reused_ || scanned_ || c_.picked) {
+    return false;
+  }
+  const auto robot = c_.robot_pose(c_.p.odom_frame);
+  if (!robot) {
+    RCLCPP_WARN(c_.node.get_logger(), "다음 대상 쪽 보기 못 함: 차체 위치 모름 (TF %s → %s)", c_.p.odom_frame.c_str(),
+      c_.p.base_frame.c_str());
+    return false;
+  }
+  const ArmLookAt a = arm_look_at(*robot, mem_.p, c_.j1x, c_.p.look_next_min_m, c_.p.look_next_max_m,
+      c_.p.look_next_max_joint1_deg * kDeg);
+  char buf[200];
+  if (!a.ok) {
+    RCLCPP_INFO(c_.node.get_logger(), "다음 대상 쪽 보기 건너뜀: 기억한 %s (%.2f, %.2f) %s", mem_.cls.c_str(), mem_.p.x,
+      mem_.p.y, a.why.c_str());
+    return false;
+  }
+  std::snprintf(buf, sizeof(buf), "다음 대상 쪽 보기: 기억한 %s (%.2f, %.2f) %s", mem_.cls.c_str(), mem_.p.x, mem_.p.y,
+    a.why.c_str());
+  c_.ops.set_action(Action::DETECT_ITEMS, buf);
+  RCLCPP_INFO(c_.node.get_logger(), "%s", buf);
+  looking_next_ = true;
+  angles_ = {a.joint1};
+  index_ = 0;
+  restoring_ = false;
+  phase_ = Phase::LOCAL_LOOK;
+  send_look(a.joint1, false, false);  // 둘러보기 자세 (멀리 봄)
+  return true;
 }
 
 // ---------------- 근처 다시 보기 ----------------
@@ -347,7 +389,7 @@ void SearchTask::begin_local_select()
   g.near.x = mem_.p.x;
   g.near.y = mem_.p.y;
   g.near_class = mem_.cls;
-  g.near_radius_m = c_.p.local_match_radius_m;
+  g.near_radius_m = looking_next_ ? c_.p.look_next_match_radius_m : c_.p.local_match_radius_m;
   c_.search->send(g, c_.p.master_lease_s, c_.p.perception_goal_timeout_s);
 }
 
@@ -367,7 +409,7 @@ std::optional<TaskResult> SearchTask::on_local_select_result(const SearchObjectA
     return select_and_finish(r.target, clusters_, r.reason);
   }
   // 기억 위치에 없음 (또는 재시도 한도 초과) → 이 기억을 빼고 다음 대상
-  RCLCPP_INFO(c_.node.get_logger(), "%s → 이 기억을 빼고 다시 고름",
+  RCLCPP_INFO(c_.node.get_logger(), "%s%s → 이 기억을 빼고 다시 고름", looking_next_ ? "다음 대상 쪽 보기: " : "",
     r.found ? "근처에서 찾은 대상이 재시도 한도 초과" : r.reason.c_str());
   c_.retries.exclude(mem_.cls, mem_.p);
   begin_select();

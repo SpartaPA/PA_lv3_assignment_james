@@ -70,6 +70,41 @@ TEST(Geometry, VerifyPose)
   EXPECT_NEAR(v.yaw, -M_PI / 2, 1e-9);
 }
 
+// 다음 대상 쪽 보기: 선 자리에서 팔 joint1 을 기억 대상 쪽으로 (joint1 축은 차체 정면 j1x)
+TEST(Geometry, ArmLookAt)
+{
+  constexpr double kDeg = M_PI / 180.0;
+  const double j1x = -0.08, lim = 150.0 * kDeg;
+  // 정면 1 m (joint1 축에서 1.08 m) → 0°
+  ArmLookAt a = arm_look_at({0.0, 0.0, 0.0}, {1.0, 0.0}, j1x, 0.45, 2.5, lim);
+  EXPECT_TRUE(a.ok);
+  EXPECT_NEAR(a.joint1, 0.0, 1e-9);
+  EXPECT_NEAR(a.dist, 1.08, 1e-9);
+  // 차체가 +90° (odom y 방향) 를 보고, 대상은 odom +x → 차체 오른쪽 (-) 로
+  a = arm_look_at({0.0, 0.0, M_PI / 2}, {1.0, 0.0}, 0.0, 0.45, 2.5, lim);
+  EXPECT_TRUE(a.ok);
+  EXPECT_NEAR(a.joint1, -M_PI / 2, 1e-9);
+  // 차체 위치가 있어도 차체 기준 (수거함 앞 (2, 1) 에서 -x 방향을 보고 섬, 대상은 왼쪽 뒤 비스듬히)
+  a = arm_look_at({2.0, 1.0, M_PI}, {1.0, 0.0}, 0.0, 0.45, 2.5, lim);
+  EXPECT_TRUE(a.ok);
+  EXPECT_NEAR(a.joint1, 45.0 * kDeg, 1e-9);
+  EXPECT_NEAR(a.dist, std::sqrt(2.0), 1e-9);
+  // 바로 뒤 (180°) 는 joint1 한도 밖
+  a = arm_look_at({0.0, 0.0, 0.0}, {-1.5, 0.01}, j1x, 0.45, 2.5, lim);
+  EXPECT_FALSE(a.ok);
+  EXPECT_GT(std::fabs(a.joint1), lim);
+  EXPECT_NE(a.why.find("joint1"), std::string::npos);
+  // 너무 멀거나 너무 가까우면 안 봄
+  EXPECT_FALSE(arm_look_at({0.0, 0.0, 0.0}, {3.0, 0.0}, j1x, 0.45, 2.5, lim).ok);
+  a = arm_look_at({0.0, 0.0, 0.0}, {0.3, 0.0}, j1x, 0.45, 2.5, lim);
+  EXPECT_FALSE(a.ok);
+  EXPECT_NE(a.why.find("거리"), std::string::npos);
+  // joint1 축 위 (거리 0) 는 0° 로 두고 범위 밖
+  a = arm_look_at({0.0, 0.0, 0.0}, {j1x, 0.0}, j1x, 0.45, 2.5, lim);
+  EXPECT_FALSE(a.ok);
+  EXPECT_NEAR(a.joint1, 0.0, 1e-9);
+}
+
 TEST(Observations, MergeByClassAndRadius)
 {
   ObservationMerger m(0.1);
@@ -133,6 +168,28 @@ TEST(Observations, SelectNearestPassingTarget)
   EXPECT_FALSE(select_target(m.clusters(), {0, 0, 0}, sp, rb));
   sp.classes = {};
   sp.max_distance = 1.0;
+  EXPECT_FALSE(select_target(m.clusters(), {0, 0, 0}, sp, rb));
+}
+
+// 다음 대상 쪽 보기에서 기억 위치에 없으면 mission 이 RetryBook::exclude 로 빼고 다시 고른다 → 다음 기억 대상
+TEST(Observations, ExcludedMemoryPicksNext)
+{
+  ObservationMerger m(0.1);
+  for (int i = 0; i < 3; ++i) {
+    m.add({"can", 1.0, 0.0, 0, 0.9});   // 0: 가장 가까움 (보니 없음)
+    m.add({"pet", 1.5, 0.5, 0, 0.9});   // 1: 다음
+  }
+  SelectParams sp;
+  RetryBook rb(0.15);
+  auto idx = select_target(m.clusters(), {0, 0, 0}, sp, rb);
+  ASSERT_TRUE(idx);
+  EXPECT_EQ(*idx, 0u);
+  rb.exclude("can", {1.0, 0.0});
+  idx = select_target(m.clusters(), {0, 0, 0}, sp, rb);
+  ASSERT_TRUE(idx);
+  EXPECT_EQ(*idx, 1u);
+  // 다 빼면 대상 없음 (mission 은 그 자리에서 전체 스캔)
+  rb.exclude("pet", {1.5, 0.5});
   EXPECT_FALSE(select_target(m.clusters(), {0, 0, 0}, sp, rb));
 }
 

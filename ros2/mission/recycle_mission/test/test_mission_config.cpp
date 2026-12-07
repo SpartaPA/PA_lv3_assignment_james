@@ -180,3 +180,19 @@ TEST_F(Config, BadParamsThrow)
   EXPECT_THROW(load_control({"-p", "interlock_wait_s:=0.1"}), std::invalid_argument);
   EXPECT_NO_THROW(load({"-p", "can.bin_pose:=[1.0, -0.5, 0.0]"}));
 }
+
+// 다음 대상 쪽 보기: 기본 꺼짐, papimon 덧씌움에서 켜짐. joint1 한도는 URDF ±162° 안
+TEST_F(Config, LookNextParams)
+{
+  const MissionParams p = load();
+  EXPECT_FALSE(p.look_next);
+  EXPECT_LE(p.look_next_max_joint1_deg, 162.0);
+  const std::string yaml = MISSION_YAML;
+  const std::string papimon = yaml.substr(0, yaml.rfind('/')) + "/mission_real_papimon.yaml";
+  const MissionParams q = load({"--params-file", papimon});
+  EXPECT_TRUE(q.look_next);
+  EXPECT_LE(q.look_next_max_joint1_deg, 162.0);
+  EXPECT_GT(q.look_next_max_m, q.look_next_min_m);
+  EXPECT_THROW(load({"-p", "look_next.max_joint1_deg:=170.0"}), std::invalid_argument);
+  EXPECT_THROW(load({"-p", "look_next.min_dist_m:=3.0"}), std::invalid_argument);
+}
