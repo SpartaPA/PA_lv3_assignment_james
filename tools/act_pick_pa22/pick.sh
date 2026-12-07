@@ -7,6 +7,10 @@ if [ $# -lt 1 ] || [ -z "$1" ]; then
   echo 'usage: pick.sh "캔을 집어" [extra act_runner args] | pick.sh --daemon'; exit 2
 fi
 CMD="$1"; shift
+# 팀 미션의 act_pick_server.py 와 같이 띄우지 않는다: 둘 다 /arm_controller·/gripper_controller 에 직접 명령해 팔 명령이 섞임 (12-07 PR 정리)
+if pgrep -f "[a]ct_pick_server.py" >/dev/null && [ "${PICK_ALLOW_WITH_SERVER:-0}" != 1 ]; then
+  echo "act_pick_server.py 가 이미 떠 있음 (팀 미션 집기). 끄고 실행하거나, 다른 로봇·도메인이면 PICK_ALLOW_WITH_SERVER=1"; exit 1
+fi
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CKPT="${PICK_CKPT:-$HOME/waffle_ex/act_test/runs/real_v5/checkpoints/030000/pretrained_model}"
 # 로봇별 값 (기본 = pa22 로봇). 다른 로봇: PI_USER, PI_HOSTNAME, PI_IP_FILE, ROBOT_DOMAIN_ID, RECYCLE_WS 지정
