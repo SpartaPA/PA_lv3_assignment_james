@@ -70,34 +70,52 @@ std::optional<TaskResult> DriveTask::tick()
 }
 
 // ---------------- bin_path_method: around ----------------
-// 수거함 앞에 장애물이 있을 수 있으므로 정면 한 자리만 고집하지 않는다: bin_center 의 정면 방향 + angles_deg 쪽으로
-// distances_m 떨어진 자리를 (각도 순서 × 거리 순서로) 시도
+// 수거함 앞이 막혀 있을 수 있으므로 정면 한 자리만 고집하지 않는다. 수거함 가운데(bin_pose, live 면 관측값) 둘레 방향 중
+// 이웃 수거함에 안 걸리는 것을 (지금 위치에서 거리 + 정면에서 벗어난 각도) 순으로 고르고, 자리마다 nav2_approach 와 같이
+// Nav2 로 bin_standoff_m → AMCL 재보정 → odom 직선 bin_front_m. 막히거나 팔이 못 닿으면 다음 자리
 void DriveTask::begin_around(const ClassParams & cp)
 {
-  if (cp.bin_center.size() != 3) {
-    end_later(TaskResult::fail(cp.name + ".bin_center 가 비어 있음 — bin_path_method: around 는 수거함 자리 [x, y, yaw] 가 필요",
+  const auto center = bin_center_of(cp, c_.p);
+  if (!center) {
+    end_later(TaskResult::fail(cp.name + " 수거함 위치 없음 (bin_source live: 태그 미관측 · yaml: bin_pose 비어 있음)",
       fc::INVALID_GOAL));
     return;
   }
-  around_ = true;
-  spots_.clear();
-  for (const double angle : c_.p.bin_around.angles_deg) {
-    for (const double distance : c_.p.bin_around.distances_m) {
-      const double approach = cp.bin_center[2] + angle * M_PI / 180.0;
-      spots_.push_back(Pose2d{cp.bin_center[0] - distance * std::cos(approach),
-          cp.bin_center[1] - distance * std::sin(approach), approach});
+  std::vector<BinCenter> others;
+  for (const auto & o : c_.p.classes) {
+    if (o.name == cp.name) {
+      continue;
+    }
+    if (const auto oc = bin_center_of(o, c_.p)) {
+      others.push_back(*oc);
     }
   }
+  std::string skipped;
+  spots_ = plan_bin_spots(*center, c_.robot_pose(c_.p.bin_frame), others, c_.p, skipped);
+  if (spots_.empty()) {
+    end_later(TaskResult::fail(cp.name + " 수거함: 이웃 수거함 때문에 접근할 방향이 없음 (" + skipped + ")",
+      fc::NAV_FAILED));
+    return;
+  }
+  std::string order;
+  for (const auto & s : spots_) {
+    char buf[40];
+    std::snprintf(buf, sizeof(buf), "%s%+.0f°(%.2f)", order.empty() ? "" : " ", s.angle_deg, s.cost);
+    order += buf;
+  }
+  RCLCPP_INFO(c_.node.get_logger(), "수거함 %s 가운데 (%.2f, %.2f) ← %s. 접근 순서 %s%s", cp.name.c_str(), center->x,
+    center->y, center->origin.c_str(), order.c_str(), skipped.empty() ? "" : (" · 이웃 수거함으로 뺌 " + skipped).c_str());
+  around_ = true;
   spot_ = 0;
   send_spot();
 }
 
 void DriveTask::send_spot()
 {
-  const Pose2d & s = spots_[spot_];
-  char note[128];
-  std::snprintf(note, sizeof(note), "수거함 둘레 자리 %zu/%zu (%.2f, %.2f, %.0f°)", spot_ + 1, spots_.size(), s.x, s.y,
-    s.yaw * 180.0 / M_PI);
+  const BinSpot & s = spots_[spot_];
+  char note[160];
+  std::snprintf(note, sizeof(note), "수거함 둘레 자리 %zu/%zu: 정면 %+.0f° — Nav2 (%.2f, %.2f) → 직선 (%.2f, %.2f, %.0f°)",
+    spot_ + 1, spots_.size(), s.angle_deg, s.approach.x, s.approach.y, s.front.x, s.front.y, s.front.yaw * 180.0 / M_PI);
   c_.ops.set_action(Action::SET_DRIVE_GOAL, note);
   RCLCPP_INFO(c_.node.get_logger(), "%s", note);
   settling_ = false;
@@ -105,7 +123,8 @@ void DriveTask::send_spot()
   c_.fill(g);
   g.carrying = c_.picked;
   g.drive_target = DriveA::Goal::BIN;
-  g.target = c_.stamped(c_.p.bin_frame, s);
+  g.target = c_.stamped(c_.p.bin_frame, s.approach);     // Nav2 (control 은 final_pose 가 있으면 Nav2 서버가 꼭 필요)
+  g.final_pose = c_.stamped(c_.p.bin_frame, s.front);    // AMCL 재보정 뒤 odom 직선 (bin_standoff_m - bin_front_m)
   send(g);
 }
 
@@ -119,7 +138,11 @@ std::optional<TaskResult> DriveTask::tick_around()
     if (!robot) {
       return TaskResult::fail(c_.p.bin_frame + "→" + c_.p.base_frame + " TF 없음 (팔 도달 검사)", fc::TF_FAIL);
     }
-    const BinDrop d = bin_drop(*robot, c_.p.find(c_.target.cls)->bin_center, c_.j1x, c_.p.bin_around);
+    const auto center = bin_center_of(*c_.p.find(c_.target.cls), c_.p);  // live 관측이 그사이 바뀌었으면 새 값
+    if (!center) {
+      return TaskResult::fail(c_.target.cls + " 수거함 위치 없어짐", fc::INVALID_GOAL);
+    }
+    const BinDrop d = bin_drop(*robot, *center, c_.j1x, c_.p);
     if (!d.reachable) {
       return next_spot(d.note, fc::NAV_FAILED);
     }
@@ -136,8 +159,8 @@ std::optional<TaskResult> DriveTask::tick_around()
     arrive_note_ = r->reason;
     return std::nullopt;
   }
-  // 갈 수 없는 자리 (경로 없음·막힘·멈춤) 만 다음 자리로. 안전 정지·lease·떨어뜨림 등은 그대로 실패
-  if (r->code == fc::NAV_FAILED || r->code == fc::BLOCKED || r->code == fc::STALLED) {
+  // 갈 수 없는 자리 (경로 없음·막힘·멈춤·시간 초과) 만 다음 자리로. 안전 정지·lease·떨어뜨림 등은 그대로 실패
+  if (r->code == fc::NAV_FAILED || r->code == fc::BLOCKED || r->code == fc::STALLED || r->code == fc::TIMEOUT) {
     return next_spot(r->reason, r->code);
   }
   return TaskResult::fail(r->reason, r->code, r->failed_step);

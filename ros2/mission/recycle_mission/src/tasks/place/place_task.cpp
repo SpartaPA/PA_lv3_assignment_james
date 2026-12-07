@@ -13,27 +13,31 @@ void PlaceTask::enter()
   g.class_name = c_.target.cls;
   const ClassParams & cp = *c_.p.find(c_.target.cls);
   g.place_pose = cp.place_pose;
-  if (c_.p.bin_path_method == "around" && cp.bin_center.size() == 3) {
-    // 선 자리에서 joint1 을 수거함 쪽으로 돌려 놓는다 (place_pose 대신 점, 팔 IK)
+  if (c_.p.bin_path_method == "around") {
+    // 선 자리에서 수거함 가운데까지 다시 잰다: 거의 정면이면 기존 place_pose, 아니면 수거함 가운데 위 점 (팔 IK, joint1 이 돈다)
+    const auto center = bin_center_of(cp, c_.p);
     const auto robot = c_.robot_pose(c_.p.bin_frame);
-    if (!robot) {
-      end_later(TaskResult::fail(c_.p.bin_frame + "→" + c_.p.base_frame + " TF 없음 (넣기 점)", fc::TF_FAIL));
+    if (!center || !robot) {
+      end_later(TaskResult::fail(!center ? cp.name + " 수거함 위치 없음" :
+        c_.p.bin_frame + "→" + c_.p.base_frame + " TF 없음 (넣기 점)", !center ? fc::INVALID_GOAL : fc::TF_FAIL));
       return;
     }
-    const BinDrop d = bin_drop(*robot, cp.bin_center, c_.j1x, c_.p.bin_around);
+    const BinDrop d = bin_drop(*robot, *center, c_.j1x, c_.p);
     if (!d.reachable) {  // 아직 들고 있음 → retry_policy 가 DRIVE_BIN (수거함 둘레 자리를 다시)
       end_later(TaskResult::fail(d.note, fc::NAV_FAILED));
       return;
     }
     RCLCPP_INFO(c_.node.get_logger(), "넣기: %s", d.note.c_str());
     c_.ops.set_message("넣기: " + d.note);
-    g.place_pose.clear();
-    g.target.header.frame_id = c_.p.base_frame;
-    g.target.header.stamp = c_.node.now();
-    g.target.point.x = d.x;
-    g.target.point.y = d.y;
-    g.target.point.z = d.z;
-    g.approach_pitch_rad = d.pitch;
+    if (!d.straight) {
+      g.place_pose.clear();
+      g.target.header.frame_id = c_.p.base_frame;
+      g.target.header.stamp = c_.node.now();
+      g.target.point.x = d.x;
+      g.target.point.y = d.y;
+      g.target.point.z = d.z;
+      g.approach_pitch_rad = d.pitch;
+    }
   }
   c_.place->send(g, c_.p.master_lease_s, c_.p.control_goal_timeout_s,
     [this](const PlaceA::Feedback & fb) {c_.ops.on_control_feedback(fb.step, fb.detail, true);});

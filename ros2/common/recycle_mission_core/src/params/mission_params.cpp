@@ -133,14 +133,15 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.bin_path_method = d("bin_path_method", p.bin_path_method);
   auto & ba = p.bin_around;
   ba.angles_deg = d("bin_around.angles_deg", ba.angles_deg);
-  ba.distances_m = d("bin_around.distances_m", ba.distances_m);
-  ba.near_reach_m = d("bin_around.near_reach_m", ba.near_reach_m);
-  ba.far_reach_m = d("bin_around.far_reach_m", ba.far_reach_m);
+  ba.angle_cost_m_per_deg = d("bin_around.angle_cost_m_per_deg", ba.angle_cost_m_per_deg);
+  ba.neighbor_clearance_m = d("bin_around.neighbor_clearance_m", ba.neighbor_clearance_m);
   ba.reach_margin_m = d("bin_around.reach_margin_m", ba.reach_margin_m);
   ba.max_turn_deg = d("bin_around.max_turn_deg", ba.max_turn_deg);
+  ba.straight_deg = d("bin_around.straight_deg", ba.straight_deg);
+  ba.straight_m = d("bin_around.straight_m", ba.straight_m);
+  ba.drop_z_m = d("bin_around.drop_z_m", ba.drop_z_m);
+  ba.drop_pitch_deg = d("bin_around.drop_pitch_deg", ba.drop_pitch_deg);
   ba.settle_s = d("bin_around.settle_s", ba.settle_s);
-  ba.near_drop = d("bin_around.near_drop", ba.near_drop);
-  ba.far_drop = d("bin_around.far_drop", ba.far_drop);
   p.bin_source = d("bin_source", p.bin_source);
   p.bin_yaml_fallback = d("bin_yaml_fallback", p.bin_yaml_fallback);
   p.bin_live_max_age_s = d("bin_live_max_age_s", p.bin_live_max_age_s);
@@ -238,14 +239,12 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(p.verify_method == "spot_empty" || p.verify_method == "bin_region", "verify_method 는 spot_empty 또는 bin_region");
   require(p.bin_path_method == "direct" || p.bin_path_method == "nav2_approach" || p.bin_path_method == "around",
     "bin_path_method 는 direct, nav2_approach, around 중 하나");
-  require(!ba.angles_deg.empty() && !ba.distances_m.empty(), "bin_around.angles_deg · distances_m 가 비어 있음");
-  for (const double r : ba.distances_m) {
-    require(r > 0.0, "bin_around.distances_m 는 모두 > 0");
-  }
-  require(ba.near_reach_m > 0.0 && ba.far_reach_m >= ba.near_reach_m, "bin_around: 0 < near_reach_m <= far_reach_m");
-  require(ba.reach_margin_m >= 0.0 && ba.settle_s >= 0.0, "bin_around.reach_margin_m · settle_s >= 0");
+  require(!ba.angles_deg.empty(), "bin_around.angles_deg 가 비어 있음");
+  require(ba.angle_cost_m_per_deg >= 0.0 && ba.neighbor_clearance_m >= 0.0, "bin_around.angle_cost_m_per_deg · neighbor_clearance_m >= 0");
+  require(ba.reach_margin_m >= 0.0 && ba.settle_s >= 0.0 && ba.straight_m >= 0.0 && ba.straight_deg >= 0.0,
+    "bin_around.reach_margin_m · settle_s · straight_m · straight_deg >= 0");
   require(ba.max_turn_deg > 0.0 && ba.max_turn_deg <= 180.0, "bin_around.max_turn_deg 는 (0, 180]");
-  require(ba.near_drop.size() == 3 && ba.far_drop.size() == 3, "bin_around.near_drop · far_drop 은 [x, z, pitch_deg]");
+  require(ba.drop_z_m > 0.0, "bin_around.drop_z_m > 0");
   require(p.bin_source == "yaml" || p.bin_source == "live", "bin_source 는 yaml 또는 live");
   require(p.bin_live_max_age_s > 0.0, "bin_live_max_age_s 는 0 보다 커야 함");
   require(!p.bin_locate_angles_deg.empty() && p.bin_locate_dwell_s >= 0.0, "bin_locate.angles_deg 는 비울 수 없고 dwell_s >= 0");
