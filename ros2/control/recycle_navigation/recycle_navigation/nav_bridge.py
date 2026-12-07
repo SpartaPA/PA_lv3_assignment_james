@@ -94,7 +94,7 @@ class NavBridge:
         wait_future(sent, SERVER_WAIT_S)
         remote = sent.result() if sent.done() else None
         if remote is None or not remote.accepted:
-            self.log.warn('Nav2 가 목표를 거부')
+            self.log.warning('Nav2 가 목표를 거부')
             gh.abort()
             return result
         done = remote.get_result_async()
@@ -118,7 +118,7 @@ class NavBridge:
         elif r.status == 5 and gh.is_cancel_requested:   # STATUS_CANCELED
             gh.canceled()
         else:
-            self.log.warn(f'Nav2 실패 (status {r.status}, error {r.result.error_code})')
+            self.log.warning(f'Nav2 실패 (status {r.status}, error {r.result.error_code})')
             gh.abort()
         return r.result
 
