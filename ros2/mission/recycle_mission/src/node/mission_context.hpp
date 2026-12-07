@@ -12,6 +12,7 @@
 
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <tf2_ros/buffer.hpp>
 
 #include "recycle_interfaces/action/drive.hpp"
 #include "recycle_interfaces/action/observe_check.hpp"
@@ -166,6 +167,10 @@ struct MissionContext
   bool recover_before_error = false;  // retry_target ERROR 인데 ERROR 전에 Recover (팔 안전 자세만) 를 한 번 (Fail 이 정함)
   int place_retries = 0;  // 이 물체로 한 PLACE 다시 하기 수 (새 대상이면 0)
 
+  // 차체 위치 (bin_path_method: around 의 팔 도달 검사·넣기 점). MissionMaster 가 만든다
+  std::shared_ptr<tf2_ros::Buffer> tf;
+  double j1x = -0.08;  // base_footprint 기준 joint1 축 x (robot_description 에서 갱신)
+
   // ---- 도우미 ----
   template<class GoalT>
   void fill(GoalT & g) const
@@ -176,6 +181,8 @@ struct MissionContext
   recycle_interfaces::msg::ObjectTarget object_target() const;
   geometry_msgs::msg::PoseStamped stamped(const std::string & frame, const Pose2d & pose) const;
   SelectParams select_params() const;  // 이번 미션의 선택 조건 (대상 지정 수거면 그 종류만)
+  // frame 기준 지금 차체 (base_frame) 자세. TF 가 없으면 nullopt
+  std::optional<Pose2d> robot_pose(const std::string & frame) const;
   void cancel_perception();
   void cancel_control();
 };

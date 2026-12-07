@@ -14,6 +14,8 @@
 #include <stdexcept>
 
 #include <tf2/LinearMath/Quaternion.hpp>
+#include <tf2/utils.hpp>
+#include <tf2_ros/transform_listener.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 #include "recycle_kinematics/arm_kinematics.hpp"
@@ -56,6 +58,19 @@ geometry_msgs::msg::PoseStamped MissionContext::stamped(const std::string & fram
   return g;
 }
 
+std::optional<Pose2d> MissionContext::robot_pose(const std::string & frame) const
+{
+  if (!tf) {
+    return std::nullopt;
+  }
+  try {
+    const auto t = tf->lookupTransform(frame, p.base_frame, tf2::TimePointZero);
+    return Pose2d{t.transform.translation.x, t.transform.translation.y, tf2::getYaw(t.transform.rotation)};
+  } catch (const tf2::TransformException &) {
+    return std::nullopt;
+  }
+}
+
 SelectParams MissionContext::select_params() const
 {
   SelectParams s = p.select;
@@ -90,6 +105,8 @@ MissionMaster::MissionMaster(const rclcpp::NodeOptions & options)
     throw;
   }
   ctx_.retries = RetryBook(p_.retry_match_radius_m);
+  ctx_.tf = std::make_shared<tf2_ros::Buffer>(get_clock());
+  tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*ctx_.tf);
   take_param_snapshot();
   for (const auto & c : p_.classes) {
     if (c.bin_pose.empty()) {
@@ -332,9 +349,9 @@ void MissionMaster::on_robot_description(const std::string & xml)
 {
   if (!p_.check_grasp_ik) {  // IK 검사는 안 해도 joint1 축 위치(파지점 계산)는 갱신
     try {
-      j1x_ = recycle_kinematics::RobotModel::from_urdf_string(xml).fk(p_.base_frame, "link2").translation().x();
+      ctx_.j1x = recycle_kinematics::RobotModel::from_urdf_string(xml).fk(p_.base_frame, "link2").translation().x();
     } catch (const std::exception & e) {
-      RCLCPP_WARN(get_logger(), "robot_description 에서 joint1 위치를 못 구함 (기본 %.3f): %s", j1x_, e.what());
+      RCLCPP_WARN(get_logger(), "robot_description 에서 joint1 위치를 못 구함 (기본 %.3f): %s", ctx_.j1x, e.what());
     }
     return;
   }
@@ -347,7 +364,7 @@ void MissionMaster::on_robot_description(const std::string & xml)
     const auto model = recycle_kinematics::RobotModel::from_urdf_string(xml);
     const recycle_kinematics::ArmKinematics arm(model, p_.base_frame);
     const recycle_kinematics::KeepOut keep(model, {"base_link"}, p_.keepout_margin_m, p_.base_frame);
-    j1x_ = model.fk(p_.base_frame, "link2").translation().x();  // joint1 회전축 위치
+    ctx_.j1x = model.fk(p_.base_frame, "link2").translation().x();  // joint1 회전축 위치
     GraspCheckParams gp;
     gp.floor_clearance = p_.floor_clearance_m;
     gp.tip_floor_clearance = p_.tip_floor_clearance_m;
@@ -359,7 +376,7 @@ void MissionMaster::on_robot_description(const std::string & xml)
     gp.limit_margin = p_.ik_limit_margin_rad;
     gp.tolerance = p_.grasp_check_tolerance_m;
     for (const auto & c : p_.classes) {
-      const std::string r = check_class_grasp(arm, keep, c, j1x_, gp);
+      const std::string r = check_class_grasp(arm, keep, c, ctx_.j1x, gp);
       if (!r.empty()) {
         errors.push_back(c.name + ": " + r);
       }

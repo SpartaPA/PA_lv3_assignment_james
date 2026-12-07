@@ -38,7 +38,7 @@ add_library(mission_master_component SHARED src/node/mission_master.cpp src/node
   src/tasks/place/place_task.cpp src/tasks/fail/fail_task.cpp src/tasks/retry/retry_task.cpp)
 target_include_directories(mission_master_component PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>)
 target_link_libraries(mission_master_component PUBLIC recycle_mission_core::recycle_mission_core
-  rclcpp_action::rclcpp_action rclcpp_components::component tf2::tf2 ${std_msgs_TARGETS} ${std_srvs_TARGETS})
+  rclcpp_action::rclcpp_action rclcpp_components::component tf2::tf2 tf2_ros::tf2_ros ${std_msgs_TARGETS} ${std_srvs_TARGETS})
 rclcpp_components_register_nodes(mission_master_component "recycle_mission::MissionMaster")
 add_executable(mission_master src/node/mission_master_main.cpp)
 target_link_libraries(mission_master mission_master_component)

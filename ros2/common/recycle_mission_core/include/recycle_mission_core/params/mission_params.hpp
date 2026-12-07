@@ -15,6 +15,25 @@
 namespace recycle_mission
 {
 
+// bin_path_method: around — 수거함 둘레 여러 자리 시도 + 선 자리에서 joint1 을 수거함 쪽으로 돌려 놓기 (12-07 개인 작업 이식).
+// 수거함 앞이 막혀도 비스듬히 넣는다. 후보 자리 = 클래스 bin_center 에서 (정면 방향 + angles_deg) 쪽으로 distances_m 떨어진 곳,
+// angles_deg 순서 × distances_m 순서로 시도. 도착하면 차체 중심 ~ 수거함 거리 r, joint1 축에서 본 수거함 방향 θ 를 TF 로 재서
+// [near_reach_m - reach_margin_m, far_reach_m + reach_margin_m] · |θ| ≤ max_turn_deg 이면 넣고, 아니면 다음 자리.
+// 넣기 손끝: r < (near_reach_m + far_reach_m)/2 면 near_drop, 아니면 far_drop — [정면일 때 손끝 x (base_footprint), z, pitch_deg]
+// 를 joint1 축 둘레로 θ 만큼 돌린 점 (팔 IK). 기본값 = pa05 teach 자세 drop_near_low · drop_far 의 FK (실물 넣기 미검증)
+struct BinAroundParams
+{
+  std::vector<double> angles_deg{0.0, 30.0, -30.0, 50.0, -50.0};
+  std::vector<double> distances_m{0.35, 0.30, 0.40};
+  double near_reach_m = 0.30;
+  double far_reach_m = 0.40;
+  double reach_margin_m = 0.08;
+  double max_turn_deg = 70.0;
+  double settle_s = 1.0;  // 도착 뒤 AMCL 이 멈춘 자리로 갱신될 때까지 기다림
+  std::vector<double> near_drop{0.204, 0.10, 17.0};
+  std::vector<double> far_drop{0.266, 0.30, 1.0};
+};
+
 struct MissionParams
 {
   std::string map_frame = "map";
@@ -48,7 +67,9 @@ struct MissionParams
   // Drive(BIN) 경로 방식. direct = control 이 use_nav2 이고 서버가 있으면 Nav2 로 bin_pose, 아니면 odom 직선 (기본).
   // nav2_approach = Nav2 로 수거함 앞(클래스 bin_approach_pose, 없으면 bin_pose 뒤 final_pre_m) → AMCL 재보정 →
   // 마지막은 odom 직선으로 bin_pose (둘 다 bin_frame). mission 이 Drive goal 의 final_pose 를 채워 고른다
+  // around = 클래스 bin_center 둘레 후보 자리를 Nav2 로 차례로 → 선 자리에서 joint1 을 수거함 쪽으로 돌려 놓기 (BinAroundParams)
   std::string bin_path_method = "direct";
+  BinAroundParams bin_around;
 
   // 확인 (Place/CONFIRM_IN_BIN). spot_empty = 놓은 뒤 원위치를 다시 봐서 물체가 없어졌는지 (기본),
   // bin_region = 클래스 bin_verify_pose (map) 로 가서 /recycle/bin_objects 의 수거함 영역(bin_region) 안에 보이는지

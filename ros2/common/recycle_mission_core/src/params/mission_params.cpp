@@ -131,6 +131,16 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.final_pre_m = d("final_pre_m", p.final_pre_m);
   p.bin_frame = d("bin_frame", p.bin_frame);
   p.bin_path_method = d("bin_path_method", p.bin_path_method);
+  auto & ba = p.bin_around;
+  ba.angles_deg = d("bin_around.angles_deg", ba.angles_deg);
+  ba.distances_m = d("bin_around.distances_m", ba.distances_m);
+  ba.near_reach_m = d("bin_around.near_reach_m", ba.near_reach_m);
+  ba.far_reach_m = d("bin_around.far_reach_m", ba.far_reach_m);
+  ba.reach_margin_m = d("bin_around.reach_margin_m", ba.reach_margin_m);
+  ba.max_turn_deg = d("bin_around.max_turn_deg", ba.max_turn_deg);
+  ba.settle_s = d("bin_around.settle_s", ba.settle_s);
+  ba.near_drop = d("bin_around.near_drop", ba.near_drop);
+  ba.far_drop = d("bin_around.far_drop", ba.far_drop);
 
   p.verify_method = d("verify_method", p.verify_method);
   p.verify_min_distance_m = d("verify_min_distance_m", p.verify_min_distance_m);
@@ -184,6 +194,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
     c.bin_region = d(name + ".bin_region", c.bin_region);
     c.bin_verify_pose = d(name + ".bin_verify_pose", std::vector<double>{});
     c.bin_approach_pose = d(name + ".bin_approach_pose", std::vector<double>{});
+    c.bin_center = d(name + ".bin_center", std::vector<double>{});
     c.scan_items = d(name + ".scan_items", std::vector<double>{});
 
     require(cell.size() == 2, name + ".grasp_cell 은 [x, y] (base_footprint, m) 이어야 함");
@@ -196,6 +207,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
     require(c.bin_pose.empty() || c.bin_pose.size() == 3, name + ".bin_pose 는 비우거나 [x, y, yaw]");
     require(c.bin_approach_pose.empty() || c.bin_approach_pose.size() == 3, name + ".bin_approach_pose 는 비우거나 [x, y, yaw]");
     require(c.bin_verify_pose.empty() || c.bin_verify_pose.size() == 3, name + ".bin_verify_pose 는 비우거나 [x, y, yaw]");
+    require(c.bin_center.empty() || c.bin_center.size() == 3, name + ".bin_center 는 비우거나 [x, y, yaw]");
     require(!c.place_pose.empty(), name + ".place_pose 가 비어 있음");
     require(c.scan_items.size() % 2 == 0, name + ".scan_items 는 [x1, y1, x2, y2, ...]");
     p.classes.push_back(c);
@@ -216,8 +228,16 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(p.verify_max_distance_m > p.verify_min_distance_m, "verify_max_distance_m > verify_min_distance_m");
   require(p.final_pre_m >= 0.0, "final_pre_m >= 0");
   require(p.verify_method == "spot_empty" || p.verify_method == "bin_region", "verify_method 는 spot_empty 또는 bin_region");
-  require(p.bin_path_method == "direct" || p.bin_path_method == "nav2_approach",
-    "bin_path_method 는 direct 또는 nav2_approach");
+  require(p.bin_path_method == "direct" || p.bin_path_method == "nav2_approach" || p.bin_path_method == "around",
+    "bin_path_method 는 direct, nav2_approach, around 중 하나");
+  require(!ba.angles_deg.empty() && !ba.distances_m.empty(), "bin_around.angles_deg · distances_m 가 비어 있음");
+  for (const double r : ba.distances_m) {
+    require(r > 0.0, "bin_around.distances_m 는 모두 > 0");
+  }
+  require(ba.near_reach_m > 0.0 && ba.far_reach_m >= ba.near_reach_m, "bin_around: 0 < near_reach_m <= far_reach_m");
+  require(ba.reach_margin_m >= 0.0 && ba.settle_s >= 0.0, "bin_around.reach_margin_m · settle_s >= 0");
+  require(ba.max_turn_deg > 0.0 && ba.max_turn_deg <= 180.0, "bin_around.max_turn_deg 는 (0, 180]");
+  require(ba.near_drop.size() == 3 && ba.far_drop.size() == 3, "bin_around.near_drop · far_drop 은 [x, z, pitch_deg]");
   if (p.verify_method == "bin_region") {
     for (const auto & c : p.classes) {
       require(!c.bin_region.empty() && c.bin_verify_pose.size() == 3,

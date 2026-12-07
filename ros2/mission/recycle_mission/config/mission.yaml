@@ -36,7 +36,21 @@ mission_master:
     bin_frame: odom
     # Drive(BIN) 경로: direct = control 이 use_nav2 이고 서버가 있으면 Nav2 로 bin_pose, 아니면 odom 직선.
     # nav2_approach = Nav2 로 수거함 앞(클래스 bin_approach_pose, 없으면 bin_pose 뒤 final_pre_m) → AMCL 재보정 → odom 직선
+    # around = 클래스 bin_center ([x, y, yaw] bin_frame: 수거함 자리와 정면에서 바라보는 방향) 둘레 후보 자리를 차례로 Nav2 로
+    #   (막히면 다음 자리) → 선 자리에서 joint1 을 수거함 쪽으로 돌려 놓기 (Place 에 점을 줌, 팔 IK). 수거함 앞이 막혀도 비스듬히 넣는다
     bin_path_method: direct
+    bin_around:                    # bin_path_method: around 만
+      angles_deg: [0.0, 30.0, -30.0, 50.0, -50.0]   # 정면 방향에서 돌린 접근 각도 (이 순서로)
+      distances_m: [0.35, 0.30, 0.40]               # 수거함 자리 ~ 차체 중심 (각도마다 이 순서로)
+      near_reach_m: 0.30           # near_drop 을 teach 할 때의 차체 중심 ~ 수거함 거리
+      far_reach_m: 0.40            # far_drop 을 teach 할 때의 거리. r < 가운데 값이면 near_drop
+      reach_margin_m: 0.08         # [near - 이것, far + 이것] 밖이면 팔이 못 닿음 → 다음 자리
+      max_turn_deg: 70.0           # joint1 을 이보다 많이 돌려야 하면 다음 자리
+      settle_s: 1.0                # 도착 뒤 AMCL 갱신 기다림
+      # 넣기 손끝 [정면일 때 x (base_footprint), z, pitch_deg] — joint1 축 둘레로 수거함 방향만큼 돌려 쓴다.
+      # pa05 teach 자세 drop_near_low [0, 0.75, 0.40, -0.85] · drop_far [0, 0.60, -0.88, 0.30] 의 FK (12-07, 실물 넣기 미검증)
+      near_drop: [0.204, 0.10, 17.0]
+      far_drop: [0.266, 0.30, 1.0]
 
     # 확인 (Place/CONFIRM_IN_BIN). spot_empty = 원위치를 다시 봐서 물체가 없어졌는지.
     # bin_region = 클래스 bin_verify_pose (map) 에서 /recycle/bin_objects 의 수거함 영역(bin_region) 안에 보이는지.

@@ -33,6 +33,7 @@
 #include <std_msgs/msg/string.hpp>
 #include <std_msgs/msg/u_int8.hpp>
 #include <std_srvs/srv/trigger.hpp>
+#include <tf2_ros/transform_listener.hpp>
 
 #include "recycle_interfaces/msg/control_status.hpp"
 #include "recycle_interfaces/msg/mission_status.hpp"
@@ -152,6 +153,7 @@ private:
   JsonlWriter log_;
   // Task 들이 같이 쓰는 회차 상태 (단일 소유자). p_·run_ 뒤에 둔다 (참조로 받음)
   MissionContext ctx_;
+  std::shared_ptr<tf2_ros::TransformListener> tf_listener_;  // ctx_.tf 채우기 (bin_path_method: around)
   std::array<std::unique_ptr<TaskBase>, 6> tasks_;  // Task 순서 (SEARCH·DRIVE·PICK·PLACE·FAIL·RETRY)
 
   // 3계층 상태
@@ -203,7 +205,6 @@ private:
   rclcpp::Service<recycle_interfaces::srv::Collect>::SharedPtr collect_srv_;
   rclcpp::Service<recycle_interfaces::srv::Intervention>::SharedPtr intervention_srv_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr instruction_pub_, run_log_pub_;
-  double j1x_ = -0.08;  // base_footprint 기준 joint1 축 x (robot_description 에서 갱신, grasp_cell 검사)
   // 작업 대기열 (/mission/collect, /mission/start)
   Job job_;
   std::deque<Job> queue_;
