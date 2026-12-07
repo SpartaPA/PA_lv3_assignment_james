@@ -13,7 +13,7 @@ import math
 import numpy as np
 
 TAG_CLASS = {30: 'can', 31: 'pet', 32: 'carton'}
-TAG_SIZE = 0.048          # 검은 사각 한 변 [m] (실물 미측정, 사진으로는 40~42 mm 로 보임)
+TAG_SIZE = 0.048          # 검은 사각 한 변 [m] (12-07 실측 약 48 mm)
 TAG_TO_BIN_CENTER = 0.0975  # 태그 면 앞쪽으로 수거함 가운데까지 [m] (안쪽 뒷벽 태그, 상자 깊이 0.196 의 절반)
 
 
