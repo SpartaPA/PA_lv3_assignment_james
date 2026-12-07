@@ -297,6 +297,7 @@ def run_scan(args, log, ctx):
 
     시작 자리에서 수거함 태그를 다 못 찾으면 수거함 줄 앞 약 1 m 두 번째 자리로 바퀴로 옮겨 한 번 더 찍고
     두 자리 사진을 함께 분석한다 (SCAN_SECOND_VIEW=0 이면 하지 않음). 태그 실측 크기는 SCAN_TAG_SIZE [m].
+    SCAN_NO_VLM=1 이면 수거함 태그만 찾는다 (물품 VLM 생략).
     결과 폴더 <뿌리>/scans/<시각>/ (summary.json, contact.jpg, map.png, paths.json, 두 번째 자리는 view2/).
     """
     if os.environ.get('REAL_ROBOT') != '1':
@@ -331,6 +332,9 @@ def run_scan(args, log, ctx):
                '--model', os.environ.get('VLM_MODEL') or 'qwen3.5:4b']
     if os.environ.get('SCAN_TAG_SIZE'):
         analyze += ['--tag-size', os.environ['SCAN_TAG_SIZE']]
+    if os.environ.get('SCAN_NO_VLM') == '1':
+        # 수거함 태그만 (물품은 미션 Search 가 탐지기 + 물체 지도로 찾는다). Ollama 불필요
+        analyze += ['--no-vlm']
 
     def step(name, command=None, nav=False):
         """한 단계 실행 (command 가 없으면 분석). nav=True 면 Nav2 도메인, 아니면 로봇 도메인."""

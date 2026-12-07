@@ -23,6 +23,9 @@ from rclpy.utilities import remove_ros_args
 from sensor_msgs.msg import Imu, JointState, LaserScan
 from std_msgs.msg import String
 from tf2_msgs.msg import TFMessage
+from visualization_msgs.msg import MarkerArray
+
+from recycle_interfaces.msg import DetectedObjectArray
 
 
 def qos(depth, reliable, latched=False):
@@ -43,6 +46,9 @@ ROBOT_TO_LOCAL = [
     ('/joint_states', JointState, qos(20, False), qos(20, True)),
     ('/robot_description', String, qos(1, True, True), qos(1, True, True)),
     ('/safety/cmd_vel_out', TwistStamped, qos(20, False), qos(20, True)),
+    # perception_master 물체 지도 (확정 항목 → scan_items Nav2 장애물, 마커 → RViz). 바뀔 때만 와서 가볍다
+    ('/perception/object_map', DetectedObjectArray, qos(1, True, True), qos(1, True, True)),
+    ('/perception/object_map/markers', MarkerArray, qos(1, True, True), qos(1, True, True)),
 ]
 LOCAL_TO_ROBOT = [
     ('/cmd_vel', TwistStamped, qos(10, True), qos(10, True)),

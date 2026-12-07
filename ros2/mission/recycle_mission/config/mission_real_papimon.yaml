@@ -1,0 +1,15 @@
+# 실물 papimon 덧씌움 (2026-12-07). mission_real_manual.yaml (pa05 기준) 위에 덮는다:
+#   python3 tools/manual_grasp/make_params.py -o ~/lv3_runs/mission_papimon.yaml \
+#     --overlay ros2/mission/recycle_mission/config/mission_real_manual.yaml \
+#     --overlay ros2/mission/recycle_mission/config/mission_real_papimon.yaml
+# 집기는 사람 대신 ACT (tools/act_pick/act_handover.py 가 arm_task_server 의 "쥐여 주기" 기다림에 /act_pick 으로 답함)
+control_master:
+  ros__parameters:
+    # papimon 라이다 0° = 차체 정면 (robot.launch scan_yaw 기본 0, Pi ~/.bashrc 에 RECYCLE_SCAN_YAW 없음). pa05 는 1.5708
+    scan_yaw_offset_rad: 0.0
+
+perception_master:
+  ros__parameters:
+    # 물체 지도 확정 퍼짐: Lens-0 상자 아래 + 바닥 평면 투영이라 깊이보다 흔들림이 크다 (실물 미측정, 첫 시험값)
+    object_map:
+      confirm_std_m: 0.05
