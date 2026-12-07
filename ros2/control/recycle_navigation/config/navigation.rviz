@@ -1,8 +1,3 @@
-# recycle_navigation navigation.launch.py rviz:=true 용.
-# 원본: nav2_bringup/rviz/nav2_default_view.rviz (Lyrical). 바꾼 것 (2026-12-03):
-#   TF 끔, Robot Footprint(/robot_footprint, footprint_marker.py) 추가,
-#   Global/Local Costmap 투명도 0.3/0.7 -> 0.15/0.3, Downsampled Costmap 끔,
-#   local_costmap/published_footprint Polygon 끔 (Robot Footprint 와 겹침)
 Panels:
 - Class: rviz_common/Displays
   Help Height: 0
@@ -49,7 +44,7 @@ Visualization Manager:
       Value: /perception/object_map/markers
     Value: true
   - Class: rviz_default_plugins/MarkerArray
-    Enabled: true
+    Enabled: false
     Name: DetectMarkers
     Namespaces: {}
     Topic:
@@ -227,7 +222,7 @@ Visualization Manager:
     Color: 255; 255; 255
     Color Transformer: ''
     Decay Time: 0
-    Enabled: true
+    Enabled: false
     Invert Rainbow: false
     Max Color: 255; 255; 255
     Max Intensity: 4096
@@ -277,7 +272,7 @@ Visualization Manager:
     Class: rviz_default_plugins/Map
     Color Scheme: map
     Draw Behind: true
-    Enabled: true
+    Enabled: false
     Name: Map
     Topic:
       Depth: 5
@@ -398,7 +393,7 @@ Visualization Manager:
       Color: 125; 125; 125
       Color Transformer: FlatColor
       Decay Time: 0
-      Enabled: true
+      Enabled: false
       Invert Rainbow: false
       Max Color: 255; 255; 255
       Max Intensity: 4096
@@ -442,7 +437,7 @@ Visualization Manager:
       Class: rviz_default_plugins/Map
       Color Scheme: costmap
       Draw Behind: false
-      Enabled: true
+      Enabled: false
       Name: Local Costmap
       Topic:
         Depth: 1
@@ -488,7 +483,7 @@ Visualization Manager:
         Value: transformed_global_plan
       Value: true
     - Class: rviz_default_plugins/MarkerArray
-      Enabled: true
+      Enabled: false
       Name: MPPI Candidates
       Namespaces: {}
       Topic:
@@ -551,7 +546,7 @@ Visualization Manager:
       Color: 255; 255; 255
       Color Transformer: RGB8
       Decay Time: 0
-      Enabled: true
+      Enabled: false
       Invert Rainbow: false
       Max Color: 255; 255; 255
       Max Intensity: 4096
@@ -626,7 +621,7 @@ Visualization Manager:
     Enabled: false
     Name: Realsense
   - Class: rviz_default_plugins/MarkerArray
-    Enabled: true
+    Enabled: false
     Name: MarkerArray
     Namespaces: {}
     Topic:
@@ -637,7 +632,7 @@ Visualization Manager:
       Value: waypoints
     Value: true
   - Class: rviz_default_plugins/MarkerArray
-    Enabled: true
+    Enabled: false
     Name: MarkerArray
     Namespaces:
       route_graph: true
