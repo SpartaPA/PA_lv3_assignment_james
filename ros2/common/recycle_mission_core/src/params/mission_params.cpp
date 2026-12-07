@@ -404,6 +404,7 @@ PerceptionParams declare_perception_params(rclcpp::Node & n)
   p.select_from_object_map = d("object_map.use_for_select", p.select_from_object_map);
   p.object_map_clear_on_scan = d("object_map.clear_on_scan", p.object_map_clear_on_scan);
   p.object_map_beep = d("object_map.beep", p.object_map_beep);
+  p.bin_exclude_radius_m = d("object_map.bin_exclude_radius_m", p.bin_exclude_radius_m);
   auto & om = p.object_map;
   om.gate_m = d("object_map.gate_m", om.gate_m);
   om.confirm_observations = static_cast<int>(d("object_map.confirm_observations",

@@ -12,6 +12,7 @@
 #pragma once
 
 #include <memory>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -98,7 +99,8 @@ private:
   std::unique_ptr<TargetSelectStep> select_step_;
   std::unique_ptr<SearchServer> search_;
   std::unique_ptr<ObserveCheckServer> check_;
-  rclcpp::Subscription<recycle_interfaces::msg::DetectedObjectArray>::SharedPtr objects_sub_, bin_sub_;
+  rclcpp::Subscription<recycle_interfaces::msg::DetectedObjectArray>::SharedPtr objects_sub_, bin_sub_, bins_sub_;
+  std::map<std::string, std::pair<std::string, Vec2>> bins_;  // 종류 → (프레임, 수거함 가운데) /recycle/bins
   rclcpp::Subscription<recycle_interfaces::msg::MissionStatus>::SharedPtr status_sub_;
   rclcpp::TimerBase::SharedPtr timer_, status_timer_;
   rclcpp::Publisher<recycle_interfaces::msg::PerceptionStatus>::SharedPtr status_pub_;

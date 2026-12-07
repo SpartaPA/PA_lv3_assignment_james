@@ -272,6 +272,9 @@ struct PerceptionParams
   bool select_from_object_map = true;            // 규칙 선택(SELECT, VLM 아님) 후보를 지도 확정 항목으로
   bool object_map_clear_on_scan = false;         // true 면 전체 스캔 첫 방향(reset)마다 지도를 비움 (예전 방식)
   bool object_map_beep = true;                   // 새로 확정될 때 /recycle/buzzer 로 종류별 횟수
+  // 수거함 (/recycle/bins 가운데) 에서 이 반경 안의 탐지는 물체로 안 본다. 0 = 끔.
+  // 흰 수거함 상자를 carton 으로 잡아 수거함을 집으러 갔다 (12-07 실물 papimon)
+  double bin_exclude_radius_m = 0.25;
   ObjectMapParams object_map;
 };
 
