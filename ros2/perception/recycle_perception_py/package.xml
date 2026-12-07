@@ -2,12 +2,14 @@
 <package format="3">
   <name>recycle_perception_py</name>
   <version>0.2.0</version>
-  <description>Python 인식 노드: VLM 작업 대상 판단(Ollama), 시뮬레이션 전용 색상 탐지</description>
+  <description>Python 인식 노드: VLM 작업 대상 판단(Ollama), 시뮬레이션 전용 색상 탐지, 수거함 AprilTag 관측(bin_tags)</description>
   <maintainer email="developlcy@gmail.com">James</maintainer>
   <license>Apache-2.0</license>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>vision_msgs</exec_depend>
