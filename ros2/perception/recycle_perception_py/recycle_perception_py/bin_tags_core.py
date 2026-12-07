@@ -165,3 +165,18 @@ class BinTracker:
 
     def classes(self):
         return [c for c, lst in self.obs.items() if lst]
+
+    def to_dict(self):
+        """파일 저장용: {종류: [[t, x, y, facing, dist, z], ...]}"""
+        return {c: [list(o) for o in lst] for c, lst in self.obs.items() if lst}
+
+    def load(self, data, now=None, max_age=None):
+        """to_dict 결과를 되살린다. max_age 를 주면 now - max_age 보다 오래된 관측은 버린다. 되살린 종류 수."""
+        n = 0
+        for cls, lst in (data or {}).items():
+            keep = [tuple(float(v) for v in o) for o in lst
+                    if len(o) == 6 and (max_age is None or now is None or now - float(o[0]) <= max_age)]
+            if keep:
+                self.obs[cls] = keep[-self.window:]
+                n += 1
+        return n
