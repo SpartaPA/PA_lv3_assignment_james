@@ -1,0 +1,51 @@
+# VLA 어댑터 기본값 (기준: docs/mission_spec_v1.md §8). 관절 한계·바닥·keepout 검사 값은 여기에 두지 않는다 —
+# launch 가 Safety Gate 설정 파일(safety_gate.yaml)의 arm.* / gripper.* / keepout.* 를 그대로 넘겨 Gate 와 같은 값으로 검사한다.
+vla_adapter:
+  ros__parameters:
+    action_topic: /learning/predicted_action   # upstream ros_policy.py (--execute 없이) 의 원출력
+    image_topic: /camera/color/image_raw       # 첫 걸음·거부 때 입력 영상 저장
+    use_compressed: false      # true 면 <image_topic>/compressed 를 받아 JPEG 그대로 저장. launch 가 덮어씀 (compressed:=auto → 실물 true · 시뮬 false)
+    save_images: true
+    arm_action: /safety/arm/follow_joint_trajectory          # Gate 입력만 허용 (/safety/ 로 시작하지 않으면 시작 거부)
+    gripper_action: /safety/gripper/follow_joint_trajectory
+    # 형식 검사
+    max_stamp_age: 0.5         # s, 관측 나이 상한 (spec §8 0.5 s)
+    future_tolerance: 0.1      # s, stamp 가 지금보다 이만큼 앞서는 것까지 허용
+    clock_skew_frames: 3       # 창의 처음 N 개 원출력으로 시계 어긋남 확인
+    max_clock_skew: 0.1        # s, (받은 시각 − stamp) 중앙값이 −이 값보다 작으면 창을 닫음 (chrony 확인)
+    # 성분 판정
+    base_zero_tolerance: 0.001       # 바퀴 성분이 이보다 크면 거부로 기록 (보내지는 않음)
+    gripper_close_threshold: 0.005   # m, 접근 중 그리퍼 후보가 이보다 작으면 닫기 후보 → 거부
+    gripper_open_position: 0.015     # m, 창을 열 때 그리퍼가 이보다 닫혀 있으면 여기까지 연다 (Gate 그리퍼 액션)
+    gripper_open_tolerance: 0.002    # m
+    # 절대 목표 → 한 걸음 (형식 변환). 목표가 범위 밖이면 자르지 않고 거부한다
+    step_time: 0.5             # s, time_from_start. Gate arm.min_first_point_time(0.5) 이상 → 스트림 모드 없이 통과
+    arm_max_step: 0.07         # rad / 걸음  (spec ≤ 0.1, 0.14 rad/s < Gate max_velocity 0.6)
+    gripper_max_step: 0.006    # m / 걸음    (0.012 m/s < Gate gripper.max_velocity 0.03)
+    min_period: 0.5            # s, 걸음 간격 하한 (≤ 2 Hz). 0.5 미만이면 0.5 로 올림
+    step_timeout: 3.0          # s, 걸음이 이 안에 끝나지 않으면 창을 닫는다
+    hold_tolerance_arm: 0.01   # rad, 목표가 현재와 이만큼 가까우면 보내지 않음 (hold)
+    hold_tolerance_gripper: 0.001
+    # 창
+    default_timeout_s: 20.0        # spec 접근 시간 ≤ 20 s (요청 timeout_s 가 0 이하일 때)
+    default_pos_tolerance_m: 0.015 # spec 위치 오차 ≤ 15 mm (요청 pos_tolerance_m 가 0 이하일 때)
+    max_window_s: 120.0
+    max_consecutive_rejects: 10    # 연속 거부 이 횟수면 창을 닫음 (rejected)
+    converged_hold_count: 3        # hold 가 연속 N 회면 converged 로 기록 (완료 아님, 계속)
+    roles: [approach, grasp]
+    roles_joints:
+      approach: [joint1, joint2, joint3, joint4]                      # 그리퍼는 명령하지 않음 (열림 유지)
+      grasp: [joint1, joint2, joint3, joint4, gripper_left_joint]
+    real_robot_roles: [approach]   # use_sim_time=false (실물) 에서 허용하는 역할
+    # 창을 열기 전 확인: 이 토픽에 아래 목록 밖의 발행자(특히 ros_policy --execute) 가 있으면 거부
+    guarded_topics: [/cmd_vel, /arm_controller/joint_trajectory, /gripper_controller/joint_trajectory]
+    safe_publishers: [control_master, collision_monitor]   # 창은 control_master 만 연다 (R8). 정확한 노드 이름 (와일드카드 없음)
+    # 기록
+    policy_instruction: pick_and_place     # 요청 instruction 이 비면 이 값. ros_policy.py --instruction 과 같아야 함
+    require_instruction_match: true
+    model_id: HuggingFaceTB/SmolVLM2-500M-Video-Instruct@4cde9d2
+    checkpoint: learning/checkpoints/waffle-hf-vla.pt
+    # 기록 뿌리 폴더 (mission log_dir 과 같게). "" = $LV3_RUN_DIR, 없으면 ~/lv3_runs.
+    # 창 기록: <뿌리>/<mission run_id>/vla.jsonl (/mission/status 의 진행 중 회차, 없으면 no_run/), 영상: 같은 폴더 vla_images/<창 run_id>/
+    log_dir: ""
+    log_window_closed: true

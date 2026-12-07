@@ -1,0 +1,56 @@
+// DriveServer (control_master): Drive action — 베이스 이동. 바퀴 명령은 BaseMotion (/cmd_vel 유일 발행자) 만.
+//   OBJECT   물체 앞 standoff_m (현재 위치→물체 방향), odom 직선
+//   BIN      final_pose 없음: use_nav2 이고 서버가 있으면 Nav2 로 target, 아니면 odom 직선 (target → odom TF)
+//            final_pose 있음 (nav2_approach): Nav2 로 target (수거함 앞) → RELOCALIZE (AMCL) → odom 직선 final_pose
+//   HEADING  제자리 회전 (target yaw, frame 이 base_frame 이면 지금 방향 기준 상대)
+//   VIEW     view_max_m > 0: target 을 바라보며 [view_min_m, view_max_m] (verify_pose), 아니면 target 자세 → RELOCALIZE
+// Action: SET_DRIVE_GOAL → PLAN_PATH → PATH_CHECK → FOLLOW_PATH [→ RELOCALIZE → FOLLOW_PATH] → ARRIVE_CHECK.
+// PATH_MONITOR (전방 장애물 정지·대기, odom/scan 끊김, 운반 중 낙하) 는 FOLLOW_PATH 중 바퀴 루프 안 (R2).
+// 옮겨 온 곳: mission_manager task_drive.cpp (enter_drive·begin_follow_path·tick_drive·arrive·check_drop),
+//            task_search.cpp (회전), task_place.cpp (begin_confirm_in_bin 의 보는 자세 이동).
+// 사유 문자열은 나누기 전과 같다 (회차 기록 reason).
+#pragma once
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "recycle_interfaces/action/drive.hpp"
+#include "safety/goal_server.hpp"
+
+namespace recycle_mission
+{
+
+class DriveServer : public GoalServer<recycle_interfaces::action::Drive>
+{
+public:
+  DriveServer(ControlMaster & m, const std::string & action_name);
+
+private:
+  enum class Route { ODOM, NAV2, NAV2_APPROACH };
+  enum class Phase { MOVE, RELOCALIZE, FINAL };
+
+  std::pair<uint16_t, std::string> check_goal(const Goal & g) override;
+  void start() override;
+  void step() override;
+  void on_finish(bool ok) override;
+  void fill_feedback(Feedback & fb) override;
+
+  void begin_follow_path(const std::string & note);
+  void arrive(const std::string & note);
+  bool check_drop();
+  std::optional<Vec2> target_odom(std::string & why) const;
+
+  Route route_ = Route::ODOM;
+  Phase phase_ = Phase::MOVE;
+  std::vector<BaseMotion::Segment> segs_;
+  geometry_msgs::msg::PoseStamped nav_goal_;
+  std::string final_frame_;
+  Pose2d final_;
+  bool relocalize_after_ = false;  // VIEW 자세 모드: 도착 뒤 AMCL 재보정
+  bool carrying_ = false;
+  bool blocked_ = false;
+  std::string plan_note_;
+};
+
+}  // namespace recycle_mission

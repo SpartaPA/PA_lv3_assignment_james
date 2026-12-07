@@ -1,0 +1,34 @@
+# Control master: 집기 (control_master PickServer).
+#   ALIGN_BASE (물체가 grasp_cell 에 오도록 차체 정렬) → [인터록: 바퀴 0·odom 정지 interlock_still_s]
+#   → MOVE_ARM_TO_PREGRASP (VLA 접근 창 또는 계산 접근) → APPROACH_OBJECT → CLOSE_GRIPPER → LIFT_OBJECT
+#   → CHECK_GRASP_SUCCESS (arm_task_server 빈손 판정)
+# 파지 설정 (클래스 grasp_cell 등) 은 mission 의 클래스 파라미터를 goal 로 받는다 (설계 문서 8.2 PICK: grasp 설정).
+string run_id
+uint32 cycle
+uint32 seq
+float64 lease_s
+ObjectTarget target                  # ObserveCheck(TARGET) 의 refined (odom)
+geometry_msgs/Point grasp_cell       # 클래스 grasp_cell: 물체 중심이 올 base_footprint (x, y) [m] (z 안 씀)
+float64 grasp_height_m               # 클래스 grasp_height_m (odom z = 바닥)
+float64 approach_pitch_rad           # 클래스 approach_pitch_deg (rad)
+float64 grasp_inward_m               # 클래스 grasp_inward_m
+float64 align_pre_m                  # ALIGN_BASE 마지막 직진 진입 거리 (mission final_pre_m)
+bool use_vla                         # 이 회차에서 VLA 접근을 쓰나 (mission 회차 시작 판단, eval 은 항상)
+string run_kind                      # practice | eval (VLA 실패 처리: 평가 회차는 계산 접근으로 대신하지 않음)
+string instruction                   # 회차 지시 원문 (VLA 창)
+---
+bool success
+uint16 code
+string reason
+string failed_step                   # Pick/<ACTION>
+StepTrace[] steps
+float64 gripper_position
+bool holding
+bool used_vla
+string vla_outcome                   # reached | timeout | rejected | ... (vla_approach_logic), 안 썼으면 ""
+string[] record_lines                # mission 회차 기록에 그대로 남길 줄 (vla_approach·vla_settle, 생긴 순서)
+string intervention_kind             # 비지 않으면 mission 이 회차에 개입으로 남김 (vla_fallback: 연습 회차 계산 접근 대신)
+string intervention_reason
+---
+string step                          # Pick 의 Action 이름 (MissionStatus.action 에 그대로)
+string detail

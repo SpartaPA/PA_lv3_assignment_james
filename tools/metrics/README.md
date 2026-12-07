@@ -34,7 +34,7 @@ python3 tools/metrics/metrics.py <받은 뿌리> --env real                 # �
   1. `say_log.t_input` — 같은 회차 폴더 `say_log.jsonl` (sim/say.py) 에서 회차를 시작시킨(`decision: sent`) 지시를 받은 시각.
      벽시계라서 `run_start.wall_start` 로 바꿔 쓴다 (`wall_start` 가 초 단위라 최대 1 s 짧게 잴 수 있음, 시뮬레이션은
      회차 부분이 sim 시간). say.py 의 "실행할까요?" 확인을 기다린 시간도 들어가므로 평가 회차는 `-y` 로 낸다.
-  2. `instruction.received` — mission_manager 가 `/mission/collect` 요청을 받은 시각 (say 해석 시간은 빠짐).
+  2. `instruction.received` — mission_master 가 `/mission/collect` 요청을 받은 시각 (say 해석 시간은 빠짐).
   3. `run_start.start` — 위 둘이 없을 때.
   `run_end` 가 없으면 마지막 기록 시각까지를 **하한**으로 쓰고 보고서에 표시한다 (처리량이 과대평가될 수 있음).
 - **처리량 (주) = 관측 시간당 완료 수** [건/h] (발제 ⑩). `--window <시작> <끝>` (현지 벽시계, 예 `2026-12-10T13:00 2026-12-10T15:00`)
@@ -42,7 +42,7 @@ python3 tools/metrics/metrics.py <받은 뿌리> --env real                 # �
   참고로 자율 완료 ÷ 사이클 타임 합 (회차 사이 대기 시간이 빠진 값) 과 물품 수 기준도 같이 낸다.
 - **분모 = 사전 지정 회차** (`planned_runs.yaml` 이 있으면): 계획에 있는데 기록 폴더가 없으면 `aborted (missing_record)` 로
   분모에 넣고 경고한다. 계획에 없는 eval 전체 공정 회차도 빼지 않고 분모에 넣으며 경고한다 (시작한 회차를 빼지 않음).
-  회차 ID 는 시작할 때 mission_manager 가 만들므로 slot 을 먼저 적고, 시작한 뒤 `run_id` 를 채운다.
+  회차 ID 는 시작할 때 mission_master 가 만들므로 slot 을 먼저 적고, 시작한 뒤 `run_id` 를 채운다.
   ```yaml
   planned:
     - {slot: FULL-01, run_id: "20261210-101500-eval-1", test_type: full, env: real}
@@ -85,7 +85,7 @@ python3 tools/metrics/metrics.py <받은 뿌리> --expect-commit <시연 커밋>
 ## 3. bag 으로 재계산·대조 (컨테이너 또는 ROS 2 가 있는 PC)
 
 ```bash
-source /opt/ros/lyrical/setup.bash && source ~/lv3_ws/install/setup.bash   # recycle_interfaces·recycle_vla·recycle_mission 필요
+source /opt/ros/lyrical/setup.bash && source ~/lv3_ws/install/setup.bash   # recycle_interfaces·recycle_vla·recycle_mission (+ recycle_mission_core 라이브러리) 필요
 ros2 bag info <bag>                                                         # 결과를 재현 기록에 붙인다
 python3 tools/metrics/replay_check.py <bag> <받은 뿌리> --by <재현자 이름> --out replay.md
 ```

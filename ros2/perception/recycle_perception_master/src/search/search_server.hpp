@@ -1,0 +1,58 @@
+// SearchServer (perception_master): SearchObject action. 바퀴는 움직이지 않는다 — 방향 바꾸기는 mission 이 관측 사이에.
+//   OBSERVE  observe_s 동안 /recycle/objects (odom) 를 관측 묶음(ObservationMerger)에 더한다. observe_settle_s 뒤 프레임만.
+//            같은 프레임을 VLM 대상 선택 관측 기록(TargetSelectStep note_frame·note_tf_fail)에도 남긴다.
+//   SELECT   묶음에서 대상 선택: use_vlm_select 면 TargetSelectStep (VLM, 보류 가능), 아니면 select_target (가장 가까운 것).
+// 옮겨 온 곳: mission_manager task_search.cpp (begin_select·tick_select·select_and_finish 의 선택 부분)·
+//            mission_manager.cpp on_objects (Search 관측 부분).
+#pragma once
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <rclcpp/rclcpp.hpp>
+#include <rclcpp_action/rclcpp_action.hpp>
+
+#include "recycle_interfaces/action/search_object.hpp"
+#include "recycle_mission_core/logic/mission_logic.hpp"
+#include "recycle_mission_core/select/target_select_step.hpp"
+
+namespace recycle_mission
+{
+
+class PerceptionMaster;
+
+class SearchServer
+{
+public:
+  using Action = recycle_interfaces::action::SearchObject;
+  using GoalHandle = rclcpp_action::ServerGoalHandle<Action>;
+
+  SearchServer(PerceptionMaster & m, const std::string & action_name);
+
+  // OBSERVE 진행 중이고 settle 이 지났나 (이 프레임을 관측·VLM 선택 관측 기록에 쓴다)
+  bool observing() const;
+  // /recycle/objects 한 프레임 (odom 으로 바꾼 것). observing() 일 때만 쓴다
+  void on_frame(const rclcpp::Time & stamp, const std::vector<Observation> & frame,
+    std::vector<TargetSelectStep::Box> boxes, const std::vector<std::string> & no_depth);
+  void on_tf_fail();
+  void tick();
+  bool active() const { return static_cast<bool>(active_); }
+
+private:
+  rclcpp_action::GoalResponse on_goal(const Action::Goal & g);
+  void on_accepted(const std::shared_ptr<GoalHandle> & gh);
+  void start_select();
+  void finish(const std::shared_ptr<Action::Result> & r, bool ok, uint16_t code, const std::string & reason);
+
+  PerceptionMaster & m_;
+  rclcpp_action::Server<Action>::SharedPtr server_;
+  std::shared_ptr<GoalHandle> active_;
+  std::shared_ptr<const Action::Goal> goal_;
+  rclcpp::Time accepted_steady_{0, 0, RCL_STEADY_TIME};
+  rclcpp::Time since_{0, 0, RCL_ROS_TIME};  // 관측 시간은 ROS 시계 (시뮬레이션 시간 기준, 나누기 전과 같음)
+  ObservationMerger merger_;
+  bool selecting_ = false;
+};
+
+}  // namespace recycle_mission

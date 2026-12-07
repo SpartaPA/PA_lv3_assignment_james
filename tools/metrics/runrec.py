@@ -1,6 +1,6 @@
 """회차 기록 읽기 (ROS 없이). metrics.py · replay_check.py 가 같이 쓴다.
 
-기록 형식 (ros2/recycle_mission/src/run_record.cpp, docs/architecture.md "회차 (run)"):
+기록 형식 (ros2/common/recycle_mission_core/src/record/run_record.cpp, docs/architecture.md "회차 (run)"):
   <뿌리>/<run_id>/mission.jsonl   run_start · cycle · intervention · mission_end · run_end 줄
   <뿌리>/<run_id>/vlm_log.jsonl   VLM 판단 기록 (vlm_verifier)
   <뿌리>/<run_id>/vla.jsonl       VLA 어댑터 창 기록 (window_open · step · gate · result ...)
@@ -18,6 +18,20 @@ META_KEYS = ('run_kind', 'test_type', 'env', 'mission_version', 'input_source')
 OUTCOMES = ('success', 'fail', 'unconfirmed', 'no_target', 'aborted', 'hold', 'cycle_limit')
 # relabel 로 바꿀 수 있는 필드. outcome·interventions 같은 결과는 정정 대상이 아니다 (평가 후 유리하게 바꾸기 금지, 명세 14절)
 RELABEL_FIELDS = ('run_kind', 'test_type', 'void')
+
+
+def find_ros2_pkg(repo, pkg):
+    """저장소 ros2/ 아래에서 패키지 폴더 (package.xml 이 있는 <pkg> 폴더) 를 재귀로 찾는다. 없으면 None.
+    묶음 폴더 (ros2/<묶음>/<pkg>) 든 평평한 옛 배치 (ros2/<pkg>) 든 깊이와 무관하게 찾는다."""
+    base = os.path.join(repo, 'ros2')
+    for dirpath, dirnames, filenames in os.walk(base):
+        if 'package.xml' in filenames:  # 패키지 안은 더 내려가지 않는다 (패키지는 겹치지 않음)
+            if os.path.basename(dirpath) == pkg:
+                return dirpath
+            dirnames[:] = []
+            continue
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith('.') and d not in ('build', 'install', 'log'))
+    return None
 
 
 def read_jsonl(path, warnings=None):
@@ -322,7 +336,7 @@ def load_planned(path, warnings):
     planned:
       - {slot: FULL-01, run_id: "20261210-101500-eval-1", test_type: full, env: real}
       - {slot: FULL-02, run_id: ""}        # 시작했는데 기록이 없거나 아직 ID 를 못 적음
-    회차 ID 는 mission_manager 가 시작 때 만들므로 slot 을 먼저 적고 시작 뒤 run_id 를 채운다."""
+    회차 ID 는 mission_master 가 시작 때 만들므로 slot 을 먼저 적고 시작 뒤 run_id 를 채운다."""
     import yaml
     with open(path, encoding='utf-8') as f:
         data = yaml.safe_load(f) or {}

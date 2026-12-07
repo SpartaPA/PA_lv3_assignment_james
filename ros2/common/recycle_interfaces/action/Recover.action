@@ -1,0 +1,23 @@
+# Control master: Retry 복구 (control_master RecoverServer).
+#   SAFE_ARM: (VLA 창 뒤면 팔 멈춤 확인) → [인터록: 바퀴 0·odom 정지] → 팔 HOME (CARRY_IF_HOLDING 이고 들고 있으면 CARRY)
+#   SELECT_RETRY: 팔이 끝난 뒤에만 바퀴 — 목표가 standoff_m 보다 가까우면 바라보며 standoff_m 로 물러나기
+uint8 HOME = 0
+uint8 CARRY_IF_HOLDING = 1
+string run_id
+uint32 cycle
+uint32 seq
+float64 lease_s
+uint8 arm_pose
+geometry_msgs/PointStamped backoff_target   # 물러날 때 바라볼 목표 (frame_id 비면 물러나지 않음)
+float64 standoff_m
+---
+bool success
+uint16 code
+string reason
+string failed_step
+StepTrace[] steps
+bool holding                         # 끝난 뒤 /manipulation/holding (mission 이 든 상태를 이 값으로 맞춘다)
+string[] record_lines                # mission 회차 기록에 남길 줄 (VLA 창 뒤 멈춤 확인 vla_settle)
+---
+string step                          # SAFE_ARM | SELECT_RETRY
+string detail

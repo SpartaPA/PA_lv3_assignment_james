@@ -107,8 +107,8 @@ WATCH_PID=$!
 
 ros() { ros_sh "export PYTHONUNBUFFERED=1; $1" 2>/dev/null; }
 
-# 다음 회차의 종류 (mission_manager 파라미터 run_kind). 프롬프트와 [미션] 알림에 늘 보인다
-run_kind_now() { ros "timeout 5 ros2 param get /mission_manager run_kind" | sed -n 's/^String value is: //p'; }
+# 다음 회차의 종류 (mission_master 파라미터 run_kind). 프롬프트와 [미션] 알림에 늘 보인다
+run_kind_now() { ros "timeout 5 ros2 param get /mission_master run_kind" | sed -n 's/^String value is: //p'; }
 RUN_KIND=$(run_kind_now); RUN_KIND=${RUN_KIND:-?}
 echo "회차 종류: [$RUN_KIND] — 평가 회차는 지시 전에 :평가 (연습으로 되돌리기 :연습)"
 
@@ -127,9 +127,9 @@ while true; do
       ros "timeout 5 ros2 topic echo /mission/status --once" \
         | grep -E '^(state|task|action|drive_target|message|run_id|run_active|run_outcome|interventions):'
       ros_cat mission.log | grep -E '→|대기|집을' | tail -5 \
-        | sed -E 's/^\[[A-Z]+\] \[[0-9.]+\] \[mission_manager\]: /  /' ;;
+        | sed -E 's/^\[[A-Z]+\] \[[0-9.]+\] \[mission_master\]: /  /' ;;
     :로그|:log)
-      ros_cat mission.log | tail -20 | sed -E 's/^\[([A-Z]+)\] \[[0-9.]+\] \[mission_manager\]: /  [\1] /' ;;
+      ros_cat mission.log | tail -20 | sed -E 's/^\[([A-Z]+)\] \[[0-9.]+\] \[mission_master\]: /  [\1] /' ;;
     :개입*|:intervention*)
       rest="${line#* }"; [ "$rest" = "$line" ] && rest=""
       kind=other
@@ -142,7 +142,7 @@ while true; do
       ros "ros2 service call /mission/intervention recycle_interfaces/srv/Intervention $(printf %q "{kind: $kind, reason: \"$rest\"}")" ;;
     :평가|:eval|:연습|:practice)
       case "$line" in :평가|:eval) want=eval ;; *) want=practice ;; esac
-      if ros "timeout 5 ros2 param set /mission_manager run_kind $want" | grep -q successful; then
+      if ros "timeout 5 ros2 param set /mission_master run_kind $want" | grep -q successful; then
         RUN_KIND=$want; echo "다음 회차부터 [$want] (진행 중 회차는 시작할 때 종류 그대로)"
       else
         RUN_KIND=$(run_kind_now); RUN_KIND=${RUN_KIND:-?}; echo "바꾸지 못함 — 지금 [$RUN_KIND]"

@@ -123,14 +123,14 @@ def collect_request(classes, stations, text, raw):
 
 
 def run_dir_name(run_id):
-    """회차 폴더 이름 (mission_manager run_dir_name 과 같은 규칙). 회차가 없으면 no_run."""
+    """회차 폴더 이름 (mission_master run_dir_name 과 같은 규칙). 회차가 없으면 no_run."""
     return re.sub(r'[^A-Za-z0-9._-]', '_', run_id or '').lstrip('.') or 'no_run'
 
 
 def say_log_command(run_id):
     """해석 기록을 회차 폴더 <뿌리>/<run_id>/say_log.jsonl 에 덧붙이는 셸 명령 (stdin 으로 한 줄).
     뿌리는 $LV3_RUN_DIR (sim/say.sh 가 미션·VLM 과 같은 $ROS_WORK 로 줌), 없으면 ROS 쪽의 ~/lv3_runs.
-    ROS 쪽(native = 이 PC, docker = 컨테이너)에서 쓰므로 mission_manager·vlm_verifier 와 같은 파일 시스템이다."""
+    ROS 쪽(native = 이 PC, docker = 컨테이너)에서 쓰므로 mission_master·vlm_verifier 와 같은 파일 시스템이다."""
     root = os.environ.get('LV3_RUN_DIR')
     d = (shlex.quote(root) if root else '"$HOME/lv3_runs"') + '/' + shlex.quote(run_dir_name(run_id))
     return f'mkdir -p {d} && cat >> {d}/say_log.jsonl'
