@@ -14,7 +14,9 @@
 
   ros2 run recycle_perception_py bin_tags --ros-args -r /tf:=/tf_mission -p arena_polygon:="[...]"
 """
+import json
 import math
+import os
 import threading
 
 import cv2
@@ -66,6 +68,11 @@ class BinTagNode(Node):
         self.tracker = core.BinTracker(window=int(d('window', 12).value), jump_m=float(d('jump_m', 0.3).value),
                                        jump_count=int(d('jump_count', 3).value))
 
+        # 수거함은 사람이 옮기지 않는 한 그대로 → 관측을 파일에 남겨 노드를 다시 띄워도 이어 쓴다 (관측 시각 그대로,
+        # 미션이 bin_live_max_age_s 로 오래된 값을 거른다). '' 이면 저장 안 함
+        self.state_file = os.path.expanduser(d('state_file', '~/lv3_runs/bin_tags_state.json').value)
+        self.state_max_age = float(d('state_max_age_s', 3600.0).value)
+        self.load_state()
         self.lock = threading.Lock()
         self.img = None
         self.info = None
@@ -101,6 +108,35 @@ class BinTagNode(Node):
         self.get_logger().info(f'사진 {st["frames"]} · 태그 {st["tags"]} (버림 {st["rejected"]}, TF 없음 {st["no_tf"]}) | {bins}'
                                + ('' if self.info else ' | camera_info 못 받음'))
 
+    def load_state(self):
+        if not self.state_file or not os.path.isfile(self.state_file):
+            return
+        try:
+            with open(self.state_file) as f:
+                data = json.load(f)
+            now = self.get_clock().now().nanoseconds * 1e-9
+            n = self.tracker.load(data.get('obs'), now, self.state_max_age)
+            for c in self.tracker.classes():
+                e = self.tracker.estimate(c)
+                self.get_logger().info(f'수거함 기억 불러옴: {c} ({e["x"]:.3f}, {e["y"]:.3f}) {e["n"]}회, '
+                                       f'{now - e["last_t"]:.0f}s 전 관측 ({self.state_file})')
+            if n == 0:
+                self.get_logger().info(f'{self.state_file}: {self.state_max_age:.0f}s 안 관측 없음 — 새로 찾음')
+        except (OSError, ValueError, TypeError) as e:
+            self.get_logger().warning(f'수거함 기억 못 읽음 ({self.state_file}): {e}')
+
+    def save_state(self):
+        if not self.state_file:
+            return
+        try:
+            os.makedirs(os.path.dirname(self.state_file), exist_ok=True)
+            tmp = self.state_file + '.tmp'
+            with open(tmp, 'w') as f:
+                json.dump({'map_frame': self.map_frame, 'obs': self.tracker.to_dict()}, f)
+            os.replace(tmp, self.state_file)
+        except OSError as e:
+            self.get_logger().warning(f'수거함 기억 저장 실패: {e}', throttle_duration_sec=30.0)
+
     def on_img(self, m):
         with self.lock:
             self.img = m
@@ -111,6 +147,7 @@ class BinTagNode(Node):
     def on_reset(self, req, res):
         with self.lock:
             self.tracker = core.BinTracker(self.tracker.window, self.tracker.jump_m, self.tracker.jump_count)
+            self.save_state()
         res.success, res.message = True, '수거함 기억 지움'
         self.get_logger().info(res.message)
         self.publish_all()
@@ -178,6 +215,8 @@ class BinTagNode(Node):
                 self.get_logger().info(
                     f'수거함 {"옮겨짐" if moved else "찾음"}: {cls} tag{tag} 가운데 ({est["x"]:.3f}, {est["y"]:.3f}) '
                     f'입구 {math.degrees(est["facing"]):.0f}° ({b["facing_from"]}), 거리 {dist:.2f} m, {px:.0f} px')
+        with self.lock:
+            self.save_state()
         self.publish_all()
 
     def publish_all(self):

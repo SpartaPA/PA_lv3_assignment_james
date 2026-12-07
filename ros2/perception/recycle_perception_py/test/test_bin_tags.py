@@ -115,3 +115,13 @@ def test_tracker_window():
         tr.add('can', t, (-2.0, -0.2), 0.0, dist=1.0)
     assert tr.estimate('can')['n'] == 3
     assert tr.estimate('unknown') is None
+
+
+def test_tracker_save_load_drops_old():
+    tr = core.BinTracker(window=5)
+    tr.add('pet', 100.0, (-0.05, 0.33), math.pi, dist=2.0)
+    tr.add('can', 10.0, (-0.05, -0.2), math.pi, dist=2.0)
+    back = core.BinTracker(window=5)
+    assert back.load(tr.to_dict(), now=200.0, max_age=150.0) == 1     # can (190 s 전) 은 버림
+    assert back.classes() == ['pet']
+    assert back.estimate('pet')['last_t'] == 100.0                    # 관측 시각 그대로
