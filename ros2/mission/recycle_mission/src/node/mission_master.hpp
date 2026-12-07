@@ -21,6 +21,7 @@
 #include <chrono>
 #include <cmath>
 #include <deque>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -30,6 +31,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/string.hpp>
+#include <std_msgs/msg/u_int8.hpp>
 #include <std_srvs/srv/trigger.hpp>
 
 #include "recycle_interfaces/msg/control_status.hpp"
@@ -39,6 +41,7 @@
 #include "recycle_interfaces/srv/collect.hpp"
 #include "recycle_interfaces/srv/intervention.hpp"
 #include "recycle_mission_core/record/cycle_log.hpp"
+#include "recycle_mission_core/logic/beep_pacer.hpp"
 #include "recycle_mission_core/logic/mission_logic.hpp"
 #include "recycle_mission_core/params/mission_params.hpp"
 #include "recycle_mission_core/record/run_record.hpp"
@@ -209,6 +212,12 @@ private:
   int queue_retries_ = 0;
   rclcpp::Time queue_retry_at_{0, 0, RCL_STEADY_TIME};
   rclcpp::TimerBase::SharedPtr control_timer_, status_timer_;
+  // 수거함 등록 부저 (회차 시작 때 새로 생기거나 옮겨진 bin_pose 마다 1 = 올라감 ×2)
+  void announce_bins();
+  bool bin_beep_ = true;
+  std::map<std::string, std::vector<double>> announced_bins_;
+  BeepPacer beeps_;
+  rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr buzzer_pub_;
 };
 
 }  // namespace recycle_mission

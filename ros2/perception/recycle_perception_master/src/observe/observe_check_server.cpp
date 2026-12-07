@@ -256,10 +256,24 @@ void ObserveCheckServer::tick_in_bin()
   }
 }
 
+bool ObserveCheckServer::observing_target() const
+{
+  return active_ && step_ != "VLM_CHECK" && goal_->mode == Action::Goal::TARGET && settled();
+}
+
 void ObserveCheckServer::finish(bool ok, uint16_t code, const std::string & reason)
 {
   if (!active_) {
     return;
+  }
+  // 물체 지도: 집어 간 자리 · 가까이서 프레임은 충분히 왔는데 한 번도 안 보인 물체를 지운다
+  const auto & cls = goal_->target.class_name;
+  if (goal_->mode == Action::Goal::SPOT_EMPTY && ok) {
+    m_.object_map_remove(cls, target_p_, "집어 감 (원위치 비었음)");
+  } else if (goal_->mode == Action::Goal::TARGET && code == FailureCode::UNOBSERVED && reobs_.empty() &&
+    frames_ >= m_.params().reobserve_frames)
+  {
+    m_.object_map_remove(cls, target_p_, "가까이서 " + std::to_string(frames_) + " 프레임 동안 안 보임");
   }
   if (vlm_pending_) {
     vlm_client_->remove_pending_request(vlm_request_id_);

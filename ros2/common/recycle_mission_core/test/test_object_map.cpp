@@ -1,0 +1,132 @@
+#include <gtest/gtest.h>
+
+#include "recycle_mission_core/logic/beep_pacer.hpp"
+#include "recycle_mission_core/logic/object_map.hpp"
+
+using recycle_mission::ObjectMap;
+using recycle_mission::ObjectMapParams;
+using recycle_mission::Observation;
+using recycle_mission::Vec2;
+
+namespace
+{
+Observation obs(const std::string & cls, double x, double y, double score = 0.8)
+{
+  Observation o;
+  o.cls = cls;
+  o.x = x;
+  o.y = y;
+  o.score = score;
+  return o;
+}
+const Vec2 kCam{0.0, 0.0};
+}  // namespace
+
+TEST(ObjectMap, ConfirmsAfterEnoughConsistentFrames)
+{
+  ObjectMap m;  // confirm 3 frames, std <= 0.04
+  EXPECT_TRUE(m.add_frame({obs("can", 0.50, 0.10)}, kCam, 0.0).empty());
+  EXPECT_TRUE(m.add_frame({obs("can", 0.51, 0.10)}, kCam, 0.1).empty());
+  const auto newly = m.add_frame({obs("can", 0.50, 0.11)}, kCam, 0.2);
+  ASSERT_EQ(newly.size(), 1u);
+  ASSERT_EQ(m.items().size(), 1u);
+  EXPECT_TRUE(m.items()[0].confirmed);
+  EXPECT_NEAR(m.items()[0].position().x, 0.503, 0.005);
+  // 확정은 한 번만 알린다
+  EXPECT_TRUE(m.add_frame({obs("can", 0.50, 0.10)}, kCam, 0.3).empty());
+}
+
+TEST(ObjectMap, ScatteredDetectionsDoNotConfirm)
+{
+  ObjectMapParams p;
+  p.gate_m = 0.2;
+  ObjectMap m(p);
+  m.add_frame({obs("pet", 0.50, 0.00)}, kCam, 0.0);
+  m.add_frame({obs("pet", 0.60, 0.10)}, kCam, 0.1);
+  EXPECT_TRUE(m.add_frame({obs("pet", 0.45, -0.10)}, kCam, 0.2).empty());  // 퍼짐 > 0.04
+  EXPECT_FALSE(m.items()[0].confirmed);
+}
+
+TEST(ObjectMap, TwoCloseObjectsInOneFrameStaySeparate)
+{
+  ObjectMap m;
+  for (int k = 0; k < 3; ++k) {
+    m.add_frame({obs("carton", 0.50, 0.00), obs("carton", 0.50, 0.09)}, kCam, 0.1 * k);
+  }
+  ASSERT_EQ(m.items().size(), 2u);  // 예전 merger 는 반경 0.10 안이라 하나로 합쳤다
+  EXPECT_EQ(m.confirmed().size(), 2u);
+}
+
+TEST(ObjectMap, ClassesNeverMerge)
+{
+  ObjectMap m;
+  m.add_frame({obs("can", 0.5, 0.0), obs("pet", 0.5, 0.0)}, kCam, 0.0);
+  EXPECT_EQ(m.items().size(), 2u);
+}
+
+TEST(ObjectMap, FarObservationsAreIgnoredAndNearOnesWeighMore)
+{
+  ObjectMap m;  // max_range 2.5, full weight <= 0.6
+  m.add_frame({obs("can", 3.0, 0.0)}, kCam, 0.0);
+  EXPECT_TRUE(m.items().empty());
+  m.add_frame({obs("can", 1.20, 0.0)}, kCam, 0.0);   // 무게 0.25
+  m.add_frame({obs("can", 1.24, 0.0)}, Vec2{0.8, 0.0}, 0.1);  // 카메라 가까이 (0.44 m) → 무게 1
+  EXPECT_NEAR(m.items()[0].position().x, (0.25 * 1.20 + 1.0 * 1.24) / 1.25, 1e-9);
+}
+
+TEST(ObjectMap, SeedConfirmsWhenSeenEnoughAndMergesWithLive)
+{
+  ObjectMap m;
+  EXPECT_FALSE(m.seed("pet", {1.0, 1.0}, 1, 0.0).has_value());   // 한 장만 → 임시
+  const auto id = m.seed("can", {2.0, 0.0}, 3, 0.0);
+  ASSERT_TRUE(id.has_value());
+  m.add_frame({obs("can", 2.02, 0.0)}, Vec2{1.6, 0.0}, 1.0);     // 같은 물체 → 같은 항목
+  EXPECT_EQ(m.items().size(), 2u);
+}
+
+TEST(ObjectMap, RemoveNearAndPrune)
+{
+  ObjectMap m;
+  for (int k = 0; k < 3; ++k) {
+    m.add_frame({obs("can", 0.5, 0.0), obs("can", 0.5, 0.5)}, kCam, 0.1 * k);
+  }
+  m.add_frame({obs("pet", 0.3, 0.3)}, kCam, 0.0);  // 임시
+  EXPECT_EQ(m.remove_near("can", {0.52, 0.0}), 1u);
+  EXPECT_EQ(m.remove_near("pet", {0.5, 0.5}), 0u);  // 종류가 다르면 안 지움
+  m.prune(100.0);
+  ASSERT_EQ(m.items().size(), 1u);                   // 임시 pet 은 오래돼 버림, 확정 can 은 남음
+  EXPECT_EQ(m.items()[0].cls, "can");
+}
+
+TEST(ObjectMap, ConfirmedClustersFeedOldSelector)
+{
+  ObjectMap m;
+  for (int k = 0; k < 3; ++k) {
+    m.add_frame({obs("can", 0.5, 0.2, 0.9)}, kCam, 0.1 * k);
+  }
+  const auto cs = m.confirmed_clusters([](const Vec2 & p) {return Vec2{p.x + 1.0, p.y};});  // map→odom 예
+  ASSERT_EQ(cs.size(), 1u);
+  EXPECT_NEAR(cs[0].mean().x, 1.5, 1e-9);
+  EXPECT_EQ(cs[0].n, 3u);
+  EXPECT_NEAR(cs[0].max_score, 0.9, 1e-9);
+}
+
+TEST(BeepPacer, GroupsAreSpacedSoCountsCanBeHeard)
+{
+  recycle_mission::BeepPacer b;
+  EXPECT_TRUE(b.push(0, 3));  // 페트
+  EXPECT_TRUE(b.push(1, 2));  // 수거함
+  auto g = b.poll(10.0);
+  ASSERT_TRUE(g);
+  EXPECT_EQ(g->first, 0);
+  EXPECT_EQ(g->second, 3);
+  EXPECT_FALSE(b.poll(10.0 + 3 * recycle_mission::BeepPacer::kEachS));  // 아직 쉼
+  g = b.poll(10.0 + 3 * recycle_mission::BeepPacer::kEachS + recycle_mission::BeepPacer::kGroupGapS);
+  ASSERT_TRUE(g);
+  EXPECT_EQ(g->first, 1);
+  EXPECT_FALSE(b.poll(100.0));  // 비었음
+  for (std::size_t i = 0; i < recycle_mission::BeepPacer::kMaxGroups; ++i) {
+    EXPECT_TRUE(b.push(0, 1));
+  }
+  EXPECT_FALSE(b.push(0, 1));  // 가득
+}

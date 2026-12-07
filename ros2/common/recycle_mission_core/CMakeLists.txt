@@ -20,7 +20,7 @@ find_package(recycle_manipulation REQUIRED)  # ArmPlanner: VLA 접근 pre-grasp 
 #   select/ VLM 대상 선택 (target_select 순수 규칙 + target_select_step = SelectTarget 서비스·반사 필터·보류)
 #   record/ 회차·사이클 기록 (run_record, cycle_log)
 add_library(recycle_mission_core SHARED
-  src/logic/mission_logic.cpp src/logic/grasp_check.cpp src/logic/vla_approach_logic.cpp
+  src/logic/mission_logic.cpp src/logic/object_map.cpp src/logic/grasp_check.cpp src/logic/vla_approach_logic.cpp
   src/params/mission_params.cpp
   src/select/target_select.cpp src/select/target_select_step.cpp
   src/record/run_record.cpp src/record/cycle_log.cpp)
@@ -45,6 +45,8 @@ if(BUILD_TESTING)
   # control feedback.step ↔ Action 이름 대조 (control_master 소스 src/**/*.cpp 의 feedback("…") 를 하위 폴더까지 읽는다)
   target_compile_definitions(test_mission_logic PRIVATE
     CONTROL_SRC_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../control/recycle_control_master/src")
+  ament_add_gtest(test_object_map test/test_object_map.cpp)
+  target_link_libraries(test_object_map recycle_mission_core)
   ament_add_gtest(test_run_record test/test_run_record.cpp)
   target_link_libraries(test_run_record recycle_mission_core)
   # VLM 대상 선택: 반사 필터·판정 수 세기·보류 규칙 (ROS 없음)
