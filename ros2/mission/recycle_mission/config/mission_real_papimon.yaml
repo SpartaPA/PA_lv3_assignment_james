@@ -35,6 +35,9 @@ control_master:
     scan_yaw_offset_rad: 0.0
     # 둘러보기·되돌리기 때 그리퍼 활짝 (papimon 은 열수록 값이 커짐, 한계 0.020). 닫힌 손가락이 카메라 아래를 가렸음
     arm_look_gripper: 0.012   # 0.019 (한계 0.020 바로 앞) 로 열어 두면 몇 초 뒤 OpenCR 쓰기 실패로 하드웨어가 꺼짐 (12-07 17:40·17:58)
+    # 물체로 갈 때 팔 자세 (12-07 20:20 실측): joint1 정면, 손목을 숙여 앞 바닥 약 0.4~1.5 m 를 본다 (둘러보기 자세에서 joint4 1.04→1.40).
+    # 가는 동안 탐지(act_pick_server detect.moving)로 물체 위치를 고친다. 라이다보다 낮은 캔·종이팩을 이동 중에 계속 본다
+    drive_look_q: [0.0, -0.35, -0.85, 1.40]
 
 perception_master:
   ros__parameters:
