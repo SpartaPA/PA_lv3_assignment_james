@@ -251,7 +251,7 @@ local_costmap:
       resolution: 0.05
       # 팔을 접은 Waffle (waffle_mpx nav2.yaml과 같은 값)
       footprint: "[[-0.205,-0.16],[0.125,-0.16],[0.125,0.16],[-0.205,0.16]]"
-      plugins: ["voxel_layer", "inflation_layer"]
+      plugins: ["voxel_layer", "scan_items_layer", "inflation_layer"]
       filters: ["keepout_filter"]
       keepout_filter:
         plugin: "nav2_costmap_2d::KeepoutFilter"
@@ -259,6 +259,20 @@ local_costmap:
         filter_info_topic: "keepout_costmap_filter_info"
         override_lethal_cost: true
         lethal_override_cost: 200
+      scan_items_layer:            # 전체 스캔에서 찾은 바닥 물품 (라이다에 안 보임). scan_items 노드가 /scan_items_cloud (map) 로 냄.
+        plugin: "nav2_costmap_2d::ObstacleLayer"   # 라이다 층과 따로 둬 라이다가 지나가며 지우지 않게 (clearing 없음)
+        enabled: true
+        footprint_clearing_enabled: false
+        observation_sources: items
+        items:
+          topic: /scan_items_cloud
+          data_type: "PointCloud2"
+          marking: true
+          clearing: false
+          min_obstacle_height: 0.0
+          max_obstacle_height: 2.0
+          obstacle_max_range: 20.0  # 거리는 점구름 좌표계(map) 원점에서 잼
+          obstacle_min_range: 0.0
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 3.0
@@ -308,7 +322,7 @@ global_costmap:
       footprint: "[[-0.205,-0.16],[0.125,-0.16],[0.125,0.16],[-0.205,0.16]]"
       resolution: 0.05
       track_unknown_space: true
-      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      plugins: ["static_layer", "obstacle_layer", "scan_items_layer", "inflation_layer"]
       filters: ["keepout_filter", "speed_filter"]
       keepout_filter:
         plugin: "nav2_costmap_2d::KeepoutFilter"
@@ -344,6 +358,20 @@ global_costmap:
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: true
+      scan_items_layer:            # 전체 스캔에서 찾은 바닥 물품 (라이다에 안 보임). scan_items 노드가 /scan_items_cloud (map) 로 냄.
+        plugin: "nav2_costmap_2d::ObstacleLayer"   # 라이다 층과 따로 둬 라이다가 지나가며 지우지 않게 (clearing 없음)
+        enabled: true
+        footprint_clearing_enabled: false
+        observation_sources: items
+        items:
+          topic: /scan_items_cloud
+          data_type: "PointCloud2"
+          marking: true
+          clearing: false
+          min_obstacle_height: 0.0
+          max_obstacle_height: 2.0
+          obstacle_max_range: 20.0  # 거리는 점구름 좌표계(map) 원점에서 잼
+          obstacle_min_range: 0.0
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 3.0

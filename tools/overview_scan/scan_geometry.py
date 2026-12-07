@@ -397,6 +397,25 @@ def vantage_candidates(polygon, wall, row=None, dists=(1.0, 0.8, 1.2, 0.7, 1.4),
     return sorted(out, key=far_end)
 
 
+def center_candidates(polygon, face_xy, offsets=(0.0, 0.25, 0.5)):
+    """
+    경기장 가운데 근처 로봇 자세 후보 [(x, y, yaw)] (가운데부터). yaw 는 face_xy (수거함 쪽) 를 본다.
+
+    가운데에서 가장 멀리 있는 수거함까지도 1 m 남짓이라 48 mm 태그가 읽힌다 (시작 자리 2 m 에서는 잘 안 읽혔다, 12-04).
+    가운데가 물품·벽에 막히면 offset 만큼 8 방향으로 옮긴 자리.
+    """
+    pts = np.asarray(polygon, dtype=float).reshape(-1, 2)
+    cx, cy = pts.mean(axis=0)
+    out = []
+    for r in offsets:
+        dirs = [0.0] if r == 0.0 else [k * math.pi / 4 for k in range(8)]
+        for a in dirs:
+            x, y = cx + r * math.cos(a), cy + r * math.sin(a)
+            yaw = math.atan2(face_xy[1] - y, face_xy[0] - x)
+            out.append((round(float(x), 3), round(float(y), 3), round(yaw, 3)))
+    return out
+
+
 def far_from(xy, points, radius):
     """xy 가 points 의 모든 점에서 radius 넘게 떨어져 있으면 True."""
     return all(math.dist(xy, p) > radius for p in points)

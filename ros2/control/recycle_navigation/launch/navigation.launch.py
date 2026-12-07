@@ -154,6 +154,10 @@ def start(context):
                                          'x': pose[0], 'y': pose[1], 'yaw': pose[2],
                                          'prefer_launch_pose': pose_given}]))
 
+    # 전체 스캔에서 찾은 바닥 물품 → costmap scan_items_layer (/scan_items_cloud, scan_items.py). 라이다에 안 보이는 물품
+    if not sim:
+        actions.append(Node(package='recycle_navigation', executable='scan_items', output='screen'))
+
     # RViz용 로봇 크기·padding 표시 (/robot_footprint, footprint_marker.py)
     actions.append(Node(package='recycle_navigation', executable='footprint_marker',
                         output='screen',

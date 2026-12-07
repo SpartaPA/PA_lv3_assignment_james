@@ -11,8 +11,9 @@ sim/say.py 의 'scan' 이 아래 순서대로 부른다. 결과는 --dir 폴더 
   capture   로봇 도메인 · 팔 들기 → 각도마다 컬러·깊이·camera_info·TF 저장 → 팔 원래 자세로
   analyze   ROS 없음    · 태그·VLM·깊이 → summary.json, contact.jpg (사진 모음), map.png (지도).
                           --dir 과 그 아래 view2/ 처럼 capture.json 이 있는 모든 촬영 자리를 함께 분석
-  vantage   Nav2 도메인 · 못 찾은 수거함이 있으면 수거함 줄 앞 두 번째 자리로 이동 (바퀴 움직임)
-                          → view2/pose.json·vantage.json (찍을 joint1 각도). 다 찾았으면 종료 코드 10
+  vantage   Nav2 도메인 · 못 찾은 수거함이 있으면 경기장 가운데 두 번째 자리로 이동 (바퀴 움직임, 스캔에서 찾은
+                          바닥 물품은 Nav2 costmap 에 장애물로 올라가 있음 — scan_items_layer)
+                          → view2/pose.json·vantage.json (그 자리에서 경기장 전체를 덮는 joint1 각도). 다 찾았으면 종료 코드 10
   paths     Nav2 도메인 · ComputePathToPose 로 수거 순서 경로 → paths.json, map.png 다시 그림
   rest      로봇 도메인 · 팔을 접힌 시작 자세로 (capture 가 중간에 멈췄을 때)
 
@@ -811,7 +812,8 @@ def cmd_paths(args):
 
 VIEW2 = 'view2'          # 두 번째 관측 자리 결과 하위 폴더
 ITEM_CLEARANCE = 0.35    # 로봇 가운데 ↔ 바닥 물품 [m]. 차체 외곽 반지름 0.26 (Nav2 footprint) + 여유
-PATH_CLEARANCE = 0.25    # 경로 ↔ 바닥 물품 [m]. 차체 반폭 0.16 + 여유 (Nav2 지도에는 낮은 물품이 없음)
+PATH_CLEARANCE = 0.35    # 경로 ↔ 바닥 물품 가운데 [m]. 차체 반폭 0.16 + 물품 반 크기 약 0.12 + 여유
+                         # (12-07: 0.25 는 종이팩 가장자리에 닿음. 물품은 Nav2 costmap 에도 올라가 있음)
 WALL_CLEARANCE = 0.32    # 로봇 가운데 ↔ 지도 벽 [m]. 차체 외곽 반지름 0.26 + 여유. 12-05: 벽 기둥 끝에서 0.23 m 인
                          # 후보로 가다 차체가 기둥에 걸려 Nav2 가 경로 무효·충돌 감시 감속·진행 없음으로 실패
 SKIP = 10                # vantage 종료 코드: 수거함을 다 찾아 두 번째 자리가 필요 없음
@@ -821,8 +823,9 @@ def pick_vantages(summary, polygon):
     """
     두 번째 관측 자리 후보 [(x, y, yaw)] 와 수거함 줄 (벽 위 구간 양 끝).
 
-    찾은 태그(없으면 발제 배치 수거함) 에 가장 가까운 벽을 수거함 벽으로 보고, 그 줄 정면 후보 중
-    바닥 물품에서 ITEM_CLEARANCE 넘게 떨어진 것만 남긴다 (경로·장애물은 Nav2 가 따로 확인).
+    찾은 태그(없으면 발제 배치 수거함) 에 가장 가까운 벽을 수거함 벽으로 보고, 후보는 경기장 가운데 근처에서
+    수거함 줄 가운데를 바라보는 자세. 바닥 물품에서 ITEM_CLEARANCE 넘게, 벽에서 WALL_CLEARANCE 넘게 떨어진 것만.
+    (12-07: 수거함 줄 앞 후보로 가다 길목의 종이팩을 밀었다 → 가운데로, 물품은 Nav2 costmap 에도 올림)
     """
     tags = [b['tag_xy'] for b in summary['bin_sightings']]
     expected = list(summary.get('expected_bins', {}).values())
@@ -834,7 +837,9 @@ def pick_vantages(summary, polygon):
     row = geo.bin_row(polygon, wall, tags + expected)
     items = [it['xy'] for it in summary['items']]
     clear = wall_distance()
-    cands = [v for v in geo.vantage_candidates(polygon, wall, row, dists=(0.9, 1.0, 1.2, 1.4))
+    a, b = row if row is not None else geo.walls(polygon)[wall][:2]
+    face = (np.asarray(a) + np.asarray(b)) / 2
+    cands = [v for v in geo.center_candidates(polygon, face)
              if geo.far_from(v[:2], items, ITEM_CLEARANCE) and clear(v[:2]) > WALL_CLEARANCE]
     return cands, row
 
@@ -889,7 +894,7 @@ def navigate(node, goal, timeout=120.0):
 
 
 def cmd_vantage(args):
-    """시작 자리에서 못 찾은 수거함이 있으면 수거함 줄 앞 두 번째 자리로 가서 그 자리의 pose.json·찍을 각도를 남긴다."""
+    """시작 자리에서 못 찾은 수거함이 있으면 경기장 가운데 두 번째 자리로 가서 그 자리의 pose.json·찍을 각도를 남긴다."""
     import tf2_ros
     summary = load_json(os.path.join(args.dir, 'summary.json'))
     if not summary['missing_bins']:
@@ -934,12 +939,13 @@ def cmd_vantage(args):
     pose = {'x': round(float(T[0, 3]), 4), 'y': round(float(T[1, 3]), 4),
             'yaw': round(math.atan2(T[1, 0], T[0, 0]), 4), 'time': time.strftime('%Y-%m-%d %H:%M:%S')}
     gap = math.dist((pose['x'], pose['y']), goal[:2])
-    angles = geo.cover_angles((pose['x'], pose['y'], pose['yaw']), row[0], row[1], hfov)
+    # 가운데에서 경기장 전체를 다시 찍는다 (수거함 + 시작 자리에서 가려졌던 물품)
+    angles = geo.sweep_angles((pose['x'], pose['y'], pose['yaw']), polygon.reshape(-1).tolist(), hfov)
     out = os.path.join(args.dir, VIEW2)
     os.makedirs(out, exist_ok=True)
     save_json(os.path.join(out, 'pose.json'), pose)
     save_json(os.path.join(out, 'vantage.json'), {'goal': goal, 'pose': pose, 'gap': round(gap, 3), 'path': path,
-                                                  'row': [r.round(3).tolist() for r in row], 'angles': angles})
+                                                  'row': [np.round(r, 3).tolist() for r in row] if row is not None else None, 'angles': angles})
     where = ', '.join(f'{math.degrees(a):.0f}°' for a in angles)
     print(f"도착 위치 ({pose['x']:.2f}, {pose['y']:.2f}, {math.degrees(pose['yaw']):.0f}°), 목표와 {gap * 100:.0f} cm. "
           f'joint1 {where} 에서 찍음')
