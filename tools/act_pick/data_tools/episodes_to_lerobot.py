@@ -92,6 +92,23 @@ def convert(args):
         # 2026-12-03: gripper reading has a per-boot offset and flops with torque off -> not a usable input
         episodes = [(task, paths, np.concatenate([states[:, :4], np.zeros((len(states), 1), np.float32)], axis=1),
                      actions, env) for task, paths, states, actions, env in episodes]
+    if args.hold_frames > 0:
+        k = args.hold_frames
+        episodes = [(task, list(paths) + [paths[-1]] * k,
+                     np.concatenate([states, np.repeat(states[-1:], k, 0)]),
+                     np.concatenate([actions, np.repeat(states[-1:], k, 0)]),
+                     np.concatenate([env, np.repeat(env[-1:], k, 0)]))
+                    for task, paths, states, actions, env in episodes]
+    if args.copies > 1:
+        episodes = [ep for ep in episodes for _ in range(args.copies)]
+    if args.state_noise > 0:
+        rng = np.random.default_rng(args.seed)
+        noisy = []
+        for task, paths, states, actions, env in episodes:
+            states = states.copy()
+            states[:, :4] += rng.normal(0, args.state_noise, (len(states), 4)).astype(np.float32)
+            noisy.append((task, paths, states, actions, env))
+        episodes = noisy
     if args.arm_only:
         # 2026-12-03: 그리퍼는 학습하지 않음(실행 때 규칙으로 열기/닫기). state에는 입력으로 남김.
         episodes = [(task, paths, states, actions[:, :4], env) for task, paths, states, actions, env in episodes]
@@ -126,6 +143,14 @@ def main():
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--repo-id", required=True)
     parser.add_argument("--fps", default=10, type=int)
+    parser.add_argument("--state-noise", type=float, default=0.0,
+                        help="rad: Gaussian noise on the joint1-4 state input (2026-12-05: scripted demos leak the goal "
+                             "through the state, the policy ignored the camera)")
+    parser.add_argument("--hold-frames", type=int, default=0,
+                        help="append this many frames holding the last pose (last image, action = last state): "
+                             "2026-12-05 scripted demos end on arrival, so the policy never learned to stop")
+    parser.add_argument("--copies", type=int, default=1, help="write each episode this many times (fresh noise each)")
+    parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--image-size", default=(240, 320), type=image_size)
     parser.add_argument("--zero-gripper-state", action="store_true",
                         help="set observation.state[4] (gripper) to 0 (gripper reading not reliable)")
