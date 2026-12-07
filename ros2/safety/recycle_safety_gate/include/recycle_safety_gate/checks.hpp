@@ -102,8 +102,10 @@ public:
 
   // 연속 스트림(VLA 처럼 5 Hz 로 작은 한 걸음씩) 판정: 점이 1개이고, 채널의 관절을 모두 담았고, 현재값 대비 이동량이
   // max_step 이하인가. NaN·모르는 관절·현재값 없음이면 false (그러면 일반 검사로 가서 거부된다).
+  // max_points > 1: 여러 점 궤적도 스트림 걸음으로 본다 (첫 점은 현재값, 이후 점은 앞 점 대비 max_step 이내)
   bool is_small_step(
-    const Trajectory & traj, const recycle_kinematics::JointValues & current, double max_step) const;
+    const Trajectory & traj, const recycle_kinematics::JointValues & current, double max_step,
+    size_t max_points = 1) const;
 
   const std::vector<std::string> & joints() const { return joints_; }
   // 모델 한계에서 margin 을 뺀 값

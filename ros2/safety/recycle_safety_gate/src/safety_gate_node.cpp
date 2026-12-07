@@ -159,6 +159,9 @@ public:
     stream_min_first_ = declare_parameter("stream.min_first_point_time", 0.2);
     stream_timeout_ = declare_parameter("stream.timeout", 0.5);
     stream_min_period_ = declare_parameter("stream.min_period", 0.1);
+    // 스트림 걸음 하나가 담을 수 있는 점 수. 1 보다 크면 VLA chunk 를 궤적으로 보내 점 사이에서 멈추지 않는다
+    // (각 점은 앞 점 대비 stream_max_step 이내, 궤적 전체는 일반 검사를 그대로 거침)
+    stream_max_points_ = static_cast<size_t>(std::max<int64_t>(1, declare_parameter("stream.max_points", 1)));
     arm_.stream_max_step = declare_parameter("arm.stream_max_step", 0.1);
     gripper_.stream_max_step = declare_parameter("gripper.stream_max_step", 0.006);
 
@@ -236,8 +239,8 @@ public:
     }
     if (stream_enabled_) {
       RCLCPP_WARN(get_logger(), "연속 스트림 모드 켜짐: 점 1개 · 이동량 팔 ≤ %.3f rad, 그리퍼 ≤ %.3f m 이면 "
-        "첫 점 ≥ %.2f s 허용, 걸음 간격 ≥ %.2f s, 끊김 %.2f s 면 정지", arm_.stream_max_step,
-        gripper_.stream_max_step, stream_min_first_, stream_min_period_, stream_timeout_);
+        "첫 점 ≥ %.2f s 허용, 걸음 간격 ≥ %.2f s, 끊김 %.2f s 면 정지, 점 ≤ %zu 개", arm_.stream_max_step,
+        gripper_.stream_max_step, stream_min_first_, stream_min_period_, stream_timeout_, stream_max_points_);
     }
     // (생성자 맨 끝: 위의 stream.enabled 되돌리기는 이 콜백보다 먼저여야 한다.
     //  declare_parameter 도 이 콜백을 거치므로, 이 뒤에서 파라미터를 새로 선언하면 거부된다 → 선언은 모두 위에서)
@@ -452,7 +455,7 @@ private:
       input_topic, 10, [this, &ch](trajectory_msgs::msg::JointTrajectory::ConstSharedPtr msg) {
         std::lock_guard<std::mutex> lock(mutex_);
         const bool stream = stream_enabled_ && ch.checker &&
-        ch.checker->is_small_step(to_plain(*msg), joints_now_, ch.stream_max_step);
+        ch.checker->is_small_step(to_plain(*msg), joints_now_, ch.stream_max_step, stream_max_points_);
         RequestTag tag = make_tag(*msg, stream ? "stream" : "topic");
         std::string why = validate(ch, *msg, stream, &tag.note);
         if (why.empty() && stream) {
@@ -675,6 +678,7 @@ private:
   bool heartbeat_was_ok_ = true;  // 직전 base_tick 의 heartbeat 상태 (끊김 전이 감지용)
   bool stream_enabled_ = false;
   double stream_min_first_ = 0.2, stream_timeout_ = 0.5, stream_min_period_ = 0.1;
+  size_t stream_max_points_ = 1;
   std::vector<std::string> keepout_links_;
   uint64_t next_seq_ = 0;  // 궤적 요청 순번 (make_tag)
   std::map<rclcpp_action::GoalUUID, RequestTag> pending_tags_;  // 액션 goal 수락 → 실행 사이
