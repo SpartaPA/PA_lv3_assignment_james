@@ -5,9 +5,13 @@
 # 집기는 사람 대신 ACT (tools/act_pick/act_handover.py 가 arm_task_server 의 "쥐여 주기" 기다림에 /act_pick 으로 답함)
 mission_master:
   ros__parameters:
-    # 각도마다 머무는 시간: 탐지가 종류 3 개를 번갈아 봐서 (종류마다 약 3.6 s 에 한 번) 7 s 면 같은 종류가 1~2 번만 잡혀
-    # 물체 지도 확정을 못 함 (12-07 13:17 papimon: 후보 4 묶음, 확정 0 → no_target)
-    search_dwell_s: 14.0
+    # 각도마다 머무는 시간. 탐지(act_pick_server detect.classes)를 수거 대상 종류만 돌리면 같은 종류가 약 1.2 s 마다 잡혀
+    # 6 s 면 확정(2 프레임)에 충분. 세 종류를 번갈아 보면 종류마다 약 3.6 s 에 한 번이라 14 s 가 필요했다 (12-07 13:17)
+    search_dwell_s: 6.0
+    # 근처 다시 보기: 기억 위치를 바라보는 거리로 와서 정면만 한 번 (±25° 세 각도 → 약 45 s 줄임).
+    # 집기 직전 CONFIRM_TARGET 이 다시 재관측하므로 옆 각도까지 볼 필요 없음 (12-07 15:50)
+    local_search:
+      look_deg: 0.0
 
 control_master:
   ros__parameters:
@@ -18,6 +22,8 @@ control_master:
 
 perception_master:
   ros__parameters:
+    # 집기 전 재관측: 대상 종류만 탐지하면 3 프레임이 약 4 s 안에 모인다. 안 보일 때 20 s 를 다 기다리지 않게 10 s
+    reobserve_timeout_s: 10.0
     # 물체 지도 확정 퍼짐: Lens-0 상자 아래 + 바닥 평면 투영이라 깊이보다 흔들림이 크다 (실물 미측정, 첫 시험값)
     object_map:
       confirm_std_m: 0.05
