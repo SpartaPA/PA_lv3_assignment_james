@@ -64,6 +64,35 @@ def check_params_file(path):
             f"(어느 키가 어느 구역인지는 recycle_mission/config/mission.yaml 참고)")
 
 
+def bin_tags_node(params_file, sim_time, remaps):
+    """mission_master.bin_source 가 live 면 수거함 AprilTag 관측 노드 (recycle_perception_py bin_tags) 를 같이 띄운다.
+
+    수거함 위치는 이 노드가 낸 /recycle/bins 로만 정해지므로 미션과 늘 같이 떠야 한다 (따로 켜는 것을 잊으면
+    수거함이 하나도 없음). 경기장 다각형 (벽 쪽 태그의 입구 방향) 은 perception_master vlm_select.arena.polygon 을 쓴다.
+    params_file 의 bin_tags: 구역이 있으면 그 값이 우선이다.
+    """
+    import yaml
+    try:
+        with open(params_file) as f:
+            data = yaml.safe_load(f) or {}
+    except OSError:
+        return []
+
+    def section(name):
+        sec = data.get(name) or {}
+        return sec.get("ros__parameters") or {}
+
+    if section("mission_master").get("bin_source", "yaml") != "live":
+        return []
+    arena = ((section("perception_master").get("vlm_select") or {}).get("arena") or {}).get("polygon") or []
+    params = [{"arena_polygon": [float(v) for v in arena] or [0.0]}, sim_time]
+    if "bin_tags" in data:
+        params.insert(1, params_file)
+    print(f"[mission.launch] bin_source live → bin_tags (수거함 AprilTag 관측) 같이 띄움, 경기장 다각형 {len(arena) // 2} 점")
+    return [Node(package="recycle_perception_py", executable="bin_tags", name="bin_tags", output="screen",
+                 parameters=params, remappings=remaps)]
+
+
 def _setup(context):
     real = LaunchConfiguration("use_sim_time").perform(context).lower() != "true"
     masters = LaunchConfiguration("masters").perform(context)
@@ -84,8 +113,9 @@ def _setup(context):
         # (12-07 papimon: 물체 지도 "map→odom 없음" 으로 전부 버림, 후보 0). 프로세스 방식은 전역 remap 이라 걸린다
         print(f"[mission.launch] tf_topic:={tf_topic} → masters:=process 로 띄움 (컨테이너는 TF remap 이 안 걸림)")
         masters = "process"
+    extra = bin_tags_node(params_file, sim_time, remaps)
     if masters == "process":
-        return [
+        return extra + [
             Node(package="recycle_control_master", executable="control_master", name="control_master",
                  output="screen", parameters=control_params, remappings=remaps),
             Node(package="recycle_perception_master", executable="perception_master", name="perception_master",
@@ -95,7 +125,7 @@ def _setup(context):
         ]
     # 컴포넌트는 --params-file 을 받지 못한다 → 회차 기록 설정 지문(파일 sha256·git commit) 용 경로를 따로 넘김
     mission_params = mission_params + [{"params_files": [params_file]}]
-    return [ComposableNodeContainer(
+    return extra + [ComposableNodeContainer(
         name="mission_masters", namespace="", package="rclcpp_components", executable="component_container",
         output="screen",
         composable_node_descriptions=[
