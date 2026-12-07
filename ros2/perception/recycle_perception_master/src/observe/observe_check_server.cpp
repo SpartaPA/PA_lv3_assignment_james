@@ -268,8 +268,11 @@ void ObserveCheckServer::finish(bool ok, uint16_t code, const std::string & reas
   }
   // 물체 지도: 집어 간 자리 · 가까이서 프레임은 충분히 왔는데 한 번도 안 보인 물체를 지운다
   const auto & cls = goal_->target.class_name;
+  if (goal_->mode == Action::Goal::TARGET && ok) {
+    m_.note_target(target_p_);
+  }
   if (goal_->mode == Action::Goal::SPOT_EMPTY && ok) {
-    m_.object_map_remove(cls, target_p_, "집어 감 (원위치 비었음)");
+    m_.object_map_remove("", target_p_, "집어 감 (원위치 비었음, 모든 종류)");
   } else if (goal_->mode == Action::Goal::TARGET && code == FailureCode::UNOBSERVED && reobs_.empty() &&
     frames_ >= m_.params().reobserve_frames)
   {
