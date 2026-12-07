@@ -39,9 +39,14 @@ ACT_PICK_CFG="${ACT_PICK_CFG:-tools/act_pick/cfg/act_pick_pa05.yaml}"
 MISSION_OVERLAYS="${MISSION_OVERLAYS:-}"                      # 비우면 make_params 기본 (mission_real_manual.yaml)
 if [ "${REAL_RMW:-fastdds}" = cyclonedds ]; then
   RMW_ENV="RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"
+  # 고정 피어 탐색 한도 (sim/cyclonedds/static_peers.xml): 탭이 10 개를 넘으면 늦게 뜬 노드가 로봇 데이터를 못 받았다 (12-07).
+  # 로봇 도메인 탭 (ENV_RW) 에만. Nav2·RViz (노트북 안 LOCALHOST) 에 주면 Nav2 노드가 컨테이너에 안 실렸다 (12-07 19:33)
+  # 주의 (12-07 20:55): 이 설정 + Pi 같은 값으로도 PC 참가자 번호 10 이상 노드는 여전히 Pi 데이터를 못 받음 — 원인 확인 중
+  PEERS_CFG="CYCLONEDDS_URI=file://$REPO/sim/cyclonedds/static_peers.xml"
   PI_DDS="RMW_IMPLEMENTATION=rmw_cyclonedds_cpp CYCLONEDDS_URI=file://\$HOME/lv3_ws/config/cyclonedds.xml"
 else
   RMW_ENV=""
+  PEERS_CFG=""
   PI_DDS="FASTDDS_DEFAULT_PROFILES_FILE=\$HOME/.cache/lv3_fastdds_wide_peers.xml"
 fi
 CLASSES="${CLASSES:-carton, pet, can}"                     # 수거할 종류 (예: CLASSES=can sim/real_manual.sh collect)
@@ -55,7 +60,7 @@ else PI_IP="$(getent hosts "$REAL_HOST" | awk '{print $1; exit}' || true)"; fi
 ENV_R="source $ROS_SETUP && source $WS/install/setup.bash && export ROS_DOMAIN_ID=$REAL_DOMAIN_ID ROS_STATIC_PEERS=$PI_IP $RMW_ENV"
 # 로봇 도메인 노드가 많으면 Fast DDS 고정 주소 연결 한도(기본 4)에 걸려 늦게 뜬 노드가 Pi 의 /odom 을 못 받는다
 # → sim/fastdds/wide_peers.xml (한도 32). Nav2 탭은 따로 설정이 있어 ENV_R 그대로
-ENV_RW="$ENV_R FASTDDS_DEFAULT_PROFILES_FILE=$REPO/sim/fastdds/wide_peers.xml"
+ENV_RW="$ENV_R $PEERS_CFG FASTDDS_DEFAULT_PROFILES_FILE=$REPO/sim/fastdds/wide_peers.xml"
 
 case "${1:-up}" in
   collect)
