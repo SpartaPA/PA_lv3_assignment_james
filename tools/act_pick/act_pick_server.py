@@ -161,6 +161,14 @@ class ActPickServer(Node):
         self.arm_pub = self.create_publisher(JointTrajectory, "/arm_controller/joint_trajectory", 10)
         self.grip_pub = self.create_publisher(JointTrajectory, "/gripper_controller/joint_trajectory", 10)
         self.obj_pub = self.create_publisher(DetectedObjectArray, d("detect.topic", "/recycle/objects").value, 10)
+        # 탐지 하나하나 보기 (12-07): RViz 마커 (받음 초록·버림 빨강+이유·거리·폭) + 상자 그린 사진 (토픽 + 파일).
+        # 왜 못 봤는지 실물에서 바로 확인하려고. 파일은 노트북 act_runs/<서버>/detect/ 에만 (Pi 에 안 씀)
+        from visualization_msgs.msg import Marker, MarkerArray
+        self._Marker, self._MarkerArray = Marker, MarkerArray
+        self.det_marker_pub = self.create_publisher(MarkerArray, "/recycle/detect_markers", 5)
+        self.det_img_pub = self.create_publisher(CompressedImage, "/recycle/detect_image/compressed", 2)
+        self.det_save = d("detect.save_images", True).value
+        self.det_marker_life = d("detect.marker_life_s", 8.0).value
         # 집기 결과 부저 (2026-12-07): 실물 하드웨어 플러그인이 OpenCR 소리로 울림 (control_master 액션과 같은 값)
         from std_msgs.msg import UInt8
         self._UInt8 = UInt8
@@ -505,20 +513,25 @@ class ActPickServer(Node):
         out.header.frame_id = self.odom_frame
         out.header.stamp = self.get_clock().now().to_msg()
         kept, dropped = [], []
+        vis = []  # (상자, 받음?, 글, 위치 또는 None)
         for box in r.get("boxes") or []:
             if self.in_self_mask(box):
                 dropped.append((box, "self"))
+                vis.append((box, False, "self", None))
                 continue
             got = box_to_object(info.k, R, t, box, self.det_half_depth)
             if got is None:
                 dropped.append((box, "above_horizon"))
+                vis.append((box, False, "horizon", None))
                 continue
             c, w, h, _ = got
             rng = float(np.linalg.norm(c - robot))
             why = self.reject_reason(rng, w, h)
             if why:
-                dropped.append((box, why))
+                dropped.append((box, f"{why} r{rng:.2f} w{w:.3f} h{h:.3f}"))
+                vis.append((box, False, f"{why} {rng:.2f}m w{w * 100:.0f}cm", c))
                 continue
+            vis.append((box, True, f"{cls} {rng:.2f}m w{w * 100:.0f}cm", c))
             o = DetectedObject()
             o.class_name, o.source_label, o.score = cls, "lens0", float(self.det_score)
             o.position.x, o.position.y, o.position.z = float(c[0]), float(c[1]), 0.0
@@ -528,8 +541,66 @@ class ActPickServer(Node):
             kept.append([round(float(c[0]), 3), round(float(c[1]), 3), round(w, 3), round(rng, 2),
                          [int(v) for v in box]])
         self.obj_pub.publish(out)
+        try:
+            self.show_detection(cls, img, vis, out.header)
+        except Exception as e:  # 보기용 — 탐지 자체는 막지 않는다
+            self.get_logger().warn(f"탐지 표시 실패: {e}", throttle_duration_sec=10.0)
         self.log(event="detect", cls=cls, decision=r.get("decision"), gen_s=r.get("gen_s"), kept=kept,
                  dropped=[[list(map(int, b)), why] for b, why in dropped])
+
+    def show_detection(self, cls, img, vis, header):
+        """탐지 한 번을 RViz 마커와 상자 그린 사진으로 낸다 (받음 초록, 버림 빨강 + 이유·거리·폭)."""
+        Marker, MarkerArray = self._Marker, self._MarkerArray
+        ma = MarkerArray()
+        from rclpy.duration import Duration
+        life = Duration(seconds=self.det_marker_life).to_msg()
+        for i, (box, ok, text, c) in enumerate(vis):
+            if c is None:
+                continue
+            for kind in (Marker.CYLINDER, Marker.TEXT_VIEW_FACING):
+                m = Marker()
+                m.header = header
+                m.ns = f"{cls}_{'ok' if ok else 'drop'}_{'txt' if kind == Marker.TEXT_VIEW_FACING else 'obj'}"
+                m.id = i
+                m.type = kind
+                m.action = Marker.ADD
+                m.lifetime = life
+                m.pose.position.x, m.pose.position.y = float(c[0]), float(c[1])
+                m.pose.orientation.w = 1.0
+                m.color.a = 0.9
+                m.color.r, m.color.g, m.color.b = (0.1, 0.9, 0.2) if ok else (0.95, 0.2, 0.1)
+                if kind == Marker.CYLINDER:
+                    m.pose.position.z = 0.05
+                    m.scale.x = m.scale.y = 0.07
+                    m.scale.z = 0.10
+                else:
+                    m.pose.position.z = 0.25
+                    m.scale.z = 0.07
+                    m.text = text
+                ma.markers.append(m)
+        if ma.markers:
+            self.det_marker_pub.publish(ma)
+        import cv2
+        im = cv2.imdecode(np.frombuffer(img, np.uint8), cv2.IMREAD_COLOR)
+        if im is None:
+            return
+        for box, ok, text, _ in vis:
+            u0, v0, u1, v1 = (int(v) for v in box)
+            col = (40, 220, 60) if ok else (30, 50, 240)
+            cv2.rectangle(im, (u0, v0), (u1, v1), col, 2)
+            cv2.putText(im, text, (u0, max(14, v0 - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, col, 2)
+        cv2.putText(im, f"{cls} {time.strftime('%H:%M:%S')} ({len(vis)} box)", (6, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                    (255, 255, 255), 2)
+        ok_, jpg = cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if not ok_:
+            return
+        msg = CompressedImage()
+        msg.header, msg.format, msg.data = header, "jpeg", jpg.tobytes()
+        self.det_img_pub.publish(msg)
+        if self.det_save:
+            d = self.run / "detect"
+            d.mkdir(exist_ok=True)
+            (d / f"{time.strftime('%H%M%S')}_{int(time.time() * 10) % 10}_{cls}.jpg").write_bytes(jpg.tobytes())
 
     def close(self):
         for s in (self.lens, self.act):
