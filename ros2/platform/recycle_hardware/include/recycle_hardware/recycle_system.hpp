@@ -17,8 +17,8 @@
 #ifndef RECYCLE_HARDWARE__RECYCLE_SYSTEM_HPP_
 #define RECYCLE_HARDWARE__RECYCLE_SYSTEM_HPP_
 
-#include <atomic>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -35,6 +35,7 @@
 #include "std_msgs/msg/u_int8.hpp"
 
 #include "recycle_hardware/arm_motion.hpp"
+#include "recycle_hardware/buzzer_queue.hpp"
 #include "recycle_hardware/opencr.hpp"
 #include "recycle_hardware/startup_recover.hpp"
 #include "recycle_hardware/visibility_control.h"
@@ -135,11 +136,11 @@ private:
 
   std::unique_ptr<OpenCR> opencr_;
 
-  // 액션 결과 부저 (2026-12-07): /recycle/buzzer (std_msgs/UInt8, opencr::SOUND 값) 를 받아 두었다가
-  // write() 에서 OpenCR sound 레지스터에 쓴다 (시리얼은 read/write 스레드 하나만 쓴다)
-  static constexpr int kNoSound = -1;
-  static constexpr uint8_t kMaxSound = 5;  // 펌웨어 melody: 0 OFF·1 ON·2 LOW_BATTERY·3 ERROR·4 BUTTON1·5 BUTTON2
-  std::atomic<int> pending_sound_{kNoSound};
+  // 부저 (2026-12-07): /recycle/buzzer (std_msgs/UInt8, opencr::SOUND 값) 를 차례로 쌓아 두었다가
+  // write() 에서 앞 소리가 끝난 뒤 OpenCR sound 레지스터에 쓴다 (시리얼은 read/write 스레드 하나만 쓴다).
+  // 같은 값을 n 번 보내면 n 번 울린다
+  BuzzerQueue buzzer_;
+  std::mutex buzzer_mutex_;
   rclcpp::Subscription<std_msgs::msg::UInt8>::SharedPtr buzzer_sub_;
 
   std::vector<double> dxl_wheel_commands_;
