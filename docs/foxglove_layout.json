@@ -4,9 +4,9 @@
       "followTf": "base_footprint",
       "followMode": "follow-pose",
       "cameraState": {
-        "distance": 4,
+        "distance": 3,
         "perspective": true,
-        "phi": 55,
+        "phi": 40,
         "thetaOffset": 45,
         "targetOffset": [
           0,
@@ -30,11 +30,115 @@
       },
       "scene": {
         "transforms": {
-          "labelSize": 0.04,
-          "axisSize": 0.08
+          "showLabel": false,
+          "axisScale": 0.5,
+          "labelSize": 0.03
         }
       },
-      "transforms": {},
+      "transforms": {
+        "frame:base_footprint": {
+          "visible": true
+        },
+        "frame:base_link": {
+          "visible": false
+        },
+        "frame:base_scan": {
+          "visible": false
+        },
+        "frame:camera_aligned_depth_to_color_frame": {
+          "visible": false
+        },
+        "frame:camera_bottom_screw_frame": {
+          "visible": false
+        },
+        "frame:camera_color_frame": {
+          "visible": false
+        },
+        "frame:camera_color_optical_frame": {
+          "visible": false
+        },
+        "frame:camera_depth_frame": {
+          "visible": false
+        },
+        "frame:camera_depth_optical_frame": {
+          "visible": false
+        },
+        "frame:camera_infra1_frame": {
+          "visible": false
+        },
+        "frame:camera_infra1_optical_frame": {
+          "visible": false
+        },
+        "frame:camera_infra2_frame": {
+          "visible": false
+        },
+        "frame:camera_infra2_optical_frame": {
+          "visible": false
+        },
+        "frame:camera_link": {
+          "visible": false
+        },
+        "frame:caster_back_left_link": {
+          "visible": false
+        },
+        "frame:caster_back_right_link": {
+          "visible": false
+        },
+        "frame:dummy_mimic_fix": {
+          "visible": false
+        },
+        "frame:end_effector_link": {
+          "visible": true
+        },
+        "frame:gripper_crank_link": {
+          "visible": false
+        },
+        "frame:gripper_left_link": {
+          "visible": false
+        },
+        "frame:gripper_left_rod_link": {
+          "visible": false
+        },
+        "frame:gripper_right_link": {
+          "visible": false
+        },
+        "frame:gripper_right_rod_link": {
+          "visible": false
+        },
+        "frame:imu_link": {
+          "visible": false
+        },
+        "frame:link1": {
+          "visible": false
+        },
+        "frame:link2": {
+          "visible": false
+        },
+        "frame:link3": {
+          "visible": false
+        },
+        "frame:link4": {
+          "visible": false
+        },
+        "frame:link5": {
+          "visible": false
+        },
+        "frame:map": {
+          "visible": false
+        },
+        "frame:odom": {
+          "visible": false
+        },
+        "frame:wheel_left_link": {
+          "visible": false
+        },
+        "frame:wheel_right_link": {
+          "visible": false
+        },
+        "frame:wrist_bracket": {
+          "visible": false
+        }
+      },
       "topics": {
         "/robot_description": {
           "visible": true
