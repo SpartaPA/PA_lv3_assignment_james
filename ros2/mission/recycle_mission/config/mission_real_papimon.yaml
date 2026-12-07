@@ -3,6 +3,12 @@
 #     --overlay ros2/mission/recycle_mission/config/mission_real_manual.yaml \
 #     --overlay ros2/mission/recycle_mission/config/mission_real_papimon.yaml
 # 집기는 사람 대신 ACT (tools/act_pick/act_handover.py 가 arm_task_server 의 "쥐여 주기" 기다림에 /act_pick 으로 답함)
+mission_master:
+  ros__parameters:
+    # 각도마다 머무는 시간: 탐지가 종류 3 개를 번갈아 봐서 (종류마다 약 3.6 s 에 한 번) 7 s 면 같은 종류가 1~2 번만 잡혀
+    # 물체 지도 확정을 못 함 (12-07 13:17 papimon: 후보 4 묶음, 확정 0 → no_target)
+    search_dwell_s: 14.0
+
 control_master:
   ros__parameters:
     # papimon 라이다 0° = 차체 정면 (robot.launch scan_yaw 기본 0, Pi ~/.bashrc 에 RECYCLE_SCAN_YAW 없음). pa05 는 1.5708
@@ -13,3 +19,4 @@ perception_master:
     # 물체 지도 확정 퍼짐: Lens-0 상자 아래 + 바닥 평면 투영이라 깊이보다 흔들림이 크다 (실물 미측정, 첫 시험값)
     object_map:
       confirm_std_m: 0.05
+      confirm_observations: 2   # 3 → 2: 한 각도 머무는 동안 같은 종류 관측이 2~3 번뿐 (위 search_dwell_s 참고)
