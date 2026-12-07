@@ -2,6 +2,15 @@
 
 `tools/act_pick`(팀 버전)과 **별도**인 pa22 로봇 전용 버전입니다. 같은 뿌리에서 갈라져 옵션 구성이 다릅니다(공통 옵션 21개, 팀 전용 47개, 이 폴더 전용 31개). 두 버전의 통합은 팀 합의 후 진행합니다. 팀 버전 파일은 건드리지 않았습니다.
 
+## 팀 운영 규칙 (2026-12-07 PR 정리)
+
+- **위치: 실험용.** 미션(papimon 등 팀 로봇)이 쓰는 집기 경로는 하나만 둔다: `tools/act_pick/act_pick_server.py`(`/act_pick` 액션) → `act_handover.py`. 이 폴더는 pa22 로봇 실험·데이터 수집용.
+- **같이 띄우지 않기:** `act_pick_server.py` 와 이 폴더의 `pick.sh`/`pickd.py`/`act_runner.py` 는 둘 다 `/arm_controller/joint_trajectory`·`/gripper_controller/joint_trajectory` 에 직접 명령한다. 같은 로봇(같은 도메인)에서 동시에 띄우면 팔 명령이 섞인다. `pick.sh` 는 `act_pick_server.py` 가 떠 있으면 시작하지 않는다 (다른 로봇·도메인이면 `PICK_ALLOW_WITH_SERVER=1`).
+- **ACT 서버 공용:** `act_server.py` 는 팀 `tools/act_pick/act_server.py` 를 같이 쓴다 (내용이 같던 복사본을 지움).
+- **로봇별 값:** 관절 상수(`LIMITS`, `CARRY_POSE`, `ZERO`, `AIM_J1_ZERO`)는 pa22 전용. 다른 로봇에서 이 폴더 스크립트를 실행하지 말 것. 통합할 때 cfg yaml 로 뺀다.
+- **통합 기준 = 실물 성공률:** 같은 로봇·같은 종이팩 배치로 두 경로를 각 10 회 집기해서 높은 쪽을 기준 코드로 하고, 다른 쪽의 기능을 모듈로 가져온다. `floor_guard.py`(FK 바닥 보호)는 결과와 상관없이 팀 경로에도 가져올 예정.
+- **확인 필요:** `/gripper_calib` 을 발행하는 노드는 `lens-profile` 브랜치 bringup 에 있다(이 저장소 develop 에는 없음). `floor_guard.ZERO` 의 joint1 = 0.0 은 높이 계산에 joint1 이 안 쓰여서이며, 실제 pa22 joint1 영점은 −2.356.
+
 ## 데이터셋·모델 (GitHub에 없음)
 
 용량 때문에 데이터셋·모델은 Google Drive에 있습니다. 내용과 형식은 [docs/DATASET.md](docs/DATASET.md).
