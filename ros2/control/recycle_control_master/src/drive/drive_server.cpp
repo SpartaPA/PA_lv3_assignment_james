@@ -1,5 +1,6 @@
 #include "drive/drive_server.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -55,6 +56,97 @@ DriveServer::DriveServer(ControlMaster & m, const std::string & action_name)
       }
       q_ = q;
     });
+  avoid_clearance_m_ = m_.declare_parameter("avoid_clearance_m", avoid_clearance_m_);
+  avoid_target_radius_m_ = m_.declare_parameter("avoid_target_radius_m", avoid_target_radius_m_);
+  known_sub_ = m_.create_subscription<geometry_msgs::msg::PoseArray>("/perception/known_items",
+    rclcpp::QoS(1).reliable().transient_local(), [this](const geometry_msgs::msg::PoseArray & a) {
+      if (!a.header.frame_id.empty() && a.header.frame_id != m_.params().odom_frame) {
+        return;  // perception_master 는 odom 으로 낸다
+      }
+      known_items_.clear();
+      for (const auto & q : a.poses) {
+        known_items_.push_back(Vec2{q.position.x, q.position.y});
+      }
+    });
+}
+
+namespace
+{
+// 점 p 와 선분 a-b 사이 거리
+double seg_dist(const Vec2 & p, double ax, double ay, double bx, double by)
+{
+  const double dx = bx - ax, dy = by - ay;
+  const double l2 = dx * dx + dy * dy;
+  double t = l2 > 1e-9 ? ((p.x - ax) * dx + (p.y - ay) * dy) / l2 : 0.0;
+  t = std::clamp(t, 0.0, 1.0);
+  return std::hypot(p.x - (ax + t * dx), p.y - (ay + t * dy));
+}
+}  // namespace
+
+std::vector<BaseMotion::Segment> DriveServer::object_segments(const Pose2d & here, const Pose2d & g,
+  const Vec2 & target, double front, std::string & note) const
+{
+  const double c = avoid_clearance_m_;
+  std::vector<Vec2> obs;
+  for (const auto & o : known_items_) {
+    if (std::hypot(o.x - target.x, o.y - target.y) > avoid_target_radius_m_) {
+      obs.push_back(o);
+    }
+  }
+  auto clear = [&](double ax, double ay, double bx, double by) {
+      for (const auto & o : obs) {
+        if (seg_dist(o, ax, ay, bx, by) < c) {
+          return false;
+        }
+      }
+      return true;
+    };
+  const std::vector<BaseMotion::Segment> straight{BaseMotion::Segment{g, false, front}};
+  if (obs.empty() || clear(here.x, here.y, g.x, g.y)) {
+    return straight;
+  }
+  // 직선에 가장 먼저 걸리는 물체 옆으로 (좌·우 두 후보, 거리 c·1.4·c) — 두 선분이 모두 비면 짧은 쪽
+  const double dx = g.x - here.x, dy = g.y - here.y;
+  const double len = std::max(std::hypot(dx, dy), 1e-6);
+  const double nx = -dy / len, ny = dx / len;
+  const Vec2 * first = nullptr;
+  double first_t = 2.0;
+  for (const auto & o : obs) {
+    if (seg_dist(o, here.x, here.y, g.x, g.y) < c) {
+      const double t = ((o.x - here.x) * dx + (o.y - here.y) * dy) / (len * len);
+      if (t < first_t) {
+        first_t = t;
+        first = &o;
+      }
+    }
+  }
+  double best = std::numeric_limits<double>::infinity();
+  Pose2d wp{};
+  for (const double k : {1.0, 1.4}) {
+    for (const double side : {1.0, -1.0}) {
+      const double wx = first->x + side * nx * c * k * 1.05, wy = first->y + side * ny * c * k * 1.05;
+      if (!clear(here.x, here.y, wx, wy) || !clear(wx, wy, g.x, g.y)) {
+        continue;
+      }
+      const double total = std::hypot(wx - here.x, wy - here.y) + std::hypot(g.x - wx, g.y - wy);
+      if (total < best) {
+        best = total;
+        wp = Pose2d{wx, wy, std::atan2(g.y - wy, g.x - wx)};
+      }
+    }
+  }
+  if (!std::isfinite(best)) {
+    RCLCPP_WARN(m_.get_logger(), "물체 앞 직선에 다른 물체 (%.2f, %.2f) — 비켜 갈 경유점 없음, 직선 그대로", first->x,
+      first->y);
+    note += ", 다른 물체 못 비킴";
+    return straight;
+  }
+  RCLCPP_INFO(m_.get_logger(), "물체 앞 직선에 다른 물체 (%.2f, %.2f) → 경유점 (%.2f, %.2f) 로 비켜 감", first->x, first->y,
+    wp.x, wp.y);
+  char buf[96];
+  std::snprintf(buf, sizeof(buf), ", 물체 (%.2f, %.2f) 비켜 경유점 (%.2f, %.2f)", first->x, first->y, wp.x, wp.y);
+  note += buf;
+  return {BaseMotion::Segment{wp, false, front}, BaseMotion::Segment{g, false, front}};
 }
 
 std::pair<uint16_t, std::string> DriveServer::check_goal(const Goal & g)
@@ -140,10 +232,11 @@ void DriveServer::start()
     }
     const Pose2d g = standoff_pose(*m_.pose(), *obj, goal_->standoff_m);
     feedback("PLAN_PATH");
-    segs_ = {BaseMotion::Segment{g, false, front}};
     std::snprintf(note, sizeof(note), "물체 앞 standoff (%.3f, %.3f, %.0f°) %s, odom 직선", g.x, g.y, g.yaw / kDeg,
       p.odom_frame.c_str());
-    begin_follow_path(note);
+    std::string n = note;
+    segs_ = object_segments(*m_.pose(), g, *obj, front, n);
+    begin_follow_path(n);
     return;
   }
   if (kind == Goal::HEADING) {

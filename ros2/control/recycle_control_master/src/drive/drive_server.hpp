@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include <geometry_msgs/msg/pose_array.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <trajectory_msgs/msg/joint_trajectory.hpp>
 
@@ -49,12 +50,20 @@ private:
   std::optional<Vec2> target_odom(std::string & why) const;
   void start_look();
   void step_look();
+  // 물체 앞 odom 직선이 다른 바닥 물체(/perception/known_items, odom)를 지나가면 옆으로 비켜 가는 경유점 하나를 넣는다.
+  // 라이다(전방 섹터)는 캔·종이팩 높이를 못 봐서 직선이 물체를 밀어냈다 (12-07 18:06 papimon)
+  std::vector<BaseMotion::Segment> object_segments(const Pose2d & here, const Pose2d & g, const Vec2 & target,
+    double front, std::string & note) const;
 
   // ARM_LOOK: /arm_controller/joint_trajectory (Safety Gate 를 거침) 로 4 관절 목표를 보내고 /joint_states 로 도착 확인
   rclcpp::Publisher<trajectory_msgs::msg::JointTrajectory>::SharedPtr look_pub_;
   rclcpp::Publisher<trajectory_msgs::msg::JointTrajectory>::SharedPtr look_grip_pub_;
   double look_gripper_ = std::numeric_limits<double>::quiet_NaN();  // 둘러보기·되돌리기 때 그리퍼 목표 (NaN = 안 건드림)
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joints_sub_;
+  rclcpp::Subscription<geometry_msgs::msg::PoseArray>::SharedPtr known_sub_;
+  std::vector<Vec2> known_items_;                  // 탐색에서 확정된 바닥 물체 (odom, 마지막 값)
+  double avoid_clearance_m_ = 0.24;                // 경로 선분 ↔ 물체 중심 최소 거리 (차체 반폭 0.17 + 물체 반 0.05 + 여유)
+  double avoid_target_radius_m_ = 0.20;            // 대상 물체 이만큼 안의 점은 대상 자신으로 보고 피하지 않음
   std::optional<std::vector<double>> q_;           // 지금 joint1~4
   std::optional<std::vector<double>> look_home_;   // 첫 ARM_LOOK 전 자세 (look_restore 로 돌아갈 곳)
   std::vector<double> look_target_;
