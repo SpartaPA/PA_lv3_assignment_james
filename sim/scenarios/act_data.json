@@ -1,0 +1,8 @@
+{
+  "description": "ACT 학습 데이터 장면: 넓은 바닥(질감 교체) + 실물 제품 에셋 풀(cola_can, coke_0~5, pokemon_bottle, chocoemon, matchaemon). 물체 배치·조명·바닥은 /sim/act_data/reset 으로 에피소드마다 바꾼다 (sim/act_data/).",
+  "world": "act_data",
+  "robot_start": [0.0, 0.0, 0.0],
+  "color_fx": 606.4,
+  "objects": [],
+  "bins": []
+}
