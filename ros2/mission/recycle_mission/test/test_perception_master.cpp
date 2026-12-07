@@ -3,6 +3,7 @@
 //   ObserveCheckServer TARGET 재관측 평균 · SPOT_EMPTY (아직 있음 / 비었음) · IN_BIN · goal 거부
 //   lease (R6)         /mission/status 가 lease_s 넘게 없으면 LEASE_EXPIRED
 //   R1                 perception_master 는 /cmd_vel 발행자가 아니다
+//   물체 지도          확정 · /perception/object_map · 종류별 부저 횟수 · 전체 스캔 reset 뒤에도 기억 · 집은 자리 지움
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -23,6 +24,7 @@
 #include "recycle_interfaces/msg/detected_object_array.hpp"
 #include "recycle_interfaces/msg/failure_code.hpp"
 #include "recycle_interfaces/msg/mission_status.hpp"
+#include <std_msgs/msg/u_int8.hpp>
 
 #include "recycle_perception_master/node/perception_master.hpp"
 
@@ -66,7 +68,16 @@ protected:
     t.child_frame_id = "base_footprint";
     t.header.stamp = fake_->now();
     t.transform.rotation.w = 1.0;
-    tf_->sendTransform(t);
+    auto mo = t;  // map → odom: x 로 0.5 m (물체 지도는 map 좌표)
+    mo.header.frame_id = "map";
+    mo.child_frame_id = "odom";
+    mo.transform.translation.x = 0.5;
+    tf_->sendTransform(std::vector<geometry_msgs::msg::TransformStamped>{t, mo});
+    buzz_sub_ = fake_->create_subscription<std_msgs::msg::UInt8>("/recycle/buzzer", 10,
+        [this](std_msgs::msg::UInt8::ConstSharedPtr m) {beeps_.push_back(m->data);});
+    map_sub_ = fake_->create_subscription<recycle_interfaces::msg::DetectedObjectArray>("/perception/object_map",
+        rclcpp::QoS(1).reliable().transient_local(),
+        [this](recycle_interfaces::msg::DetectedObjectArray::ConstSharedPtr m) {map_ = *m;});
     search_ = rclcpp_action::create_client<SearchT>(fake_, "/perception/search_object");
     check_ = rclcpp_action::create_client<CheckT>(fake_, "/perception/observe_check");
     exec_ = std::make_unique<rclcpp::executors::SingleThreadedExecutor>();
@@ -192,6 +203,10 @@ protected:
   std::unique_ptr<tf2_ros::StaticTransformBroadcaster> tf_;
   rclcpp_action::Client<SearchT>::SharedPtr search_;
   rclcpp_action::Client<CheckT>::SharedPtr check_;
+  rclcpp::Subscription<std_msgs::msg::UInt8>::SharedPtr buzz_sub_;
+  rclcpp::Subscription<recycle_interfaces::msg::DetectedObjectArray>::SharedPtr map_sub_;
+  std::vector<uint8_t> beeps_;
+  recycle_interfaces::msg::DetectedObjectArray map_;
   std::vector<Obj> objects_{{"pet", 1.0, 0.0}, {"can", 2.0, 0.5}};
   std::string bin_label_;
   bool status_alive_ = true;
@@ -241,12 +256,49 @@ TEST_F(Perception, SearchObserveThenRuleSelect)
   EXPECT_TRUE(s->success);
   EXPECT_FALSE(s->found);
   EXPECT_EQ(s->code, Code::NO_TARGET);
-  EXPECT_EQ(s->reason, "후보 2 묶음, 조건 통과 없음");
+  EXPECT_EQ(s->reason, "물체 지도 확정 후보 2 개, 조건 통과 없음");
 
   // reset 이면 앞 묶음을 비운다
   const auto o2 = run<SearchT>(search_, observe(true, 0.3));
   ASSERT_TRUE(o2);
   EXPECT_EQ(o2->clusters, 0u);
+}
+
+TEST_F(Perception, ObjectMapConfirmsBeepsKeepsAndRemoves)
+{
+  ASSERT_TRUE(run<SearchT>(search_, observe(true)));
+  spin_for(500ms);  // 지도 발행 (4 Hz)
+  ASSERT_EQ(map_.objects.size(), 2u);
+  EXPECT_EQ(map_.header.frame_id, "map");
+  for (const auto & o : map_.objects) {  // odom (1.0, 0) → map (1.5, 0)
+    if (o.class_name == "pet") {
+      EXPECT_NEAR(o.position.x, 1.5, 1e-6);
+      EXPECT_NEAR(o.position.y, 0.0, 1e-6);
+    }
+  }
+  // 확정 부저: 페트 0×3, 캔 0×2 (묶음 사이 쉼, 순서는 확정 순)
+  spin_for(4000ms);
+  EXPECT_EQ(beeps_, std::vector<uint8_t>(5, 0));
+
+  // 전체 스캔을 다시 시작해도 (reset, 이번엔 아무것도 안 보임) 지도는 기억 → 선택 가능
+  objects_.clear();
+  const auto o2 = run<SearchT>(search_, observe(true, 0.3));
+  ASSERT_TRUE(o2);
+  EXPECT_EQ(o2->clusters, 0u);
+  auto s = run<SearchT>(search_, select({"pet"}));
+  ASSERT_TRUE(s && s->found) << (s ? s->reason : "결과 없음");
+  EXPECT_NEAR(s->target.pose.pose.position.x, 1.0, 1e-6);  // odom 으로 돌려줌
+  EXPECT_EQ(s->target.pose.header.frame_id, "odom");
+
+  // 집어 감 (원위치 비었음) → 지도에서 지움 → 대상 없음
+  auto r = run<CheckT>(check_, check(CheckT::Goal::SPOT_EMPTY, "pet", 1.0, 0.0));
+  ASSERT_TRUE(r && r->success);
+  s = run<SearchT>(search_, select({"pet"}));
+  ASSERT_TRUE(s);
+  EXPECT_FALSE(s->found);
+  EXPECT_EQ(s->code, Code::NO_TARGET);
+  spin_for(500ms);
+  EXPECT_EQ(map_.objects.size(), 1u);  // 캔만 남음
 }
 
 TEST_F(Perception, ObserveCheckTargetAndSpotEmpty)

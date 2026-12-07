@@ -15,6 +15,15 @@ namespace recycle_mission
 namespace
 {
 constexpr double kTickHz = 20.0;  // goal 진행 판단 주기 (나누기 전 mission control_rate_hz 기본값과 같음)
+// 부저 (OpenCR 펌웨어 멜로디 0 = 내려감). 물체 종류마다 횟수 (수거함 등록은 mission_master 가 1 = 올라감 ×2)
+constexpr uint8_t kBeepSound = 0;
+int beep_count(const std::string & cls)
+{
+  if (cls == "can") {return 2;}
+  if (cls == "pet") {return 3;}
+  if (cls == "carton") {return 4;}
+  return 1;
+}
 }
 
 recycle_interfaces::msg::ObjectTarget to_object_target(const Cluster & c, const std::string & frame,
@@ -41,6 +50,7 @@ PerceptionMaster::PerceptionMaster(const rclcpp::NodeOptions & options)
   tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_buffer_);
   try {
     p_ = declare_perception_params(*this);
+    object_map_ = ObjectMap(p_.object_map);
     select_step_ = std::make_unique<TargetSelectStep>(*this, *tf_buffer_, p_.odom_frame, p_.map_frame, p_.base_frame);
   } catch (const std::exception & e) {
     RCLCPP_FATAL(get_logger(), "파라미터 오류: %s", e.what());
@@ -63,10 +73,19 @@ PerceptionMaster::PerceptionMaster(const rclcpp::NodeOptions & options)
   status_pub_ = create_publisher<recycle_interfaces::msg::PerceptionStatus>(kPerceptionStatusTopic, 10);
   known_pub_ = create_publisher<geometry_msgs::msg::PoseArray>(
     "/perception/known_items", rclcpp::QoS(1).reliable().transient_local());
+  object_map_pub_ = create_publisher<recycle_interfaces::msg::DetectedObjectArray>(
+    "/perception/object_map", rclcpp::QoS(1).reliable().transient_local());
+  markers_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>(
+    "/perception/object_map/markers", rclcpp::QoS(1).reliable().transient_local());
+  buzzer_pub_ = create_publisher<std_msgs::msg::UInt8>("/recycle/buzzer", rclcpp::QoS(10).reliable());
   status_timer_ = create_wall_timer(std::chrono::milliseconds(250), [this] {publish_status();});
   RCLCPP_INFO(get_logger(), "perception_master 준비: %s · %s, VLM 확인 %s, VLM 대상 선택 %s (반사 필터 %s)",
     kSearchObjectAction, kObserveCheckAction, p_.use_vlm ? "켬" : "끔", select_step_->enabled_param() ? "켬" : "끔",
     select_step_->arena_enabled() ? "켬" : "끔");
+  RCLCPP_INFO(get_logger(), "물체 지도 %s (%s, 확정 %d 프레임 · 퍼짐 %.0f cm 이하, 규칙 선택 %s, 스캔마다 비움 %s, 부저 %s)",
+    p_.object_map_enabled ? "켬" : "끔", p_.object_map_frame.c_str(), p_.object_map.confirm_observations,
+    p_.object_map.confirm_std_m * 100.0, p_.select_from_object_map ? "지도" : "관측 묶음",
+    p_.object_map_clear_on_scan ? "예" : "아니오", p_.object_map_beep ? "켬" : "끔");
 }
 
 PerceptionMaster::~PerceptionMaster() = default;
@@ -157,14 +176,25 @@ void PerceptionMaster::on_objects(const recycle_interfaces::msg::DetectedObjectA
     frame.push_back({o.class_name, pt.x, pt.y, pt.z, o.score, wrap_angle(o.axis_yaw_rad + tf_yaw), o.length_m});
     boxes.push_back({o.class_name, pt.x, pt.y, o.u_min, o.v_min, o.u_max, o.v_max});
   }
+  // 물체 지도: 관측 중인 프레임만 (전체 스캔·근처 다시 보기 OBSERVE, 집기 전 재관측). 이동·집기 중 프레임은 넣지 않는다
+  const bool for_map = search_->observing() || check_->observing_target();
   search_->on_frame(rclcpp::Time(m.header.stamp), frame, std::move(boxes), no_depth);
   check_->on_frame(frame);
+  if (for_map) {
+    feed_object_map(rclcpp::Time(m.header.stamp), frame);
+  }
 }
 
 void PerceptionMaster::tick()
 {
   search_->tick();
   check_->tick();
+  if (p_.object_map_enabled) {
+    const auto before = object_map_.items().size();
+    object_map_.prune(now().seconds());
+    map_dirty_ = map_dirty_ || object_map_.items().size() != before;
+  }
+  play_beeps();
 }
 
 void PerceptionMaster::publish_status()
@@ -173,6 +203,9 @@ void PerceptionMaster::publish_status()
   s.header.stamp = now();
   s.active_goal = search_->active() ? "SearchObject" : check_->active() ? "ObserveCheck" : "";
   status_pub_->publish(s);
+  if (map_dirty_) {  // 지도 발행은 4 Hz 까지
+    publish_object_map();
+  }
 }
 
 void PerceptionMaster::publish_known_items(const std::vector<Cluster> & clusters)
@@ -189,6 +222,216 @@ void PerceptionMaster::publish_known_items(const std::vector<Cluster> & clusters
   }
   known_pub_->publish(m);
   RCLCPP_INFO(get_logger(), "바닥 물체 %zu 개 위치를 control 에 알림 (이동 때 피함)", m.poses.size());
+}
+
+// ---------------- 물체 지도 ----------------
+std::optional<Pose2d> PerceptionMaster::lookup2d(const std::string & target, const std::string & source,
+  const rclcpp::Time & stamp, std::string & why) const
+{
+  if (target == source) {
+    return Pose2d{0.0, 0.0, 0.0};
+  }
+  geometry_msgs::msg::TransformStamped t;
+  try {
+    t = tf_buffer_->lookupTransform(target, source, stamp);
+  } catch (const tf2::TransformException &) {
+    try {  // map→odom 은 느리게 바뀐다 (AMCL). 촬영 시각 값이 없으면 최신 값
+      t = tf_buffer_->lookupTransform(target, source, tf2::TimePointZero);
+    } catch (const tf2::TransformException & e) {
+      why = target + "→" + source + " TF: " + e.what();
+      return std::nullopt;
+    }
+  }
+  return Pose2d{t.transform.translation.x, t.transform.translation.y, tf2::getYaw(t.transform.rotation)};
+}
+
+void PerceptionMaster::feed_object_map(const rclcpp::Time & stamp, const std::vector<Observation> & frame_odom)
+{
+  if (!p_.object_map_enabled) {
+    return;
+  }
+  std::string why;
+  const auto T = lookup2d(p_.object_map_frame, p_.odom_frame, stamp, why);
+  if (!T) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "물체 지도: 이 프레임 안 넣음 (%s)", why.c_str());
+    return;
+  }
+  // 카메라 위치 (거리 무게). 카메라 TF 가 없으면 차체 위치
+  auto cam = lookup2d(p_.object_map_frame, p_.camera_frame, stamp, why);
+  if (!cam) {
+    cam = lookup2d(p_.object_map_frame, p_.base_frame, stamp, why);
+  }
+  if (!cam) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "물체 지도: 카메라·차체 위치 모름 (%s)", why.c_str());
+    return;
+  }
+  std::vector<Observation> in_map;
+  in_map.reserve(frame_odom.size());
+  for (auto o : frame_odom) {
+    const Vec2 q = to_world(*T, {o.x, o.y});
+    o.x = q.x;
+    o.y = q.y;
+    o.axis_yaw = wrap_angle(o.axis_yaw + T->yaw);
+    in_map.push_back(o);
+  }
+  const auto newly = object_map_.add_frame(in_map, position(*cam), now().seconds());
+  map_dirty_ = map_dirty_ || !in_map.empty();
+  for (const auto id : newly) {
+    announce_confirmed(id);
+  }
+}
+
+void PerceptionMaster::announce_confirmed(uint32_t id)
+{
+  for (const auto & it : object_map_.items()) {
+    if (it.id != id) {
+      continue;
+    }
+    const int k = beep_count(it.cls);
+    RCLCPP_INFO(get_logger(), "물체 지도: %s #%u 확정 %s (%.3f, %.3f) 관측 %d 퍼짐 %.1f cm%s", it.cls.c_str(), it.id,
+      p_.object_map_frame.c_str(), it.position().x, it.position().y, it.observations, it.std_xy() * 100.0,
+      it.seeded ? " (전체 스캔 물품)" : "");
+    if (p_.object_map_beep) {
+      if (!beeps_.push(kBeepSound, k)) {
+        RCLCPP_WARN(get_logger(), "물체 지도: 부저 대기 %zu 묶음이 가득 — %s #%u 소리 생략", beeps_.pending(),
+          it.cls.c_str(), it.id);
+      }
+    }
+    return;
+  }
+}
+
+void PerceptionMaster::play_beeps()
+{
+  const auto g = beeps_.poll(steady_.now().seconds());
+  if (!g) {
+    return;
+  }
+  std_msgs::msg::UInt8 b;
+  b.data = g->first;
+  for (int i = 0; i < g->second; ++i) {  // recycle_hardware BuzzerQueue 가 차례로 울린다
+    buzzer_pub_->publish(b);
+  }
+}
+
+std::optional<std::vector<Cluster>> PerceptionMaster::object_map_clusters(std::string & why) const
+{
+  if (!p_.object_map_enabled) {
+    why = "물체 지도 꺼짐";
+    return std::nullopt;
+  }
+  const auto T = lookup2d(p_.odom_frame, p_.object_map_frame, now(), why);
+  if (!T) {
+    return std::nullopt;
+  }
+  return object_map_.confirmed_clusters([&](const Vec2 & q) {return to_world(*T, q);});
+}
+
+void PerceptionMaster::object_map_clear(const std::string & why)
+{
+  if (!object_map_.items().empty()) {
+    RCLCPP_INFO(get_logger(), "물체 지도 비움 (%zu 항목): %s", object_map_.items().size(), why.c_str());
+  }
+  object_map_.clear();
+  map_dirty_ = true;
+}
+
+bool PerceptionMaster::object_map_seed(const std::vector<std::string> & classes, const std::vector<Vec2> & pts,
+  const std::string & frame, std::string & why)
+{
+  if (!p_.object_map_enabled) {
+    return true;
+  }
+  const auto T = lookup2d(p_.object_map_frame, frame, now(), why);
+  if (!T) {
+    return false;
+  }
+  object_map_clear("전체 스캔 물품으로 새로 채움");
+  // 전체 스캔 도구가 이미 여러 장에서 거른 물품 → 바로 확정
+  const int seen = std::max(p_.object_map.confirm_observations, static_cast<int>(p_.select.min_observations));
+  for (std::size_t i = 0; i < pts.size() && i < classes.size(); ++i) {
+    if (const auto id = object_map_.seed(classes[i], to_world(*T, pts[i]), seen, now().seconds())) {
+      announce_confirmed(*id);
+    }
+  }
+  map_dirty_ = true;
+  return true;
+}
+
+void PerceptionMaster::object_map_remove(const std::string & cls, const Vec2 & odom_xy, const std::string & why)
+{
+  if (!p_.object_map_enabled) {
+    return;
+  }
+  std::string err;
+  const auto T = lookup2d(p_.object_map_frame, p_.odom_frame, now(), err);
+  if (!T) {
+    RCLCPP_WARN(get_logger(), "물체 지도: %s 지우기 실패 (%s)", cls.c_str(), err.c_str());
+    return;
+  }
+  const Vec2 q = to_world(*T, odom_xy);
+  const auto n = object_map_.remove_near(cls, q);
+  RCLCPP_INFO(get_logger(), "물체 지도: %s (%.3f, %.3f) 근처 %zu 항목 지움 — %s", cls.c_str(), q.x, q.y, n, why.c_str());
+  map_dirty_ = map_dirty_ || n > 0;
+}
+
+void PerceptionMaster::publish_object_map()
+{
+  map_dirty_ = false;
+  const auto stamp = now();
+  recycle_interfaces::msg::DetectedObjectArray m;
+  m.header.frame_id = p_.object_map_frame;
+  m.header.stamp = stamp;
+  visualization_msgs::msg::MarkerArray ma;
+  {
+    visualization_msgs::msg::Marker del;
+    del.action = visualization_msgs::msg::Marker::DELETEALL;
+    ma.markers.push_back(del);
+  }
+  for (const auto & it : object_map_.items()) {
+    const Vec2 q = it.position();
+    if (it.confirmed) {
+      recycle_interfaces::msg::DetectedObject o;
+      o.class_name = it.cls;
+      o.source_label = it.seeded ? "seed" : "observed";
+      o.score = static_cast<float>(it.mean_score());
+      o.position.x = q.x;
+      o.position.y = q.y;
+      o.position.z = it.z();
+      m.objects.push_back(o);
+    }
+    visualization_msgs::msg::Marker s;
+    s.header = m.header;
+    s.ns = "object_map";
+    s.id = static_cast<int>(it.id);
+    s.type = visualization_msgs::msg::Marker::CYLINDER;
+    s.pose.position.x = q.x;
+    s.pose.position.y = q.y;
+    s.pose.position.z = 0.03;
+    s.pose.orientation.w = 1.0;
+    s.scale.x = s.scale.y = 0.08;
+    s.scale.z = 0.06;
+    s.color.r = it.cls == "carton" ? 1.0F : 0.2F;
+    s.color.g = it.cls == "pet" ? 0.9F : 0.5F;
+    s.color.b = it.cls == "can" ? 1.0F : 0.2F;
+    s.color.a = it.confirmed ? 0.9F : 0.3F;
+    ma.markers.push_back(s);
+    auto t = s;
+    t.ns = "object_map_text";
+    t.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;
+    t.pose.position.z = 0.15;
+    t.scale.x = t.scale.y = 0.0;
+    t.scale.z = 0.05;
+    t.color.r = t.color.g = t.color.b = 1.0F;
+    t.color.a = 1.0F;
+    char buf[96];
+    std::snprintf(buf, sizeof(buf), "%s #%u%s n=%d %.1fcm", it.cls.c_str(), it.id, it.confirmed ? "" : "?",
+      it.observations, it.std_xy() * 100.0);
+    t.text = buf;
+    ma.markers.push_back(t);
+  }
+  object_map_pub_->publish(m);
+  markers_pub_->publish(ma);
 }
 
 }  // namespace recycle_mission

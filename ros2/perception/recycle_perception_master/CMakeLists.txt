@@ -14,6 +14,8 @@ find_package(tf2_ros REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(recycle_interfaces REQUIRED)
 find_package(recycle_mission_core REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(visualization_msgs REQUIRED)
 
 # perception_master: SearchObject · ObserveCheck action 서버. 바퀴·팔 명령 없음
 #   node/    노드 (PerceptionMaster, 실행 파일 main)
@@ -27,7 +29,8 @@ target_include_directories(perception_master_component PUBLIC
   $<INSTALL_INTERFACE:include>
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 target_link_libraries(perception_master_component PUBLIC recycle_mission_core::recycle_mission_core
-  rclcpp_action::rclcpp_action rclcpp_components::component tf2::tf2)
+  rclcpp_action::rclcpp_action rclcpp_components::component tf2::tf2
+  ${std_msgs_TARGETS} ${visualization_msgs_TARGETS})
 rclcpp_components_register_nodes(perception_master_component "recycle_mission::PerceptionMaster")
 add_executable(perception_master src/node/perception_master_main.cpp)
 target_link_libraries(perception_master perception_master_component)
@@ -37,7 +40,7 @@ install(TARGETS perception_master_component EXPORT export_${PROJECT_NAME}
   ARCHIVE DESTINATION lib LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
 install(TARGETS perception_master DESTINATION lib/${PROJECT_NAME})
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
-ament_export_dependencies(recycle_mission_core rclcpp rclcpp_action rclcpp_components tf2 tf2_ros tf2_geometry_msgs
+ament_export_dependencies(recycle_mission_core rclcpp rclcpp_action rclcpp_components tf2 tf2_ros tf2_geometry_msgs std_msgs visualization_msgs
   recycle_interfaces)
 
 ament_package()

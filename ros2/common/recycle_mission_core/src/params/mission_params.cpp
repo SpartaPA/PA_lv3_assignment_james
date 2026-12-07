@@ -363,6 +363,21 @@ PerceptionParams declare_perception_params(rclcpp::Node & n)
   p.verify_min_hits = static_cast<int>(d("verify_min_hits", static_cast<int64_t>(p.verify_min_hits)));
   p.verify_radius_m = d("verify_radius_m", p.verify_radius_m);
   p.verify_timeout_s = d("verify_timeout_s", p.verify_timeout_s);
+  p.object_map_enabled = d("object_map.enabled", p.object_map_enabled);
+  p.object_map_frame = d("object_map.frame", p.object_map_frame);
+  p.camera_frame = d("object_map.camera_frame", p.camera_frame);
+  p.select_from_object_map = d("object_map.use_for_select", p.select_from_object_map);
+  p.object_map_clear_on_scan = d("object_map.clear_on_scan", p.object_map_clear_on_scan);
+  p.object_map_beep = d("object_map.beep", p.object_map_beep);
+  auto & om = p.object_map;
+  om.gate_m = d("object_map.gate_m", om.gate_m);
+  om.confirm_observations = static_cast<int>(d("object_map.confirm_observations",
+    static_cast<int64_t>(om.confirm_observations)));
+  om.confirm_std_m = d("object_map.confirm_std_m", om.confirm_std_m);
+  om.max_range_m = d("object_map.max_range_m", om.max_range_m);
+  om.full_weight_range_m = d("object_map.full_weight_range_m", om.full_weight_range_m);
+  om.tentative_timeout_s = d("object_map.tentative_timeout_s", om.tentative_timeout_s);
+  om.remove_radius_m = d("object_map.remove_radius_m", om.remove_radius_m);
 
   require(p.observe_settle_s >= 0.0, "observe_settle_s >= 0");
   require(p.merge_radius_m > 0.0, "merge_radius_m > 0");
@@ -372,6 +387,11 @@ PerceptionParams declare_perception_params(rclcpp::Node & n)
   require(p.reobserve_frames >= 1 && p.verify_frames >= 1, "프레임 수 >= 1");
   require(p.verify_min_hits >= 1 && p.verify_min_hits <= p.verify_frames, "verify_min_hits 는 [1, verify_frames]");
   require(p.reobserve_timeout_s > 0.0 && p.verify_timeout_s > 0.0 && p.vlm_timeout_s > 0.0, "시간 제한 > 0");
+  require(om.gate_m > 0.0 && om.remove_radius_m > 0.0, "object_map.gate_m, remove_radius_m > 0");
+  require(om.confirm_observations >= 1 && om.confirm_std_m > 0.0, "object_map.confirm_observations ≥ 1, confirm_std_m > 0");
+  require(om.full_weight_range_m > 0.0 && om.max_range_m >= om.full_weight_range_m,
+    "object_map: 0 < full_weight_range_m ≤ max_range_m");
+  require(om.tentative_timeout_s > 0.0, "object_map.tentative_timeout_s > 0");
   return p;
 }
 

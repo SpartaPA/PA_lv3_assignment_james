@@ -9,6 +9,7 @@
 
 #include "recycle_mission_core/params/class_params.hpp"
 #include "recycle_mission_core/logic/mission_logic.hpp"
+#include "recycle_mission_core/logic/object_map.hpp"
 #include "recycle_mission_core/record/run_record.hpp"
 
 namespace recycle_mission
@@ -220,6 +221,14 @@ struct PerceptionParams
   int verify_min_hits = 2;  // spot_empty: 이만큼 이상 보이면 "아직 있음". bin_region: 이만큼 이상 + 과반이면 "들어감"
   double verify_radius_m = 0.12;
   double verify_timeout_s = 5.0;
+  // 물체 지도 (ObjectMap, 2026-12-07): 관측을 map 좌표계에 회차 내내 기억. 확정 항목만 규칙 선택·known_items·Nav2 장애물에
+  bool object_map_enabled = true;
+  std::string object_map_frame = "map";          // TF 가 없으면 그 프레임은 지도에 안 넣는다 (경고)
+  std::string camera_frame = "camera_color_optical_frame";  // 관측 거리 무게용. TF 가 없으면 base_frame 위치로
+  bool select_from_object_map = true;            // 규칙 선택(SELECT, VLM 아님) 후보를 지도 확정 항목으로
+  bool object_map_clear_on_scan = false;         // true 면 전체 스캔 첫 방향(reset)마다 지도를 비움 (예전 방식)
+  bool object_map_beep = true;                   // 새로 확정될 때 /recycle/buzzer 로 종류별 횟수
+  ObjectMapParams object_map;
 };
 
 // perception_master 파라미터 선언·검사. 값이 잘못되면 std::invalid_argument.

@@ -39,6 +39,8 @@ public:
   void on_bin_frame(const recycle_interfaces::msg::DetectedObjectArray & m);  // /recycle/bin_objects
   void tick();
   bool active() const { return static_cast<bool>(active_); }
+  // 집기 전 재관측(TARGET) 중이고 자리 잡힘 (이 프레임을 물체 지도에도 넣는다)
+  bool observing_target() const;
 
 private:
   rclcpp_action::GoalResponse on_goal(const Action::Goal & g);

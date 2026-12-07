@@ -56,6 +56,9 @@ void SearchServer::on_accepted(const std::shared_ptr<GoalHandle> & gh)
     } else if (goal_->reset) {  // 전체 스캔 첫 방향: 앞 관측 묶음·VLM 선택 관측 기록을 비운다
       merger_.clear();
       m_.select_step().cancel();
+      if (m_.params().object_map_clear_on_scan) {
+        m_.object_map_clear("전체 스캔 시작 (object_map.clear_on_scan)");
+      }
     }
     fb->step = "OBSERVE";
     fb->detail = "관측 중 (" + std::to_string(merger().clusters().size()) + " 묶음" + (goal_->local ? ", 근처" : "") +
@@ -135,8 +138,20 @@ void SearchServer::start_select()
     return;
   }
   auto r = std::make_shared<Action::Result>();
-  const auto & cs = merger_.clusters();
+  // 후보: 물체 지도 확정 항목 (odom 으로). 지도를 못 쓰면 이번 관측 묶음
+  std::vector<Cluster> cs = merger_.clusters();
+  const char * source = "관측 묶음";
+  if (m_.params().select_from_object_map) {
+    std::string map_why;
+    if (auto mc = m_.object_map_clusters(map_why)) {
+      cs = std::move(*mc);
+      source = "물체 지도 확정";
+    } else {
+      RCLCPP_WARN(m_.get_logger(), "대상 선택: 물체 지도 못 씀 (%s) → 관측 묶음으로", map_why.c_str());
+    }
+  }
   r->clusters = static_cast<uint32_t>(cs.size());
+  RCLCPP_INFO(m_.get_logger(), "대상 선택 후보: %s %zu 개 (관측 묶음 %zu)", source, cs.size(), merger_.clusters().size());
   std::string why;
   const auto pose = m_.robot_pose(why);
   if (!pose) {
@@ -169,12 +184,13 @@ void SearchServer::start_select()
       c.mean().x, c.mean().y, c.n, c.mean_score(), d, c.std_xy(), fail.empty() ? " 통과" : fail.c_str());
   }
   if (!idx) {
-    finish(r, true, FailureCode::NO_TARGET, "후보 " + std::to_string(cs.size()) + " 묶음, 조건 통과 없음");
+    finish(r, true, FailureCode::NO_TARGET, std::string(source) + " 후보 " + std::to_string(cs.size()) +
+      " 개, 조건 통과 없음");
     return;
   }
   r->found = true;
   r->target = to_object_target(cs[*idx], m_.params().odom_frame, m_.now());
-  finish(r, true, FailureCode::NONE, "규칙 선택 (가장 가까운 조건 통과 묶음)");
+  finish(r, true, FailureCode::NONE, std::string("규칙 선택 (") + source + ", 가장 가까운 조건 통과)");
 }
 
 // 근처 다시 보기 선택: 기억 위치(near) 에서 near_radius_m 안의 같은 종류 묶음 중 가장 가까운 것 (점수·관측 수 조건은 같게)
@@ -246,6 +262,9 @@ void SearchServer::seed_memory()
     }
     RCLCPP_INFO(m_.get_logger(), "스캔 물품 %zu: %s map (%.2f, %.2f) → odom (%.2f, %.2f)", i, o.cls.c_str(), pts[i].x,
       pts[i].y, o.x, o.y);
+  }
+  if (!m_.object_map_seed(g.seed_classes, pts, frame, why)) {
+    RCLCPP_WARN(m_.get_logger(), "스캔 물품으로 물체 지도 채우기 실패: %s (관측 묶음은 채움)", why.c_str());
   }
   r->clusters = static_cast<uint32_t>(merger_.clusters().size());
   finish(r, true, FailureCode::NONE, "스캔 물품 " + std::to_string(odom->size()) + " 개로 기억 채움");

@@ -118,6 +118,8 @@ MissionMaster::MissionMaster(const rclcpp::NodeOptions & options)
   instruction_pub_ = create_publisher<std_msgs::msg::String>("/mission/instruction",
       rclcpp::QoS(1).reliable().transient_local());
   run_log_pub_ = create_publisher<std_msgs::msg::String>("/mission/run_log", rclcpp::QoS(50).reliable());
+  bin_beep_ = declare_parameter("bin_beep", bin_beep_);
+  buzzer_pub_ = create_publisher<std_msgs::msg::UInt8>("/recycle/buzzer", rclcpp::QoS(10).reliable());
 
   // Safety Gate 의 heartbeat 요구 여부 (실물 평가 회차 시작 검사) · E-stop latch (해제는 Gate /safety/reset 만)
   gate_status_sub_ = create_subscription<recycle_interfaces::msg::SafetyStatus>(
@@ -520,6 +522,7 @@ bool MissionMaster::start_mission(const Job & job, std::string & msg)
   }
   RCLCPP_INFO(get_logger(), "수거함 위치: yaml bin_pose %zu/%zu 클래스 (%s)", known, p_.classes.size(),
     p_.bin_frame.c_str());
+  announce_bins();
   mission_ = Mission::RUN;
   result_ = MissionResult::NONE;
   enter_task(Task::SEARCH, DriveTarget::NONE, "시작 (" + what + ")");
@@ -998,10 +1001,39 @@ void MissionMaster::write_mission_end(const std::string & why, RunEnd how, const
     ctx_.remaining, run_.interventions().size(), why.c_str());
 }
 
+// 새로 생기거나 5 cm 넘게 옮겨진 수거함 (bin_pose) 마다 로그와 부저 1 ×2
+void MissionMaster::announce_bins()
+{
+  for (const auto & c : p_.classes) {
+    if (c.bin_pose.size() != 3) {
+      continue;
+    }
+    const auto old = announced_bins_.find(c.name);
+    if (old != announced_bins_.end() &&
+      std::hypot(old->second[0] - c.bin_pose[0], old->second[1] - c.bin_pose[1]) <= 0.05)
+    {
+      continue;
+    }
+    announced_bins_[c.name] = c.bin_pose;
+    RCLCPP_INFO(get_logger(), "수거함 등록: %s bin_pose (%.3f, %.3f, %.0f°) %s%s", c.name.c_str(), c.bin_pose[0],
+      c.bin_pose[1], c.bin_pose[2] * 180.0 / M_PI, p_.bin_frame.c_str(), bin_beep_ ? " [부저 올라감 ×2]" : "");
+    if (bin_beep_ && !beeps_.push(1, 2)) {
+      RCLCPP_WARN(get_logger(), "수거함 등록 부저 대기가 가득 — %s 소리 생략", c.name.c_str());
+    }
+  }
+}
+
 // ---------------- 주기 ----------------
 void MissionMaster::tick()
 {
   const rclcpp::Time t = steady_.now();
+  if (const auto g = beeps_.poll(t.seconds())) {
+    std_msgs::msg::UInt8 b;
+    b.data = g->first;
+    for (int i = 0; i < g->second; ++i) {
+      buzzer_pub_->publish(b);
+    }
+  }
   if (last_tick_.nanoseconds() > 0 && (t - last_tick_).seconds() > 0.5) {
     // tick 이 밀림 (executor 가 다른 콜백에 막힘): 쌓인 상태 메시지를 받을 때까지 생존 판단을 잠깐 미룬다
     liveness_grace_until_ = t + rclcpp::Duration::from_seconds(0.5);
