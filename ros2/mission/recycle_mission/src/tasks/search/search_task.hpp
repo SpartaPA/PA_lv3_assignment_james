@@ -12,9 +12,11 @@
 // 관측 병합·선택은 perception_master (SearchServer), 팔·바퀴는 control_master (DriveServer). Perception 은 Control 을
 // 직접 부르지 않는다 — 이 Task 가 번갈아 부른다.
 // 결과: 대상 고름 → OK (사이클 열림), 목표 없음 → OK(target_found=false), VLM 보류 → ABORT(HELD), 그 밖 → FAIL.
-// 수거함 위치 준비는 Task 가 아니라 IDLE→RUN 시작 처리 안 (MissionMaster::start_mission).
+// 수거함 위치 준비는 IDLE→RUN 시작 처리 안 (MissionMaster::start_mission). bin_source live 에서 고른 대상의 수거함을
+// 아직 못 봤으면 4) 수거함 찾으러 가기: 이미 본 수거함 앞에서 물러나 서서 (Nav2) 팔 둘러보기 → 다시 확인.
 #pragma once
 
+#include <chrono>
 #include <vector>
 
 #include "tasks/task_base.hpp"
@@ -35,7 +37,8 @@ protected:
 
 private:
   // 지금 기다리는 하위 Master 응답
-  enum class Phase { SEED, PLAN, SCAN_LOOK, SCAN_OBSERVE, SELECT, VIEW, LOCAL_LOOK, LOCAL_OBSERVE, LOCAL_SELECT };
+  enum class Phase { SEED, PLAN, SCAN_LOOK, SCAN_OBSERVE, SELECT, VIEW, LOCAL_LOOK, LOCAL_OBSERVE, LOCAL_SELECT,
+    BIN_DRIVE, BIN_LOOK, BIN_DWELL };
 
   bool start_seed();
   void start_scan();
@@ -50,8 +53,12 @@ private:
   std::optional<TaskResult> on_local_select_result(const SearchObjectA::Result & r);
   std::optional<TaskResult> step_look(Phase observe_phase, bool local);
   std::optional<TaskResult> step_observe(Phase look_phase, bool local);
-  TaskResult select_and_finish(const recycle_interfaces::msg::ObjectTarget & t, unsigned clusters,
+  std::optional<TaskResult> select_and_finish(const recycle_interfaces::msg::ObjectTarget & t, unsigned clusters,
     const std::string & how);
+  // 수거함 찾으러 가기: 고른 대상의 수거함이 없으면 이미 본 수거함 앞에서 둘러본다. 시작했으면 true
+  bool start_bin_locate(const std::string & cls, std::string & why);
+  std::optional<TaskResult> step_bin_locate();
+  std::optional<TaskResult> finish_bin_locate();
 
   Phase phase_ = Phase::PLAN;
   std::vector<double> angles_;  // 지금 둘러보기의 joint1 각도 [rad] (전체 스캔 또는 근처)
@@ -61,6 +68,12 @@ private:
   bool scanned_ = false;        // 이번 Search 에서 전체 스캔을 했다 (기억이 떨어져도 다시 하지 않음)
   unsigned clusters_ = 0;       // 마지막 SELECT 결과의 관측 묶음 수
   Target mem_;                  // 기억에서 고른 대상 (근처 다시 보기 전)
+  // 수거함 찾으러 가기 (대상을 고른 뒤 그 종류 수거함을 못 봤을 때). 끝나면 고른 대상으로 select_and_finish 를 다시
+  bool bin_located_ = false;    // 이번 Search 에서 한 번만
+  recycle_interfaces::msg::ObjectTarget pending_t_;
+  unsigned pending_clusters_ = 0;
+  std::string pending_how_;
+  std::chrono::steady_clock::time_point dwell_until_;
 };
 
 }  // namespace recycle_mission

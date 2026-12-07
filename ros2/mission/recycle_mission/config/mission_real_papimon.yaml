@@ -12,6 +12,11 @@ mission_master:
     # 집기 직전 CONFIRM_TARGET 이 다시 재관측하므로 옆 각도까지 볼 필요 없음 (12-07 15:50)
     local_search:
       look_deg: 0.0
+    # 수거함 위치는 이번 실행의 AprilTag 관측으로만 (bin_tags 가 미션과 같이 뜸). yaml(전체 스캔) 값으로 대체하지 않는다:
+    # 12-07 13:27 스캔 값을 오후 내내 써서 옮겨진 수거함 대신 빈 벽으로 감. 못 본 종류는 "수거함 위치 없음" 으로 실패
+    bin_source: live
+    bin_yaml_fallback: false
+    bin_live_max_age_s: 1800.0   # 수거함은 사람이 옮기지 않는 한 그대로 (옮기면 bin_tags 가 연속 관측으로 따라감)
 
 control_master:
   ros__parameters:

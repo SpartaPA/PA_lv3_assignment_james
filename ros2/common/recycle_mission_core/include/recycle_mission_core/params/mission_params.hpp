@@ -49,6 +49,24 @@ struct MissionParams
   // nav2_approach = Nav2 로 수거함 앞(클래스 bin_approach_pose, 없으면 bin_pose 뒤 final_pre_m) → AMCL 재보정 →
   // 마지막은 odom 직선으로 bin_pose (둘 다 bin_frame). mission 이 Drive goal 의 final_pose 를 채워 고른다
   std::string bin_path_method = "direct";
+  // 수거함 위치 출처. yaml = 클래스 bin_pose·bin_approach_pose 그대로 (미리 잰 값).
+  // live = 수거함 AprilTag 관측 (recycle_perception_py bin_tags → /recycle/bins). 회차 시작 때 bin_live_max_age_s 안에
+  // 관측된 수거함만 쓰고, 회차 중 관측이 들어오면 바로 갱신한다. 관측이 없는 종류는 bin_yaml_fallback 이면 yaml 값을
+  // (경고와 함께) 쓰고, 아니면 비워서 그 종류의 Drive(BIN) 가 "수거함 미관측" 으로 실패한다.
+  // (12-07: 13:27 스캔 yaml 을 오후 내내 써서 옮겨진 수거함 대신 빈 벽으로 감)
+  std::string bin_source = "yaml";
+  bool bin_yaml_fallback = true;
+  double bin_live_max_age_s = 600.0;
+  // live 관측(수거함 가운데·입구 방향) → bin_pose = 가운데 + bin_front_m (manipulation place.front x),
+  // bin_approach_pose = 가운데 + bin_standoff_m (Nav2 목표). 둘 다 수거함을 바라보는 yaw
+  double bin_front_m = 0.22;
+  double bin_standoff_m = 0.45;
+  // 수거함 찾으러 가기 (bin_source live): 고른 대상의 수거함을 아직 못 봤으면, 이미 본 수거함 앞 bin_locate_back_m
+  // 더 물러난 자리로 (Nav2) 가서 팔 둘러보기 자세로 bin_locate_angles_deg 를 bin_locate_dwell_s 씩 본다 (bin_tags 가
+  // 태그를 계속 찾는다). 시작 자리에서는 2 m 넘는 태그가 작아 하나만 보이는 일이 많다 (12-07: 페트만 보임)
+  double bin_locate_back_m = 0.8;
+  std::vector<double> bin_locate_angles_deg{-60.0, -30.0, 0.0, 30.0, 60.0};
+  double bin_locate_dwell_s = 2.0;
 
   // 확인 (Place/CONFIRM_IN_BIN). spot_empty = 놓은 뒤 원위치를 다시 봐서 물체가 없어졌는지 (기본),
   // bin_region = 클래스 bin_verify_pose (map) 로 가서 /recycle/bin_objects 의 수거함 영역(bin_region) 안에 보이는지
