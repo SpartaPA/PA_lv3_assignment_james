@@ -24,6 +24,10 @@ void record_pick_result(MissionContext & c, const PickA::Result & r)
 
 void PickTask::enter()
 {
+  if (!c_.p.pick_confirm_target) {
+    begin_pick("재관측 건너뜀 (pick_confirm_target false, 근처 다시 보기 위치로 집음)");
+    return;
+  }
   c_.ops.set_action(Action::CONFIRM_TARGET);
   ObserveCheckA::Goal g;
   c_.fill(g);

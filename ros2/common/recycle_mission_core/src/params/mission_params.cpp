@@ -122,6 +122,8 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.search_reuse = d("search_reuse", p.search_reuse);
   p.local_search = d("local_search.enabled", p.local_search);
   p.local_look_deg = d("local_search.look_deg", p.local_look_deg);
+  p.local_look_far = d("local_search.look_far", p.local_look_far);
+  p.pick_confirm_target = d("pick_confirm_target", p.pick_confirm_target);
   p.local_view_min_m = d("local_search.view_min_m", p.local_view_min_m);
   p.local_view_max_m = d("local_search.view_max_m", p.local_view_max_m);
   p.local_match_radius_m = d("local_search.match_radius_m", p.local_match_radius_m);

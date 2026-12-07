@@ -221,7 +221,7 @@ std::optional<TaskResult> SearchTask::step_observe(Phase look_phase, bool local)
     ++index_;
   }
   phase_ = look_phase;
-  send_look(restoring_ ? 0.0 : angles_[index_], local, restoring_);
+  send_look(restoring_ ? 0.0 : angles_[index_], local && !c_.p.local_look_far, restoring_);
   return std::nullopt;
 }
 
@@ -333,7 +333,7 @@ std::optional<TaskResult> SearchTask::step_view()
   restoring_ = false;
   c_.ops.set_action(Action::DETECT_ITEMS, "근처 다시 보기");
   phase_ = Phase::LOCAL_LOOK;
-  send_look(angles_[0], true, false);
+  send_look(angles_[0], !c_.p.local_look_far, false);
   return std::nullopt;
 }
 
