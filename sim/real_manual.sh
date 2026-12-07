@@ -39,9 +39,9 @@ ACT_PICK_CFG="${ACT_PICK_CFG:-tools/act_pick/cfg/act_pick_pa05.yaml}"
 MISSION_OVERLAYS="${MISSION_OVERLAYS:-}"                      # 비우면 make_params 기본 (mission_real_manual.yaml)
 if [ "${REAL_RMW:-fastdds}" = cyclonedds ]; then
   RMW_ENV="RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"
-  # 고정 피어 탐색 한도 (sim/cyclonedds/static_peers.xml): 탭이 10 개를 넘으면 늦게 뜬 노드가 로봇 데이터를 못 받았다 (12-07).
+  # 고정 피어 주소를 지우지 않고 5 s 마다 탐색 (sim/cyclonedds/static_peers.xml): 첫 탐색 패킷이 Wi-Fi 에서 유실되면
+  # 30 s 뒤 Pi 주소를 지워 그 노드만 끝까지 로봇 데이터를 못 받았다 (12-07, 추적 로그로 확인).
   # 로봇 도메인 탭 (ENV_RW) 에만. Nav2·RViz (노트북 안 LOCALHOST) 에 주면 Nav2 노드가 컨테이너에 안 실렸다 (12-07 19:33)
-  # 주의 (12-07 20:55): 이 설정 + Pi 같은 값으로도 PC 참가자 번호 10 이상 노드는 여전히 Pi 데이터를 못 받음 — 원인 확인 중
   PEERS_CFG="CYCLONEDDS_URI=file://$REPO/sim/cyclonedds/static_peers.xml"
   PI_DDS="RMW_IMPLEMENTATION=rmw_cyclonedds_cpp CYCLONEDDS_URI=file://\$HOME/lv3_ws/config/cyclonedds.xml"
 else
