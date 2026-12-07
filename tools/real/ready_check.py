@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""실물 미션을 시작해도 되는 상태인지 확인하고, 될 때까지 기다린다 (12-07).
+
+sim/real_manual.sh 의 go·collect 가 /mission/collect 를 부르기 전에 쓴다.
+노드가 막 떠서 /odom 을 아직 못 받았는데 수거를 보내 "/odom 없음 (control_master)" 으로 거절되거나,
+노드 하나가 로봇 데이터를 못 받는 채로 회차가 시작돼 엉뚱한 실패를 내는 일을 막는다.
+
+준비 = 아래가 모두 hold_s 동안 연속으로 참:
+  1 제어     /control/status: odom_ok · scan_ok · arm_ready · mission_alive, 비상정지 아님
+  2 안전     /safety/status: joint_state_ok · heartbeat_ok, 비상정지 아님
+  3 카메라   /camera/color/image_raw/compressed 가 1 s 안의 새 것
+  4 탐지기   /recycle/objects 가 3 s 안에 옴 (act_pick_server 가 사진을 받아 판정 중)
+  5 위치     /tf_mission 에 map→odom 이 3 s 안에 옴 (Nav2 AMCL — RViz 2D Pose Estimate 를 찍어야 생김)
+  6 미션     /mission/status 가 회차 진행 중이 아님 (run_active false)
+
+  python3 tools/real/ready_check.py [--timeout 120] [--hold 3]
+종료 코드 0 = 준비됨, 1 = 시간 안에 못 됨 (빠진 항목을 출력).
+"""
+import argparse
+import sys
+import time
+
+import rclpy
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import CompressedImage
+from tf2_msgs.msg import TFMessage
+
+from recycle_interfaces.msg import ControlStatus, DetectedObjectArray, MissionStatus, SafetyStatus
+
+STATUS_MAX_AGE = 3.0   # 상태 메시지는 1 Hz 안팎 → 3 s 안에 와야 살아 있음
+
+
+class Ready:
+    def __init__(self, node):
+        self.node = node
+        self.t = {}        # 이름 → 마지막으로 받은 시각 (monotonic)
+        self.msg = {}
+        be = qos_profile_sensor_data
+        node.create_subscription(ControlStatus, "/control/status", lambda m: self.got("control", m), be)
+        node.create_subscription(SafetyStatus, "/safety/status", lambda m: self.got("safety", m), be)
+        node.create_subscription(MissionStatus, "/mission/status", lambda m: self.got("mission", m), be)
+        node.create_subscription(CompressedImage, "/camera/color/image_raw/compressed",
+                                 lambda m: self.got("camera", None), be)
+        node.create_subscription(DetectedObjectArray, "/recycle/objects", lambda m: self.got("detector", None), be)
+        node.create_subscription(TFMessage, "/tf_mission", self.on_tf, be)
+
+    def got(self, name, m):
+        self.t[name] = time.monotonic()
+        if m is not None:
+            self.msg[name] = m
+
+    def on_tf(self, m):
+        if any(tr.header.frame_id == "map" for tr in m.transforms):
+            self.got("map", None)
+
+    def age(self, name):
+        return time.monotonic() - self.t[name] if name in self.t else float("inf")
+
+    def missing(self):
+        """준비 안 된 항목 설명 목록 (빈 목록 = 준비됨)"""
+        out = []
+        if self.age("control") > STATUS_MAX_AGE:
+            out.append("1 제어: /control/status 안 옴 (미션 탭 control_master)")
+        else:
+            c = self.msg["control"]
+            bad = [n for n, ok in (("odom", c.odom_ok), ("scan", c.scan_ok), ("팔 서버", c.arm_ready),
+                                   ("mission 생존", c.mission_alive)) if not ok]
+            if c.estop_latched:
+                bad.append("비상정지 걸림")
+            if bad:
+                out.append("1 제어: " + ", ".join(bad) + " (Pi bringup·라이다·연결 확인)")
+        if self.age("safety") > STATUS_MAX_AGE:
+            out.append("2 안전: /safety/status 안 옴 (Pi bringup safety_gate)")
+        else:
+            s = self.msg["safety"]
+            bad = [n for n, ok in (("관절 상태", s.joint_state_ok), ("heartbeat", s.heartbeat_ok)) if not ok]
+            if s.estop_latched:
+                bad.append("비상정지 걸림")
+            if bad:
+                out.append("2 안전: " + ", ".join(bad) + (f" ({s.last_reason})" if s.last_reason else ""))
+        if self.age("camera") > 1.0:
+            out.append("3 카메라: 손목 카메라 사진이 1 s 안에 안 옴")
+        if self.age("detector") > 3.0:
+            out.append("4 탐지기: /recycle/objects 가 3 s 안에 안 옴 (detect 탭)")
+        if self.age("map") > 3.0:
+            out.append("5 위치: map→odom 없음 — RViz 에서 2D Pose Estimate 로 시작 위치를 찍을 것")
+        if self.age("mission") > STATUS_MAX_AGE:
+            out.append("6 미션: /mission/status 안 옴 (미션 탭)")
+        elif self.msg["mission"].run_active:
+            out.append(f"6 미션: 회차 {self.msg['mission'].run_id} 진행 중 (sim/real_manual.sh stop)")
+        return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--timeout", type=float, default=120.0)
+    ap.add_argument("--hold", type=float, default=3.0, help="이만큼 연속으로 준비돼야 함 [s]")
+    a = ap.parse_args()
+
+    rclpy.init()
+    node = rclpy.create_node("ready_check")
+    r = Ready(node)
+    t0 = time.monotonic()
+    ok_since = None
+    last_print = 0.0
+    last = []
+    while time.monotonic() - t0 < a.timeout:
+        rclpy.spin_once(node, timeout_sec=0.2)
+        if time.monotonic() - t0 < 1.5:   # 처음 1.5 s 는 메시지를 모으기만
+            continue
+        last = r.missing()
+        now = time.monotonic()
+        if last:
+            ok_since = None
+            if now - last_print > 5.0:
+                print(f"준비 기다리는 중 ({now - t0:.0f} s): " + " | ".join(last), flush=True)
+                last_print = now
+            continue
+        ok_since = ok_since or now
+        if now - ok_since >= a.hold:
+            print(f"준비됨 ({now - t0:.1f} s): 제어·안전·카메라·탐지기·위치·미션 모두 정상", flush=True)
+            node.destroy_node()
+            rclpy.shutdown()
+            return 0
+    print("준비 안 됨 (시간 초과): " + " | ".join(last or ["?"]), file=sys.stderr, flush=True)
+    node.destroy_node()
+    rclpy.shutdown()
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
