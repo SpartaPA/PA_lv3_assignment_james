@@ -13,6 +13,7 @@ find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(nav2_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(trajectory_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(tf2 REQUIRED)
@@ -46,7 +47,7 @@ target_include_directories(control_master_component PUBLIC
   $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 target_link_libraries(control_master_component PUBLIC recycle_mission_core::recycle_mission_core
   rclcpp_action::rclcpp_action rclcpp_components::component tf2::tf2 ${nav_msgs_TARGETS} ${nav2_msgs_TARGETS}
-  ${sensor_msgs_TARGETS} ${std_msgs_TARGETS} ${std_srvs_TARGETS})
+  ${sensor_msgs_TARGETS} ${trajectory_msgs_TARGETS} ${std_msgs_TARGETS} ${std_srvs_TARGETS})
 rclcpp_components_register_nodes(control_master_component "recycle_mission::ControlMaster")
 add_executable(control_master src/node/control_master_main.cpp)
 target_link_libraries(control_master control_master_component)
@@ -57,7 +58,7 @@ install(TARGETS control_master_component EXPORT export_${PROJECT_NAME}
 install(TARGETS control_master DESTINATION lib/${PROJECT_NAME})
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 ament_export_dependencies(recycle_mission_core rclcpp rclcpp_action rclcpp_components geometry_msgs nav_msgs nav2_msgs
-  sensor_msgs std_msgs std_srvs tf2 tf2_ros tf2_geometry_msgs recycle_interfaces recycle_kinematics recycle_manipulation)
+  sensor_msgs trajectory_msgs std_msgs std_srvs tf2 tf2_ros tf2_geometry_msgs recycle_interfaces recycle_kinematics recycle_manipulation)
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)

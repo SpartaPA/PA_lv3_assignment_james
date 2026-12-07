@@ -21,12 +21,40 @@ Pose2d to_pose2d(const geometry_msgs::msg::Pose & p)
 }
 }  // namespace
 
+namespace
+{
+const std::vector<std::string> kArmJoints = {"joint1", "joint2", "joint3", "joint4"};
+constexpr double kLookTolerance = 0.04;   // [rad] 도착 판정 (overview_scan 과 같음)
+}  // namespace
+
 DriveServer::DriveServer(ControlMaster & m, const std::string & action_name)
-: GoalServer(m, action_name, Interlock::Kind::DRIVE) {}
+: GoalServer(m, action_name, Interlock::Kind::DRIVE)
+{
+  // 팔 둘러보기 자세의 joint2~4 (tools/overview_scan/scan_geometry.py SCAN_Q234 와 같은 값)
+  look_q234_ = m_.declare_parameter("arm_look_q234", std::vector<double>{-0.35, -0.85, 1.04});
+  // Safety Gate arm.max_velocity(0.6) 와 같으면 관절값 차이로 경계에서 거부된다 (12-05 실물: 0.600 > 0.600) → 여유를 둔다
+  look_speed_ = m_.declare_parameter("arm_look_speed", look_speed_);
+  look_pub_ = m_.create_publisher<trajectory_msgs::msg::JointTrajectory>("/arm_controller/joint_trajectory", 10);
+  joints_sub_ = m_.create_subscription<sensor_msgs::msg::JointState>("/joint_states", rclcpp::SensorDataQoS(),
+    [this](const sensor_msgs::msg::JointState & js) {
+      std::vector<double> q(kArmJoints.size());
+      for (std::size_t i = 0; i < kArmJoints.size(); ++i) {
+        std::size_t k = 0;
+        while (k < js.name.size() && js.name[k] != kArmJoints[i]) {
+          ++k;
+        }
+        if (k >= js.name.size() || k >= js.position.size()) {
+          return;  // 팔 관절이 다 들어 있지 않은 메시지 (그리퍼만 등)
+        }
+        q[i] = js.position[k];
+      }
+      q_ = q;
+    });
+}
 
 std::pair<uint16_t, std::string> DriveServer::check_goal(const Goal & g)
 {
-  if (g.drive_target > Goal::VIEW) {
+  if (g.drive_target > Goal::ARM_LOOK) {
     return {Code::INVALID_GOAL, "모르는 drive_target " + std::to_string(g.drive_target)};
   }
   // R8: VLA 창이 열렸거나, 닫힌 뒤 팔이 멈췄는지 확인하기 전에는 바퀴를 움직이지 않는다
@@ -49,6 +77,9 @@ std::pair<uint16_t, std::string> DriveServer::check_goal(const Goal & g)
     if (!g.carrying && h && *h) {
       return {Code::INVALID_GOAL, "carrying=false 인데 " + m_.params().holding_topic + "=true"};
     }
+  }
+  if (g.drive_target == Goal::ARM_LOOK && g.carrying) {
+    return {Code::INVALID_GOAL, "물품을 든 채 팔 둘러보기는 하지 않음"};
   }
   return {Code::NONE, ""};
 }
@@ -87,6 +118,10 @@ void DriveServer::start()
   const double front = p.front_half_angle_deg * kDeg;
   char note[160];
   const uint8_t kind = goal_->drive_target;
+  if (kind == Goal::ARM_LOOK) {
+    start_look();
+    return;
+  }
   if (kind != Goal::BIN && !m_.odom_fresh()) {
     fail_later(Code::ODOM_LOST, m_.odom_lost());
     return;
@@ -212,8 +247,83 @@ void DriveServer::begin_follow_path(const std::string & note)
   m_.nav().send(nav_goal_);
 }
 
+// 팔 둘러보기: 4 관절 목표를 한 점 궤적으로 보낸다 (Safety Gate 가 검사·전달). 바퀴는 움직이지 않는다
+void DriveServer::start_look()
+{
+  phase_ = Phase::LOOK;
+  if (!q_) {
+    fail_later(Code::INVALID_GOAL, "/joint_states 에 팔 관절이 안 옴 — 팔 둘러보기 못 함");
+    return;
+  }
+  if (look_q234_.size() != 3) {
+    fail_later(Code::INVALID_GOAL, "arm_look_q234 는 3 개여야 함");
+    return;
+  }
+  char note[160];
+  if (goal_->look_restore) {
+    if (!look_home_) {
+      feedback("ARRIVE_CHECK");
+      finish(true, Code::NONE, "팔 둘러보기 안 했음 — 되돌릴 것 없음");
+      return;
+    }
+    look_target_ = *look_home_;
+    look_home_.reset();
+    std::snprintf(note, sizeof(note), "팔 원래 자세로 (joint1 %.0f°)", look_target_[0] / kDeg);
+  } else {
+    if (!look_home_) {
+      look_home_ = *q_;
+    }
+    const double j1 = tf2::getYaw(goal_->target.pose.orientation);
+    if (goal_->look_keep_pose) {  // 근처 다시 보기: joint2~4 는 지금 자세 그대로 (가까운 바닥을 보는 자세)
+      look_target_ = {j1, (*q_)[1], (*q_)[2], (*q_)[3]};
+    } else {
+      look_target_ = {j1, look_q234_[0], look_q234_[1], look_q234_[2]};
+    }
+    std::snprintf(note, sizeof(note), "팔 둘러보기 joint1 → %.0f°%s", j1 / kDeg, goal_->look_keep_pose ? " (자세 유지)" : "");
+  }
+  double gap = 0.0;
+  for (std::size_t i = 0; i < look_target_.size(); ++i) {
+    gap = std::max(gap, std::fabs(look_target_[i] - (*q_)[i]));
+  }
+  look_dur_ = std::max(1.5, gap / look_speed_);
+  trajectory_msgs::msg::JointTrajectory msg;
+  msg.joint_names = kArmJoints;
+  trajectory_msgs::msg::JointTrajectoryPoint pt;
+  pt.positions = look_target_;
+  pt.time_from_start = rclcpp::Duration::from_seconds(look_dur_);
+  msg.points = {pt};
+  feedback("PLAN_PATH", note);
+  plan_note_ = note;
+  feedback("FOLLOW_PATH", note);
+  look_t0_ = m_.now();
+  look_pub_->publish(msg);
+}
+
+void DriveServer::step_look()
+{
+  double err = 0.0;
+  for (std::size_t i = 0; i < look_target_.size(); ++i) {
+    err = std::max(err, std::fabs(look_target_[i] - (*q_)[i]));
+  }
+  const double elapsed = (m_.now() - look_t0_).seconds();
+  if (err < kLookTolerance && elapsed >= look_dur_) {
+    arrive("");
+    return;
+  }
+  if (elapsed > look_dur_ + 5.0) {
+    char buf[160];
+    std::snprintf(buf, sizeof(buf), "팔 둘러보기 %.0f s 안에 도착 못 함 (남은 오차 %.1f°, Safety Gate 거부일 수 있음)",
+      look_dur_ + 5.0, err / kDeg);
+    finish(false, Code::TIMEOUT, buf);
+  }
+}
+
 void DriveServer::step()
 {
+  if (phase_ == Phase::LOOK) {
+    step_look();
+    return;
+  }
   if (check_drop()) {  // 운반 중 낙하 (PATH_MONITOR — FOLLOW_PATH 중 상시 감시)
     return;
   }
