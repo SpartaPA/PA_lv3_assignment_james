@@ -71,6 +71,8 @@ public:
     const std::string & frame, std::string & why);
   // odom 위치 근처 같은 종류 항목 지우기 (집어 감 · 가까이서 안 보임)
   void object_map_remove(const std::string & cls, const Vec2 & odom_xy, const std::string & why);
+  // 확인(TARGET) 이 끝난 대상 자리 (odom). 미션이 집기를 끝내고 수거함으로 떠나면 그 자리를 종류 상관없이 지운다
+  void note_target(const Vec2 & odom_xy) {picked_spot_ = odom_xy;}
   // 단계 기록 하나
   recycle_interfaces::msg::StepTrace trace(const std::string & name, const rclcpp::Time & start,
     const std::string & outcome, const std::string & note) const;
@@ -90,6 +92,7 @@ private:
   PerceptionParams p_;
   rclcpp::Clock steady_{RCL_STEADY_TIME};
   rclcpp::Time status_rx_{0, 0, RCL_STEADY_TIME};
+  std::optional<Vec2> picked_spot_;  // note_target
   std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
   std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
   std::unique_ptr<TargetSelectStep> select_step_;
