@@ -59,6 +59,8 @@ if(BUILD_TESTING)
   target_include_directories(test_startup_recover PRIVATE include)
   ament_add_gtest(test_arm_motion test/test_arm_motion.cpp)
   target_include_directories(test_arm_motion PRIVATE include)
+  ament_add_gtest(test_buzzer_queue test/test_buzzer_queue.cpp)
+  target_include_directories(test_buzzer_queue PRIVATE include)
 endif()
 
 ################################################################################

@@ -276,16 +276,25 @@ hardware_interface::CallbackReturn RecycleSystemHardware::on_activate(
 
   RCLCPP_INFO(logger, "System starting");
   opencr_->play_sound(opencr::SOUND::ASCENDING);
+  {
+    std::lock_guard<std::mutex> lock(buzzer_mutex_);
+    buzzer_.played_directly(opencr::SOUND::ASCENDING,
+      std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
+  }
 
   if (!buzzer_sub_) {
     if (auto node = get_node()) {
       buzzer_sub_ = node->create_subscription<std_msgs::msg::UInt8>(
         "/recycle/buzzer", rclcpp::QoS(10).reliable(),
         [this](const std_msgs::msg::UInt8 & m) {
-          if (m.data <= kMaxSound) {
-            pending_sound_.store(m.data);
-          } else {
-            RCLCPP_WARN(logger, "/recycle/buzzer: unknown sound %u (0..%u)", m.data, kMaxSound);
+          bool ok = false;
+          {
+            std::lock_guard<std::mutex> lock(buzzer_mutex_);
+            ok = buzzer_.push(m.data);
+          }
+          if (!ok) {
+            RCLCPP_WARN(logger, "/recycle/buzzer: %u 무시 (값 0..%u, 대기 %zu 개까지)", m.data,
+              BuzzerQueue::kMaxSound, BuzzerQueue::kMaxQueued);
           }
         });
       RCLCPP_INFO(logger, "Buzzer: listening on /recycle/buzzer (std_msgs/UInt8)");
@@ -534,9 +543,14 @@ hardware_interface::return_type RecycleSystemHardware::write(
   RCLCPP_INFO_ONCE(logger, "Start to write wheels and manipulator commands");
   opencr_->send_heartbeat(heartbeat_++);
 
-  const int sound = pending_sound_.exchange(kNoSound);
-  if (sound != kNoSound) {
-    opencr_->play_sound(static_cast<uint8_t>(sound));
+  {
+    std::unique_lock<std::mutex> lock(buzzer_mutex_, std::try_to_lock);  // 제어 루프는 기다리지 않는다
+    if (lock.owns_lock()) {
+      const double now_s = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+      if (const auto sound = buzzer_.poll(now_s)) {
+        opencr_->play_sound(*sound);
+      }
+    }
   }
 
   if (opencr_->set_wheel_velocities(dxl_wheel_commands_) == false) {
