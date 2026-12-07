@@ -164,6 +164,8 @@ source /opt/ros/lyrical/setup.bash && source install/setup.bash && export ROS_DO
 2. **PC로 복사**: rsync로 bag 폴더를 가져옴.
 3. **bag → 에피소드**: `python3 data_tools/bag_to_episode.py <bag> --out <ep폴더> --target-class carton --task "종이팩을 집어" --image-topic /camera/color/image_raw/compressed [--start-s --end-s]`
 4. **에피소드 → LeRobot**: `python3 data_tools/episodes_to_lerobot.py <ep...> --root <out> --repo-id local/recycle_v2_train --arm-only --zero-gripper-state`
+   - `--trim-idle 0.01`: 앞뒤 정지 구간 자르기 (팔이 0.01 rad 미만으로 움직인 프레임).
+   - `--joint-offset j1,j2,j3,j4`: 관절 영점을 바꾸기 전에 모은 데이터를 새 영점 기준으로 변환 (값은 `tools/dxl/opencr_dump.sh zero` 의 변화값).
 5. **학습** (030000 체크포인트에 쓴 설정):
    ```bash
    lerobot-train --dataset.repo_id=local/recycle_v2_train --dataset.root=<데이터셋> --dataset.image_transforms.enable=true --policy.type=act --policy.chunk_size=20 --policy.n_action_steps=10 --policy.push_to_hub=false --policy.device=cuda --steps=30000 --batch_size=16 --num_workers=4 --save_freq=5000 --log_freq=200 --seed=1 --output_dir=<출력>
@@ -193,6 +195,8 @@ source /opt/ros/lyrical/setup.bash && source install/setup.bash && export ROS_DO
 | — | 동작이 1 s 단위로 끊김 (궤적 실행이 끝날 때까지 기다린 뒤 다음 추론). Gate의 stream 모드 등으로 개선 예정 |
 
 ## 8. 다음 할 일
+학습 계획과 근거 자료: [docs/training_plan.md](docs/training_plan.md). 실기 결과 요약: `python3 eval/summarize_runs.py act_runs`.
+
 1. 누운 물체 시연(길이 방향이 로봇을 향하게 — 손목 회전 관절이 없음), 좌우 위치·방해 물체 시연 추가 → 재학습.
 2. joint1은 Lens 조준값 고정 + ACT는 joint2~4만, 또는 닫기 직전 Lens 재확인.
 3. 주행으로 물체를 정면에 둔 뒤 집기(주행 프로젝트 연계).
