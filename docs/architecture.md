@@ -79,9 +79,9 @@
 |---|---|---|---|---|
 | `/perception/search_object` | SearchObject | perception_master | mission_master | OBSERVE (방향마다 관측) · SELECT (규칙·VLM 선택·보류) |
 | `/perception/observe_check` | ObserveCheck | perception_master | mission_master | TARGET (재관측·VLM 확인) · SPOT_EMPTY · IN_BIN |
-| `/control/drive` | Drive | control_master | mission_master | OBJECT · BIN (nav2_approach 는 `final_pose`) · HEADING (Search 회전) · VIEW (확인 자세) |
+| `/control/drive` | Drive | control_master | mission_master | OBJECT · BIN (nav2_approach 는 `final_pose`, around 는 수거함 둘레 자리를 하나씩) · HEADING (Search 회전) · VIEW (확인 자세) |
 | `/control/pick` | Pick | control_master | mission_master | ALIGN_BASE → (인터록) → VLA 창 또는 계산 접근 → 팔 PICK. 파지 설정은 goal 로 |
-| `/control/place` | Place | control_master | mission_master | 팔 PLACE |
+| `/control/place` | Place | control_master | mission_master | 팔 PLACE (`place_pose`, around 는 `target` 점) |
 | `/control/recover` | Recover | control_master | mission_master | Retry: SAFE_ARM (VLA 뒤 멈춤 확인 → HOME/CARRY) → 물러나기 |
 | `/control/status` | ControlStatus (msg, 4 Hz + REJECT 마다) | control_master | mission_master | 회차 시작 검사 (odom·scan·/arm_task·E-stop·heartbeat (R10)·VLA 준비), 마지막 REJECT 사유 (`last_reject_code`·`reason`·`action`·`seq`·`run_id`·`reject_count`) |
 | `/control/run_log` | std_msgs/String (JSON) | control_master | (bag) | control 이 만든 회차 기록 줄 (`vla_approach`·`vla_settle`) 을 만들자마자. 같은 줄이 Pick/Recover result `record_lines` 로 mission.jsonl 에도 (취소·abort 결과 포함) |

@@ -25,6 +25,9 @@ mission_master:
     bin_source: live
     bin_yaml_fallback: false
     bin_live_max_age_s: 1800.0   # 수거함은 사람이 옮기지 않는 한 그대로 (옮기면 bin_tags 가 연속 관측으로 따라감)
+    # 수거함 넣기: 수거함 둘레 여러 방향 중 유리한 자리부터 (Nav2 → AMCL 재보정 → odom 직선 bin_front_m), 정면이 막혀도
+    # 비스듬히 서서 joint1 을 돌려 넣는다 (12-07 PR #95 + live 위치). 수거함 3 개가 나란히 붙어 있어 옆 방향은 대개 빠진다
+    bin_path_method: around
 
 control_master:
   ros__parameters:

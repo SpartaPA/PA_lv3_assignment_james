@@ -26,6 +26,9 @@ struct ClassParams
   // bin_path_method: nav2_approach — [x, y, yaw] (bin_frame) Nav2 로 갈 수거함 앞 자세 (비면 bin_pose 뒤 final_pre_m).
   // 이웃 수거함 옆이면 왼쪽 footprint 가 걸려 Nav2 목표가 충돌 상태가 되므로 수거함에서 옆으로 떨어진 곳을 준다. 마지막은 odom 직선
   std::vector<double> bin_approach_pose;
+  // bin_path_method: around (선택, bin_source yaml 일 때만) — [x, y, yaw] (bin_frame) 수거함 가운데와 정면에서 수거함을
+  // 바라보는 방향. 비우면 bin_pose 에서 구한다 (가운데 = bin_pose 앞 bin_front_m). bin_source live 면 늘 관측값 (bin_pose)
+  std::vector<double> bin_center;
   std::string place_pose = "drop";
   // 도구 전체 스캔 (tools/overview_scan → bin_params.py) 에서 찾은 이 종류 물품 [x1, y1, x2, y2, ...] (map).
   // 있으면 미션은 제자리 전체 스캔 대신 이것으로 기억을 시작한다

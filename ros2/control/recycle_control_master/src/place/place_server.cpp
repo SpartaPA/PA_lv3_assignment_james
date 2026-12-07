@@ -19,8 +19,8 @@ PlaceServer::PlaceServer(ControlMaster & m, const std::string & action_name)
 
 std::pair<uint16_t, std::string> PlaceServer::check_goal(const Goal & g)
 {
-  if (g.place_pose.empty()) {
-    return {Code::INVALID_GOAL, "place_pose 가 비어 있음"};
+  if (g.place_pose.empty() && g.target.header.frame_id.empty()) {
+    return {Code::INVALID_GOAL, "place_pose 와 target 이 모두 비어 있음"};
   }
   return {Code::NONE, ""};
 }
@@ -40,6 +40,10 @@ void PlaceServer::step()
       recycle_interfaces::action::ArmTask::Goal g;
       g.task = recycle_interfaces::action::ArmTask::Goal::PLACE;
       g.place_pose = goal_->place_pose;
+      if (g.place_pose.empty()) {  // 점에 놓기 (arm_task_server: place_pose 가 비고 target frame 이 있으면 그 점)
+        g.target = goal_->target;
+        g.approach_pitch_rad = goal_->approach_pitch_rad;
+      }
       arm_sent_ = true;
       m_.arm().send(g, [this](const std::string & stage) {on_arm_stage(stage);});
     } else if ((m_.now() - wait_since_).seconds() > p.interlock_wait_s) {

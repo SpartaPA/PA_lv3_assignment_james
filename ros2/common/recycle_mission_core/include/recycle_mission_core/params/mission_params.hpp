@@ -15,6 +15,24 @@
 namespace recycle_mission
 {
 
+// bin_path_method: around — 수거함 둘레 여러 방향에서 접근 + 선 자리에서 joint1 을 수거함 쪽으로 돌려 놓기 (12-07).
+// 수거함 앞이 막혀도 비스듬히 넣는다. 수거함 가운데·정면 = bin_pose (live 관측이면 매번 갱신, bin_center 는 yaml 모드 선택).
+// 자리마다 nav2_approach 와 같은 거리: Nav2 로 bin_standoff_m → AMCL 재보정 → odom 직선 bin_front_m (수거함 가운데를 봄).
+// 이웃 수거함에 걸리는 방향은 빼고 (지금 위치 → 자리) + angle_cost 가 작은 자리부터, 막히거나 팔이 못 닿으면 다음 자리.
+struct BinAroundParams
+{
+  std::vector<double> angles_deg{0.0, 30.0, -30.0, 50.0, -50.0};  // 정면 방향에서 돌린 접근 각도 후보
+  double angle_cost_m_per_deg = 0.01;  // 정면에서 벗어난 1° 를 이만큼 더 먼 길로 침 (30° = 0.3 m)
+  double neighbor_clearance_m = 0.35;  // 이웃 수거함 가운데가 마지막 접근 선분에서 이보다 가까우면 그 방향 뺌
+  double reach_margin_m = 0.06;        // 선 자리에서 수거함 가운데 거리가 bin_front_m ± 이것 밖이면 못 닿음
+  double max_turn_deg = 60.0;          // joint1 을 이보다 많이 돌려야 하면 못 닿음
+  double straight_deg = 6.0;           // 이 안 (그리고 거리 오차 straight_m 안) 이면 기존 정면 넣기 place_pose 그대로
+  double straight_m = 0.03;
+  double drop_z_m = 0.26;              // 정면이 아니면 수거함 가운데 위 이 높이 점 (manipulation place.front 와 같은 z)
+  double drop_pitch_deg = 0.0;         // 그때 손 기울기 (place.front 와 같음: 정면은 수평만 닿음)
+  double settle_s = 1.0;               // 도착 뒤 AMCL 갱신 기다림
+};
+
 struct MissionParams
 {
   std::string map_frame = "map";
@@ -53,7 +71,9 @@ struct MissionParams
   // Drive(BIN) 경로 방식. direct = control 이 use_nav2 이고 서버가 있으면 Nav2 로 bin_pose, 아니면 odom 직선 (기본).
   // nav2_approach = Nav2 로 수거함 앞(클래스 bin_approach_pose, 없으면 bin_pose 뒤 final_pre_m) → AMCL 재보정 →
   // 마지막은 odom 직선으로 bin_pose (둘 다 bin_frame). mission 이 Drive goal 의 final_pose 를 채워 고른다
+  // around = 수거함 둘레 여러 방향 중 유리한 자리부터 nav2_approach 처럼 접근 → 선 자리에서 joint1 을 수거함 쪽으로 (BinAroundParams)
   std::string bin_path_method = "direct";
+  BinAroundParams bin_around;
   // 수거함 위치 출처. yaml = 클래스 bin_pose·bin_approach_pose 그대로 (미리 잰 값).
   // live = 수거함 AprilTag 관측 (recycle_perception_py bin_tags → /recycle/bins). 회차 시작 때 bin_live_max_age_s 안에
   // 관측된 수거함만 쓰고, 회차 중 관측이 들어오면 바로 갱신한다. 관측이 없는 종류는 bin_yaml_fallback 이면 yaml 값을
