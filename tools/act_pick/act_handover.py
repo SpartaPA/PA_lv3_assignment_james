@@ -68,7 +68,7 @@ class ActHandover(Node):
         if m.data == 'waiting' and prev != 'waiting':
             self.start()
         elif m.data != 'waiting' and self.goal is not None:
-            self.get_logger().warn('기다림이 끝남 (미션 취소·시간 초과) → ACT 취소')
+            self.get_logger().warning('기다림이 끝남 (미션 취소·시간 초과) → ACT 취소')
             self.log(event='cancel_by_mission')
             self.goal.cancel_goal_async()
 
@@ -87,7 +87,7 @@ class ActHandover(Node):
             self.t_req = time.time()
         if cls not in KOREAN:
             if not retry:  # /mission/status 가 아직 안 왔을 수 있다 (늦게 뜸·Wi-Fi). 5 s 기다림
-                self.get_logger().warn(f'대상 종류를 아직 모름 (target_class={cls!r}) — /mission/status 를 5 s 기다림')
+                self.get_logger().warning(f'대상 종류를 아직 모름 (target_class={cls!r}) — /mission/status 를 5 s 기다림')
                 self.wait_target_until = time.time() + 5.0
                 return
             self.get_logger().error(f'대상 종류를 모름 (/mission/status target_class={cls!r}) → 포기')
@@ -134,12 +134,12 @@ class ActHandover(Node):
         self.log(event='result', success=bool(r.success), holding=bool(r.holding), message=r.message,
                  gripper=r.gripper_position, seconds=round(total, 2))
         if self.state != 'waiting':
-            self.get_logger().warn('미션이 이미 기다림을 끝냄 → 답하지 않음')
+            self.get_logger().warning('미션이 이미 기다림을 끝냄 → 답하지 않음')
             return
         if r.success or not self.human_fallback:
             self.answer(bool(r.success), r.message)
         else:
-            self.get_logger().warn('ACT 실패 → 사람이 쥐여 주세요 (handover.py 에서 Enter, 포기는 n)')
+            self.get_logger().warning('ACT 실패 → 사람이 쥐여 주세요 (handover.py 에서 Enter, 포기는 n)')
 
     def answer(self, ok, why):
         self.done_pub.publish(Bool(data=ok))
