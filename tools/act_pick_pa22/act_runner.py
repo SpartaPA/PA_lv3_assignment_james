@@ -54,6 +54,7 @@ def _default_urdf():
 
 
 DEFAULT_URDF = _default_urdf()
+ACT_SERVER = HERE.parent / "act_pick" / "act_server.py"
 ACT_PY = os.environ.get("ACT_PY", os.path.expanduser("~/waffle_ex/act_test/.venv/bin/python"))
 LENS_ROOT = Path(os.environ.get("LENS_ROOT", os.path.expanduser("~/waffle_ex/lens0_test")))
 LENS_PY = os.environ.get("LENS_PY", str(LENS_ROOT / ".venv" / "bin" / "python"))
@@ -358,7 +359,8 @@ class Server:
 
 
 def start_act_server(ckpt, factory=Server):
-    return factory([ACT_PY, str(HERE / "act_server.py"), "--ckpt", ckpt], 120)
+    # ACT 서버는 팀 tools/act_pick/act_server.py 를 같이 쓴다 (pa22 복사본과 내용이 같아 12-07 정리에서 합침)
+    return factory([ACT_PY, str(ACT_SERVER), "--ckpt", ckpt], 120)
 
 
 def start_lens_server(factory=Server):
