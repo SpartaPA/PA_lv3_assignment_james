@@ -127,7 +127,7 @@ VLM 판단 3회:
 |---|---|
 | `p3_round001` | 발제 회차 round_001, 장애물 없음 (전체 공정) |
 | `p3_round001_bypass` / `_blocking` | 우회 가능 / 공간3 입구를 막는 장애물 (안전 대기 시험) |
-| `p3_pick_item1~3` | 팔 단독 시험: 그 물품을 집는 자세(받침대 옆)에서 시작 |
+| `p3_pick_item1~3` | 팔 단독 시험: 그 바닥 물품을 위에서 집는 자세에서 시작 (누운 물품은 축 = 팔 방향) |
 
 좌표·치수는 에셋 `tools/build_usd.py` 를 직접 읽는다 (`sim/p3_assets.py`). 에셋이 바뀌면 `python3 sim/make_map.py` 로
 지도(`ros2/platform/recycle_bringup/maps/project3.*`)와 탐지 영역(`config/project3_arena.yaml`)을 다시 만든다.

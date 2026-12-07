@@ -29,7 +29,6 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import make_mission_params  # noqa: E402  (observe_pose)
 import p3_assets  # noqa: E402
 
 
@@ -84,14 +83,11 @@ def real_map_transform(size, flip=False, mission_yaml=MISSION_YAML):
 
 def places():
     """장소 이름 → (x, y, yaw) map.
-    받침대 배치: 미션과 같은 규칙 (make_mission_params.observe_pose, bin_verify_pose).
-    바닥 배치 (12-03 에셋): 구역은 시작 위치 쪽에서 SPOT_STANDOFF 앞, 수거함은 경기장 안쪽에서 BIN_STANDOFF 앞.
+    바닥 배치 (12-03 에셋, 받침대 없음): 구역은 시작 위치 쪽에서 SPOT_STANDOFF 앞, 수거함은 경기장 안쪽에서 BIN_STANDOFF 앞.
     SAY_FRAME=real (sim/say_real.sh) 이면 실물 SLAM 지도 좌표로 바꾼다 (REAL_FLIP=1 이면 180° 반대)."""
     a = p3_assets.arena()
     sx, sy, _ = a['robot_start']
     out = {'start': a['robot_start']}
-    for st in a['stands']:
-        out[st['name']] = tuple(make_mission_params.observe_pose(st, a['walls']))
     for sp in a['floor_spots']:
         px, py = sp['xy']
         dx, dy = px - sx, py - sy
@@ -100,9 +96,7 @@ def places():
     for b in a['bins']:
         name = 'bin_' + b['class']
         bx, by = b['xy']
-        if a['stands']:
-            out[name] = (bx + 0.75, by, math.pi)  # bin_verify_pose 와 같음
-        elif bx > a['size'][0] / 2:  # 동쪽 벽 수거함 → 서쪽에서 동쪽을 본다
+        if bx > a['size'][0] / 2:  # 동쪽 벽 수거함 → 서쪽에서 동쪽을 본다
             out[name] = (bx - BIN_STANDOFF, by, 0.0)
         else:
             out[name] = (bx + BIN_STANDOFF, by, math.pi)
@@ -118,18 +112,18 @@ MISSION_STOP = ('timeout 10 ros2 service call /mission/stop std_srvs/srv/Trigger
 ACTIONS = ['go', 'collect', 'mission_start', 'mission_stop', 'estop', 'ask', 'scan', 'none']
 CLASSES = ['can', 'pet', 'carton']
 _ARENA = p3_assets.arena()
-# 받침대 이름, 받침대가 없는 바닥 배치(12-03 에셋)면 바닥 구역 이름
-STATIONS = [st['name'] for st in _ARENA['stands']] or [sp['name'] for sp in _ARENA['floor_spots']]
+# 바닥 수거 구역 이름 (12-03 에셋, 받침대 없음)
+STATIONS = [sp['name'] for sp in _ARENA['floor_spots']]
 SYSTEM = """너는 분리수거 로봇의 명령 해석기다. 사용자 문장을 아래 JSON 으로만 답한다.
 action: go(장소로 이동) | collect(특정 종류만 수거: "페트병 수거해", "캔 치워줘")
         | mission_start(종류를 말하지 않고 전부 수거: "다 치워", "정리해") | mission_stop(멈춰, 그만)
         | estop(비상정지, 위험) | ask(카메라로 보이는 것 질문)
         | scan(제자리에서 팔을 들어 경기장 전체를 찍고 수거함·쓰레기 위치 지도 만들기: "전체 스캔해", "둘러봐")
         | none(해석 불가)
-place: go 일 때 장소. start(시작 구역), Space1·Space2·Space3(받침대 1·2·3), bin_can(캔 수거함), bin_pet(페트 수거함),
+place: go 일 때 장소. start(시작 구역), Space1·Space2·Space3(바닥 수거 구역 1·2·3), bin_can(캔 수거함), bin_pet(페트 수거함),
        bin_carton(종이팩 수거함). go 가 아니면 "".
 classes: collect 일 때 수거할 종류. can(알루미늄·음료 캔), pet(페트병·플라스틱 병), carton(우유팩·종이팩). 아니면 [].
-stations: collect 일 때 사용자가 구역(받침대)을 말했으면 그 구역 Space1·Space2·Space3 (구역 1·2·3). 말하지 않았으면 [].
+stations: collect 일 때 사용자가 구역을 말했으면 그 구역 Space1·Space2·Space3 (구역 1·2·3). 말하지 않았으면 [].
 question: ask 일 때 카메라에 물을 질문 (한국어). 아니면 "".
 clear: 문장이 무엇을(종류·장소)·어떻게 할지 하나로 분명하면 true. 무엇인지 모르는 물건, 없는 장소, 여러 뜻으로 읽힘,
        허용 동작 밖이면 false (추측해서 채우지 말 것).
@@ -473,7 +467,7 @@ def main():
         what = (f"{', '.join(classes)} 만 수거 @ {where} — 하나씩: 집으면 바로 해당 수거함에 놓고 다음 구역. "
                 "다른 종류는 건드리지 않음. 실행 중이면 지금 작업 뒤 대기열")
     else:
-        what = '전부 수거 미션 시작 (받침대 → VLM 판단 → 파지 → 수거함, 자동)'
+        what = '전부 수거 미션 시작 (바닥 스캔 → VLM 대상 선택 → 파지 → 수거함, 자동)'
     if not args.yes:
         try:
             if input(f'{what} — 실행할까요? [y/N] ').strip().lower() not in ('y', 'yes', 'ㅛ'):

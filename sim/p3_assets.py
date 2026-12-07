@@ -57,18 +57,28 @@ def arena(assets=None):
     stands = [{'name': n, 'tag': t, 'xy': (x * MM, y * MM), 'yaw_deg': yaw} for n, t, x, y, yaw in c.get('STANDS', [])]
     floor_spots = [{'name': n, 'xy': (x * MM, y * MM)} for n, (x, y) in sorted(c.get('FLOOR_SPOTS', {}).items())]
     bins = [{'name': n, 'class': BIN_CLASS[k], 'xy': (x * MM, y * MM)} for n, k, x, y in c['BINS']]
-    # 내벽: INNER_WALLS, 없으면 WALL_SEGMENTS 중 이름이 I 로 시작하는 것 (외벽 4개는 아래에서 따로 넣는다)
-    inner = c.get('INNER_WALLS') or [w for w in c.get('WALL_SEGMENTS', []) if w[0].startswith('I')]
-    walls = [{'name': n, 'a': (x1 * MM, y1 * MM), 'b': (x2 * MM, y2 * MM)} for n, x1, y1, x2, y2 in inner]
     fx, fy = c['OUTER_C'][0] * MM, c['OUTER_C'][1] * MM
-    walls += [{'name': 'South', 'a': (0, 0), 'b': (fx, 0)}, {'name': 'North', 'a': (0, fy), 'b': (fx, fy)},
-              {'name': 'West', 'a': (0, 0), 'b': (0, fy)}, {'name': 'East', 'a': (fx, 0), 'b': (fx, fy)}]
+    if c.get('WALL_SEGMENTS'):
+        # 12-03 닫힌 미로: 외벽(S·N·W·E)·내벽(I) 이 모두 WALL_SEGMENTS 에 있다. 외벽 판은 테이프(0, OUTER_C) 가 아니라
+        # 안쪽 선 (x 0.075·2.325, y 0.045·1.955) 에 선다 → 지도·반사 필터는 이 선을 써야 LiDAR 와 맞는다
+        walls = [{'name': n, 'a': (x1 * MM, y1 * MM), 'b': (x2 * MM, y2 * MM)} for n, x1, y1, x2, y2 in c['WALL_SEGMENTS']]
+    else:  # 12-03 이전 받침대 미로: 내벽 INNER_WALLS + 외벽 4개 (OUTER_C 바깥 모서리)
+        walls = [{'name': n, 'a': (x1 * MM, y1 * MM), 'b': (x2 * MM, y2 * MM)} for n, x1, y1, x2, y2 in c['INNER_WALLS']]
+        walls += [{'name': 'South', 'a': (0, 0), 'b': (fx, 0)}, {'name': 'North', 'a': (0, fy), 'b': (fx, fy)},
+                  {'name': 'West', 'a': (0, 0), 'b': (0, fy)}, {'name': 'East', 'a': (fx, 0), 'b': (fx, fy)}]
     obstacles = {k: {'xy': (x * MM, y * MM), 'yaw_deg': yaw, 'size': (0.300, 0.200)} for k, (x, y, yaw) in
                  c['OBSTACLES'].items()}
     sx, sy, syaw = c['ROBOT_START']
     return {'size': (fx, fy), 'wall_t': c['WALL_T'] * MM, 'walls': walls, 'stands': stands,
-            'floor_spots': floor_spots, 'bins': bins, 'obstacles': obstacles,
+            'floor_spots': floor_spots, 'bins': bins, 'obstacles': obstacles, 'inner': inner_box(walls),
             'robot_start': (sx * MM, sy * MM, math.radians(syaw))}
+
+
+def inner_box(walls):
+    """외벽 선이 둘러싼 직사각형 (x0, y0, x1, y1) [m]. 벽 선(중심선) 기준 — 벽 두께는 빼지 않는다."""
+    xs = [p[0] for w in walls for p in (w['a'], w['b'])]
+    ys = [p[1] for w in walls for p in (w['a'], w['b'])]
+    return (min(xs), min(ys), max(xs), max(ys))
 
 
 def round_items(round_json, assets=None):
@@ -77,8 +87,20 @@ def round_items(round_json, assets=None):
     if not path.is_absolute():
         path = (Path(assets) if assets else root()) / path
     plan = json.loads(path.read_text())['items']
+    # pose·z·pitch: 바닥 배치 (12-03 에셋, draw_round.py). xy·z = 밑면 중심 (누우면 세웠을 때 바닥에 닿던 면의 중심),
+    # 장면은 pitch(y 축) → yaw(z 축) 순으로 돌린다. 받침대 회차 JSON (예전) 에는 없어 세움·z 0 으로 둔다
     return [{'name': f'Item{i}', 'asset': p['item'], 'class': ITEMS[p['item']]['class'], 'space': p['space'],
-             'xy': (p['x_m'], p['y_m']), 'yaw': math.radians(p['yaw_deg'])} for i, p in enumerate(plan, 1)]
+             'xy': (p['x_m'], p['y_m']), 'yaw': math.radians(p['yaw_deg']), 'pose': p.get('pose', 'upright'),
+             'z': p.get('z_m', 0.0), 'pitch': math.radians(p.get('pitch_deg', 0.0))} for i, p in enumerate(plan, 1)]
+
+
+def item_center(item):
+    """물품 중심 (x, y, z) map. 누운 물품은 밑면 중심에서 축 방향 (yaw) 으로 높이의 절반."""
+    h = ITEMS[item['asset']]['height']
+    x, y = item['xy']
+    if item.get('pose') == 'lying':
+        return (x + h / 2 * math.cos(item['yaw']), y + h / 2 * math.sin(item['yaw']), item['z'])
+    return (x, y, item.get('z', 0.0) + h / 2)
 
 
 # ---------------------------------------------------------------- 받침대 옆 파지 자세 (mission stations 모드와 같은 규칙)
@@ -102,11 +124,65 @@ FLOOR_GRASP = {
     'pet': ((-0.06, 0.27), max(0.028, ITEMS['pet_bottle']['radius']), 2 * ITEMS['pet_bottle']['radius'], 0.04),
     'carton': ((-0.06, 0.225), max(0.028, ITEMS['paper_pack']['half']), 2 * ITEMS['paper_pack']['half'], 0.0),
 }
+# 바닥 물품 파지 (12-03 바닥 수거, 받침대 없음): 미션 search 모드의 클래스 파지 설정. 모두 위에서 (approach_pitch 90).
+# 누운 물품 = FLOOR_GRASP (cell·높이·폭·안쪽). 세운 물품은 윗부분을 위에서 쥔다 — EE 높이 = 물품 높이 − 아래 값.
+# 세운 페트는 뚜껑(Ø30, z 0.192~0.210) 을 쥔다. 세운 물품 위 파지는 Isaac 에서 아직 확인 못 함 (round_001 은 종이팩만 세움).
+UPRIGHT_TOP_GRASP = {  # 클래스: (윗면에서 EE 까지 내려가는 깊이 [m], 손가락 사이 폭 [m])
+    'can': (0.025, 2 * ITEMS['can_slim']['radius']),
+    'pet': (0.012, 0.030),
+    'carton': (0.025, 2 * ITEMS['paper_pack']['half']),
+}
+
+
+def floor_grasp(cls, pose):
+    """바닥 물품 클래스·자세 → mission 클래스 파지 설정 dict (grasp_cell, grasp_height_m, approach_pitch_deg,
+    grasp_width_m, grasp_inward_m, object_length_m)."""
+    cell, z, width, inward = FLOOR_GRASP[cls]
+    if pose == 'lying':
+        return {'grasp_cell': cell, 'grasp_height_m': z, 'approach_pitch_deg': 90.0, 'grasp_width_m': width,
+                'grasp_inward_m': inward, 'object_length_m': FLOOR_UPRIGHT_H[cls]}
+    down, width = UPRIGHT_TOP_GRASP[cls]
+    return {'grasp_cell': cell, 'grasp_height_m': FLOOR_UPRIGHT_H[cls] - down, 'approach_pitch_deg': 90.0,
+            'grasp_width_m': width, 'grasp_inward_m': 0.0, 'object_length_m': 0.0}
+
+
 FLOOR_UPRIGHT_H = {'can': ITEMS['can_slim']['height'], 'pet': ITEMS['pet_bottle']['height'],
                    'carton': ITEMS['paper_pack']['height']}
 GRASP_Y = (0.26, 0.345)  # end_effector_link 가 갈 y 범위 기본값 (팔 도달, 관절 여유 0.06 rad 포함)
 GRASP_X = -0.03          # x=-0.03 에서 캔·팩 높이(0.145) 는 y 0.365 까지 닿음 (analysis)
 REACH_Y = {'can': 0.36, 'carton': 0.36, 'pet': 0.345}  # 클래스(파지 높이)별 EE y 한계
+
+
+JOINT1_X = -0.08  # 팔 joint1 축의 base x [m] (pick_test.py 와 같은 근사)
+
+
+def floor_grasp_pose(item, walls, clearance=0.30):
+    """바닥 물품을 집는 로봇 자세 (x, y, θ) map — 팔 단독 시험 (p3_pick_item*) 의 시작 자세.
+    물품 중심이 클래스 grasp_cell 에 오고, 누운 물품은 축이 팔 방향 (joint1 → cell) 이 되도록 (손목 회전 없음).
+    두 방향 (축 ±180°, 세운 물품은 4 방향) 중 차체 중심이 벽에서 가장 먼 것."""
+    g = floor_grasp(item['class'], item.get('pose', 'upright'))
+    cx, cy = g['grasp_cell']
+    cxy = item_center(item)[:2]
+    arm = math.atan2(cy, cx - JOINT1_X)  # base 에서 본 팔 방향
+    if item.get('pose') == 'lying':
+        heads = [item['yaw'] - arm, item['yaw'] - arm + math.pi]
+    else:
+        heads = [k * math.pi / 2 for k in range(4)]
+
+    def seg(p, a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+    best = None
+    for th in heads:
+        c, s = math.cos(th), math.sin(th)
+        pose = (cxy[0] - (c * cx - s * cy), cxy[1] - (s * cx + c * cy), math.atan2(s, c))
+        d = min(seg(pose[:2], w['a'], w['b']) for w in walls)
+        if best is None or d > best[0]:
+            best = (d, pose)
+    if best[0] < clearance:
+        raise ValueError(f'{item["name"]}: 집는 자세가 벽에서 {best[0]:.2f} m (< {clearance})')
+    return best[1]
 
 
 def station_heading(stand):
@@ -159,7 +235,9 @@ def virtual_walls(a):
     W7 서쪽 끝(0.75, 3.2)과 캔 수거함 북동 모서리 사이 틈은 대각선 약 0.44 m 로, 로봇(폭 0.32 m, 옆 운반 시 ≈0.38 m)이
     지나면 벽·수거함에 닿는다. Isaac 에서 Nav2 가 이 틈으로 경로를 만든 뒤 경로 검증에 계속 실패해 멈췄다.
     막으면 수거함은 남쪽(시작 구역 쪽)에서만 접근한다."""
-    w7 = next(w for w in a['walls'] if w['name'] == 'W7')
+    w7 = next((w for w in a['walls'] if w['name'] == 'W7'), None)
+    if w7 is None:  # 12-03 닫힌 미로에는 W7 이 없다 (수거함은 동쪽 벽 앞, 좁은 틈 없음)
+        return []
     west = w7['a'] if w7['a'][0] < w7['b'][0] else w7['b']
     can = next(b for b in a['bins'] if b['class'] == 'can')
     corner = (can['xy'][0] + BIN['depth'] / 2, can['xy'][1] + BIN['width'] / 2)

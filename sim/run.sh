@@ -229,6 +229,11 @@ cleanup() {
 trap cleanup EXIT INT TERM
 [ "$SIM_MODE" = native ] && mkdir -p "$SIM_WORK"
 stop_all  # 이전 실행 잔여물
+# 강제 종료된 이전 실행이 남긴 Fast DDS 공유 메모리 포트(좀비)를 지운다. 2026-12-07 Isaac (docker): 좀비 포트 31개가 쌓인
+# 컨테이너에서 control_master → Safety Gate 토픽 (/arm_controller/joint_trajectory, 팔 둘러보기) 이 Gate 에 닿지 않아
+# Search/DETECT_ITEMS 가 매번 시간 초과 (같은 토픽을 ros2 topic pub 로 보내면 닿음). 정리 뒤 다시 실행하면 정상.
+# 'shm clean' 은 쓰는 프로세스가 없는 것만 지운다 (실행 중인 다른 ROS 프로세스에는 영향 없음)
+ros_sh "fastdds shm clean" >/dev/null 2>&1 || true
 
 # ---------------------------------------------------------------- 빌드·준비
 if [ "$BUILD" = 1 ]; then
@@ -236,12 +241,12 @@ if [ "$BUILD" = 1 ]; then
     log "ROS 워크스페이스 빌드 ($ROS_WS)"
     (cd "$ROS_WS" && source /opt/ros/lyrical/setup.bash && colcon build --symlink-install \
       --base-paths "$ROOT/ros2" \
-      --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py) \
+      --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py topic_based_ros2_control) \
       > "$RUN/build.log" 2>&1 || die "빌드 실패 ($RUN/build.log)"
   else
     log "ROS 워크스페이스 빌드 (컨테이너 $ROSC)"
     XACRO_DOCKER="$ROSC" CONTAINER_WS="$ROS_WS" "$ROOT/docker/container_build.sh" \
-      --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py \
+      --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py topic_based_ros2_control \
       > "$RUN/build.log" 2>&1 || die "빌드 실패 ($RUN/build.log)"
   fi
 fi
@@ -258,7 +263,8 @@ else
   # (작성자 docker 모드, 미검증) 메시 경로를 Isaac 컨테이너 쪽 복사본으로
   docker exec "$ROSC" sed -i "s#[^\"]*/recycle_description/#$ISAAC_WORK/robot/recycle_description/#g" "$ROS_WORK/robot_isaac.urdf"
   tar -C "$ROOT/ros2/platform" -c recycle_description | isaac_untar robot
-  tar -C "$ROOT" -c sim/isaac_bridge sim/recycle_scene.py sim/p3_assets.py sim/objects.json sim/scenarios | isaac_untar .
+  # sim/assets: act_data 장면의 바닥 질감·제품 에셋 (빠지면 ActData 가 바닥 재질 0 개로 멈춤)
+  tar -C "$ROOT" -c sim/isaac_bridge sim/assets sim/recycle_scene.py sim/p3_assets.py sim/objects.json sim/scenarios | isaac_untar .
   if grep -q '"world": *"project3"' "$SCENARIO_FILE"; then  # 발제 에셋 (USD·텍스처) 복사
     [ -d "$P3_ASSETS/usd" ] || die "발제 에셋 없음: $P3_ASSETS (sim/sim.env 의 P3_ASSETS)"
     tar -C "$P3_ASSETS" -c tools usd textures | isaac_untar assets
@@ -457,6 +463,9 @@ done
 # ---------------------------------------------------------------- 요약 (실제 위치로 판정)
 ros_sh "timeout 10 ros2 topic echo /sim/ground_truth/objects std_msgs/msg/String --field data --once" \
   > "$RUN/final_objects.txt" 2>/dev/null || true
+# 자세 (발제 물품은 원점이 밑면 중심이라 누우면 한쪽 끝 → summarize.py 가 중심을 구함)
+ros_sh "timeout 10 ros2 topic echo /sim/ground_truth/object_poses std_msgs/msg/String --field data --once" \
+  > "$RUN/final_object_poses.txt" 2>/dev/null || true
 collect_logs
 python3 "$HERE/summarize.py" "$RUN" | tee "$RUN/summary.txt"
 grep -q '^결과: 전부 성공' "$RUN/summary.txt"

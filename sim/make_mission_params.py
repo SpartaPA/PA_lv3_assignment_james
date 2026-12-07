@@ -16,29 +16,14 @@ def bin_pose(xy, yaw, offset):
     return [xy[0] + offset * math.sin(yaw), xy[1] - offset * math.cos(yaw), yaw]
 
 
-def seg_dist(p, a, b):
-    ax, ay = a
-    bx, by = b
-    dx, dy = bx - ax, by - ay
-    t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / (dx * dx + dy * dy)))
-    return math.hypot(p[0] - (ax + t * dx), p[1] - (ay + t * dy))
-
-
-def observe_pose(stand, walls, dist=0.55, clearance=0.30):
-    """받침대 태그 면 앞 dist [m], 벽에서 clearance 이상 떨어진 자세 (받침대를 바라봄)."""
-    face = math.radians(stand['yaw_deg'])
-    for off in (0, 20, -20, 35, -35, 50, -50):
-        a = face + math.radians(off)
-        p = (stand['xy'][0] + dist * math.cos(a), stand['xy'][1] + dist * math.sin(a))
-        if min(seg_dist(p, w['a'], w['b']) for w in walls) >= clearance:
-            return [round(p[0], 4), round(p[1], 4), round(a + math.pi, 4)]
-    raise SystemExit(f'{stand["name"]}: 벽과 떨어진 관측 자세를 찾지 못함')
-
-
-# 수거함 앞 Nav2 목표를 놓기 자세(bx+0.30) 보다 동쪽으로 더 뺀 거리 [m]. 수거함 0.40 m 앞은 이웃 수거함 바로 옆이라
-# 왼쪽 0.22 m footprint(옆 운반) 가 이웃 수거함(동쪽 면 bx+0.098) 에 걸려 목표가 충돌 상태가 됐다 (Isaac, Nav2 code 6).
-# bx+0.40 이면 왼쪽 끝이 bx+0.18 로 이웃 수거함 면에서 8 cm 떨어진다.
-BIN_APPROACH_SIDE = 0.10
+# 수거함 놓기 (manipulation.yaml place.bin = 로봇 왼쪽 0.30 m, 수평). 동쪽 벽 앞 수거함 → 로봇은 남쪽을 보고 서서
+# 왼쪽(동쪽)에 수거함. 0.30 이면 운반 footprint 왼쪽 끝(0.22)이 수거함 서쪽 면(bx−0.098) 과 겹쳐 BIN_SIDE 만큼 더 뺀다
+# (놓는 점은 수거함 중심에서 서쪽 BIN_SIDE−0.30 = 6 cm, 안쪽 반 깊이 0.095 안).
+BIN_SIDE = 0.36
+# Nav2 목표 (bin_approach_pose): 놓기 자세에서 진행 방향 뒤로 BIN_APPROACH_BACK. Nav2 도착 허용 오차가 0.25 m 라
+# 마지막은 AMCL 재보정 → odom 직선 (bin_path_method nav2_approach). 종이팩 수거함 (y 1.5) 뒤 북벽(1.955) 까지
+# 차체 뒤 0.205 m 가 들어가야 해 0.20 m 로 둔다.
+BIN_APPROACH_BACK = 0.20
 
 
 def speed_lines():
@@ -57,58 +42,55 @@ def speed_lines():
 
 
 def project3(sc, use_vlm, path):
-    """발제 경기장: stations 모드 (공간 1·2·3 → 수거함)."""
+    """발제 경기장 (12-03 닫힌 미로, 바닥 물품): search 모드 (스캔 → VLM 대상 선택 → 집기 → 수거함).
+    클래스 파지 설정은 회차 JSON 의 그 종류 자세 (세움·누움) 로 고른다 — 미션은 자세를 인식하지 않으므로
+    (클래스당 설정 하나) 시뮬레이션 설정 단계에서 맞춘다. 한 회차에 같은 종류가 두 자세로 있으면 누움을 쓴다."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import p3_assets
     a = p3_assets.arena()
-    fx, fy = next(w['b'] for w in a['walls'] if w['name'] == 'North')  # 외벽 바깥 모서리 (x, y)
+    x0, y0, x1, y1 = a['inner']  # 외벽 선 (반사 필터 경기장 다각형)
+    poses = {}
+    if sc.get('round'):
+        for it in p3_assets.round_items(sc['round']):
+            if poses.get(it['class']) != 'lying':
+                poses[it['class']] = it['pose']
     lines = ['# sim/make_mission_params.py 가 생성 (%s, 발제 에셋 좌표). 직접 고치지 말 것.' % path,
-             'mission_master:', '  ros__parameters:', '    mode: stations', '    map_frame: map',
-             '    bin_frame: map', '    check_grasp_ik: false        # stations 는 파지 자세가 물품마다 달라 arm_task 가 IK 검사',
-             '    max_cycles: 9', '    search_dwell_s: 2.0',
-             '    wheel_clear_m: %.3f' % (p3_assets.WHEEL_Y + p3_assets.STAND_CLEAR),
-             '    grasp_y_min_m: %.3f' % p3_assets.GRASP_Y[0], '    grasp_reach_y_m: %.3f' % p3_assets.GRASP_Y[1],
-             '    stand_half_m: %.4f' % p3_assets.STAND['half'], '    grasp_x_m: %.3f' % p3_assets.GRASP_X,
-             '    stations: [%s]' % ', '.join(st['name'] for st in a['stands'])]
-    fixed = [st['xy'] for st in a['stands']] + [b['xy'] for b in a['bins']]
-    for st in a['stands']:
-        heads = p3_assets.station_headings(st, a['walls'], [o for o in fixed if o != st['xy']])
-        if not heads:
-            raise SystemExit(f'{st["name"]}: 로봇이 설 수 있는 면이 없음')
-        lines += ['    %s:' % st['name'], '      observe_pose: %s' % observe_pose(st, a['walls']),
-                  '      stand: [%.4f, %.4f, %.4f]' % (st['xy'][0], st['xy'][1], p3_assets.station_heading(st)),
-                  '      grasp_headings: [%s]   # 벽에 막히지 않는 면 (물품에 가까운 면을 고름)' %
-                  ', '.join('%.4f' % h for h in heads)]
+             'mission_master:', '  ros__parameters:', '    map_frame: map',
+             '    bin_frame: map', '    max_cycles: 9',
+             '    bin_path_method: nav2_approach   # Nav2 (허용 오차 0.25 m) 로 수거함 앞 → AMCL 재보정 → odom 직선']
     for b in a['bins']:
         cls = b['class']
-        z, pitch, width, depth = p3_assets.GRASP[cls]
+        pose = poses.get(cls, 'lying')
+        g = p3_assets.floor_grasp(cls, pose)
         bx, by = b['xy']
-        lines += ['    %s:' % cls,
-                  '      bin_pose: [%.4f, %.4f, %.4f]   # 수거함을 로봇 왼쪽에 (place.bin)' % (bx + 0.30, by, math.pi / 2),
-                  '      bin_approach_pose: [%.4f, %.4f, %.4f]   # Nav2 목표: 이웃 수거함에서 옆으로 떨어진 곳 (마지막은 odom)'
-                  % (bx + 0.30 + BIN_APPROACH_SIDE, by - 0.40, math.pi / 2),
-                  '      bin_region: %s' % b['name'],
-                  '      bin_verify_pose: [%.4f, %.4f, %.4f]   # 앞 턱 쪽에서 수거함 안을 봄' % (bx + 0.75, by, math.pi),
-                  '      grasp_height_m: %.4f' % z, '      approach_pitch_deg: %.1f' % pitch,
-                  '      grasp_width_m: %.4f' % width, '      grasp_depth_m: %.4f' % depth,
-                  '      grasp_reach_y_m: %.3f' % p3_assets.REACH_Y[cls],
-                  '      grasp_inward_m: 0.0', '      object_length_m: 0.0', '      place_pose: bin']
-        (fx, fy), fz, fw, fin = p3_assets.FLOOR_GRASP[cls]
-        lines += ['      floor_grasp_cell: [%.3f, %.3f]   # 떨어뜨린 물품을 바닥에서 위로 (누운 물품)' % (fx, fy),
-                  '      floor_grasp_height_m: %.4f' % fz, '      floor_approach_pitch_deg: 90.0',
-                  '      floor_grasp_width_m: %.4f' % fw, '      floor_grasp_inward_m: %.3f' % fin,
-                  '      floor_upright_height_m: %.3f' % p3_assets.FLOOR_UPRIGHT_H[cls],
-                  '      floor_length_m: %.3f   # 누웠을 때 길이 (끝면만 보여 축이 틀린 경우·다른 종류 거르기)'
-                  % p3_assets.FLOOR_UPRIGHT_H[cls]]
+        if bx > a['size'][0] / 2:  # 동쪽 벽 앞: 남쪽을 보고 수거함이 왼쪽
+            yaw, place, approach = -math.pi / 2, (bx - BIN_SIDE, by), (bx - BIN_SIDE, by + BIN_APPROACH_BACK)
+        else:  # 서쪽 벽 앞: 북쪽을 보고 수거함이 왼쪽
+            yaw, place, approach = math.pi / 2, (bx + BIN_SIDE, by), (bx + BIN_SIDE, by - BIN_APPROACH_BACK)
+        lines += ['    %s:   # 회차 자세: %s' % (cls, pose),
+                  '      bin_pose: [%.4f, %.4f, %.4f]   # 수거함 %s 을 로봇 왼쪽에 (place.bin)' % (*place, yaw, b['name']),
+                  '      bin_approach_pose: [%.4f, %.4f, %.4f]   # Nav2 목표 (마지막은 odom 직선)' % (*approach, yaw),
+                  '      place_pose: bin',
+                  '      grasp_cell: [%.3f, %.3f]' % g['grasp_cell'],
+                  '      grasp_height_m: %.4f' % g['grasp_height_m'],
+                  '      approach_pitch_deg: %.1f' % g['approach_pitch_deg'],
+                  '      grasp_width_m: %.4f' % g['grasp_width_m'],
+                  '      grasp_inward_m: %.3f' % g['grasp_inward_m'],
+                  '      object_length_m: %.3f' % g['object_length_m']]
     # control_master 구역 (주행·Nav2·속도, 3 Master 분리 뒤 mission_manager 에서 옮김)
-    lines += ['control_master:', '  ros__parameters:', '    use_nav2: true', '    map_frame: map'] + speed_lines()
+    lines += ['control_master:', '  ros__parameters:', '    use_nav2: true', '    map_frame: map',
+              # Isaac: 팔이 바닥 물품으로 내려갈 때 반작용으로 차체가 흔들려 odom 각속도가 0.021 rad/s 까지 나와
+              # 인터록(0.02) 으로 Pick 이 실패했다 (12-07, 바퀴 명령 0). 시뮬레이션만 여유를 둔다 (실물은 mission.yaml 0.02)
+              '    interlock_angular_rps: 0.05   # Isaac 팔 반작용 흔들림 (실물 0.02)',
+              '    interlock_linear_mps: 0.02    # (실물 0.01)'] + speed_lines()
     # perception_master 구역 (관측·VLM 키, 3 Master 분리 뒤 mission_manager 에서 옮김)
     lines += ['perception_master:', '  ros__parameters:', '    map_frame: map',
               '    use_vlm: %s' % ('true' if use_vlm else 'false'),
               # VLM 대상 선택 (Nav 전). VLM 노드 없이 (--no-vlm) 켜면 매번 보류(vlm_error) 로 끝난다.
-              # 반사 필터 다각형: mission.yaml 은 실물 SLAM 지도 기준이라 Isaac 은 에셋 경기장 외벽으로 덮어쓴다.
+              # 반사 필터 다각형: mission.yaml 은 실물 SLAM 지도 기준이라 Isaac 은 에셋 경기장 외벽 선으로 덮어쓴다.
               '    vlm_select:', '      enabled: %s' % ('true' if use_vlm else 'false'),
-              '      arena:', '        polygon: [0.0, 0.0, %.3f, 0.0, %.3f, %.3f, 0.0, %.3f]' % (fx, fx, fy, fy)]
+              '      arena:', '        polygon: [%.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f]   # 외벽 선 %.3f × %.3f m'
+              % (x0, y0, x1, y0, x1, y1, x0, y1, x1 - x0, y1 - y0)]
     print('\n'.join(lines))
 
 
