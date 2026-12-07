@@ -27,7 +27,7 @@ void DriveTask::enter()
       return;
     }
     if (cp.bin_pose.size() != 3) {
-      end_later(TaskResult::fail(cp.name + ".bin_pose 가 비어 있음 — 수거함 위치를 측정해 넣을 것", fc::INVALID_GOAL));
+      end_later(TaskResult::fail(cp.name + " 수거함 위치 없음 (bin_source live: 태그 미관측 · yaml: bin_pose 비어 있음)", fc::INVALID_GOAL));
       return;
     }
     const Pose2d bin{cp.bin_pose[0], cp.bin_pose[1], cp.bin_pose[2]};

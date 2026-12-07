@@ -36,6 +36,7 @@
 #include <tf2_ros/transform_listener.hpp>
 
 #include "recycle_interfaces/msg/control_status.hpp"
+#include "recycle_interfaces/msg/detected_object_array.hpp"
 #include "recycle_interfaces/msg/mission_status.hpp"
 #include "recycle_interfaces/msg/perception_status.hpp"
 #include "recycle_interfaces/msg/safety_status.hpp"
@@ -43,6 +44,7 @@
 #include "recycle_interfaces/srv/intervention.hpp"
 #include "recycle_mission_core/record/cycle_log.hpp"
 #include "recycle_mission_core/logic/beep_pacer.hpp"
+#include "recycle_mission_core/logic/bin_source.hpp"
 #include "recycle_mission_core/logic/mission_logic.hpp"
 #include "recycle_mission_core/params/mission_params.hpp"
 #include "recycle_mission_core/record/run_record.hpp"
@@ -217,6 +219,14 @@ private:
   void announce_bins();
   bool bin_beep_ = true;
   std::map<std::string, std::vector<double>> announced_bins_;
+  // 수거함 위치 출처 bin_source: live (AprilTag 관측 /recycle/bins). yaml 값은 대체용으로 따로 둔다
+  void on_bins(const recycle_interfaces::msg::DetectedObjectArray & m);
+  void prepare_bins();                                  // 회차 시작: 관측·yaml 중 고르기
+  void set_bin(ClassParams & c, const BinPoses & b);   // p_ 클래스 bin_pose·bin_approach_pose 바꾸고 기록
+  rclcpp::Subscription<recycle_interfaces::msg::DetectedObjectArray>::SharedPtr bins_sub_;
+  std::map<std::string, LiveBin> live_bins_;
+  std::map<std::string, std::pair<std::vector<double>, std::vector<double>>> yaml_bins_;  // 이름 → (pose, approach)
+  std::map<std::string, std::string> bin_origin_;       // 이름 → 지금 bin_pose 의 출처 설명
   BeepPacer beeps_;
   rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr buzzer_pub_;
 };

@@ -20,6 +20,7 @@ void SearchTask::enter()
   c_.rec.reset_cycle();  // Search 단계 기록부터 새 사이클 기록에 쌓인다
   scanned_ = false;
   clusters_ = 0;
+  bin_located_ = false;
   c_.ops.set_action(Action::DETECT_ITEMS);
   if (!c_.seeded && start_seed()) {  // 도구 전체 스캔 물품으로 기억 시작 (결과는 tick)
     return;
@@ -36,6 +37,7 @@ void SearchTask::cancel()
   c_.search->cancel();
   c_.drive->cancel();
 }
+
 
 // ---------------- 도구 전체 스캔 물품으로 기억 시작 ----------------
 // 이번 회차에 고를 수 있는 종류의 scan_items 를 perception 에 넘긴다. 없으면 false (제자리 전체 스캔으로)
@@ -162,6 +164,10 @@ std::optional<TaskResult> SearchTask::tick()
         return on_local_select_result(*r);
       }
       return std::nullopt;
+    case Phase::BIN_DRIVE:
+    case Phase::BIN_LOOK:
+    case Phase::BIN_DWELL:
+      return step_bin_locate();
   }
   return std::nullopt;
 }
@@ -368,9 +374,22 @@ std::optional<TaskResult> SearchTask::on_local_select_result(const SearchObjectA
   return std::nullopt;
 }
 
-TaskResult SearchTask::select_and_finish(const recycle_interfaces::msg::ObjectTarget & t, unsigned clusters,
-  const std::string & how)
+std::optional<TaskResult> SearchTask::select_and_finish(const recycle_interfaces::msg::ObjectTarget & t,
+  unsigned clusters, const std::string & how)
 {
+  // 고른 대상의 수거함을 아직 못 봤으면 (bin_source live) 사이클을 열기 전에 수거함부터 찾으러 간다
+  if (const ClassParams * cp0 = c_.p.find(t.class_name);
+    cp0 != nullptr && cp0->bin_pose.empty() && c_.p.bin_source == "live" && !bin_located_)
+  {
+    std::string why;
+    if (start_bin_locate(t.class_name, why)) {
+      pending_t_ = t;
+      pending_clusters_ = clusters;
+      pending_how_ = how;
+      return std::nullopt;
+    }
+    RCLCPP_WARN(c_.node.get_logger(), "수거함 찾으러 가기 못 함: %s", why.c_str());
+  }
   c_.ops.set_action(Action::SELECT_TARGET);
   std::ostringstream o;
   o << "후보 " << clusters << " 묶음";
@@ -389,11 +408,108 @@ TaskResult SearchTask::select_and_finish(const recycle_interfaces::msg::ObjectTa
   }
   if (cp->bin_pose.empty()) {
     // 집은 뒤 놓을 곳이 없으면 위험하므로 움직이기 전에 실패시킨다
-    return TaskResult::fail(t.class_name +
-             ".bin_pose 가 비어 있음 — config/mission.yaml 에 수거함 위치 [x, y, yaw] 를 측정해 넣을 것", fc::INVALID_GOAL);
+    return TaskResult::fail(t.class_name + (c_.p.bin_source == "live" ?
+             " 수거함 위치 없음 — 태그를 못 봄 (수거함 찾으러 가기도 실패)" :
+             ".bin_pose 가 비어 있음 — config/mission.yaml 에 수거함 위치 [x, y, yaw] 를 측정해 넣을 것"), fc::INVALID_GOAL);
   }
   RCLCPP_INFO(c_.node.get_logger(), "%s", o.str().c_str());
   return TaskResult::ok(o.str());
+}
+
+// ---------------- 수거함 찾으러 가기 ----------------
+// 이미 본 수거함 (bin_pose = 수거함을 바라보고 선 자세) 에서 bin_locate_back_m 더 물러난 자리로 Nav2 (Drive BIN, 최종
+// 직선 없음) → 팔 둘러보기 자세로 bin_locate_angles_deg 를 bin_locate_dwell_s 씩 → 팔 원래 자세. 그동안 bin_tags 가
+// 태그를 보면 mission_master 가 클래스 bin_pose 를 채운다. 수거함은 한 줄로 붙어 있어 한 곳 앞에서 나머지가 보인다
+bool SearchTask::start_bin_locate(const std::string & cls, std::string & why)
+{
+  bin_located_ = true;
+  if (c_.picked) {
+    why = "물건을 든 채로는 팔 둘러보기를 못 함";
+    return false;
+  }
+  const ClassParams * known = nullptr;
+  for (const auto & cp : c_.p.classes) {
+    if (cp.bin_pose.size() == 3) {
+      known = &cp;
+      break;
+    }
+  }
+  if (known == nullptr) {
+    why = "본 수거함이 하나도 없음 (시작 둘러보기에서 태그 0 개)";
+    return false;
+  }
+  const auto & b = known->bin_pose;
+  const Pose2d v{b[0] - c_.p.bin_locate_back_m * std::cos(b[2]), b[1] - c_.p.bin_locate_back_m * std::sin(b[2]), b[2]};
+  char buf[200];
+  std::snprintf(buf, sizeof(buf), "%s 수거함 찾으러: %s 수거함 앞 (%.2f, %.2f) 에서 둘러보기", cls.c_str(),
+    known->name.c_str(), v.x, v.y);
+  c_.ops.set_action(Action::DETECT_ITEMS, buf);
+  RCLCPP_INFO(c_.node.get_logger(), "%s", buf);
+  phase_ = Phase::BIN_DRIVE;
+  DriveA::Goal g;
+  c_.fill(g);
+  g.drive_target = DriveA::Goal::BIN;  // final_pose 없음 → Nav2 (있으면) 로 그 자세까지
+  g.target = c_.stamped(c_.p.bin_frame, v);
+  g.carrying = c_.picked;
+  c_.drive->send(g, c_.p.master_lease_s, c_.p.control_goal_timeout_s,
+    [this](const DriveA::Feedback & fb) {c_.ops.on_control_feedback(fb.step, fb.detail, false);});
+  return true;
+}
+
+std::optional<TaskResult> SearchTask::step_bin_locate()
+{
+  if (phase_ == Phase::BIN_DWELL) {
+    if (std::chrono::steady_clock::now() < dwell_until_) {
+      return std::nullopt;
+    }
+    if (index_ + 1 >= angles_.size()) {
+      restoring_ = true;
+    } else {
+      ++index_;
+    }
+    phase_ = Phase::BIN_LOOK;
+    send_look(restoring_ ? 0.0 : angles_[index_], false, restoring_);
+    return std::nullopt;
+  }
+  const auto r = c_.drive->poll();
+  if (!r) {
+    return std::nullopt;
+  }
+  if (!r->success) {
+    if (restoring_) {
+      return TaskResult::fail("수거함 찾기 뒤 팔 되돌리기 실패: " + r->reason, r->code, r->failed_step);
+    }
+    RCLCPP_WARN(c_.node.get_logger(), "수거함 찾으러 가기 중 실패 (%s) → 지금까지 본 것으로", r->reason.c_str());
+    return finish_bin_locate();
+  }
+  if (phase_ == Phase::BIN_DRIVE) {
+    angles_.clear();
+    for (const double a : c_.p.bin_locate_angles_deg) {
+      angles_.push_back(a * kDeg);
+    }
+    index_ = 0;
+    restoring_ = false;
+    phase_ = Phase::BIN_LOOK;
+    send_look(angles_[0], false, false);
+    return std::nullopt;
+  }
+  // BIN_LOOK 끝
+  if (restoring_) {
+    restoring_ = false;
+    return finish_bin_locate();
+  }
+  dwell_until_ = std::chrono::steady_clock::now() +
+    std::chrono::milliseconds(static_cast<int>(c_.p.bin_locate_dwell_s * 1000.0));
+  phase_ = Phase::BIN_DWELL;
+  return std::nullopt;
+}
+
+std::optional<TaskResult> SearchTask::finish_bin_locate()
+{
+  const ClassParams * cp = c_.p.find(pending_t_.class_name);
+  RCLCPP_INFO(c_.node.get_logger(), "수거함 찾기 끝: %s 수거함 %s", pending_t_.class_name.c_str(),
+    cp != nullptr && cp->bin_pose.size() == 3 ? "찾음" : "못 찾음");
+  return select_and_finish(pending_t_, pending_clusters_, pending_how_);
 }
 
 }  // namespace recycle_mission

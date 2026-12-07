@@ -52,6 +52,8 @@ ROBOT_TO_LOCAL = [
     ('/perception/object_map/markers', MarkerArray, qos(1, True, True), qos(1, True, True)),
     # act_pick_server Lens-0 탐지 하나하나 (받음 초록·버림 빨강+이유) 와 상자를 그린 사진. 둘 다 노트북 안에서만 오간다
     ('/recycle/detect_markers', MarkerArray, qos(5, True), qos(5, True)),
+    # bin_tags 수거함 (AprilTag 관측) 상자·입구·관측 횟수 글자
+    ('/recycle/bins/markers', MarkerArray, qos(1, True, True), qos(1, True, True)),
     ('/recycle/detect_image/compressed', CompressedImage, qos(2, True), qos(2, True)),
 ]
 LOCAL_TO_ROBOT = [

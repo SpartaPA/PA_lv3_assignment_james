@@ -141,6 +141,14 @@ MissionParams declare_and_load(rclcpp::Node & n)
   ba.settle_s = d("bin_around.settle_s", ba.settle_s);
   ba.near_drop = d("bin_around.near_drop", ba.near_drop);
   ba.far_drop = d("bin_around.far_drop", ba.far_drop);
+  p.bin_source = d("bin_source", p.bin_source);
+  p.bin_yaml_fallback = d("bin_yaml_fallback", p.bin_yaml_fallback);
+  p.bin_live_max_age_s = d("bin_live_max_age_s", p.bin_live_max_age_s);
+  p.bin_front_m = d("bin_front_m", p.bin_front_m);
+  p.bin_standoff_m = d("bin_standoff_m", p.bin_standoff_m);
+  p.bin_locate_back_m = d("bin_locate.back_m", p.bin_locate_back_m);
+  p.bin_locate_angles_deg = d("bin_locate.angles_deg", p.bin_locate_angles_deg);
+  p.bin_locate_dwell_s = d("bin_locate.dwell_s", p.bin_locate_dwell_s);
 
   p.verify_method = d("verify_method", p.verify_method);
   p.verify_min_distance_m = d("verify_min_distance_m", p.verify_min_distance_m);
@@ -238,6 +246,10 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(ba.reach_margin_m >= 0.0 && ba.settle_s >= 0.0, "bin_around.reach_margin_m · settle_s >= 0");
   require(ba.max_turn_deg > 0.0 && ba.max_turn_deg <= 180.0, "bin_around.max_turn_deg 는 (0, 180]");
   require(ba.near_drop.size() == 3 && ba.far_drop.size() == 3, "bin_around.near_drop · far_drop 은 [x, z, pitch_deg]");
+  require(p.bin_source == "yaml" || p.bin_source == "live", "bin_source 는 yaml 또는 live");
+  require(p.bin_live_max_age_s > 0.0, "bin_live_max_age_s 는 0 보다 커야 함");
+  require(!p.bin_locate_angles_deg.empty() && p.bin_locate_dwell_s >= 0.0, "bin_locate.angles_deg 는 비울 수 없고 dwell_s >= 0");
+  require(p.bin_front_m > 0.0 && p.bin_standoff_m > p.bin_front_m, "bin_standoff_m > bin_front_m > 0 이어야 함");
   if (p.verify_method == "bin_region") {
     for (const auto & c : p.classes) {
       require(!c.bin_region.empty() && c.bin_verify_pose.size() == 3,

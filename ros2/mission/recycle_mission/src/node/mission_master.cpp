@@ -115,6 +115,19 @@ MissionMaster::MissionMaster(const rclcpp::NodeOptions & options)
     }
   }
 
+  if (p_.bin_source == "live") {
+    for (const auto & c : p_.classes) {
+      yaml_bins_[c.name] = {c.bin_pose, c.bin_approach_pose};
+      bin_origin_[c.name] = c.bin_pose.empty() ? "없음" : "yaml (관측 전)";
+    }
+    // 관측 노드는 종류마다 한 메시지를 1 s 마다 다시 낸다 (transient_local 로 늦게 뜬 미션도 바로 받음)
+    bins_sub_ = create_subscription<recycle_interfaces::msg::DetectedObjectArray>(
+      "/recycle/bins", rclcpp::QoS(10).reliable().transient_local(),
+      [this](recycle_interfaces::msg::DetectedObjectArray::ConstSharedPtr m) {on_bins(*m);});
+    RCLCPP_INFO(get_logger(), "수거함 위치: AprilTag 관측 (/recycle/bins, %.0f s 안 관측만, yaml 대체 %s)",
+      p_.bin_live_max_age_s, p_.bin_yaml_fallback ? "함" : "안 함");
+  }
+
   make_clients();
   perception_param_client_ = std::make_shared<rclcpp::AsyncParametersClient>(this, p_.perception_node);
   // Task 클래스 (Task 순서대로). Drive 는 목표 (OBJECT·BIN) 를 Mission 의 drive_target 으로 읽는다
@@ -531,14 +544,9 @@ bool MissionMaster::start_mission(const Job & job, std::string & msg)
   msg = "시작 (수거 대상: " + what + "). 회차 " + run_.run_id() + ". 기록: " +
     (log_.is_open() ? log_.path() : std::string("(기록 실패)"));
   RCLCPP_INFO(get_logger(), "%s", msg.c_str());
-  // 수거함 위치 준비 (IDLE→RUN 시작 처리 안). 아직 탐지하지 않는다 (다음 단계: 관측 자세 → 수거함 탐지 → 저장).
-  // 지금은 클래스별 yaml bin_pose (bin_frame) 를 쓴다
-  std::size_t known = 0;
-  for (const auto & c : p_.classes) {
-    known += c.bin_pose.size() == 3 ? 1 : 0;
-  }
-  RCLCPP_INFO(get_logger(), "수거함 위치: yaml bin_pose %zu/%zu 클래스 (%s)", known, p_.classes.size(),
-    p_.bin_frame.c_str());
+  // 수거함 위치 준비 (IDLE→RUN 시작 처리 안). bin_source yaml = 클래스별 yaml bin_pose 그대로,
+  // live = 최근 AprilTag 관측 (없으면 bin_yaml_fallback 에 따라 yaml 또는 비움). 회차 중 관측이 오면 on_bins 가 바꾼다
+  prepare_bins();
   announce_bins();
   mission_ = Mission::RUN;
   result_ = MissionResult::NONE;
@@ -1016,6 +1024,80 @@ void MissionMaster::write_mission_end(const std::string & why, RunEnd how, const
   RCLCPP_INFO(get_logger(), "회차 %s 끝: %s%s (사이클 %u, 성공 %u, 실패 %u, 포기 %u, 개입 %zu) %s", run_.run_id().c_str(),
     to_string(out), run_.autonomous() ? "" : " (개입 있음 → 자율 성공 아님)", ctx_.cycle, ctx_.succeeded, ctx_.failed,
     ctx_.remaining, run_.interventions().size(), why.c_str());
+}
+
+void MissionMaster::set_bin(ClassParams & c, const BinPoses & b)
+{
+  c.bin_pose = b.pose;
+  c.bin_approach_pose = b.approach;
+  bin_origin_[c.name] = b.origin;
+}
+
+void MissionMaster::prepare_bins()
+{
+  std::size_t known = 0;
+  for (auto & c : p_.classes) {
+    if (p_.bin_source == "live") {
+      const auto it = live_bins_.find(c.name);
+      const auto y = yaml_bins_[c.name];
+      set_bin(c, choose_bin(it == live_bins_.end() ? std::nullopt : std::optional<LiveBin>(it->second), y.first,
+        y.second, now().seconds(), p_.bin_live_max_age_s, p_.bin_yaml_fallback, p_.bin_front_m, p_.bin_standoff_m));
+    } else {
+      bin_origin_[c.name] = c.bin_pose.empty() ? "없음 (yaml 비어 있음)" : "yaml";
+    }
+    known += c.bin_pose.size() == 3 ? 1 : 0;
+    if (c.bin_pose.size() == 3) {
+      RCLCPP_INFO(get_logger(), "수거함 %s: (%.3f, %.3f, %.0f°) %s ← %s", c.name.c_str(), c.bin_pose[0], c.bin_pose[1],
+        c.bin_pose[2] * 180.0 / M_PI, p_.bin_frame.c_str(), bin_origin_[c.name].c_str());
+    } else {
+      RCLCPP_WARN(get_logger(), "수거함 %s: 위치 없음 — %s. 이 종류는 수거함으로 못 간다", c.name.c_str(),
+        bin_origin_[c.name].c_str());
+    }
+  }
+  RCLCPP_INFO(get_logger(), "수거함 위치 (%s): %zu/%zu 클래스 (%s)", p_.bin_source.c_str(), known, p_.classes.size(),
+    p_.bin_frame.c_str());
+}
+
+void MissionMaster::on_bins(const recycle_interfaces::msg::DetectedObjectArray & m)
+{
+  if (!m.header.frame_id.empty() && m.header.frame_id != p_.bin_frame) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 10000, "/recycle/bins 좌표계 %s ≠ bin_frame %s — 무시",
+      m.header.frame_id.c_str(), p_.bin_frame.c_str());
+    return;
+  }
+  for (const auto & o : m.objects) {
+    LiveBin b;
+    b.x = o.position.x;
+    b.y = o.position.y;
+    b.facing = o.axis_yaw_rad;
+    b.stamp_s = rclcpp::Time(m.header.stamp, get_clock()->get_clock_type()).seconds();
+    b.n = static_cast<int>(o.score);
+    b.near_m = o.length_m;
+    b.label = o.source_label;
+    live_bins_[o.class_name] = b;
+    // 회차 중이면 바로 반영 (수거함으로 가는 중인 목표는 그대로, 다음 Drive(BIN) 부터)
+    if (mission_ != Mission::RUN) {
+      continue;
+    }
+    for (auto & c : p_.classes) {
+      if (c.name != o.class_name) {
+        continue;
+      }
+      const BinPoses np = live_poses(b, p_.bin_front_m, p_.bin_standoff_m, now().seconds());
+      const bool was_live = bin_origin_[c.name].rfind("관측", 0) == 0;
+      const bool moved = c.bin_pose.size() != 3 ||
+        std::hypot(c.bin_pose[0] - np.pose[0], c.bin_pose[1] - np.pose[1]) > 0.03 ||
+        std::fabs(bin_wrap(c.bin_pose[2] - np.pose[2])) > 0.05;
+      if (!was_live || moved) {
+        RCLCPP_INFO(get_logger(), "수거함 %s 갱신: (%.3f, %.3f, %.0f°) ← %s", c.name.c_str(), np.pose[0], np.pose[1],
+          np.pose[2] * 180.0 / M_PI, np.origin.c_str());
+      }
+      set_bin(c, np);
+    }
+  }
+  if (mission_ == Mission::RUN) {
+    announce_bins();
+  }
 }
 
 // 새로 생기거나 5 cm 넘게 옮겨진 수거함 (bin_pose) 마다 로그와 부저 1 ×2
