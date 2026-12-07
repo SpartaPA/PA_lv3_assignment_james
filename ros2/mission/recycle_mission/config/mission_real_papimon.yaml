@@ -22,3 +22,4 @@ perception_master:
     object_map:
       confirm_std_m: 0.05
       confirm_observations: 2   # 3 → 2: 한 각도 머무는 동안 같은 종류 관측이 2~3 번뿐 (위 search_dwell_s 참고)
+      remove_radius_m: 0.15     # 집은 자리 지우기 (모든 종류): 같은 물체가 다른 종류로 겹쳐 잡힌 점이 0.1 m 넘게 떨어지기도 함

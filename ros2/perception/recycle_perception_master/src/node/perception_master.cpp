@@ -67,7 +67,15 @@ PerceptionMaster::PerceptionMaster(const rclcpp::NodeOptions & options)
     [this](recycle_interfaces::msg::DetectedObjectArray::ConstSharedPtr m) {check_->on_bin_frame(*m);});
   // lease (R6): mission 생존 신호
   status_sub_ = create_subscription<recycle_interfaces::msg::MissionStatus>(
-    "/mission/status", 10, [this](recycle_interfaces::msg::MissionStatus::ConstSharedPtr) {status_rx_ = steady_.now();});
+    "/mission/status", 10, [this](recycle_interfaces::msg::MissionStatus::ConstSharedPtr m) {
+      status_rx_ = steady_.now();
+      // 집기 끝 → 수거함으로: 집은 자리의 점을 종류 상관없이 바로 지운다. 같은 물체가 carton·pet·can 으로
+      // 겹쳐 잡힌 점이 남으면 Nav2 scan_items_layer 가 든 로봇 바로 옆을 장애물로 그려 못 움직인다 (12-07 papimon)
+      if (picked_spot_ && m->task == "Drive" && m->drive_target == "BIN") {
+        object_map_remove("", *picked_spot_, "집음 (" + m->target_class + ") — 그 자리 모든 종류");
+        picked_spot_.reset();
+      }
+    });
   timer_ = create_wall_timer(std::chrono::duration<double>(1.0 / kTickHz), [this] {tick();});
   // 생존 신호 (mission 이 신선도로 서버 사망을 안다 — action server_is_ready 는 늦게 바뀐다)
   status_pub_ = create_publisher<recycle_interfaces::msg::PerceptionStatus>(kPerceptionStatusTopic, 10);
