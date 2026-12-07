@@ -36,8 +36,8 @@ ros2 launch recycle_bringup robot.launch.py foxglove:=true foxglove_image_hz:=0 
 
 | 상황 | Wi-Fi | Pi CPU |
 |---|---|---|
-| 접속 없음 | 0 (브리지는 구독된 토픽만 받는다) | 영상 솎기 노드 약 1~3 % (코어 1개 기준) |
-| 이 레이아웃으로 접속 | 약 0.3~0.5 MB/s (2.5~4 Mbps): 영상 5 Hz 150~300 KB/s + tf·joint_states·odom 50 Hz 약 100 KB/s + 스캔 | 브리지 약 5~10 % |
+| 접속 없음 (또는 영상 패널 닫음) | 0 (브리지는 구독된 토픽만 받는다) | 거의 0: 영상 솎기 노드가 카메라 구독을 끊어 JPEG 압축도 안 함 (VLM·VLA 가 받고 있으면 그쪽 몫) |
+| 이 레이아웃으로 접속 | 약 0.3~0.5 MB/s (2.5~4 Mbps): 영상 5 Hz 150~300 KB/s + tf·joint_states·odom 50 Hz 약 100 KB/s + 스캔 | 브리지 약 5~10 % + 영상 솎기 1~3 % (+ VLM·VLA 가 꺼져 있으면 15 fps JPEG 압축 약 5~10 %) |
 
 - 제어 루프 (controller_manager 50 Hz, Safety Gate) 는 별도 프로세스라 직접 느려지지 않는다. 위험은 Wi-Fi 경쟁: VLM·VLA 가 받는 원본 압축 영상 (15 fps) 과 같은 대역을 쓴다.
 - `send_buffer_limit` 2 MB: Wi-Fi 가 밀리면 쌓지 않고 버린다 (화면이 끊길 뿐 몇 초씩 늦게 보이지 않는다).
