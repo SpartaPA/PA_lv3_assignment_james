@@ -53,6 +53,9 @@ TOPICS = [
     '/camera/color/camera_info',
     # 실물 디버깅 (12-05): 노드 로그 · 수동 집기 요청/확인 · 실물 Nav2 중계 TF (map→odom)
     '/rosout', '/manipulation/handover_request', '/manipulation/handover_done', '/tf_mission',
+    # 하드웨어 상태값 (배터리 전압·IMU 등 state interface, 제어 루프마다 ≈25~50 Hz, 0.6 KB) — 12-07 papimon:
+    # 팔이 움직일 때 OpenCR 응답이 끊김 → 그 순간 전압을 보려고. names 는 이름 목록, values 는 값만
+    '/controller_manager/introspection_data/names', '/controller_manager/introspection_data/values',
 ]
 # 액션은 목표·결과·피드백·상태를 모두 (ros2 bag record --actions)
 # 보류 뒤 Nav 목표·팔 동작이 없었는지 (tools/metrics/replay_check.py) 는 이 액션들의 status·feedback 으로 재계산한다
