@@ -5,6 +5,7 @@
 로봇 위치 = b − drop_offset·(−sinθ, cosθ) 를 bin_pose 로 쓴다 (manipulation.yaml place.drop 이 왼쪽 옆).
 
   python3 sim/make_mission_params.py sim/scenarios/basic.json > mission_sim.yaml
+  python3 sim/make_mission_params.py sim/scenarios/p3_round001.json --act   # sim/run.sh --act (ACT 집기, 발제 경기장만)
 """
 import json
 import math
@@ -25,6 +26,15 @@ BIN_SIDE = 0.36
 # 차체 뒤 0.205 m 가 들어가야 해 0.20 m 로 둔다.
 BIN_APPROACH_BACK = 0.20
 
+# --act (ACT 집기, Isaac 전용 값): 물체 중심을 차체 정면 joint1 축에서 ACT_R 에 세운다.
+# 12-07 Isaac 실측 (sim/act_data/collect.py 거리 시험, sim/act_data/README.md "거리 기준"): 앞면 → 물체 중심 8 cm 미만은
+# 시작 자세 손목 카메라에 안 보이고, 8~11 cm 에서 시연 성공 60~75 %, 누운 물체는 10~11 cm 에만 배치됨 → 10.5 cm.
+# 앞면 = joint1 앞 0.169 m (실측) → r = 0.169 + 0.105 ≈ 0.275 m. joint1 은 base_footprint x -0.094 (TF 실측, URDF -0.092)
+ACT_R = 0.275
+ACT_JOINT1_X = -0.094
+ACT_CELL = (round(ACT_JOINT1_X + ACT_R, 3), 0.0)   # (0.181, 0.0)
+ACT_ALIGN_TOL = 0.01  # m. ACT 시연 거리 폭 ±1 cm (collect.py --r-range 0.265,0.285)
+
 
 def speed_lines():
     """주행 속도: ros2/platform/recycle_bringup/config/drive_speed.yaml (Gate·Nav2 와 같은 파일) → control_master 파라미터."""
@@ -41,7 +51,7 @@ def speed_lines():
             '    nav_linear_accel_mps2: %.3f  # drive_speed.max_linear_accel (운반 뒤 Nav2 ax_max 복원)' % s['max_linear_accel']]
 
 
-def project3(sc, use_vlm, path):
+def project3(sc, use_vlm, path, act=False):
     """발제 경기장 (12-03 닫힌 미로, 바닥 물품): search 모드 (스캔 → VLM 대상 선택 → 집기 → 수거함).
     클래스 파지 설정은 회차 JSON 의 그 종류 자세 (세움·누움) 로 고른다 — 미션은 자세를 인식하지 않으므로
     (클래스당 설정 하나) 시뮬레이션 설정 단계에서 맞춘다. 한 회차에 같은 종류가 두 자세로 있으면 누움을 쓴다."""
@@ -54,10 +64,14 @@ def project3(sc, use_vlm, path):
         for it in p3_assets.round_items(sc['round']):
             if poses.get(it['class']) != 'lying':
                 poses[it['class']] = it['pose']
-    lines = ['# sim/make_mission_params.py 가 생성 (%s, 발제 에셋 좌표). 직접 고치지 말 것.' % path,
+    lines = ['# sim/make_mission_params.py 가 생성 (%s, 발제 에셋 좌표%s). 직접 고치지 말 것.' % (path, ', --act' if act else ''),
              'mission_master:', '  ros__parameters:', '    map_frame: map',
              '    bin_frame: map', '    max_cycles: 9',
              '    bin_path_method: nav2_approach   # Nav2 (허용 오차 0.25 m) 로 수거함 앞 → AMCL 재보정 → odom 직선']
+    if act:
+        # ACT 가 집으므로 팔 IK 로 집는 자리 검사는 끈다 (실물 ACT·수동 집기와 같음, mission_real_manual.yaml).
+        # 정면 cell 은 위에서 집는 IK 로는 닿지 않는다 (수직은 joint1 에서 0.22 m 까지, demo_core.py)
+        lines += ['    check_grasp_ik: false   # --act: ACT 가 집음 (mission_real_manual.yaml 과 같음)']
     for b in a['bins']:
         cls = b['class']
         pose = poses.get(cls, 'lying')
@@ -71,7 +85,8 @@ def project3(sc, use_vlm, path):
                   '      bin_pose: [%.4f, %.4f, %.4f]   # 수거함 %s 을 로봇 왼쪽에 (place.bin)' % (*place, yaw, b['name']),
                   '      bin_approach_pose: [%.4f, %.4f, %.4f]   # Nav2 목표 (마지막은 odom 직선)' % (*approach, yaw),
                   '      place_pose: bin',
-                  '      grasp_cell: [%.3f, %.3f]' % g['grasp_cell'],
+                  ('      grasp_cell: [%.3f, %.3f]   # --act: Isaac 전용, 정면 joint1 에서 %.3f m (ACT 시연 거리)'
+                   % (*ACT_CELL, ACT_R) if act else '      grasp_cell: [%.3f, %.3f]' % g['grasp_cell']),
                   '      grasp_height_m: %.4f' % g['grasp_height_m'],
                   '      approach_pitch_deg: %.1f' % g['approach_pitch_deg'],
                   '      grasp_width_m: %.4f' % g['grasp_width_m'],
@@ -83,6 +98,15 @@ def project3(sc, use_vlm, path):
               # 인터록(0.02) 으로 Pick 이 실패했다 (12-07, 바퀴 명령 0). 시뮬레이션만 여유를 둔다 (실물은 mission.yaml 0.02)
               '    interlock_angular_rps: 0.05   # Isaac 팔 반작용 흔들림 (실물 0.02)',
               '    interlock_linear_mps: 0.02    # (실물 0.01)'] + speed_lines()
+    if act:
+        lines += [
+            # 차체 정렬: ALIGN_BASE 는 position_tolerance_m 안에 오면 멈추고, 물체-cell 오차가 final_tolerance_m 를 넘으면
+            # 실패 (pick_server.cpp). 둘 다 ACT 시연 거리 폭으로 (mission.yaml 0.02 · 0.03)
+            '    position_tolerance_m: %.3f   # --act: ACT 시연 거리 ±1 cm (mission.yaml 0.02)' % ACT_ALIGN_TOL,
+            '    final_tolerance_m: %.3f      # --act: (mission.yaml 0.03)' % ACT_ALIGN_TOL,
+            # arm_task_server 가 쥐여 주기(ACT)를 manual_grasp.timeout_s(300 s) 까지 기다린다 → 그보다 길게
+            # (mission_real_manual.yaml 과 같은 값. 시뮬레이션은 Lens-0 를 집을 때 띄워 실물보다 오래 걸림)
+            '    arm_task_timeout_s: 330.0   # --act: manual_grasp.timeout_s 300 s 보다 길게']
     # perception_master 구역 (관측·VLM 키, 3 Master 분리 뒤 mission_manager 에서 옮김)
     lines += ['perception_master:', '  ros__parameters:', '    map_frame: map',
               '    use_vlm: %s' % ('true' if use_vlm else 'false'),
@@ -94,10 +118,12 @@ def project3(sc, use_vlm, path):
     print('\n'.join(lines))
 
 
-def main(path, use_vlm=True):
+def main(path, use_vlm=True, act=False):
     sc = json.load(open(path))
     if sc.get('world') == 'project3':
-        return project3(sc, use_vlm, path)
+        return project3(sc, use_vlm, path, act)
+    if act:
+        sys.exit('--act 는 발제 경기장 시나리오 (world project3) 만')
     sx, sy, syaw = sc['robot_start']
     if abs(sx) > 1e-9 or abs(sy) > 1e-9 or abs(syaw) > 1e-9:
         sys.exit('robot_start 는 (0,0,0) 이어야 한다 (odom = world 가정)')
@@ -118,4 +144,4 @@ def main(path, use_vlm=True):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], use_vlm='--no-vlm' not in sys.argv[2:])
+    main(sys.argv[1], use_vlm='--no-vlm' not in sys.argv[2:], act='--act' in sys.argv[2:])

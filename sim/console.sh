@@ -4,6 +4,8 @@
 #   sim/console.sh                      # Isaac 창(GUI) + 명령 창
 #   sim/console.sh --headless           # 창 없이
 #   sim/console.sh --scenario p3_round001_bypass
+#   sim/console.sh --headless --act     # PICK 을 ACT 로 (Lens-0 조준 + ACT, 기본 꺼짐). sim/act_data/README.md "미션에서 ACT 집기"
+#   (그 밖의 옵션은 sim/run.sh 로 그대로 넘어간다)
 #
 # 명령 창에서:
 #   페트병 수거해줘 / Space3 캔 치워 / 다 치워 / Space2로 가 / 앞에 뭐가 보여? / 멈춰 / 위험해
@@ -36,6 +38,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --headless) GUI= ;;
     --scenario) SCENARIO="$2"; shift ;;
+    --act) EXTRA+=("$1"); echo "ACT 집기 켬: 미션 PICK 을 Lens-0 + ACT 로 (act_pick_server, 집을 때만 Lens 를 GPU 에 올림)" ;;
     *) EXTRA+=("$1") ;;
   esac
   shift
