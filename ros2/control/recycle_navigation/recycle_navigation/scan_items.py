@@ -61,7 +61,7 @@ class ScanItems(Node):
 
     def on_map(self, msg):
         if msg.header.frame_id != self.frame:
-            self.get_logger().warn(f'물체 지도 좌표계 {msg.header.frame_id} ≠ {self.frame} — 무시',
+            self.get_logger().warning(f'물체 지도 좌표계 {msg.header.frame_id} ≠ {self.frame} — 무시',
                                    throttle_duration_sec=10.0)
             return
         self.map_items = [(o.position.x, o.position.y) for o in msg.objects]
@@ -93,7 +93,7 @@ class ScanItems(Node):
                 with open(path) as f:
                     items = [tuple(it['xy']) for it in json.load(f).get('items', [])]
             except (OSError, ValueError, KeyError) as e:
-                self.get_logger().warn(f'{path} 읽기 실패: {e}')
+                self.get_logger().warning(f'{path} 읽기 실패: {e}')
                 return
             self.path, self.mtime = path, os.path.getmtime(path)
             self.set_items(items, path)

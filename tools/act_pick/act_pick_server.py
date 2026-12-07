@@ -493,7 +493,7 @@ class ActPickServer(Node):
             try:
                 self.detect_once(cls, img, frame, info, ref)
             except Exception as e:
-                self.get_logger().warn(f"탐지 실패 ({cls}): {e}", throttle_duration_sec=5.0)
+                self.get_logger().warning(f"탐지 실패 ({cls}): {e}", throttle_duration_sec=5.0)
 
     def detect_once(self, cls, img, frame, info, ref):
         path = self.run / "detect.jpg"
@@ -544,7 +544,7 @@ class ActPickServer(Node):
         try:
             self.show_detection(cls, img, vis, out.header)
         except Exception as e:  # 보기용 — 탐지 자체는 막지 않는다
-            self.get_logger().warn(f"탐지 표시 실패: {e}", throttle_duration_sec=10.0)
+            self.get_logger().warning(f"탐지 표시 실패: {e}", throttle_duration_sec=10.0)
         self.log(event="detect", cls=cls, decision=r.get("decision"), gen_s=r.get("gen_s"), kept=kept,
                  dropped=[[list(map(int, b)), why] for b, why in dropped])
 
