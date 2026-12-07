@@ -47,6 +47,27 @@ DEFAULT_PROMPTS = {
 }
 # 집기 명령 기본값 (goal.command 가 비었을 때)
 DEFAULT_COMMANDS = {"can": "캔을 집어", "pet": "페트병을 집어", "carton": "종이팩을 집어"}
+# env_mode mask_axis (pa22 real_v5, 2026-12-07): 대상 마스크 중심축. 값·판정은 act_pick_pa22 의
+# mask_axis.py (INVALID_AXIS, MIN_PX) · act_runner.py (valid_lens_box, mask_axis_from_lens) 와 같다
+INVALID_AXIS = [-1.0, -1.0, 0.0, 0.0, -1.0]
+MASK_MIN_PX = 50
+
+
+def mask_axis_from_lens(r, h):
+    """Lens 결과 → mask_axis 5 개. 상자 하나·아래끝 y2/h ≥ 0.45·높이 ≥ 0.12 h·마스크 ≥ 50 px 가 아니면 무효 축"""
+    boxes = r.get("boxes") or []
+    if r.get("decision") == "found" and len(boxes) == 1:
+        _, y1, _, y2 = boxes[0]
+        if y2 / h >= 0.45 and (y2 - y1) / h >= 0.12 and r.get("mask_px", 0) >= MASK_MIN_PX:
+            return list(r.get("mask_axis", INVALID_AXIS))
+    return list(INVALID_AXIS)
+
+
+def env_mask_axis(cls, axis):
+    """real_v5 environment_state 9 개 = 종류 one-hot 3 + mask_axis 5 + 0"""
+    v = [0.0] * 3
+    v[ar.CLASSES.index(cls)] = 1.0
+    return v + list(axis) + [0.0]
 
 
 def floor_point(K, R, t, u, v, z0=0.0):
@@ -111,6 +132,21 @@ class ActPickServer(Node):
         self.stall_tol = d("stall_tol", 0.02).value
         self.max_excess = d("max_excess", 0.15).value
         self.think = d("think", True).value
+        # ACT 모델 입력 방식 (2026-12-07). class = recycle_v2 (env 7 = one-hot + 0, 그리퍼 입력 0, 기본값)
+        # mask_axis = pa22 real_v5 (env 9 = one-hot + 대상 Lens 마스크 중심축 + 0). Lens 는 마스크를 내는
+        # act_pick_pa22/lens_server.py 로 띄운다 (탐지 요청은 팀 lens_server 와 같은 결과)
+        self.env_mode = d("env_mode", "class").value
+        # ACT 에 줄 그리퍼 값: zero = 0 (recycle_v2 학습), relative = 닫힘 기준값에서 열린 만큼 (+ = 열림, real_v5)
+        self.grip_state_mode = d("gripper_state", "zero").value
+        # 이 서버 기준(joint_offset 을 더한 값) → ACT 모델 기준 관절 차이. real_v5 는 pa22 joint1 재조립(12-04)
+        # 뒤 데이터라 joint1 이 −π (pa22 CARRY_POSE·LIMITS 가 팀 값과 정확히 π 차이). 한계·자세는 이 서버 기준 그대로
+        self.act_offset = [float(v) for v in d("act_offset", [0.0, 0.0, 0.0, 0.0]).value]
+        if self.env_mode not in ("class", "mask_axis"):
+            raise ValueError("env_mode 는 class 또는 mask_axis")
+        if self.grip_state_mode not in ("zero", "relative"):
+            raise ValueError("gripper_state 는 zero 또는 relative")
+        if len(self.act_offset) != 4:
+            raise ValueError("act_offset 은 4 개")
         self.odom_frame = d("odom_frame", "odom").value
         self.det_enabled = d("detect.enabled", True).value
         self.det_classes = list(d("detect.classes", ["carton"]).value)
@@ -179,7 +215,10 @@ class ActPickServer(Node):
         self.get_logger().info("ACT 서버 시작 중 ...")
         self.act = ar.Server([ar.ACT_PY, str(HERE / "act_server.py"), "--ckpt", self.ckpt], 120)
         self.get_logger().info("Lens-0 서버 시작 중 ...")
-        self.lens = ar.Server([ar.LENS_PY, "-B", str(HERE / "lens_server.py")], 300)
+        lens_py = HERE / "lens_server.py"
+        if self.env_mode == "mask_axis":
+            lens_py = HERE.parent / "act_pick_pa22" / "lens_server.py"
+        self.lens = ar.Server([ar.LENS_PY, "-B", str(lens_py)], 300)
         self.action = ActionServer(self, ActPick, "/act_pick", execute_callback=self.execute,
                                    goal_callback=self.on_goal, cancel_callback=lambda _: CancelResponse.ACCEPT,
                                    callback_group=cb)
@@ -187,6 +226,9 @@ class ActPickServer(Node):
         self.det_thread.start()
         self.get_logger().info(f"준비: /act_pick, 탐지 {'켬 ' + str(self.det_classes) if self.det_enabled else '끔'}, "
                                f"joint_offset {self.offset}, 기록 {self.run}")
+        if self.env_mode != "class":
+            self.get_logger().info(f"env {self.env_mode}, gripper_state {self.grip_state_mode}, "
+                                   f"act_offset {self.act_offset}, ckpt {self.ckpt}")
 
     # ---------------- 입력 ----------------
     def on_js(self, m):
@@ -364,11 +406,24 @@ class ActPickServer(Node):
         img, js = self.fresh_frame(time.monotonic())
         view = self.run / f"pick_{time.strftime('%H%M%S')}.jpg"
         view.write_bytes(img)
+        req = {"image": str(view), "command": command, "think": self.think}
+        if self.env_mode == "mask_axis":
+            req["mask"] = True  # act_pick_pa22/lens_server.py: mask_axis·mask_px·mask_path (<사진>.mask.png)
         with self.lens_lock:
-            r = self.lens.ask({"image": str(view), "command": command, "think": self.think})
+            r = self.lens.ask(req)
         self.log(event="lens", **{k: r.get(k) for k in ("decision", "boxes", "center", "gen_s")})
         if r.get("decision") != "found":
             return False, False, f"Lens-0: {r.get('decision')} (대상을 하나로 못 찾음)", math.nan
+        if self.env_mode == "mask_axis":
+            # 학습 라벨처럼 첫(접힌 자세) 사진의 축 하나를 끝까지 쓴다. 멀거나 마스크가 작으면 무효 축
+            # (real_v5 91 개 중 29 개가 무효 축으로 학습됨. pa22 runner 는 이때 집지 않고 "far" 로 멈춘다)
+            import cv2
+            h = cv2.imdecode(np.frombuffer(img, np.uint8), cv2.IMREAD_GRAYSCALE).shape[0]
+            axis = mask_axis_from_lens(r, h)
+            env = env_mask_axis(cls, axis)
+            self.log(event="mask_axis", axis=axis, mask_px=r.get("mask_px", 0), valid=axis != INVALID_AXIS)
+        else:
+            env = ar.env_vector(cls)
         # 3) joint1 조준
         stage("aim")
         info = self.get("info")
@@ -386,7 +441,6 @@ class ActPickServer(Node):
         self.gripper(closed - self.gripper_dir * self.open_span)
         # 5) ACT
         stage("act")
-        env = ar.env_vector(cls)
         dt = 0.1 / self.speed
         calm = stall = 0
         for cyc in range(self.max_cycles):
@@ -396,10 +450,21 @@ class ActPickServer(Node):
             if img is None:
                 return False, False, "카메라 끊김", math.nan
             state = [js[j] for j in ar.JOINTS] + [0.0]  # 학습 때 그리퍼 입력은 0 (recycle_v2)
-            a = self.act.ask({"jpeg_b64": base64.b64encode(img).decode(), "state": state, "env": env})
+            if self.grip_state_mode == "relative":  # real_v5: 열린 만큼 (0 = 닫힘, + = 열림)
+                state[4] = -self.gripper_dir * (js["gripper_left_joint"] - closed)
+            act_state = state
+            if any(self.act_offset):  # 이 서버 기준 → 모델 기준
+                act_state = [v + o for v, o in zip(state[:4], self.act_offset)] + state[4:]
+            a = self.act.ask({"jpeg_b64": base64.b64encode(img).decode(), "state": act_state, "env": env})
             if "error" in a:
                 return False, False, f"ACT 오류: {a['error']}", math.nan
             chunk = np.array(a["chunk"])
+            g_pred = None
+            if chunk.shape[1] > 4:  # real_v5 는 5 열 (관절 4 + 그리퍼). 그리퍼는 기록만, 열고 닫기는 규칙대로
+                g_pred = round(float(chunk[min(self.exec_steps, len(chunk)) - 1, 4]), 4)
+                chunk = chunk[:, :4]
+            if any(self.act_offset):  # 모델 기준 → 이 서버 기준
+                chunk = chunk - np.array(self.act_offset)
             q0 = np.array(state[:4])
             path.append(q0.tolist())
             pts, excess = [], 0.0
@@ -411,7 +476,8 @@ class ActPickServer(Node):
                 return False, False, f"ACT 가 관절 한계 밖 {excess:.2f} rad 를 요구", math.nan
             dts = self.timed(pts, q0, min_dt=dt)
             reach = float(np.max(np.abs(chunk[-1] - q0)))
-            self.log(event="cycle", cyc=cyc, state=state, reach=reach, ms=a.get("ms"))
+            self.log(event="cycle", cyc=cyc, state=state, reach=reach, ms=a.get("ms"),
+                     **({} if g_pred is None else {"g_pred": g_pred}))
             err = self.move_arm(pts, dts)
             if err:
                 return False, False, "ACT: " + err, math.nan
