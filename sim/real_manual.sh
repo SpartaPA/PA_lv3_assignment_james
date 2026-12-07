@@ -38,8 +38,7 @@ ROBOT_ARGS="${ROBOT_ARGS:-scan_yaw:=1.5708 gripper_reversed:=true safety_params:
 ACT_PICK_CFG="${ACT_PICK_CFG:-tools/act_pick/cfg/act_pick_pa05.yaml}"
 MISSION_OVERLAYS="${MISSION_OVERLAYS:-}"                      # 비우면 make_params 기본 (mission_real_manual.yaml)
 if [ "${REAL_RMW:-fastdds}" = cyclonedds ]; then
-  # 고정 피어 탐색 한도 (sim/cyclonedds/static_peers.xml): 탭이 10 개를 넘으면 늦게 뜬 노드가 로봇 데이터를 못 받았다 (12-07)
-  RMW_ENV="RMW_IMPLEMENTATION=rmw_cyclonedds_cpp CYCLONEDDS_URI=file://$REPO/sim/cyclonedds/static_peers.xml"
+  RMW_ENV="RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"
   PI_DDS="RMW_IMPLEMENTATION=rmw_cyclonedds_cpp CYCLONEDDS_URI=file://\$HOME/lv3_ws/config/cyclonedds.xml"
 else
   RMW_ENV=""
