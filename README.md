@@ -19,7 +19,7 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 | `sim/` | Isaac Sim 시뮬레이션: 한 줄 실행(`console.sh`, `run.sh`), 장면, 시나리오, 결과 판정, 센서·명령 브리지(`isaac_bridge/`) |
 | `learning/` | VLA 실행기(`ros_policy.py`)·정책·체크포인트 |
 | `docs/` | 팀 공유 문서(overview2.html), 실물 시험 절차, 구조 |
-| `tools/` | 보조: 실물 터미널 환경(`robot_env.bash`), URDF 펼치기, mock 시험, 오프라인 분석과 그 입력(카메라·물품 치수, `tools/analysis/`) |
+| `tools/` | 보조: 실물 터미널 환경(`robot_env.bash`)·지시(`real/collect.sh`), URDF 펼치기, mock 시험, 오프라인 분석과 그 입력(카메라·물품 치수, `tools/analysis/`) |
 | `models/arena/` | 발제 경기장 에셋 (미로·수거함·바닥 물품·회차, project3_isaac_assets 12-03 판의 미로 부분. 로봇 파일 제외) |
 | `models/robot/` | 로봇 URDF (`ros2/platform/recycle_description` 을 펼친 한 벌, 테스트·분석용) |
 
@@ -35,7 +35,7 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 | `recycle_perception_master` | `perception/` | C++ | `perception_master`: 관측 병합 · VLM 대상 선택 (`src/search/`) · 집기 전 재확인·수거 확인 (`src/observe/`) action 서버 |
 | `recycle_control_master` | `control/` | C++ | `control_master`: 주행 (`src/drive/`) · 집기·VLA 접근 (`src/pick/`) · 놓기 (`src/place/`) · 복구 (`src/recover/`) action 서버, `/cmd_vel` 유일 발행자, 안전 R1~R11 (`src/safety/`) |
 | `recycle_mission_core` | `common/` | C++ | 세 Master 공통 라이브러리 (노드 없음): 상태기계 순수 로직 · 파라미터 · VLM 대상 선택 · 회차 기록 |
-| `recycle_bringup` | `platform/` | launch·설정 | 로봇 / Nav2 / 기록 launch, 지도, **주행 속도(`config/drive_speed.yaml`)**, 컨트롤러 설정(`hardware_controller_manager.yaml`: 바퀴·팔·그리퍼), `nav2.yaml`, 텔레옵 |
+| `recycle_bringup` | `platform/` | launch·설정 | 로봇 / Nav2 / 기록 launch, 한 줄 실행 (`pi_all`·`laptop_all.launch.py`), 지도, **주행 속도(`config/drive_speed.yaml`)**, 컨트롤러 설정(`hardware_controller_manager.yaml`: 바퀴·팔·그리퍼), `nav2.yaml`, 텔레옵 |
 | `recycle_description` | `platform/` | URDF·메시 | 로봇 모델 (팀 URDF 12-02: 손목 D435, Onshape 팔·그리퍼, LDS-03) |
 | `recycle_hardware` | `platform/` | C++ | ros2_control 하드웨어 플러그인 (OpenCR·다이나믹셀) |
 | `dynamixel_sdk` · `coin_d4_driver` · `topic_based_ros2_control` | `platform/third_party/` | C++ | 다이나믹셀 통신 · LDS-03 LiDAR · Isaac↔ros2_control |
@@ -195,6 +195,19 @@ echo "export WAFFLE_WS=$HOME/git/PA_lv3_assignment_james; source \$WAFFLE_WS/too
 
 깊이 원본(`aligned_depth_to_color`)을 쓰는 노드(localizer·영역 탐지)는 **Pi 에서** 돌립니다. 노트북은 압축 컬러만 받습니다
 (raw 깊이·컬러는 Wi-Fi 로 못 보냄 — `perception.launch.py` 머리 주석).
+
+**한 줄 실행 (권장)** — Pi 1줄 · 노트북 1줄 · 지시 스크립트 (인자 표는 [team_guide.md](docs/team_guide.md) 3절 "한 줄 실행"):
+
+```bash
+# Pi: 구동 + 깊이 인식(region) + 지도·AMCL·Nav2 + 미션 세 Master (require_heartbeat 기본 true, record:=true 면 녹화)
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?ROS_DOMAIN_ID 를 먼저 설정하세요} && ros2 launch recycle_bringup pi_all.launch.py params_file:=$HOME/my_mission.yaml
+# 노트북: VLM + VLA 실행기(learning/ros_policy.py, --execute 없음) + VLA 어댑터. repo 기본 $WAFFLE_WS
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?ROS_DOMAIN_ID 를 먼저 설정하세요} && ros2 launch recycle_bringup laptop_all.launch.py vla_python:=<torch 있는 파이썬>
+# 지시 (아무 PC): pet | can carton | all | stop | estop | reset | status | eval
+tools/real/collect.sh pet
+```
+
+따로 띄울 때 (터미널별):
 
 ```bash
 # Pi (구동 + 깊이 인식)

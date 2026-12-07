@@ -24,5 +24,10 @@
   <exec_depend>trajectory_msgs</exec_depend>
   <exec_depend>recycle_safety_gate</exec_depend>
   <exec_depend>recycle_manipulation</exec_depend>
+  <!-- pi_all·laptop_all.launch.py 가 부르는 launch (이 세 패키지는 recycle_bringup 에 의존하지 않음 → 순환 없음.
+       그쪽 launch 가 recycle_bringup 설정을 읽지만 package.xml 에는 없음 — 넣으면 순환이 되므로 넣지 말 것) -->
+  <exec_depend>recycle_mission</exec_depend>
+  <exec_depend>recycle_perception</exec_depend>
+  <exec_depend>recycle_vla</exec_depend>
   <export><build_type>ament_cmake</build_type></export>
 </package>
