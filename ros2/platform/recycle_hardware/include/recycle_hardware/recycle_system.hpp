@@ -17,6 +17,7 @@
 #ifndef RECYCLE_HARDWARE__RECYCLE_SYSTEM_HPP_
 #define RECYCLE_HARDWARE__RECYCLE_SYSTEM_HPP_
 
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -31,6 +32,7 @@
 #include "rclcpp/time.hpp"
 #include "rclcpp_lifecycle/node_interfaces/lifecycle_node_interface.hpp"
 #include "rclcpp_lifecycle/state.hpp"
+#include "std_msgs/msg/u_int8.hpp"
 
 #include "recycle_hardware/arm_motion.hpp"
 #include "recycle_hardware/opencr.hpp"
@@ -132,6 +134,13 @@ private:
   int16_t gripper_goal_current_;  // dxl_gripper_goal_current (unit ~2.69 mA), default opencr::grippers::GOAL_CURRENT
 
   std::unique_ptr<OpenCR> opencr_;
+
+  // 액션 결과 부저 (2026-12-07): /recycle/buzzer (std_msgs/UInt8, opencr::SOUND 값) 를 받아 두었다가
+  // write() 에서 OpenCR sound 레지스터에 쓴다 (시리얼은 read/write 스레드 하나만 쓴다)
+  static constexpr int kNoSound = -1;
+  static constexpr uint8_t kMaxSound = 5;  // 펌웨어 melody: 0 OFF·1 ON·2 LOW_BATTERY·3 ERROR·4 BUTTON1·5 BUTTON2
+  std::atomic<int> pending_sound_{kNoSound};
+  rclcpp::Subscription<std_msgs::msg::UInt8>::SharedPtr buzzer_sub_;
 
   std::vector<double> dxl_wheel_commands_;
   std::vector<double> dxl_joint_commands_;

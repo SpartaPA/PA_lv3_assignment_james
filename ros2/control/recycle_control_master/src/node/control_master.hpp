@@ -36,6 +36,7 @@
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/empty.hpp>
 #include <std_msgs/msg/string.hpp>
+#include <std_msgs/msg/u_int8.hpp>
 #include <tf2_ros/buffer.hpp>
 #include <tf2_ros/transform_listener.hpp>
 
@@ -117,6 +118,9 @@ public:
   recycle_interfaces::msg::StepTrace trace(const std::string & name, const rclcpp::Time & start,
     const std::string & outcome, const std::string & note) const;
   void publish_status();
+  // 액션 결과 부저 (2026-12-07): /recycle/buzzer 로 OpenCR 소리 (성공 1 올라감 · 실패 3 ERROR · 취소 0 내려감).
+  // 실물 하드웨어 플러그인이 받아 울린다 (시뮬에는 받는 쪽 없음). 파라미터 action_buzzer=false 면 끔
+  void beep_result(bool ok, bool canceled);
 
 private:
   void on_odom(const nav_msgs::msg::Odometry & m);
@@ -173,6 +177,8 @@ private:
   rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr hb_pub_;
   rclcpp::Publisher<recycle_interfaces::msg::ControlStatus>::SharedPtr status_pub_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr run_log_pub_;
+  rclcpp::Publisher<std_msgs::msg::UInt8>::SharedPtr buzzer_pub_;
+  bool action_buzzer_{true};
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr holding_sub_, estop_sub_;

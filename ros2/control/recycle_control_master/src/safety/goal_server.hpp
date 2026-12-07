@@ -150,6 +150,7 @@ protected:
     goal_.reset();
     step_.clear();
     m_.interlock().end();
+    m_.beep_result(ok, code == Code::CANCELED);
     if (ok) {
       RCLCPP_INFO(m_.get_logger(), "%s 성공: %s", name_.c_str(), reason.c_str());
     } else {
