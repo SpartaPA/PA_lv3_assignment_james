@@ -172,9 +172,14 @@ def main():
                          "(model robot's ㄱ-pose reading minus this robot's). Robot whose zero matches the URDF "
                          "(e.g. papimon, checked 2026-12-04): 0.822,-0.788,-0.764,-0.072. "
                          "ACT state/chunk, CARRY_POSE and the folded-region test are in the model robot's frame")
-    ap.add_argument("--gripper-open-sign", type=int, choices=[-1, 1], default=-1,
-                    help="-1: opening lowers the value (model robot, 2026-12-03). "
-                         "+1: opening raises it (standard OMX; papimon checked 2026-12-04, Gate limit [-0.015, 0.020])")
+    # 그리퍼 방향·한계: 팀 PR #62(pa05) 와 같은 이름·뜻 (2026-12-07 통합)
+    ap.add_argument("--gripper-dir", type=int, choices=[1, -1], default=None,
+                    help="+1: closing increases the gripper value (model robot, pa05), "
+                         "-1: closing decreases it (standard OMX; papimon checked 2026-12-04)")
+    ap.add_argument("--gripper-open-sign", type=int, choices=[-1, 1], default=None,
+                    help="old name, = -gripper-dir (kept so 12-04~05 commands still work)")
+    ap.add_argument("--gripper-limits", default="",
+                    help="lo,hi: clamp gripper targets into these (URDF limits, e.g. -0.015,0.020); empty = no clamp")
     ap.add_argument("--wait-data", type=float, default=8.0,
                     help="seconds to wait for the first camera frame + joint_states (Wi-Fi discovery can take longer)")
     ap.add_argument("--calm-cycles", type=int, default=2,
@@ -216,6 +221,16 @@ def main():
     ap.add_argument("--zero-gripper-state", action=argparse.BooleanOptionalAction, default=True,
                     help="send 0 as the gripper input (must match training; recycle_v2 = on)")
     a = ap.parse_args()
+    if a.gripper_dir is not None and a.gripper_open_sign is not None and a.gripper_dir != -a.gripper_open_sign:
+        ap.error("--gripper-dir and --gripper-open-sign disagree (open-sign = -dir)")
+    if a.gripper_dir is None:
+        a.gripper_dir = -a.gripper_open_sign if a.gripper_open_sign is not None else 1
+    grip_lo, grip_hi = -math.inf, math.inf
+    if a.gripper_limits:
+        try:
+            grip_lo, grip_hi = (float(v) for v in a.gripper_limits.split(","))
+        except ValueError:
+            ap.error("--gripper-limits needs lo,hi, e.g. -0.015,0.020")
 
     cls = a.cls or infer_class(a.command)
     if cls is None:
@@ -350,6 +365,7 @@ def main():
 
     def gripper(target, label):
         now = st["js"].get("gripper_left_joint")
+        target = min(max(target, grip_lo), grip_hi)  # 한계 밖 목표는 Gate 가 거부하므로 안쪽으로
         dur = max(a.grip_min_time, abs(target - now) / a.grip_speed)
         g = JointTrajectory()
         g.joint_names = ["gripper_left_joint"]
@@ -721,7 +737,7 @@ def main():
 
         # 3) open the gripper
         if a.execute:
-            gripper(a.gripper_closed + a.gripper_open_sign * a.open_span, "open")
+            gripper(a.gripper_closed - a.gripper_dir * a.open_span, "open")
 
         # 4) ACT loop
         env = env_vector(cls)
@@ -819,13 +835,13 @@ def main():
         status, grasp = "DONE(no_execute)", None
         if a.execute:
             grasp = q_now()
-            got = gripper(a.gripper_closed - a.gripper_open_sign * 0.004, "close")
-            holding = got is not None and a.gripper_open_sign * (got - a.gripper_closed) > 0.004
+            got = gripper(a.gripper_closed + a.gripper_dir * 0.004, "close")
+            holding = got is not None and a.gripper_dir * (got - a.gripper_closed) < -0.004
             print("HOLDING object" if holding else "EMPTY (gripper reached closed)")
             if not holding:
                 # the close target is past the hand-closed value: with nothing inside, the fingers press on each
                 # other and the motor buzzes (papimon 2026-12-04) -> back off to just open
-                gripper(a.gripper_closed + a.gripper_open_sign * 0.005, "relax")
+                gripper(a.gripper_closed - a.gripper_dir * 0.005, "relax")
             status = "DONE(holding)" if holding else "DONE(empty)"
             vert = vertical_lift() if a.lift_z > 0 else None
             if vert is not None:
@@ -891,7 +907,7 @@ def main():
         if v == "reject":
             return False
         spin(tt + 0.5)
-        gripper(a.gripper_closed + a.gripper_open_sign * a.open_span, "release")
+        gripper(a.gripper_closed - a.gripper_dir * a.open_span, "release")
         q0 = np.array(q_now())
         dur = max(1.0, float(np.max(np.abs(np.array(carry_pose) - q0))) / a.vmax)
         tt, n0 = send_arm([carry_pose], [dur], "carry")

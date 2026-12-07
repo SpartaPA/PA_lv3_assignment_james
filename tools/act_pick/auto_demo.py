@@ -78,7 +78,9 @@ def main():
                     help="r_min,r_max [m from joint1], yaw_min,yaw_max [rad] for the random put-down")
     ap.add_argument("--recover-prob", type=float, default=0.25)
     ap.add_argument("--gripper-closed", type=float, default=-0.0053)
-    ap.add_argument("--gripper-open-sign", type=float, default=1.0)
+    ap.add_argument("--gripper-dir", type=int, choices=[1, -1], default=None,
+                    help="+1: closing increases the gripper value, -1: closing decreases it (papimon, default)")
+    ap.add_argument("--gripper-open-sign", type=int, choices=[-1, 1], default=None, help="old name, = -gripper-dir")
     ap.add_argument("--open-span", type=float, default=0.024)
     ap.add_argument("--grip-speed", type=float, default=0.065)
     ap.add_argument("--wait-data", type=float, default=30.0)
@@ -118,12 +120,14 @@ def main():
                     help="rad: next start pose looks this far (random) beside the put-down spot, so the aim is "
                          "learned from both sides; the object stays in view")
     a = ap.parse_args()
+    if a.gripper_dir is None:
+        a.gripper_dir = -a.gripper_open_sign if a.gripper_open_sign is not None else -1
     rng = random.Random(a.seed)
     cls = infer_class(a.command)
     if cls is None:
         sys.exit(f"no object class in {a.command!r}")
-    g_open = a.gripper_closed + a.gripper_open_sign * a.open_span
-    g_close = a.gripper_closed - a.gripper_open_sign * 0.004
+    g_open = a.gripper_closed - a.gripper_dir * a.open_span
+    g_close = a.gripper_closed + a.gripper_dir * 0.004
     start_pose = np.array(floats(a.start_pose))
     r_min, r_max, yaw_min, yaw_max = floats(a.place_region)
 
@@ -523,7 +527,7 @@ def main():
             if move_line(pre, pre + np.array([0, 0, rise]), pitch, "clear up", 0.06):
                 break
             plan_from[0] = q_now()
-        gripper(a.gripper_closed + a.gripper_open_sign * 0.005, "relax")
+        gripper(a.gripper_closed - a.gripper_dir * 0.005, "relax")
         return move_joint(start_pose, "start", vmax=0.6)
 
     plan_from = [q_now()]
@@ -648,7 +652,7 @@ def main():
                 ok = ok and move_joint(pl["q_pre"], "pre-grasp")
                 ok = ok and move_line(pl["pre"], pl["grasp"], pl["pitch"], "approach", a.approach_speed)
             got = gripper(g_close, "close") if ok else None
-            holding = got is not None and a.gripper_open_sign * (got - a.gripper_closed) > 0.004
+            holding = got is not None and a.gripper_dir * (got - a.gripper_closed) < -0.004
             lift_to = pl["grasp"] + np.array([0, 0, a.lift])
             if ok:
                 move_line(pl["grasp"], lift_to, pl["pitch"], "lift", 0.08)
@@ -660,7 +664,7 @@ def main():
             results.append(holding)
             print(f"episode {ep + 1}: {'HOLDING' if holding else 'MISS'}  ({info['dur']:.1f} s)")
             if not holding:
-                gripper(a.gripper_closed + a.gripper_open_sign * 0.005, "relax")
+                gripper(a.gripper_closed - a.gripper_dir * 0.005, "relax")
                 move_joint(start_pose, "back", vmax=0.6)
                 print("missed -> stop (check the object, then run again)")
                 break
@@ -744,7 +748,7 @@ def main():
             # ~1.6 rad and knocked a just-placed can over, 2026-12-05)
             plan_from[0] = q_now()
             move_line(pp["pre"], pp["pre"] + np.array([0, 0, a.clear_up]), pp["pitch"], "clear up", 0.08)
-            gripper(a.gripper_closed + a.gripper_open_sign * 0.005, "relax")
+            gripper(a.gripper_closed - a.gripper_dir * 0.005, "relax")
             nxt = start_pose + np.array([rng.uniform(-a.start_noise, a.start_noise) for _ in JOINTS])
             if a.start_follow:  # look near the put-down spot (default off: every episode starts like act_runner)
                 nxt[0] = pp["yaw"] + rng.uniform(-a.start_yaw_spread, a.start_yaw_spread)
