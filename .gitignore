@@ -28,3 +28,6 @@ docker/
 .vscode/
 .idea/
 *mcp.*
+
+# clangd 색인 캐시
+.cache/
