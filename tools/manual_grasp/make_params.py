@@ -15,7 +15,7 @@ import yaml
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 CFG = os.path.join(REPO, 'ros2', 'mission', 'recycle_mission', 'config')
-BIN_KEYS = ('bin_pose', 'bin_approach_pose')
+BIN_KEYS = ('bin_pose', 'bin_approach_pose', 'scan_items')  # scan_items: 전체 스캔 물품 (map) — 미션이 이걸로 기억을 시작
 
 
 def merge(base, over):

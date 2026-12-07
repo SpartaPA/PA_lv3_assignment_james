@@ -5,10 +5,18 @@
 # 좌표: 물체·수거함은 odom (bin_frame), grasp_cell 은 base_footprint (x 앞, y 왼쪽) [m].
 mission_master:
   ros__parameters:
-    # 탐색 (방향 바꾸기 = control_master Drive(HEADING), 방향마다 관측 = perception_master SearchObject OBSERVE.
-    # 관측 병합·대상 선택 키는 아래 perception_master 구역)
+    # 탐색: 전체 스캔 (팔 joint1 만 돌림, 차체 회전 없음) → 기억에서 대상 고름 → 대상 근처로 가서 한 번 더 봄.
+    # 전체 스캔 각도는 perception_master 가 경기장 모양으로 계산 (아래 perception_master scan.*). 못 하면 아래 고정 간격.
+    # 관측 병합·대상 선택 키는 아래 perception_master 구역
     search_step_deg: 30.0
-    search_max_deg: 360.0
+    search_max_deg: 300.0          # 고정 간격일 때: 팔 joint1 을 앞쪽 중심 ±절반으로 (URDF ±162°)
+    search_reuse: true             # 전체 스캔 결과를 회차 안에서 기억 (다음 사이클은 스캔 없이, 다 쓰면 그 자리에서 다시 스캔)
+    local_search:                  # 근처 다시 보기: 대상을 view_min~max 거리에서 바라보고, 팔 자세 그대로 joint1 만 ±look_deg
+      enabled: true
+      look_deg: 25.0
+      view_min_m: 0.45
+      view_max_m: 0.65
+      match_radius_m: 0.25         # 기억 위치에서 이 안의 같은 종류로 위치를 고침 (없으면 그 기억을 빼고 다음 대상)
     search_dwell_s: 1.5            # 각 방향에서 멈춰서 관측하는 시간 (SearchObject OBSERVE observe_s)
     max_retries: 2                 # 같은 목표 실패가 이 횟수를 넘으면 제외
     retry_match_radius_m: 0.15
@@ -210,6 +218,12 @@ perception_master:
     # Search 관측 (SearchObject). 차체 위치는 TF (odom → base_footprint)
     observe_settle_s: 0.3          # goal 을 받은 뒤 이 시간이 지난 프레임부터 (회전 직후 흔들림)
     merge_radius_m: 0.10
+    scan:                          # 전체 스캔 각도 (SearchObject PLAN). 경기장 다각형은 vlm_select.arena.polygon (map)
+      hfov_deg: 55.0               # 손목 카메라 수평 시야 (640×480 은 약 55°)
+      overlap: 0.15                # 옆 장과 겹치는 비율
+      min_dist_m: 0.45             # 이보다 가까운 바닥은 둘러보기 자세로 안 보임 (스캔 뒤 원래 자세로 한 번 더 봄)
+      joint1_limit_rad: 2.677      # URDF ±0.9π 에서 0.15 여유
+      min_share: 0.03              # 전체 점의 이 비율도 못 덮는 장은 찍지 않음
     min_score: 0.5
     min_observations: 3
     max_target_distance_m: 3.0
