@@ -32,14 +32,6 @@ struct BinAroundParams
   double drop_pitch_deg = 0.0;         // 그때 손 기울기 (place.front 와 같음: 정면은 수평만 닿음)
   double settle_s = 1.0;               // 도착 뒤 AMCL 갱신 기다림
 };
-  double near_reach_m = 0.30;
-  double far_reach_m = 0.40;
-  double reach_margin_m = 0.08;
-  double max_turn_deg = 70.0;
-  double settle_s = 1.0;  // 도착 뒤 AMCL 이 멈춘 자리로 갱신될 때까지 기다림
-  std::vector<double> near_drop{0.204, 0.10, 17.0};
-  std::vector<double> far_drop{0.266, 0.30, 1.0};
-};
 
 struct MissionParams
 {
