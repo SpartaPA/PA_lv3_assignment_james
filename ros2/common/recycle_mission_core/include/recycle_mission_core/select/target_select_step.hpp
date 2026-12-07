@@ -62,6 +62,7 @@ public:
   bool arena_enabled() const { return arena_.enabled; }
   bool detector_guard() const { return detector_guard_; }
   const std::string & polygon_sha256() const { return polygon_sha256_; }
+  const std::vector<Vec2> & arena_polygon() const { return arena_.polygon; }  // 경기장 경계 (map)
   bool busy() const { return pending_.has_value() || ready_.has_value(); }
 
   // 선택 시작. clusters 는 odom 좌표 (ObservationMerger). 응답을 기다리는 동안 clusters 를 바꾸지 말 것

@@ -119,6 +119,12 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.search_step_deg = d("search_step_deg", p.search_step_deg);
   p.search_max_deg = d("search_max_deg", p.search_max_deg);
   p.search_dwell_s = d("search_dwell_s", p.search_dwell_s);
+  p.search_reuse = d("search_reuse", p.search_reuse);
+  p.local_search = d("local_search.enabled", p.local_search);
+  p.local_look_deg = d("local_search.look_deg", p.local_look_deg);
+  p.local_view_min_m = d("local_search.view_min_m", p.local_view_min_m);
+  p.local_view_max_m = d("local_search.view_max_m", p.local_view_max_m);
+  p.local_match_radius_m = d("local_search.match_radius_m", p.local_match_radius_m);
   p.select.max_retries = static_cast<int>(d("max_retries", static_cast<int64_t>(p.select.max_retries)));
 
   p.standoff_m = d("standoff_m", p.standoff_m);
@@ -178,6 +184,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
     c.bin_region = d(name + ".bin_region", c.bin_region);
     c.bin_verify_pose = d(name + ".bin_verify_pose", std::vector<double>{});
     c.bin_approach_pose = d(name + ".bin_approach_pose", std::vector<double>{});
+    c.scan_items = d(name + ".scan_items", std::vector<double>{});
 
     require(cell.size() == 2, name + ".grasp_cell 은 [x, y] (base_footprint, m) 이어야 함");
     c.grasp_cell = {cell[0], cell[1]};
@@ -190,6 +197,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
     require(c.bin_approach_pose.empty() || c.bin_approach_pose.size() == 3, name + ".bin_approach_pose 는 비우거나 [x, y, yaw]");
     require(c.bin_verify_pose.empty() || c.bin_verify_pose.size() == 3, name + ".bin_verify_pose 는 비우거나 [x, y, yaw]");
     require(!c.place_pose.empty(), name + ".place_pose 가 비어 있음");
+    require(c.scan_items.size() % 2 == 0, name + ".scan_items 는 [x1, y1, x2, y2, ...]");
     p.classes.push_back(c);
   }
   p.select.classes = names;
@@ -199,6 +207,10 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(p.search_step_deg > 0.0 && p.search_step_deg <= 90.0, "search_step_deg 는 (0, 90]");
   require(p.search_max_deg >= 0.0 && p.search_max_deg <= 360.0, "search_max_deg 는 [0, 360]");
   require(p.search_dwell_s > 0.0, "search_dwell_s > 0");
+  require(p.local_look_deg >= 0.0 && p.local_look_deg <= 90.0, "local_search.look_deg 는 [0, 90]");
+  require(p.local_view_min_m > 0.0 && p.local_view_max_m > p.local_view_min_m,
+    "local_search.view_max_m > view_min_m > 0");
+  require(p.local_match_radius_m > 0.0, "local_search.match_radius_m > 0");
   require(p.standoff_m >= 0.40, "standoff_m >= 0.40 (D435 는 x >= 0.40 m 부터 봄)");
   require(p.verify_min_distance_m >= 0.40, "verify_min_distance_m >= 0.40");
   require(p.verify_max_distance_m > p.verify_min_distance_m, "verify_max_distance_m > verify_min_distance_m");
@@ -335,6 +347,11 @@ PerceptionParams declare_perception_params(rclcpp::Node & n)
   p.select.min_observations = static_cast<std::size_t>(
     d("min_observations", static_cast<int64_t>(p.select.min_observations)));
   p.select.max_distance = d("max_target_distance_m", p.select.max_distance);
+  p.scan_hfov_deg = d("scan.hfov_deg", p.scan_hfov_deg);
+  p.scan_overlap = d("scan.overlap", p.scan_overlap);
+  p.scan_min_dist_m = d("scan.min_dist_m", p.scan_min_dist_m);
+  p.scan_joint1_limit_rad = d("scan.joint1_limit_rad", p.scan_joint1_limit_rad);
+  p.scan_min_share = d("scan.min_share", p.scan_min_share);
   p.reobserve_frames = static_cast<int>(d("reobserve_frames", static_cast<int64_t>(p.reobserve_frames)));
   p.reobserve_match_radius_m = d("reobserve_match_radius_m", p.reobserve_match_radius_m);
   p.max_position_std_m = d("max_position_std_m", p.max_position_std_m);
@@ -349,6 +366,9 @@ PerceptionParams declare_perception_params(rclcpp::Node & n)
 
   require(p.observe_settle_s >= 0.0, "observe_settle_s >= 0");
   require(p.merge_radius_m > 0.0, "merge_radius_m > 0");
+  require(p.scan_hfov_deg > 0.0 && p.scan_hfov_deg < 180.0, "scan.hfov_deg 는 (0, 180)");
+  require(p.scan_overlap >= 0.0 && p.scan_overlap < 1.0, "scan.overlap 는 [0, 1)");
+  require(p.scan_joint1_limit_rad > 0.0 && p.scan_joint1_limit_rad <= M_PI, "scan.joint1_limit_rad 는 (0, π]");
   require(p.reobserve_frames >= 1 && p.verify_frames >= 1, "프레임 수 >= 1");
   require(p.verify_min_hits >= 1 && p.verify_min_hits <= p.verify_frames, "verify_min_hits 는 [1, verify_frames]");
   require(p.reobserve_timeout_s > 0.0 && p.verify_timeout_s > 0.0 && p.vlm_timeout_s > 0.0, "시간 제한 > 0");

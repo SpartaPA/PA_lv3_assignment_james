@@ -138,6 +138,20 @@ struct SelectParams
 bool vlm_allows(bool accepted, const std::string & answer, const std::string & cls,
   const std::vector<std::string> & only);
 
+// 바닥 물체 피해 가기 (12-05 실물): 탐색에서 찾은 물체는 라이다(차체 위 높이)에 안 보여 직선 이동이 밟고 지나간다.
+// a→b 직선이 obstacles 중 하나에서 clearance 안으로 지나가면, 처음 걸리는 물체 옆 (clearance + 0.03 m) 에
+// 경유점 하나를 둔다. 양쪽 중 두 구간 모두 걸림이 적은 쪽, 같으면 짧은 쪽. 안 걸리면 빈 목록.
+std::vector<Vec2> detour_waypoints(const Vec2 & a, const Vec2 & b, const std::vector<Vec2> & obstacles,
+  double clearance);
+
+// 전체 스캔 각도 (tools/overview_scan/scan_geometry.py sweep_angles 와 같은 계산).
+// 경기장 다각형 안의 점(5 cm 간격, 로봇에서 min_dist 넘게 떨어진 것)의 방향(차체 앞 기준)을 모아, 가장 작은 방향부터
+// 한 장이 확실히 덮는 폭(hfov × (1 − overlap))씩 차례로 덮는 joint1 각도 [rad] 목록 (작은 각부터).
+// joint1 은 ±limit 까지만. 전체의 min_share 미만을 덮는 장, 바로 앞 장과 반폭보다 가까운 장은 뺀다.
+// robot·polygon 은 같은 좌표계 (map). 덮을 점이 없으면 {0}.
+std::vector<double> sweep_angles(const Pose2d & robot, const std::vector<Vec2> & polygon, double hfov,
+  double overlap, double min_dist, double limit, double min_share);
+
 // 조건을 통과한 묶음 중 차체에서 가장 가까운 것의 index
 std::optional<std::size_t> select_target(
   const std::vector<Cluster> & clusters, const Pose2d & robot, const SelectParams & p, const RetryBook & retries);

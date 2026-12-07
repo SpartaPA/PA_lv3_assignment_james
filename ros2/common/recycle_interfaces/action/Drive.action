@@ -9,6 +9,8 @@ uint8 OBJECT = 0
 uint8 BIN = 1
 uint8 HEADING = 2
 uint8 VIEW = 3
+uint8 ARM_LOOK = 4                   # 팔 둘러보기 (바퀴 안 움직임): joint1 을 target.pose 의 yaw [rad] 로, joint2~4 는 보는 자세.
+                                     #   look_restore=true 면 첫 ARM_LOOK 전 팔 자세로 되돌림 — Search 방향 바꾸기
 string run_id
 uint32 cycle
 uint32 seq
@@ -19,6 +21,8 @@ geometry_msgs/PoseStamped final_pose # BIN nav2_approach 의 마지막 odom 직�
 float64 standoff_m                   # OBJECT
 float64 view_min_m                   # VIEW (물체를 바라보는 거리 범위)
 float64 view_max_m
+bool look_restore                    # ARM_LOOK: 둘러보기 전 자세로 되돌리기
+bool look_keep_pose                  # ARM_LOOK: joint2~4 는 지금 값 그대로 (가까운 바닥을 보는 자세로 근처 다시 보기)
 bool carrying                        # 물품을 든 채 이동 (운반 속도 비율·가속·footprint). /manipulation/holding 과 다르면 REJECT
 ---
 bool success
