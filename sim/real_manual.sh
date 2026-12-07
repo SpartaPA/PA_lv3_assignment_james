@@ -16,7 +16,8 @@
 # 다른 로봇 (예: papimon) 은 sim.local.env 에 (2026-12-07, 안 주면 pa05 그대로):
 #   REAL_WS (노트북 install 이 있는 곳, 기본 저장소), PI_SETUP (Pi 에서 source 할 것), ROBOT_ARGS (Pi robot.launch 인자),
 #   REAL_RMW=cyclonedds (Fast DDS 로 서로 못 찾는 로봇), ACT_PICK_CFG (탐지기 설정), MISSION_OVERLAYS (make_params --overlay 들),
-#   SCAN_NO_VLM=1 (전체 스캔은 수거함 태그만), ACT_GRASP=1 (집기를 사람 대신 ACT: act_handover 탭), WATCH=0 (감시 탭 끔)
+#   SCAN_NO_VLM=1 (전체 스캔은 수거함 태그만), ACT_GRASP=1 (집기를 사람 대신 ACT: act_handover 탭), WATCH=0 (감시 탭 끔),
+#   TERM_APP=terminator (떠 있는 Terminator 창에 탭으로, 기본 gnome-terminal 새 창)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(dirname "$HERE")"
@@ -47,7 +48,8 @@ CLASSES="${CLASSES:-carton, pet, can}"                     # 수거할 종류 (�
 STATE="$HOME/.cache/lv3_real_manual"                          # 탭마다 실행 중인 프로세스 PID
 mkdir -p "$STATE"
 
-PI_IP="$(getent hosts "$REAL_HOST" | awk '{print $1; exit}' || true)"
+if [[ "$REAL_HOST" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then PI_IP="$REAL_HOST"   # IP 를 바로 준 경우
+else PI_IP="$(getent hosts "$REAL_HOST" | awk '{print $1; exit}' || true)"; fi
 [ -n "$PI_IP" ] || { echo "$REAL_HOST 주소를 못 찾음 — 로봇이 켜져 있고 같은 Wi-Fi 인지 확인" >&2; exit 1; }
 # 로봇 도메인 환경 (미션·탐지·명령)
 ENV_R="source $ROS_SETUP && source $WS/install/setup.bash && export ROS_DOMAIN_ID=$REAL_DOMAIN_ID ROS_STATIC_PEERS=$PI_IP $RMW_ENV"
@@ -194,6 +196,18 @@ ARGS+=(--tab --title=detect -e "bash $T_DET" --tab --title=mission -e "bash $T_M
 [ "${WATCH:-1}" = 1 ] && ARGS+=(--tab --title=watch -e "bash $T_WATCH" --tab --title=latency -e "bash $T_LAT")
 [ "${BAG:-1}" = 1 ] && ARGS+=(--tab --title=bag -e "bash $T_BAG")
 ARGS+=(--tab --title=command -e "bash $STATE/cmd.sh")
-gnome-terminal "${ARGS[@]}" 2>/dev/null
+if [ "${TERM_APP:-gnome-terminal}" = terminator ]; then
+  # 떠 있는 Terminator 창에 탭으로 (TERM_APP=terminator). 탭 이름 = --title 값
+  title=""
+  for ((i = 0; i < ${#ARGS[@]}; i++)); do
+    case "${ARGS[$i]}" in
+      --title=*) title="${ARGS[$i]#--title=}" ;;
+      -e) terminator --new-tab -T "$title" -x bash -c "printf '\\033]0;%s\\007' '$title'; ${ARGS[$((i + 1))]}" >/dev/null 2>&1 &
+          sleep 0.7; i=$((i + 1)) ;;
+    esac
+  done
+else
+  gnome-terminal "${ARGS[@]}" 2>/dev/null
+fi
 echo "새 터미널 창에 탭을 띄웠습니다 (Pi $PI_IP, 노트북 $LAPTOP_IP, 로봇 도메인 $REAL_DOMAIN_ID, Nav2 도메인 $NAV_DOMAIN)."
 echo "RViz 에서 시작 위치를 지정한 뒤: sim/real_manual.sh go   ·   끄기: sim/real_manual.sh down"
