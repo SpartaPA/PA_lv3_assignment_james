@@ -19,11 +19,13 @@ DEFAULT_HFOV = 1.21              # D435 컬러 수평 시야 약 69° (camera_in
 
 # 발제 에셋 (models/arena/tools/build_usd.py BIN_TAG): tag36h11 30 = 캔, 31 = 페트, 32 = 종이(팩)
 TAG_CLASS = {30: 'can', 31: 'pet', 32: 'carton'}
-TAG_SIZE = 0.048                 # 검은 테두리 바깥 한 변 [m] (흰 여백 포함 60 mm 중 8/10 칸)
+TAG_SIZE = 0.048                 # 검은 테두리 바깥 한 변 [m] (Isaac 에셋: 흰 여백 포함 60 mm 중 8/10 칸).
+                                 # 실물은 50 mm (12-07 실측) → 실물 스캔은 SCAN_TAG_SIZE=0.050 (sim/sim.local.env)
 # 태그 면이 보는 방향(앞)으로 태그 → 수거함 가운데 거리 [m]. 양수 = 가운데가 태그 앞, 음수 = 태그 뒤.
 # 실물(12-05 오후 다시 붙임)은 에셋과 같이 상자 안쪽 뒷벽에 태그가 있다 → 가운데는 상자 깊이 절반만큼 앞.
-# (12-04 에는 바깥 앞면이라 -0.098 이었다.) [추정] 깊이는 에셋 D = 0.196 m 를 썼다 (실물 미측정).
-TAG_TO_BIN_CENTER = 0.0975
+# (12-04 에는 바깥 앞면이라 -0.098 이었다.) 실물 안쪽 깊이 200 mm (12-07 실측) 의 절반.
+# 에셋 D = 0.196 m 와 2 mm 차이라 Isaac 에도 같은 값을 쓴다.
+TAG_TO_BIN_CENTER = 0.100
 BIN_STANDOFF = 0.45              # 수거함 가운데에서 이만큼 앞에 서서 수거함을 본다 (say.py BIN_STANDOFF 와 같게)
 ITEM_STANDOFF = 0.35             # 물품 가운데에서 이만큼 앞에 서서 물품을 본다 (say.py SPOT_STANDOFF 와 같게)
 CLASSES = ('can', 'pet', 'carton')
