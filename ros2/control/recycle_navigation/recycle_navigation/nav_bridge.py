@@ -47,7 +47,16 @@ class NavBridge:
 
     def __init__(self, robot_domain, nav_domain):
         self.ctx_r, self.ctx_n = Context(), Context()
+        # 로봇 도메인 쪽은 노트북의 다른 로봇 도메인 노드(미션·탐지)와 같은 SUBNET 탐색으로 연다.
+        # navigation.launch 가 Nav2 용으로 LOCALHOST 를 걸어 두는데, 그대로 쓰면 SUBNET 으로 뜬 미션이
+        # /tf_mission 을 하나도 못 받는다 (12-07 papimon: 미션 TF 에 map·odom 없음). 탐색 범위는 init 때 읽힌다
+        local_range = os.environ.get('ROS_AUTOMATIC_DISCOVERY_RANGE')
+        os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'SUBNET'
         rclpy.init(context=self.ctx_r, domain_id=robot_domain)
+        if local_range is None:
+            os.environ.pop('ROS_AUTOMATIC_DISCOVERY_RANGE')
+        else:
+            os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = local_range
         rclpy.init(context=self.ctx_n, domain_id=nav_domain)
         self.nr = Node('nav_bridge_robot', context=self.ctx_r)
         self.nn = Node('nav_bridge_nav', context=self.ctx_n)

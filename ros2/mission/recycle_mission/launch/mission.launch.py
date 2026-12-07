@@ -78,6 +78,12 @@ def _setup(context):
     # 실물: Nav2 가 노트북 도메인에 있으면 map→odom 은 nav_bridge 가 /tf_mission 으로 넘겨 준다 (recycle_navigation)
     tf_topic = LaunchConfiguration("tf_topic").perform(context)
     remaps = [("/tf", tf_topic)] if tf_topic != "/tf" else []
+    if remaps and masters == "container":
+        # 컨테이너에서는 ComposableNode 의 remap 이 그 노드에만 걸리고, tf2 TransformListener 가 따로 만드는
+        # transform_listener_impl 노드에는 안 걸린다 → 미션이 /tf 만 듣고 map→odom(/tf_mission) 을 못 받음
+        # (12-07 papimon: 물체 지도 "map→odom 없음" 으로 전부 버림, 후보 0). 프로세스 방식은 전역 remap 이라 걸린다
+        print(f"[mission.launch] tf_topic:={tf_topic} → masters:=process 로 띄움 (컨테이너는 TF remap 이 안 걸림)")
+        masters = "process"
     if masters == "process":
         return [
             Node(package="recycle_control_master", executable="control_master", name="control_master",

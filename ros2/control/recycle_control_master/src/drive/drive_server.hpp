@@ -13,6 +13,8 @@
 // 사유 문자열은 나누기 전과 같다 (회차 기록 reason).
 #pragma once
 
+#include <limits>
+
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,6 +52,8 @@ private:
 
   // ARM_LOOK: /arm_controller/joint_trajectory (Safety Gate 를 거침) 로 4 관절 목표를 보내고 /joint_states 로 도착 확인
   rclcpp::Publisher<trajectory_msgs::msg::JointTrajectory>::SharedPtr look_pub_;
+  rclcpp::Publisher<trajectory_msgs::msg::JointTrajectory>::SharedPtr look_grip_pub_;
+  double look_gripper_ = std::numeric_limits<double>::quiet_NaN();  // 둘러보기·되돌리기 때 그리퍼 목표 (NaN = 안 건드림)
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joints_sub_;
   std::optional<std::vector<double>> q_;           // 지금 joint1~4
   std::optional<std::vector<double>> look_home_;   // 첫 ARM_LOOK 전 자세 (look_restore 로 돌아갈 곳)

@@ -13,6 +13,11 @@
 # 옵션 (환경변수): RVIZ=0 (RViz 안 띄움), BAG=0 (bag 기록 안 함, 기본은 ~/recycle_bags 에 기록), SCAN=0 (go 에서 새로 스캔하지 않고 최근 스캔 사용),
 #                  CLASSES="carton" (수거할 종류, 기본 "carton, pet, can")
 # 도메인·로봇 주소는 sim/sim.local.env (REAL_DOMAIN_ID, REAL_HOST, REAL_NAV_DOMAIN).
+# 다른 로봇 (예: papimon) 은 sim.local.env 에 (2026-12-07, 안 주면 pa05 그대로):
+#   REAL_WS (노트북 install 이 있는 곳, 기본 저장소), PI_SETUP (Pi 에서 source 할 것), ROBOT_ARGS (Pi robot.launch 인자),
+#   REAL_RMW=cyclonedds (Fast DDS 로 서로 못 찾는 로봇), ACT_PICK_CFG (탐지기 설정), MISSION_OVERLAYS (make_params --overlay 들),
+#   SCAN_NO_VLM=1 (전체 스캔은 수거함 태그만), ACT_GRASP=1 (집기를 사람 대신 ACT: act_handover 탭), WATCH=0 (감시 탭 끔),
+#   TERM_APP=terminator (떠 있는 Terminator 창에 탭으로, 기본 gnome-terminal 새 창)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(dirname "$HERE")"
@@ -27,14 +32,27 @@ ROS_SETUP="${ROS_SETUP:-$HOME/waffle_mpx/src/tools/lyrical_env.bash}"
 ACT_ENV="${ACT_ENV:-$HOME/act_pick_env/env.bash}"
 BINS_YAML="${BINS_YAML:-$HOME/lv3_runs/bins.yaml}"
 MISSION_YAML="${MISSION_YAML:-$HOME/lv3_runs/mission_manual.yaml}"   # go 가 만든다 (mission.yaml + 실물 수동 집기 + 수거함)
+WS="${REAL_WS:-$REPO}"                                        # 노트북 install/ 이 있는 작업 공간
+PI_SETUP="${PI_SETUP:-source $PI_REPO/install/setup.bash}"
+ROBOT_ARGS="${ROBOT_ARGS:-scan_yaw:=1.5708 gripper_reversed:=true safety_params:=\$HOME/recycle_cfg/safety_gate_nocollision.yaml manual_grasp:=true camera_profile:=640,480,6}"
+ACT_PICK_CFG="${ACT_PICK_CFG:-tools/act_pick/cfg/act_pick_pa05.yaml}"
+MISSION_OVERLAYS="${MISSION_OVERLAYS:-}"                      # 비우면 make_params 기본 (mission_real_manual.yaml)
+if [ "${REAL_RMW:-fastdds}" = cyclonedds ]; then
+  RMW_ENV="RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"
+  PI_DDS="RMW_IMPLEMENTATION=rmw_cyclonedds_cpp CYCLONEDDS_URI=file://\$HOME/lv3_ws/config/cyclonedds.xml"
+else
+  RMW_ENV=""
+  PI_DDS="FASTDDS_DEFAULT_PROFILES_FILE=\$HOME/.cache/lv3_fastdds_wide_peers.xml"
+fi
 CLASSES="${CLASSES:-carton, pet, can}"                     # 수거할 종류 (예: CLASSES=can sim/real_manual.sh collect)
 STATE="$HOME/.cache/lv3_real_manual"                          # 탭마다 실행 중인 프로세스 PID
 mkdir -p "$STATE"
 
-PI_IP="$(getent hosts "$REAL_HOST" | awk '{print $1; exit}' || true)"
+if [[ "$REAL_HOST" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then PI_IP="$REAL_HOST"   # IP 를 바로 준 경우
+else PI_IP="$(getent hosts "$REAL_HOST" | awk '{print $1; exit}' || true)"; fi
 [ -n "$PI_IP" ] || { echo "$REAL_HOST 주소를 못 찾음 — 로봇이 켜져 있고 같은 Wi-Fi 인지 확인" >&2; exit 1; }
 # 로봇 도메인 환경 (미션·탐지·명령)
-ENV_R="source $ROS_SETUP && source $REPO/install/setup.bash && export ROS_DOMAIN_ID=$REAL_DOMAIN_ID ROS_STATIC_PEERS=$PI_IP"
+ENV_R="source $ROS_SETUP && source $WS/install/setup.bash && export ROS_DOMAIN_ID=$REAL_DOMAIN_ID ROS_STATIC_PEERS=$PI_IP $RMW_ENV"
 # 로봇 도메인 노드가 많으면 Fast DDS 고정 주소 연결 한도(기본 4)에 걸려 늦게 뜬 노드가 Pi 의 /odom 을 못 받는다
 # → sim/fastdds/wide_peers.xml (한도 32). Nav2 탭은 따로 설정이 있어 ENV_R 그대로
 ENV_RW="$ENV_R FASTDDS_DEFAULT_PROFILES_FILE=$REPO/sim/fastdds/wide_peers.xml"
@@ -55,11 +73,14 @@ case "${1:-up}" in
       echo "탐지(Lens-0)가 이미 떠 있어 스캔을 건너뜀 (같이 쓰면 GPU 메모리 부족). 최근 스캔 결과를 씀"
     elif [ "${SCAN:-1}" = 1 ]; then
       echo "▶ 전체 스캔 (팔을 위로 뻗고 joint1 만 돌려 촬영 — 팔 주변 비우기)"
+      [ -n "$RMW_ENV" ] && export $RMW_ENV   # say_real 의 ros 명령도 같은 RMW 로 (Cyclone 로봇)
       "$HERE/say_real.sh" -y "전체 스캔해" || { echo "전체 스캔 실패 — 위 메시지 확인. 최근 스캔으로 하려면 SCAN=0 sim/real_manual.sh go" >&2; exit 1; }
     fi
     # 2. 최근 스캔 → 수거함 좌표 → 미션 파라미터 한 파일 (mission.yaml + 실물 수동 집기 설정 + 수거함)
     python3 "$REPO/tools/overview_scan/bin_params.py" -o "$BINS_YAML"
-    python3 "$REPO/tools/manual_grasp/make_params.py" -o "$MISSION_YAML" --bins "$BINS_YAML"
+    overlay_args=()
+    for o in $MISSION_OVERLAYS; do overlay_args+=(--overlay "$o"); done
+    python3 "$REPO/tools/manual_grasp/make_params.py" -o "$MISSION_YAML" --bins "$BINS_YAML" "${overlay_args[@]}"
     # 3. GPU 비우고 탐지·미션 탭을 깨운다
     ollama stop "${VLM_MODEL:-qwen3.5:4b}" 2>/dev/null || true
     touch "$STATE/scan_done"
@@ -129,20 +150,25 @@ ARM_UP="ros2 node list 2>/dev/null | grep -q '/arm_task_server\$'"
 OBJ_UP="ros2 topic list 2>/dev/null | grep -q '^/recycle/objects\$'"
 
 T_PI=$(tab pi "" "" "" \
-  "ssh -t $PI_SSH 'source $PI_REPO/install/setup.bash && export ROS_DOMAIN_ID=$REAL_DOMAIN_ID ROS_STATIC_PEERS=$LAPTOP_IP FASTDDS_DEFAULT_PROFILES_FILE=\$HOME/.cache/lv3_fastdds_wide_peers.xml && echo \$\$ > ~/.cache/lv3_real_manual_bringup.pid && exec ros2 launch recycle_bringup robot.launch.py scan_yaw:=1.5708 gripper_reversed:=true safety_params:=\$HOME/recycle_cfg/safety_gate_nocollision.yaml manual_grasp:=true camera_profile:=640,480,6'")
+  "ssh -t $PI_SSH '$PI_SETUP && export ROS_DOMAIN_ID=$REAL_DOMAIN_ID ROS_STATIC_PEERS=$LAPTOP_IP $PI_DDS && mkdir -p ~/.cache && echo \$\$ > ~/.cache/lv3_real_manual_bringup.pid && exec ros2 launch recycle_bringup robot.launch.py $ROBOT_ARGS'")
 T_NAV=$(tab nav2 "$ENV_R" "Pi 라이다 (/scan)" "$SCAN_UP" \
   "ros2 launch recycle_navigation navigation.launch.py robot_ip:=$PI_IP robot_domain:=$REAL_DOMAIN_ID auto_localize:=false mission_bridge:=true")
 # RViz: Nav2 도메인, 노트북 안에서만. NVIDIA 드라이버와 라이브러리 버전이 다르면(재부팅 전) GL 이 안 돼 CPU 로 그린다
 P_NAV="\$(ros2 pkg prefix recycle_navigation)/share/recycle_navigation"
-T_RVIZ=$(tab rviz "source $ROS_SETUP && source $REPO/install/setup.bash && export ROS_DOMAIN_ID=$NAV_DOMAIN ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_STATIC_PEERS= FASTDDS_DEFAULT_PROFILES_FILE=$P_NAV/config/fastdds_slam.xml QT_SCALE_FACTOR_ROUNDING_POLICY=Floor __GLX_VENDOR_LIBRARY_NAME=mesa LIBGL_ALWAYS_SOFTWARE=1" \
+T_RVIZ=$(tab rviz "source $ROS_SETUP && source $WS/install/setup.bash && export $RMW_ENV ROS_DOMAIN_ID=$NAV_DOMAIN ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST ROS_STATIC_PEERS= FASTDDS_DEFAULT_PROFILES_FILE=$P_NAV/config/fastdds_slam.xml QT_SCALE_FACTOR_ROUNDING_POLICY=Floor __GLX_VENDOR_LIBRARY_NAME=mesa LIBGL_ALWAYS_SOFTWARE=1" \
   "" "" "rviz2 -d $P_NAV/config/navigation.rviz")
 # 탐지: act_pick_server 의 Lens-0 탐지만 쓴다 (/recycle/objects, 종이팩·페트병·캔 번갈아). /act_pick 은 안 부름.
 # Ollama 가 GPU 를 잡고 있으면 Lens-0 가 메모리 부족으로 죽는다 → go 가 먼저 내린다
 T_DET=$(tab detect "$ENV_RW && source $ACT_ENV" "전체 스캔 끝 (sim/real_manual.sh go) + Pi 팔 작업 서버" "$SCANNED && $ARM_UP" \
-  "python3 tools/act_pick/act_pick_server.py --ros-args --params-file tools/act_pick/cfg/act_pick_pa05.yaml")
+  "python3 tools/act_pick/act_pick_server.py --ros-args --params-file $ACT_PICK_CFG")
 T_MIS=$(tab mission "$ENV_RW" "전체 스캔 끝 + 팔 작업 서버 + 탐지 (/recycle/objects)" "$SCANNED && $ARM_UP && $OBJ_UP" \
   "ros2 launch recycle_mission mission.launch.py tf_topic:=/tf_mission params_file:=$MISSION_YAML")
 T_HAND=$(tab handover "$ENV_RW" "" "" "python3 tools/manual_grasp/handover.py")
+# ACT 집기 (ACT_GRASP=1): 쥐여 주기 기다림에 /act_pick 으로 답한다. 실패하면 handover 탭에서 사람이 (--human-fallback)
+T_ACT=$(tab act_handover "$ENV_RW" "" "" "python3 tools/act_pick/act_handover.py --human-fallback")
+# 감시 (WATCH=1 기본): 지연 (토픽 나이·끊김·ping, ~/lv3_runs/latency) · 미션 흐름 한 줄 기록 (~/lv3_runs/watch)
+T_LAT=$(tab latency "$ENV_RW" "" "" "python3 tools/real/latency_watch.py --pi $PI_SSH")
+T_WATCH=$(tab watch "$ENV_RW" "" "" "python3 tools/real/mission_watch.py")
 # 기록: 미션이 뜨면 bag 시작 (~/recycle_bags/recycle_<시각>). 로그·탐지 결과·미션/Master 액션·TF·스캔·팔 명령.
 # 영상은 뺀다: 노트북 구독자마다 Wi-Fi 로 따로 받아 /odom 이 막힘 (12-05 실물: 카메라 15 fps 를 탐지기가 받는 동안
 # 노트북에 /odom·/joint_states 가 안 와 미션이 "/odom 없음" 으로 시작 거부). 카메라도 6 fps 로 낮춤 (탐지는 ≈1 장/s)
@@ -166,8 +192,22 @@ EOF
 ARGS=(--window --title=pi_bringup -e "bash $T_PI" --tab --title=nav2 -e "bash $T_NAV")
 [ "${RVIZ:-1}" = 1 ] && ARGS+=(--tab --title=rviz -e "bash $T_RVIZ")
 ARGS+=(--tab --title=detect -e "bash $T_DET" --tab --title=mission -e "bash $T_MIS" --tab --title=handover -e "bash $T_HAND")
+[ "${ACT_GRASP:-0}" = 1 ] && ARGS+=(--tab --title=act_handover -e "bash $T_ACT")
+[ "${WATCH:-1}" = 1 ] && ARGS+=(--tab --title=watch -e "bash $T_WATCH" --tab --title=latency -e "bash $T_LAT")
 [ "${BAG:-1}" = 1 ] && ARGS+=(--tab --title=bag -e "bash $T_BAG")
 ARGS+=(--tab --title=command -e "bash $STATE/cmd.sh")
-gnome-terminal "${ARGS[@]}" 2>/dev/null
+if [ "${TERM_APP:-gnome-terminal}" = terminator ]; then
+  # 떠 있는 Terminator 창에 탭으로 (TERM_APP=terminator). 탭 이름 = --title 값
+  title=""
+  for ((i = 0; i < ${#ARGS[@]}; i++)); do
+    case "${ARGS[$i]}" in
+      --title=*) title="${ARGS[$i]#--title=}" ;;
+      -e) terminator --new-tab -T "$title" -x bash -c "printf '\\033]0;%s\\007' '$title'; ${ARGS[$((i + 1))]}" >/dev/null 2>&1 &
+          sleep 0.7; i=$((i + 1)) ;;
+    esac
+  done
+else
+  gnome-terminal "${ARGS[@]}" 2>/dev/null
+fi
 echo "새 터미널 창에 탭을 띄웠습니다 (Pi $PI_IP, 노트북 $LAPTOP_IP, 로봇 도메인 $REAL_DOMAIN_ID, Nav2 도메인 $NAV_DOMAIN)."
 echo "RViz 에서 시작 위치를 지정한 뒤: sim/real_manual.sh go   ·   끄기: sim/real_manual.sh down"

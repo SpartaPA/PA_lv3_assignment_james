@@ -44,12 +44,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('-o', '--output', required=True)
     ap.add_argument('--bins', default=os.path.expanduser('~/lv3_runs/bins.yaml'))
-    ap.add_argument('--overlay', default=os.path.join(CFG, 'mission_real_manual.yaml'))
+    ap.add_argument('--overlay', action='append', default=None,
+                    help='덮어쓸 yaml (여러 번 주면 차례로, 뒤가 이김). 기본 mission_real_manual.yaml. '
+                         '예: --overlay .../mission_real_manual.yaml --overlay .../mission_real_papimon.yaml')
     args = ap.parse_args()
     with open(os.path.join(CFG, 'mission.yaml')) as f:
         params = yaml.safe_load(f)
-    with open(args.overlay) as f:
-        params = merge(params, yaml.safe_load(f))
+    overlays = args.overlay or [os.path.join(CFG, 'mission_real_manual.yaml')]
+    for path in overlays:
+        with open(os.path.expanduser(path)) as f:
+            params = merge(params, yaml.safe_load(f) or {})
     mm = params['mission_master']['ros__parameters']
     if os.path.isfile(args.bins):
         bins = bins_from(args.bins)
@@ -65,7 +69,7 @@ def main():
     out = os.path.expanduser(args.output)
     os.makedirs(os.path.dirname(out) or '.', exist_ok=True)
     with open(out, 'w') as f:
-        f.write(f'# tools/manual_grasp/make_params.py 가 만듦 (mission.yaml + {os.path.basename(args.overlay)} + 수거함)\n')
+        f.write(f'# tools/manual_grasp/make_params.py 가 만듦 (mission.yaml + {' + '.join(os.path.basename(o) for o in overlays)} + 수거함)\n')
         yaml.safe_dump(params, f, allow_unicode=True, sort_keys=False)
     print(f'{out} 에 씀', file=sys.stderr)
 

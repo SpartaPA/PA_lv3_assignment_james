@@ -36,6 +36,10 @@ DriveServer::DriveServer(ControlMaster & m, const std::string & action_name)
   // Safety Gate arm.max_velocity(0.6) 와 같으면 관절값 차이로 경계에서 거부된다 (12-05 실물: 0.600 > 0.600) → 여유를 둔다
   look_speed_ = m_.declare_parameter("arm_look_speed", look_speed_);
   look_pub_ = m_.create_publisher<trajectory_msgs::msg::JointTrajectory>("/arm_controller/joint_trajectory", 10);
+  // 둘러보기 때 그리퍼를 연다 (12-07 papimon: 닫힌 손가락이 손목 카메라 아래쪽을 가려 바로 앞 물체가 안 보임).
+  // 값은 로봇마다 (열림 방향·한계가 다름). 비우면(NaN) 그리퍼는 그대로
+  look_gripper_ = m_.declare_parameter("arm_look_gripper", look_gripper_);
+  look_grip_pub_ = m_.create_publisher<trajectory_msgs::msg::JointTrajectory>("/gripper_controller/joint_trajectory", 10);
   joints_sub_ = m_.create_subscription<sensor_msgs::msg::JointState>("/joint_states", rclcpp::SensorDataQoS(),
     [this](const sensor_msgs::msg::JointState & js) {
       std::vector<double> q(kArmJoints.size());
@@ -298,6 +302,15 @@ void DriveServer::start_look()
   feedback("FOLLOW_PATH", note);
   look_t0_ = m_.now();
   look_pub_->publish(msg);
+  if (std::isfinite(look_gripper_)) {
+    trajectory_msgs::msg::JointTrajectory g;
+    g.joint_names = {"gripper_left_joint"};
+    trajectory_msgs::msg::JointTrajectoryPoint gp;
+    gp.positions = {look_gripper_};
+    gp.time_from_start = rclcpp::Duration::from_seconds(1.0);
+    g.points = {gp};
+    look_grip_pub_->publish(g);
+  }
 }
 
 void DriveServer::step_look()
