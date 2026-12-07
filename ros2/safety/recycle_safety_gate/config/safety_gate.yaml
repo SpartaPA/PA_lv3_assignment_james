@@ -19,6 +19,7 @@ safety_gate:
       min_first_point_time: 0.2  # s. 작은 걸음일 때만 이 하한 (아니면 채널 값)
       timeout: 0.5             # s. 걸음이 끊기면 실행 중인 걸음을 취소 → 현재 위치에서 정지
       min_period: 0.1          # s. 실행 중인 걸음을 이보다 자주 교체하지 않음 (방향을 계속 뒤집는 입력 차단)
+      max_points: 1             # 걸음 하나에 담는 점 수. 1 보다 크면 각 점이 앞 점 대비 stream_max_step 이내여야 함
     keepout:
       links: [base_link]          # 손목 D435 (12-02 URDF): camera_link 는 팔에 달려 keepout 대상 아님. 차체 앞 카메라(wrist_d435:=false)면 camera_link 추가
       margin: 0.02             # m. D435 마운트 메시는 상자에 없으므로 여유를 둔다

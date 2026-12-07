@@ -35,7 +35,7 @@ ros2/
 | | `recycle_manipulation` (`control/`) | `arm_task_server` | 팔 작업 (`/arm_task`: IK → 궤적, 빈손 판정·`/manipulation/holding`) | `robot.launch.py` |
 | | `recycle_vla` (`control/`) | `vla_adapter`, `vla_recompute` | **VLA** 출력 검사·변환 (`/vla/enable` 창, 원출력 기록) | `recycle_vla/vla_adapter.launch.py` |
 | **safety** | `recycle_safety_gate` (`safety/`) | `safety_gate` | 모든 바퀴·팔 명령의 마지막 필터 (속도·관절 한계·충돌·E-stop·heartbeat). 어느 Master 에도 속하지 않음 (설계 7절) | `robot.launch.py` |
-| **platform** | `recycle_bringup` (`platform/`) | `teleop`, `image_throttle.py` | 실행 진입점: `robot.launch.py`·`navigation.launch.py`(같은 도메인)·`record.launch.py`, 속도·컨트롤러 설정 | — |
+| **platform** | `recycle_bringup` (`platform/`) | `teleop`, `image_throttle.py` | 실행 진입점: `robot.launch.py`·`navigation.launch.py`(같은 도메인)·`record.launch.py`, 속도·컨트롤러 설정. 한 줄 실행: `pi_all.launch.py` (Pi: robot·perception·navigation·mission·record 를 include) · `laptop_all.launch.py` (노트북: VLM·VLA 실행기·VLA 어댑터) | — |
 | | `recycle_description` (`platform/`) | `gripper_linkage_state` | URDF·메시 (TF 의 근원) | `robot.launch.py` |
 | | `recycle_hardware` (`platform/`) | — (ros2_control 플러그인) | OpenCR·다이나믹셀 하드웨어 인터페이스 | `robot.launch.py` |
 | *third_party* | `coin_d4_driver`, `dynamixel_sdk`, `topic_based_ros2_control` (`platform/third_party/`) | `single_coin_d4_node` 등 | LiDAR 드라이버 / 다이나믹셀 SDK / Isaac 연결 (upstream 그대로) | `robot.launch.py` |

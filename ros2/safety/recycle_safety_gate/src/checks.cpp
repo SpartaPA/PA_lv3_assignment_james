@@ -119,16 +119,13 @@ std::optional<std::string> TrajectoryChecker::collision(const recycle_kinematics
 }
 
 bool TrajectoryChecker::is_small_step(
-  const Trajectory & traj, const recycle_kinematics::JointValues & current, double max_step) const
+  const Trajectory & traj, const recycle_kinematics::JointValues & current, double max_step,
+  size_t max_points) const
 {
   // 채널의 모든 관절을 담아야 한다 (일부 관절 goal 은 JTC 설정에 따라 거부될 수 있음)
-  if (traj.points.size() != 1 || traj.joint_names.size() != joints_.size() || !std::isfinite(max_step) ||
-    max_step <= 0.0)
+  if (traj.points.empty() || traj.points.size() > std::max<size_t>(max_points, 1) ||
+    traj.joint_names.size() != joints_.size() || !std::isfinite(max_step) || max_step <= 0.0)
   {
-    return false;
-  }
-  const auto & pt = traj.points.front();
-  if (pt.positions.size() != traj.joint_names.size()) {
     return false;
   }
   for (size_t i = 0; i < traj.joint_names.size(); ++i) {
@@ -137,10 +134,17 @@ bool TrajectoryChecker::is_small_step(
       return false;
     }
     const auto it = current.find(name);
-    if (it == current.end() || !std::isfinite(it->second) || !std::isfinite(pt.positions[i]) ||
-      std::abs(pt.positions[i] - it->second) > max_step + 1e-9)
-    {
+    if (it == current.end() || !std::isfinite(it->second)) {
       return false;
+    }
+    double prev = it->second;  // 첫 점은 현재값 대비, 이후 점은 앞 점 대비
+    for (const auto & pt : traj.points) {
+      if (pt.positions.size() != traj.joint_names.size() || !std::isfinite(pt.positions[i]) ||
+        std::abs(pt.positions[i] - prev) > max_step + 1e-9)
+      {
+        return false;
+      }
+      prev = pt.positions[i];
     }
   }
   return true;

@@ -39,7 +39,8 @@ def start(context):
 
     mode = arg('mode')
     sim = mode == 'isaac'
-    if mode == 'hardware' and arg('safety_stream') == 'true':
+    stream_hw = arg('safety_stream_hardware') == 'true'  # 실물 스트림: 사람이 명시할 때만 (act_pick --stream 시험)
+    if mode == 'hardware' and arg('safety_stream') == 'true' and not stream_hw:
         # 스트림 모드는 첫 점 시간 하한을 낮춘다 → 실물에서는 시작 자체를 거부 (Gate 도 use_sim_time 없이는 거부)
         raise RuntimeError('safety_stream:=true 는 mode:=isaac/mock 에서만 쓸 수 있음 (실물 hardware 에서 거부)')
     clock = {'use_sim_time': sim}
@@ -48,6 +49,8 @@ def start(context):
         'use_sim': str(sim).lower(),
         'use_fake_hardware': str(mode == 'mock').lower(),
         'opencr_port': arg('opencr_port'),
+        'arm_profile_acceleration': arg('arm_profile_acceleration'),
+        'arm_profile_velocity': arg('arm_profile_velocity'),
         'camera_mount_xyz': arg('camera_mount_xyz'),
         'camera_mount_rpy': arg('camera_mount_rpy'),
         # 팀 수정 URDF (12-02): D435 는 손목 브라켓 (true, 기본). false 면 예전 차체 앞 카메라 (camera_mount_*)
@@ -80,9 +83,9 @@ def start(context):
         Node(package='recycle_safety_gate', executable='safety_gate', output='screen',
              parameters=[arg('safety_params'), clock, {
                  'require_heartbeat': arg('require_heartbeat') == 'true',
-                 'stream.enabled': arg('safety_stream') == 'true',
+                 'stream.enabled': arg('safety_stream') == 'true' or stream_hw,
                  # Gate 는 use_sim_time 이 아니면 스트림을 거부한다. mock 은 실제로 움직이지 않으므로 허용
-                 'stream.allow_hardware': mode == 'mock',
+                 'stream.allow_hardware': mode == 'mock' or stream_hw,
                  # 바퀴 상한은 config/drive_speed.yaml (Nav2·mission 과 같은 파일)
                  'base.max_linear': speed['max_linear'], 'base.max_angular': speed['max_angular'],
                  'base.max_linear_accel': speed['max_linear_accel'],
@@ -122,6 +125,9 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('mode', default_value='hardware', choices=['hardware', 'mock', 'isaac']),
         DeclareLaunchArgument('opencr_port', default_value='/dev/ttyACM0'),
+        # 팔 모터 프로파일 (기본 7 ≈ 2.6 rad/s², 80 ≈ 1.9 rad/s). 올리면 궤적을 더 바짝 따라감, 0 = 제한 없음
+        DeclareLaunchArgument('arm_profile_acceleration', default_value='7'),
+        DeclareLaunchArgument('arm_profile_velocity', default_value='80'),
         DeclareLaunchArgument('lidar_port', default_value='/dev/ttyUSB0'),
         DeclareLaunchArgument('camera', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('camera_profile', default_value='640,480,15',
@@ -146,6 +152,9 @@ def generate_launch_description():
                                           '(미션이 시작 거부). 텔레옵·측정처럼 미션 없이 쓸 때는 false'),
         DeclareLaunchArgument('drive_speed', default_value=drive_speed.default_path(),
                               description='주행 속도 파일 (Gate·Nav2·mission 공통)'),
+        DeclareLaunchArgument('safety_stream_hardware', default_value='false', choices=['true', 'false'],
+                              description='실물(hardware)에서 Gate 연속 스트림 모드 켜기. 사람이 명시할 때만 '
+                                          '(tools/act_pick act_runner --stream, cfg/safety_gate_stream.yaml)'),
         DeclareLaunchArgument('safety_stream', default_value='false', choices=['true', 'false'],
                               description='true 면 Safety Gate 연속 스트림 모드 (VLA 처럼 작은 한 걸음씩, 실험용). mode:=hardware 에서는 거부'),
         DeclareLaunchArgument('hide_controller_actions', default_value='true', choices=['true', 'false'],

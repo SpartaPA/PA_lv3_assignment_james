@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include <tf2/utils.hpp>
+#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>  // tf2::getYaw(msg) 가 쓰는 fromMsg 구현 (없으면 Release 링크 실패)
 
 #include "shared/arm_client.hpp"
 #include "drive/carry_guard.hpp"

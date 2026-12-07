@@ -214,6 +214,80 @@ source $WAFFLE_WS/tools/robot_env.bash                  # ROS_DOMAIN_ID 기본 1
 
 정상이면: `[robot_env] ROS_DISTRO=lyrical ROS_DOMAIN_ID=11` 출력.
 
+### 한 줄 실행 (권장) — Pi 1줄 · 노트북 1줄 · 지시는 `tools/real/collect.sh`
+
+아래 1)~8) 의 터미널들을 launch 두 개로 묶은 것입니다. 안에서는 같은 launch 를 그대로 부릅니다 (`recycle_bringup` 의
+`pi_all.launch.py`·`laptop_all.launch.py`). 노드·토픽·기록 위치는 따로 띄울 때와 같습니다.
+
+**ROS_DOMAIN_ID 는 각자 터미널 값을 자동으로 씁니다.** 두 launch·`collect.sh`·`ros2` 명령 모두 실행한 터미널의
+`ROS_DOMAIN_ID` 를 읽고, 없으면 11. Pi·노트북은 서로 다른 컴퓨터라 번호를 자동으로 맞출 수는 없으니 **각 컴퓨터의 `~/.bashrc` 에 같은 번호를 한 번** 적어 둡니다:
+```bash
+echo 'export ROS_DOMAIN_ID=11' >> ~/.bashrc      # Pi·노트북 모두 같은 번호 (같은 Wi-Fi 의 다른 팀·로봇과 다르게)
+```
+launch 시작 때 `[domain] ROS_DOMAIN_ID=11 (이 터미널 값)` 처럼 쓴 번호를 보여 줍니다. 아래 명령 앞의 `export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?…} &&` 는 터미널에 번호가 없으면 실행하지 않고 멈춥니다 (11 로 몰래 떠서 다른 팀원 로봇과 섞이지 않게). 그 자리에서만 바꾸려면 `domain_id:=<번호>`.
+
+```bash
+# [Pi] 로봇 구동 + 깊이 인식(region) + 지도·AMCL·Nav2 + 미션 세 Master  (= 아래 1)·2)·3)(가)·6))
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?ROS_DOMAIN_ID 를 먼저 설정하세요} && ros2 launch recycle_bringup pi_all.launch.py                                  # require_heartbeat 기본 true
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?ROS_DOMAIN_ID 를 먼저 설정하세요} && ros2 launch recycle_bringup pi_all.launch.py params_file:=$HOME/my_mission.yaml record:=true   # 내 yaml + 녹화 (= 7))
+
+# [노트북] VLM + VLA 실행기 + VLA 어댑터  (= 아래 4)·5))
+ollama pull qwen3-vl:4b                                                       # 처음 한 번
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?ROS_DOMAIN_ID 를 먼저 설정하세요} && ros2 launch recycle_bringup laptop_all.launch.py vla_python:=<torch 있는 파이썬>
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?ROS_DOMAIN_ID 를 먼저 설정하세요} && ros2 launch recycle_bringup laptop_all.launch.py vla:=false                  # VLM 만 (연습 회차, use_vla_approach false)
+
+# [아무 PC] 지시·상태 (= 아래 8)·9))
+tools/real/collect.sh eval            # 평가 회차면 지시 "전에" (되돌리기: collect.sh practice)
+tools/real/collect.sh pet             # 종류 지정 수거 (can | pet | carton, 여러 개: collect.sh can carton). instruction 은 "pet 수거" 자동
+tools/real/collect.sh all             # 전부 수거 (/mission/start)
+tools/real/collect.sh status          # /mission/status 한 번
+tools/real/collect.sh stop            # 멈춤 (대기열까지 비움)
+tools/real/collect.sh estop           # E-stop (/safety/estop true)
+tools/real/collect.sh reset           # E-stop 해제 (/safety/reset). 미션은 다시 지시
+```
+
+`pi_all.launch.py` 인자 (`--show-args` 로 전체). 빈 값('')인 넘김 인자는 비워 두면 그 하위 launch 의 기본값을 씁니다.
+
+| 인자 | 기본 | 뜻 |
+|---|---|---|
+| `domain_id` | '' | 비우면 실행한 터미널의 `ROS_DOMAIN_ID` (없으면 11). 그 자리에서 바꿀 때만 (0~101) |
+| `mode` | `hardware` | `hardware` \| `mock` (robot.launch.py `mode`) |
+| `require_heartbeat` | `true` | Safety Gate heartbeat 감시. 실물 평가 회차는 true 필수 |
+| `params_file` | 설치된 `recycle_mission/config/mission.yaml` | 미션 yaml (mission.launch.py `params_file`) |
+| `masters` | `container` | `container` \| `process` (mission.launch.py `masters`) |
+| `perception` · `navigation` | `true` | false 면 perception.launch.py (region) · navigation.launch.py 를 띄우지 않음 (mock 용. 실물에서 끄면 경고) |
+| `record` | `false` | true 면 record.launch.py (평가 회차는 true) |
+| 넘김: robot | '' | `opencr_port` `lidar_port` `camera` `camera_profile` `camera_mount_xyz` `camera_mount_rpy` `wrist_d435` `drive_speed` `safety_params` `manipulation_params` |
+| 넘김: perception | '' | `detector` (비우면 `region`) `region_params` `perception_params`(→`params_file`) `target_frame` |
+| 넘김: navigation | '' | `map` `initial_pose` `nav_params`(→`params_file`) `drive_speed` |
+| 넘김: record | '' | `record_images`(→`images`) `record_image_hz` `record_depth` `record_output` `record_run_id` |
+
+`laptop_all.launch.py` 인자:
+
+| 인자 | 기본 | 뜻 |
+|---|---|---|
+| `domain_id` | '' | 비우면 실행한 터미널의 `ROS_DOMAIN_ID` (없으면 11). Pi 와 같은 번호여야 함 |
+| `vla` | `true` | false 면 VLM 만 (vlm_verifier) |
+| `repo` | `$WAFFLE_WS` | 저장소 경로 (`learning/ros_policy.py` 가 있는 곳, 한 단계 아래 폴더도 찾음). 비어 있으면 안내 후 멈춤 |
+| `vla_python` | `python3` | ros_policy.py 를 돌릴 파이썬 (rclpy + torch + transformers, 아래 5) "파이썬 환경 주의") |
+| `vla_policy` | `checkpoints/waffle-hf-vla.pt` | 체크포인트 (상대 경로면 `<repo>/learning` 기준) |
+| `instruction` | `pick_and_place` | ros_policy `--instruction` 과 vla_adapter `instruction` 에 같은 값 |
+| `vla_hz` · `vla_trace` · `vla_device` | `5` · `/tmp/vla_trace.jsonl` · '' | ros_policy `--hz` · `--trace` · `--device` |
+| 넘김 | '' | `vlm_model` `ollama_url` `vlm_log_dir` `vlm_enforce` `vlm_compressed` `perception_params` (perception) · `vla_log_dir`(→`log_dir`) `safety_params` `vla_params`(→`params`) (vla_adapter) |
+
+- VLA 실행기는 `--execute` 없이, 명령 토픽을 `/vla/blocked/*` 로 돌려 띄웁니다 (아래 5) 와 같은 remap).
+  실행기가 죽거나 (torch 없음·GPU 메모리) `vla_python`·체크포인트를 못 찾아도 **launch 는 끝나지 않고** vlm_verifier·vla_adapter 는 계속 돕니다
+  — 로그의 `[laptop_all]` 줄을 보고 고친 뒤 laptop_all 을 다시 띄웁니다. 실행기가 없으면 평가 회차는 시작이 거부됩니다.
+- Ctrl-C 는 그 PC 에서 이 launch 로 띄운 노드를 함께 끕니다 (하나만 끌 수 없음). 노드 하나만 다시 띄우려면 아래 "따로 띄울 때" 의 그 명령을 씁니다.
+- **Pi 에서 Ctrl-C 하기 전에 팔을 쉬는 자세로 두고 바닥에 물건이 없게 합니다.** ros2_control 도 함께 꺼져 팔 토크가 풀립니다 (든 채 끄면 떨어짐). 다 꺼지는 데 약 15 s 걸립니다 (Nav2 가 늦게 끝나 마지막에 강제 종료됨).
+- `collect.sh estop` 은 2 s 동안 여러 번 보내고 Gate 의 `/safety/status` 에서 걸렸는지 확인합니다. 확인이 안 되면 OpenCR 전원을 끕니다.
+- `pi_all` 이 VLA·인식 패키지를 함께 띄우므로 Pi 에서 `--packages-up-to recycle_bringup` 빌드는 recycle_vla·recycle_perception 까지 빌드합니다.
+- 각 단계의 "정상이면" 확인은 아래 1)~8) 그대로입니다.
+
+### 따로 띄울 때 (터미널별)
+
+한 줄 실행 대신 단계별로 띄우거나, 노드 하나만 다시 띄울 때의 명령입니다.
+
 ### 1) [Pi] 터미널 1 — 로봇 구동
 
 ```bash
