@@ -71,6 +71,51 @@ def load_detector():
     template = processor.apply_chat_template
     mask_id = processor.tokenizer.convert_tokens_to_ids(MASK_TOKEN)
 
+    def classify(image, box):
+        """상자를 잘라 can/bottle/carton/paper/other 중 무엇인지 다시 묻는다."""
+        width, height = image.size
+        x1, y1, x2, y2 = box
+        dx, dy = (x2 - x1) * 0.15, (y2 - y1) * 0.15
+        left, top = max(0, math.floor(x1 - dx)), max(0, math.floor(y1 - dy))
+        right, bottom = min(width, math.ceil(x2 + dx)), min(height, math.ceil(y2 + dy))
+        if left >= right or top >= bottom:
+            return {"verify_class": None}
+        start = time.perf_counter()
+        with TemporaryFile(suffix=".jpg") as crop_file:
+            image.crop((left, top, right, bottom)).save(crop_file, format="JPEG", quality=95)
+            crop_file.seek(0)
+            with Image.open(crop_file) as source:
+                crop = source.convert("RGB")
+        prompt = ("What is the main object in this image? Answer with exactly one word "
+                  "from: can, bottle, carton, paper, other. "
+                  "Use bottle for glass or any plastic bottle, carton for drink cartons, "
+                  "and paper for other paper items such as paper cups or crumpled paper.")
+        processor.apply_chat_template = lambda *a, **kw: template(*a, **kw, enable_thinking=False)
+        inputs, _ = build_inputs(processor, crop, prompt, device)
+        _, answer, _ = generate_completion(model, processor, inputs, 8, mask_id)
+        return {"verify_class": parse_verify_class(answer), "verify_answer": answer,
+                "verify_s": time.perf_counter() - start}
+
+    def detect_all(image_path):
+        """한 번 물어 음료 용기 상자를 모두 찾고 상자마다 종류를 가린다 (종류별로 3번 묻지 않는다)."""
+        with Image.open(image_path) as source:
+            image = source.convert("RGB")
+        width, height = image.size
+        prompt = ("Find every drink can, plastic bottle and drink carton on the floor. "
+                  "Report the bbox coordinates of each one. Ignore the robot gripper, other robots, "
+                  "cables and walls. If there is none, do not output any bbox; answer exactly: none.")
+        processor.apply_chat_template = lambda *a, **kw: template(*a, **kw, enable_thinking=False)
+        start = time.perf_counter()
+        inputs, _ = build_inputs(processor, image, prompt, device)
+        _, raw, _ = generate_completion(model, processor, inputs, 256, mask_id)
+        gen_s = time.perf_counter() - start
+        objects = []
+        for x1, y1, x2, y2 in parse_answer_bboxes(raw)[:6]:  # ponytail: 한 화면 6개까지
+            box = [x1 * width / 1000, y1 * height / 1000, x2 * width / 1000, y2 * height / 1000]
+            objects.append({"box": box, **classify(image, box)})
+        return {"decision": "found" if objects else "none", "objects": objects,
+                "boxes": [o["box"] for o in objects], "center": None, "gen_s": gen_s}
+
     def detect(image_path, command, think, mask=False, verify=False, floor_axis=False, carton_box=None):
         with Image.open(image_path) as source:
             image = source.convert("RGB")
@@ -154,35 +199,10 @@ def load_detector():
         if verify:
             result["verify_class"] = None
             if len(boxes) == 1:
-                x1, y1, x2, y2 = boxes[0]
-                dx, dy = (x2 - x1) * 0.15, (y2 - y1) * 0.15
-                crop_box = (max(0, math.floor(x1 - dx)), max(0, math.floor(y1 - dy)),
-                            min(width, math.ceil(x2 + dx)), min(height, math.ceil(y2 + dy)))
-                left, top, right, bottom = crop_box
-                if left < right and top < bottom:
-                    torch.cuda.synchronize(device)
-                    verify_start = time.perf_counter()
-                    with TemporaryFile(suffix=".jpg") as crop_file:
-                        image.crop(crop_box).save(crop_file, format="JPEG", quality=95)
-                        crop_file.seek(0)
-                        with Image.open(crop_file) as source:
-                            crop = source.convert("RGB")
-                    verify_prompt = (
-                        "What is the main object in this image? Answer with exactly one word "
-                        "from: can, bottle, carton, paper, other. "
-                        "Use bottle for glass or any plastic bottle, carton for drink cartons, "
-                        "and paper for other paper items such as paper cups or crumpled paper."
-                    )
-                    processor.apply_chat_template = (
-                        lambda *a, **kw: template(*a, **kw, enable_thinking=False)
-                    )
-                    verify_inputs, _ = build_inputs(processor, crop, verify_prompt, device)
-                    _, verify_answer, _ = generate_completion(model, processor, verify_inputs, 8, mask_id)
-                    torch.cuda.synchronize(device)
-                    result.update(verify_class=parse_verify_class(verify_answer),
-                                  verify_answer=verify_answer, verify_s=time.perf_counter() - verify_start)
+                result.update(classify(image, boxes[0]))
         return result
 
+    detect.all = detect_all
     return detect
 
 
@@ -192,6 +212,8 @@ def handle(detect, line):
     floor_axis = False
     try:
         request = json.loads(line)
+        if request.get("all") is True:
+            return detect.all(request["image"])
         mask = request.get("mask") is True
         verify = request.get("verify") is True
         floor_axis = request.get("floor_axis") is True

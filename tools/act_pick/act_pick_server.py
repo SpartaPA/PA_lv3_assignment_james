@@ -19,6 +19,7 @@ import json
 import math
 import os
 import threading
+import socket
 import time
 from pathlib import Path
 
@@ -36,6 +37,7 @@ import tf2_ros
 from recycle_interfaces.action import ActPick
 from recycle_interfaces.msg import DetectedObject, DetectedObjectArray, MissionStatus, SafetyEvent
 
+import ik_finish as ikf
 import act_runner as ar  # Server, clamp_check, env_vector, infer_class, CARRY_POSE, JOINTS, ACT_PY, LENS_PY
 
 HERE = Path(__file__).resolve().parent
@@ -122,6 +124,62 @@ def carton_needs_context(box, image_width, image_height, width, height, distance
     return clipped, clipped or near_limit
 
 
+CLASS_PRIORITY = ("carton", "can", "pet")  # 같은 자리를 두 종류가 주장하면 앞의 것 (pet 질의가 종이팩도 잡음)
+
+
+def iou(a, b):
+    w = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    h = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = w * h
+    return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter + 1e-9)
+
+
+def ambiguous_box(box, image_width, taken):
+    """지도에 올리면 안 되는 상자면 이유, 아니면 None (12-08 실물: 3 개가 5 개 넘게 등록)."""
+    x0, y0, x1, y1 = box
+    # ponytail: 40 px·4 px·IoU 0.5 는 640x480 실물 한 번의 값. 해상도·자세가 바뀌면 다시 잰다
+    if y0 <= 4 and y1 - y0 < 40:
+        return "sliver"
+    if x0 <= 4 or x1 >= image_width - 4:
+        return "side_clipped"
+    if any(iou(box, b) > 0.5 for b in taken):
+        return "other_class"
+    return None
+
+
+def claimed_by_higher(cls, xy, claims, now, radius=0.12, ttl=120.0):
+    """다른 사진에서 앞 우선순위 종류가 이미 본 자리인가. claims = [(시각, 종류, xy)] (odom)."""
+    # ponytail: 12 cm 안에 붙은 서로 다른 물체는 뒤 순위가 가려진다
+    rank = CLASS_PRIORITY.index
+    return any(now - t < ttl and rank(c) < rank(cls) and math.hypot(xy[0] - p[0], xy[1] - p[1]) < radius
+               for t, c, p in claims)
+
+
+def red_share(bgr, box):
+    """상자 안의 진한 빨강 비율. 콜라 캔 0.15~0.50, 종이팩 0.04~0.11 (12-08 실측, 경계 0.13)."""
+    # ponytail: 오늘 쓰는 두 제품 전용 색 규칙. 제품이 바뀌면 다시 재거나 지운다
+    import cv2
+
+    x0, y0, x1, y1 = (int(v) for v in box)
+    crop = bgr[y0 + 3:y1 - 3, x0 + 3:x1 - 3]
+    if not crop.size:
+        return 0.0
+    h, s, v = cv2.split(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV))
+    return float(((s > 120) & (v > 50) & ((h < 6) | (h > 166))).mean())
+
+
+def height_mismatch(cls, box, h):
+    """세운 모양(상자가 세로로 긺)이면 키로 종이팩(0.137 m)과 페트병(0.182 m)을 가른다. 누운 것은 판단 안 함."""
+    # ponytail: 오늘 쓰는 두 제품 기준. 제품이 바뀌면 경계값 0.16 을 다시 잰다
+    if box[3] - box[1] < 1.6 * (box[2] - box[0]):
+        return None
+    if cls in ("carton", "can") and h > 0.16:
+        return f"tall_for_{cls}"
+    if cls == "pet" and h < 0.16 and box[1] > 4:  # 위가 잘린 상자는 키를 모른다
+        return "short_for_pet"
+    return None
+
+
 def box_to_object(K, R, t, box, half_depth):
     """Lens 상자 [x1, y1, x2, y2] (픽셀) → (중심 xy, 폭, 높이, 거리) 또는 None.
     상자 아래 가운데 = 물체가 바닥에 닿은 앞쪽 가장자리로 보고, 시선의 수평 방향으로 half_depth 만큼 더 들어간 곳을 중심으로."""
@@ -193,6 +251,8 @@ class ActPickServer(Node):
         self.open_span = d("open_span", 0.028).value
         self.start_pose = list(d("start_pose_model", [0.89, -2.581, 0.63, 0.712]).value)  # 학습 로봇 기준 접힌 자세
         self.exec_steps = d("exec_steps", 10).value
+        d("measure_only", False)
+        self.aim = d("aim", True).value  # false: joint1 조준 생략 (real_v6 은 --no-aim 으로 학습)
         self.speed = d("speed", 0.5).value
         self.vmax = d("vmax", 0.4).value
         self.max_cycles = d("max_cycles", 25).value
@@ -215,6 +275,12 @@ class ActPickServer(Node):
             raise ValueError("gripper_state 는 zero 또는 relative")
         if len(self.act_offset) != 4:
             raise ValueError("act_offset 은 4 개")
+        # 마지막 몇 cm 는 Lens 상자 + 손목 깊이로 잰 자리로 IK 이동 → 수직 들기 (act_runner --ik-finish, 12-05 성공 방식)
+        self.ik_finish = d("ik_finish", False).value
+        self.ik_switch = d("ik_switch", 0.08).value      # m: 손끝이 잰 pre-grasp 에 이만큼 오면 ACT 에서 넘겨받음
+        self.lift_z = d("lift_z", 0.05).value
+        self.finish_lateral = d("finish_lateral", 0.015).value  # m, + = 로봇 왼쪽 (act_runner 기본)
+        self.planner = None
         self.odom_frame = d("odom_frame", "odom").value
         self.det_enabled = d("detect.enabled", True).value
         self.det_classes = list(d("detect.classes", ["carton"]).value)
@@ -301,6 +367,8 @@ class ActPickServer(Node):
         if self.env_mode == "mask_axis" or self.det_mask_axis or self.det_verify_carton:
             lens_py = HERE.parent / "act_pick_pa22" / "lens_server.py"
         self.lens = ar.Server([ar.LENS_PY, "-B", str(lens_py)], 300)
+        self.lens_lent_until = 0.0
+        threading.Thread(target=self.serve_lens, daemon=True).start()
         if not self.det_only:
             self.action = ActionServer(self, ActPick, "/act_pick", execute_callback=self.execute,
                                        goal_callback=self.on_goal, cancel_callback=lambda _: CancelResponse.ACCEPT,
@@ -345,6 +413,8 @@ class ActPickServer(Node):
     def on_mission_status(self, m):
         with self.lock:
             self.det_searching = m.run_active and m.task == "Search"
+            # 이동·집기 중에는 대상 종류만 (돌아가며 물으면 재관측 3 프레임이 14 s 안에 빠듯, 12-08 2/3 실패)
+            self.det_target = m.target_class if m.run_active and m.task != "Search" else ""
 
     def log(self, **kw):
         kw["t"] = time.time()
@@ -538,7 +608,7 @@ class ActPickServer(Node):
         # 3) joint1 조준
         stage("aim")
         info = self.get("info")
-        if info is not None:
+        if info is not None and self.aim:
             dj1 = -math.atan((r["center"][0] - info.k[2]) / info.k[0])
             q0 = self.q_now()
             tgt, _ = ar.clamp_check([q0[0] + dj1, q0[1], q0[2], q0[3]])
@@ -547,6 +617,14 @@ class ActPickServer(Node):
             if err:
                 return False, False, "조준: " + err, math.nan
             path.append(self.q_now())
+        plan = None
+        if self.ik_finish:  # 팔이 물체를 가리기 전에 잰다
+            stage("measure")
+            plan, why = self.measure_grasp(cls, command)
+            if plan is None:
+                return False, False, f"파지 위치 측정 실패: {why}", math.nan
+            if self.get_parameter("measure_only").value:  # 위치 보정용: 재기만 하고 끝
+                return False, False, "측정만", math.nan
         # 4) 그리퍼 열기
         stage("open")
         self.gripper(closed - self.gripper_dir * self.open_span)
@@ -597,11 +675,31 @@ class ActPickServer(Node):
             stall = stall + 1 if moved < self.stall_tol else 0
             if calm >= 2 or stall >= 2:
                 break
+            if plan is not None:
+                T = self.planner.arm.robot.fk(self.planner.arm.base, self.planner.arm.tip,
+                                              dict(zip(ar.JOINTS, self.q_robot())))
+                if np.linalg.norm(T[:3, 3] - plan["pre"]) < self.ik_switch:
+                    break
+        if plan is not None:
+            stage("ik_finish")
+            bt = ikf.blend(self.planner, plan, self.q_robot(), vmax=self.vmax, clamp=ar.clamp_check)
+            if bt is None:
+                return False, False, "IK 마무리 궤적 없음", math.nan
+            err = self.move_timed(bt[0], bt[1], "ik_finish")
+            if err:
+                return False, False, "IK 마무리: " + err, math.nan
         # 6) 닫기: 물체에 막혀 닫힘값보다 0.004 이상 덜 닫혔으면 잡은 것
         stage("close")
         got = self.gripper(closed + self.gripper_dir * 0.004)
         holding = got is not None and self.gripper_dir * (got - closed) < -0.004
         self.log(event="close", got=got, closed=closed, holding=holding)
+        if plan is not None and holding and self.lift_z > 0:  # 수직으로 먼저 들어야 끌리지 않는다
+            q = self.q_robot()
+            T = self.planner.arm.robot.fk(self.planner.arm.base, self.planner.arm.tip, dict(zip(ar.JOINTS, q)))
+            up = self.planner.line_move(T[:3, 3], T[:3, 3] + np.array([0, 0, self.lift_z]),
+                                        math.atan2(-T[2, 0], math.hypot(T[0, 0], T[1, 0])), 0.06, q, vmax=self.vmax)
+            if up is not None and not self.move_timed(up[0], up[1], "lift"):
+                path.append(self.q_now())
         # 7) 지나온 자세를 거슬러 운반 자세로 (접힌 영역 앞에서 끊고 CARRY_POSE)
         stage("return")
         back = list(reversed(path))
@@ -614,6 +712,95 @@ class ActPickServer(Node):
         if not holding:
             return False, False, f"빈손 (그리퍼 {got:.4f}, 닫힘 기준 {closed:.4f})", raw
         return True, True, f"집음 (그리퍼 {got:.4f}, 닫힘 기준 {closed:.4f})", raw
+
+    # ---------------- IK 마무리 (관절은 이 로봇 값 = 서버 값 − joint_offset) ----------------
+    def q_robot(self):
+        return np.array(self.q_now(), float) - np.array(self.offset)
+
+    def load_planner(self):
+        if self.planner is None:
+            from std_msgs.msg import String
+            from rclpy.qos import DurabilityPolicy, QoSProfile
+            got = []
+            sub = self.create_subscription(String, "/robot_description", lambda m: got.append(m.data),
+                                           QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL),
+                                           callback_group=ReentrantCallbackGroup())
+            end = time.monotonic() + 8.0
+            while not got and time.monotonic() < end:
+                time.sleep(0.05)
+            self.destroy_subscription(sub)
+            if not got:
+                return None
+            urdf = self.run / "robot_kin.urdf"
+            urdf.write_text(got[0])
+            from demo_core import Planner
+            self.planner = Planner(urdf)
+        return self.planner
+
+    def depth_after(self, stamp_min, timeout=8.0):
+        """깊이는 잴 때만 구독 (계속 받으면 컬러가 굶는다, 12-05)"""
+        got = []
+        sub = self.create_subscription(
+            CompressedImage, "/camera/aligned_depth_to_color/image_raw/compressedDepth",
+            lambda m: got.append(bytes(m.data)) if m.header.stamp.sec + m.header.stamp.nanosec * 1e-9 >= stamp_min
+            else None, qos_profile_sensor_data, callback_group=ReentrantCallbackGroup())
+        end = time.monotonic() + timeout
+        while not got and time.monotonic() < end:
+            time.sleep(0.05)
+        self.destroy_subscription(sub)
+        return ikf.decode_depth(got[-1]) if got else None
+
+    def measure_grasp(self, cls, command):
+        """(plan, None) 또는 (None, 이유). 이유가 있으면 팔을 더 움직이지 않는다."""
+        P, info = self.load_planner(), self.get("info")
+        if P is None or info is None:
+            return None, "URDF 또는 camera_info 없음"
+        t_img = self.get_clock().now().nanoseconds * 1e-9
+        img, _ = self.fresh_frame(time.monotonic() + 0.8)
+        d = self.depth_after(t_img)
+        if img is None or d is None:
+            return None, "새 컬러·깊이 사진 없음"
+        view = self.run / f"measure_{time.strftime('%H%M%S')}.jpg"
+        view.write_bytes(img)
+        with self.lens_lock:
+            r = self.lens.ask({"image": str(view), "command": command, "think": False})
+        if r.get("decision") != "found":
+            return None, f"Lens-0 {r.get('decision')}"
+        tf = self.tf_buffer.lookup_transform("camera_link", "camera_color_optical_frame", rclpy.time.Time())
+        T_lo = np.eye(4)
+        T_lo[:3, :3] = quat_to_matrix(tf.transform.rotation)
+        T_lo[:3, 3] = [tf.transform.translation.x, tf.transform.translation.y, tf.transform.translation.z]
+        q = self.q_robot()
+        T = P.robot.fk("base_footprint", "camera_link", dict(zip(ar.JOINTS, q))) @ T_lo
+        got = box_to_object(info.k, T[:3, :3], T[:3, 3], r["boxes"][0], self.det_half_depth)
+        self.log(event="ray", xy=None if got is None else got[0][:2].tolist(), q_robot=list(q))  # 미션과 같은 바닥 투영
+        for lying in (False, True):
+            loc = ikf.localize(d, info.k, T, r["boxes"][0], lying=lying, length=ikf.LENGTH.get(cls),
+                               radius=0.022 if cls == "carton" else 0.033)  # 앞면 → 중심
+            if loc is None:
+                return None, "물체에 깊이 없음"
+            axis_xy, top, npts = loc
+            bad = ikf.sane(axis_xy, top, npts, lying)
+            if not bad:
+                break
+        if not bad:
+            yaw = math.atan2(axis_xy[1] - P.j1[1], axis_xy[0] - P.j1[0])
+            axis_xy = axis_xy + self.finish_lateral * np.array([-math.sin(yaw), math.cos(yaw)])
+        pl = None if bad else ikf.plan_grasp(P, axis_xy, top, q, lying=lying)
+        self.log(event="measure", box=r["boxes"][0], axis_xy=axis_xy.tolist(), top=top, npts=npts, lying=lying,
+                 bad=bad, grasp=None if pl is None else pl["grasp"].tolist())
+        if bad:
+            return None, bad
+        return (pl, None) if pl is not None else (None, "닿는 파지 자세 없음 (물체가 멂)")
+
+    def move_timed(self, points, times, label):
+        """이 로봇 값 궤적을 보냄. 거부면 사유, 아니면 None"""
+        if times[0] < 0.5:  # Gate: 첫 점 0.5 s 이상
+            times = [t + 0.5 - times[0] for t in times]
+        dts = np.diff([0.0] + list(times)).tolist()
+        err = self.move_arm([(np.asarray(q) + np.array(self.offset)).tolist() for q in points], dts)
+        self.log(event=label, points=len(points), seconds=times[-1], error=err)
+        return err
 
     # ---------------- 탐지기 ----------------
     def in_self_mask(self, box):
@@ -652,18 +839,42 @@ class ActPickServer(Node):
         ang = abs(math.atan2(math.sin(o1[2] - o0[2]), math.cos(o1[2] - o0[2])))
         return lin < self.still_lin and ang < self.still_ang and max(abs(a - b) for a, b in zip(q0, q1)) < 0.01
 
+    def serve_lens(self, path="/tmp/lv3_lens.sock"):
+        """팀 pa22 집기 실행기에 Lens 를 빌려준다 (act_pick_pa22/lens_proxy.py). 빌려 간 동안 탐지는 멈춘다."""
+        if os.path.exists(path):
+            os.unlink(path)
+        srv = socket.socket(socket.AF_UNIX)
+        srv.bind(path)
+        srv.listen(4)
+        def lend(conn):  # 접속마다 한 스레드. pickd 는 접속을 계속 쥐고 있으므로 '요청이 오는 동안'만 탐지를 멈춘다
+            try:
+                with conn, conn.makefile("r") as lines:
+                    for line in lines:
+                        self.lens_lent_until = time.monotonic() + 8.0  # ponytail: 요청 사이 공백 8 s
+                        with self.lens_lock:
+                            r = self.lens.ask(json.loads(line))
+                        conn.sendall((json.dumps(r) + "\n").encode())
+            except Exception as e:
+                self.get_logger().warning(f"Lens 빌려주기 실패: {e}")
+
+        while True:
+            conn, _ = srv.accept()
+            threading.Thread(target=lend, args=(conn,), daemon=True).start()
+
     def detect_loop(self):
+        self.claims = []
         k = 0
         previous_frame = 0.0
         while rclpy.ok():
             time.sleep(self.det_period)
-            if not self.det_enabled or self.picking.is_set() or not self.det_classes:
+            if not self.det_enabled or self.picking.is_set() or time.monotonic() < self.lens_lent_until or not self.det_classes:
                 continue
             with self.lock:
                 img, frame, info, odom, js = (self.st["img"], self.st["img_frame"], self.st["info"],
                                               self.st["img_odom"], self.st["img_js"])
                 img_t = self.st["img_t"]
                 searching = self.det_searching
+                target = getattr(self, "det_target", "")
             if img is None or info is None or odom is None or js is None:
                 continue
             if img_t <= previous_frame or time.monotonic() - img_t > 1.0 or not all(j in js for j in ar.JOINTS):
@@ -675,6 +886,8 @@ class ActPickServer(Node):
             previous_frame = img_t
             if self.det_only or (self.det_same_frame and searching):
                 classes = self.det_classes
+            elif target in self.det_classes:
+                classes = [target]
             else:
                 classes = [self.det_classes[k % len(self.det_classes)]]
                 k += 1
@@ -696,21 +909,21 @@ class ActPickServer(Node):
         path.write_bytes(img)
         responses = []
         require_base_still = len(classes) > 1 or self.det_only
+        if self.picking.is_set() or not self.still_since(ref, require_base_still=require_base_still):
+            self.log(event="detect_discarded", classes=classes, completed=0, reason="motion_or_pick")
+            return
+        with self.lens_lock:
+            if self.picking.is_set():
+                return
+            found = self.lens.ask({"image": str(path), "command": "all", "think": False, "all": True})
+        if found.get("decision") == "error":
+            self.log(event="detect_discarded", classes=classes, completed=0, reason="lens_error")
+            return
+        self.log(event="detect_all", gen_s=found.get("gen_s"),
+                 seen=[o.get("verify_class") for o in found.get("objects", [])])
         for cls in classes:
-            if self.picking.is_set() or not self.still_since(ref, require_base_still=require_base_still):
-                self.log(event="detect_discarded", classes=classes, completed=len(responses), reason="motion_or_pick")
-                return
-            request = {"image": str(path), "command": self.prompts[cls], "think": False}
-            if self.det_mask_axis and observing:
-                request["floor_axis"] = True
-            with self.lens_lock:
-                if self.picking.is_set():
-                    return
-                r = self.lens.ask(request)
-            if r.get("decision") == "error":
-                self.log(event="detect_discarded", classes=classes, completed=len(responses), reason="lens_error")
-                return
-            responses.append((cls, r))
+            boxes = [o["box"] for o in found.get("objects", []) if o.get("verify_class") == cls]
+            responses.append((cls, {"decision": "found" if boxes else "none", "boxes": boxes, "verify_class": cls}))
         if not self.still_since(ref, require_base_still=require_base_still) or self.picking.is_set():
             self.log(event="detect_discarded", classes=classes, completed=len(responses), reason="motion_or_pick")
             return
@@ -735,7 +948,11 @@ class ActPickServer(Node):
         out.header.frame_id = self.odom_frame
         out.header.stamp = self.get_clock().now().to_msg()
         vis = []  # (상자, 받음?, 글, 위치 또는 None)
-        for cls, r in responses:
+        import cv2
+
+        bgr = cv2.imdecode(np.frombuffer(img, np.uint8), cv2.IMREAD_COLOR)
+        taken = []  # 앞 우선순위 종류가 가져간 상자
+        for cls, r in sorted(responses, key=lambda x: CLASS_PRIORITY.index(x[0]) if x[0] in CLASS_PRIORITY else 9):
             kept, dropped = [], []
             boxes = r.get("boxes") or []
             ground_axis = (mask_axis_to_ground(info.k, R, t, r.get("mask_axis"))
@@ -772,7 +989,23 @@ class ActPickServer(Node):
                             dropped.append((box, reason))
                             vis.append((box, False, reason, c))
                             continue
-                vis.append((box, True, f"{cls} {rng:.2f}m w{w * 100:.0f}cm", c))
+                seen = r.get("verify_class")
+                if seen != cls:  # 상자를 잘라 다시 물은 답이 다르면 버림 (Lens 는 묻는 종류를 있다고 답하는 경향)
+                    dropped.append((box, f"verify_{seen}"))
+                    vis.append((box, False, f"verify {seen}", c))
+                    continue
+                # 높이·색 규칙은 뺐다: 종류는 상자 분류(verify)가 가리고, 높이 추정 오차로 진짜 캔이 계속 버려졌다 (12-08)
+                why = ambiguous_box(box, info.width, taken)
+                if not why and claimed_by_higher(cls, c, self.claims, time.monotonic()):
+                    why = "other_class"
+                if why:
+                    dropped.append((box, f"{why} h{h:.3f}"))
+                    vis.append((box, False, f"{why} {h * 100:.0f}cm", c))
+                    continue
+                taken.append(box)
+                self.claims = [x for x in self.claims if time.monotonic() - x[0] < 120.0]
+                self.claims.append((time.monotonic(), cls, (float(c[0]), float(c[1]))))
+                vis.append((box, True, f"{cls} {rng:.2f}m w{w * 100:.0f} h{h * 100:.0f}cm", c))
                 o = DetectedObject()
                 o.class_name, o.source_label, o.score = cls, "lens0", float(self.det_score)
                 o.position.x, o.position.y, o.position.z = float(c[0]), float(c[1]), 0.0
@@ -828,6 +1061,8 @@ class ActPickServer(Node):
             self.det_marker_pub.publish(ma)
         import cv2
         im = cv2.imdecode(np.frombuffer(img, np.uint8), cv2.IMREAD_COLOR)
+        # 채택한 상자에 겹치는 버린 답은 그리지 않는다 (글자가 덧그려져 읽을 수 없음, 이유는 log.jsonl 에 남음)
+        vis = [v for v in vis if v[1] or not any(o[1] and iou(o[0], v[0]) > 0.5 for o in vis)]
         if im is None:
             return
         for box, ok, text, _ in vis:
