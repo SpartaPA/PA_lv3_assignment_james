@@ -40,6 +40,9 @@ DriveServer::DriveServer(ControlMaster & m, const std::string & action_name)
   // 둘러보기 때 그리퍼를 연다 (12-07 papimon: 닫힌 손가락이 손목 카메라 아래쪽을 가려 바로 앞 물체가 안 보임).
   // 값은 로봇마다 (열림 방향·한계가 다름). 비우면(NaN) 그리퍼는 그대로
   look_gripper_ = m_.declare_parameter("arm_look_gripper", look_gripper_);
+  // 실물에서 검증한 범위만 허용한다. 방향이 로봇마다 달라 각 경계는 선택적으로 설정한다.
+  look_gripper_min_ = m_.declare_parameter("arm_look_gripper_min", look_gripper_min_);
+  look_gripper_max_ = m_.declare_parameter("arm_look_gripper_max", look_gripper_max_);
   look_grip_pub_ = m_.create_publisher<trajectory_msgs::msg::JointTrajectory>("/gripper_controller/joint_trajectory", 10);
   joints_sub_ = m_.create_subscription<sensor_msgs::msg::JointState>("/joint_states", rclcpp::SensorDataQoS(),
     [this](const sensor_msgs::msg::JointState & js) {
@@ -66,11 +69,21 @@ DriveServer::DriveServer(ControlMaster & m, const std::string & action_name)
       if (!obj_target_ || (!a.header.frame_id.empty() && a.header.frame_id != m_.params().odom_frame)) {
         return;
       }
+      std::optional<Vec2> nearest;
+      double nearest_d = retarget_radius_m_;
       for (const auto & o : a.objects) {
-        const Vec2 v{o.position.x, o.position.y};
-        if (std::hypot(v.x - obj_target_->x, v.y - obj_target_->y) <= retarget_radius_m_) {
-          det_hits_.emplace_back(m_.now(), v);
+        if (o.class_name != object_class_) {
+          continue;
         }
+        const Vec2 v{o.position.x, o.position.y};
+        const double d = std::hypot(v.x - obj_target_->x, v.y - obj_target_->y);
+        if (d <= nearest_d) {
+          nearest_d = d;
+          nearest = v;
+        }
+      }
+      if (nearest) {
+        det_hits_.emplace_back(m_.now(), *nearest);
       }
       while (det_hits_.size() > 6) {
         det_hits_.pop_front();
@@ -102,13 +115,23 @@ double seg_dist(const Vec2 & p, double ax, double ay, double bx, double by)
 }
 }  // namespace
 
-std::vector<BaseMotion::Segment> DriveServer::object_segments(const Pose2d & here, const Pose2d & g,
+std::optional<std::vector<BaseMotion::Segment>> DriveServer::object_segments(const Pose2d & here, const Pose2d & g,
   const Vec2 & target, double front, std::string & note) const
 {
   const double c = avoid_clearance_m_;
   std::vector<Vec2> obs;
-  for (const auto & o : known_items_) {
-    if (std::hypot(o.x - target.x, o.y - target.y) > avoid_target_radius_m_) {
+  std::optional<std::size_t> own;
+  double own_d = avoid_target_radius_m_;
+  for (std::size_t i = 0; i < known_items_.size(); ++i) {
+    const double d = std::hypot(known_items_[i].x - target.x, known_items_[i].y - target.y);
+    if (d < own_d) {
+      own_d = d;
+      own = i;
+    }
+  }
+  for (std::size_t i = 0; i < known_items_.size(); ++i) {
+    if (!own || i != *own) {
+      const auto & o = known_items_[i];
       obs.push_back(o);
     }
   }
@@ -155,17 +178,83 @@ std::vector<BaseMotion::Segment> DriveServer::object_segments(const Pose2d & her
     }
   }
   if (!std::isfinite(best)) {
-    RCLCPP_WARN(m_.get_logger(), "물체 앞 직선에 다른 물체 (%.2f, %.2f) — 비켜 갈 경유점 없음, 직선 그대로", first->x,
+    RCLCPP_WARN(m_.get_logger(), "물체 앞 직선에 다른 물체 (%.2f, %.2f) — 비켜 갈 경유점 없음", first->x,
       first->y);
     note += ", 다른 물체 못 비킴";
-    return straight;
+    return std::nullopt;
   }
   RCLCPP_INFO(m_.get_logger(), "물체 앞 직선에 다른 물체 (%.2f, %.2f) → 경유점 (%.2f, %.2f) 로 비켜 감", first->x, first->y,
     wp.x, wp.y);
   char buf[96];
   std::snprintf(buf, sizeof(buf), ", 물체 (%.2f, %.2f) 비켜 경유점 (%.2f, %.2f)", first->x, first->y, wp.x, wp.y);
   note += buf;
-  return {BaseMotion::Segment{wp, false, front}, BaseMotion::Segment{g, false, front}};
+  return std::vector<BaseMotion::Segment>{
+    BaseMotion::Segment{wp, false, front}, BaseMotion::Segment{g, false, front}};
+}
+
+std::optional<Pose2d> DriveServer::choose_axis_standoff(
+  const Pose2d & here, const Vec2 & target, double axis_yaw, double standoff, std::string & note)
+{
+  const auto & p = m_.params();
+  std::optional<Pose2d> best_goal;
+  std::optional<std::vector<BaseMotion::Segment>> best_segments;
+  double best_cost = std::numeric_limits<double>::infinity();
+  double best_offset = std::numeric_limits<double>::infinity();
+  std::string best_note;
+  for (const double offset : {0.0, -20.0, 20.0, -40.0, 40.0, -60.0, 60.0}) {
+    if (std::abs(offset) > best_offset) {
+      break;
+    }
+    for (const double end : {0.0, M_PI}) {
+      const double yaw = wrap_angle(axis_yaw + end + offset * kDeg);
+      const Pose2d g{
+        target.x - standoff * std::cos(yaw),
+        target.y - standoff * std::sin(yaw),
+        yaw};
+      // 반대편 후보까지 직진하면 대상 자체를 밟는다. 대상 중심 주변을 지나가는 후보는 고르지 않는다.
+      if (seg_dist(target, here.x, here.y, g.x, g.y) < avoid_target_radius_m_) {
+        continue;
+      }
+      std::string candidate_note;
+      auto candidate = object_segments(here, g, target, p.front_half_angle_deg * kDeg, candidate_note);
+      if (!candidate) {
+        continue;
+      }
+      double cost = 0.0;
+      Pose2d from = here;
+      bool crosses_target = false;
+      for (const auto & segment : *candidate) {
+        if (seg_dist(target, from.x, from.y, segment.goal.x, segment.goal.y) < avoid_target_radius_m_) {
+          crosses_target = true;
+          break;
+        }
+        cost += std::hypot(segment.goal.x - from.x, segment.goal.y - from.y);
+        from = segment.goal;
+      }
+      if (crosses_target) {
+        continue;
+      }
+      if (cost < best_cost) {
+        best_cost = cost;
+        best_offset = std::abs(offset);
+        best_goal = g;
+        best_segments = std::move(candidate);
+        best_note = std::move(candidate_note);
+      }
+    }
+  }
+  if (!best_goal || !best_segments) {
+    return std::nullopt;
+  }
+  object_approach_yaw_ = best_goal->yaw;
+  segs_ = std::move(*best_segments);
+  char buf[120];
+  std::snprintf(buf, sizeof(buf), "장축 기준 접근 %.0f° (장축과 %.0f° 차이)", best_goal->yaw / kDeg, best_offset);
+  if (best_note.rfind(", ", 0) == 0) {
+    best_note.erase(0, 2);
+  }
+  note = buf + (best_note.empty() ? std::string{} : ", " + best_note);
+  return best_goal;
 }
 
 std::pair<uint16_t, std::string> DriveServer::check_goal(const Goal & g)
@@ -196,6 +285,18 @@ std::pair<uint16_t, std::string> DriveServer::check_goal(const Goal & g)
   }
   if (g.drive_target == Goal::ARM_LOOK && g.carrying) {
     return {Code::INVALID_GOAL, "물품을 든 채 팔 둘러보기는 하지 않음"};
+  }
+  if (g.drive_target == Goal::ARM_LOOK && std::isfinite(look_gripper_)) {
+    if ((std::isfinite(look_gripper_min_) && look_gripper_ < look_gripper_min_) ||
+      (std::isfinite(look_gripper_max_) && look_gripper_ > look_gripper_max_))
+    {
+      return {Code::INVALID_GOAL, "arm_look_gripper 가 실물 검증 범위를 벗어남"};
+    }
+    if (std::isfinite(look_gripper_min_) && std::isfinite(look_gripper_max_) &&
+      look_gripper_min_ > look_gripper_max_)
+    {
+      return {Code::INVALID_GOAL, "arm_look_gripper_min 이 max 보다 큼"};
+    }
   }
   return {Code::NONE, ""};
 }
@@ -250,6 +351,7 @@ void DriveServer::start()
       return;
     }
     obj_target_ = *obj;
+    object_class_ = goal_->object_class;
     det_hits_.clear();
     retargets_ = 0;
     if (drive_look_q_.size() == 4 && !carrying_ && q_) {  // 먼저 팔을 바닥 보는 자세로 → 도착하면 출발 (step_look)
@@ -357,46 +459,85 @@ void DriveServer::start_object_move()
   const auto & p = m_.params();
   object_pending_ = false;
   phase_ = Phase::MOVE;
-  const Pose2d g = standoff_pose(*m_.pose(), *obj_target_, goal_->standoff_m);
+  const Pose2d here = *m_.pose();
+  Pose2d g;
+  std::string axis_note;
+  if (goal_->object_axis_length_m > 0.0) {
+    const auto axis_goal = choose_axis_standoff(
+      here, *obj_target_, goal_->object_axis_yaw_rad, goal_->standoff_m, axis_note);
+    if (!axis_goal) {
+      fail_later(Code::BLOCKED, "장축 기준 접근 후보에 통과 가능한 경로 없음");
+      return;
+    }
+    g = *axis_goal;
+  } else {
+    object_approach_yaw_.reset();
+    g = standoff_pose(here, *obj_target_, goal_->standoff_m);
+  }
   char note[160];
-  std::snprintf(note, sizeof(note), "물체 앞 standoff (%.3f, %.3f, %.0f°) %s, odom 직선", g.x, g.y, g.yaw / kDeg,
-    p.odom_frame.c_str());
+  std::snprintf(note, sizeof(note), "물체 앞 standoff (%.3f, %.3f, %.0f°) %s, odom 직선%s%s", g.x, g.y,
+    g.yaw / kDeg, p.odom_frame.c_str(), axis_note.empty() ? "" : " · ", axis_note.c_str());
   std::string n = note;
-  segs_ = object_segments(*m_.pose(), g, *obj_target_, p.front_half_angle_deg * kDeg, n);
+  if (!object_approach_yaw_) {
+    const auto segments = object_segments(here, g, *obj_target_, p.front_half_angle_deg * kDeg, n);
+    if (!segments) {
+      fail_later(Code::BLOCKED, n);
+      return;
+    }
+    segs_ = *segments;
+  }
   begin_follow_path(n);
 }
 
 // 이동 중 탐지로 물체 위치 고치기: 대상 근처 최근 두 탐지가 서로 맞으면 그 평균으로 standoff 를 다시 잡는다
-void DriveServer::retarget()
+bool DriveServer::retarget()
 {
   if (!obj_target_ || det_hits_.size() < 2 || route_ != Route::ODOM || phase_ != Phase::MOVE) {
-    return;
+    return false;
   }
-  const auto & a = det_hits_[det_hits_.size() - 2];
-  const auto & b = det_hits_.back();
+  const auto a = det_hits_[det_hits_.size() - 2];
+  const auto b = det_hits_.back();
   det_hits_.clear();
   if ((b.first - a.first).seconds() > 8.0 || std::hypot(a.second.x - b.second.x, a.second.y - b.second.y) >
     retarget_agree_m_)
   {
-    return;
+    return false;
   }
   const Vec2 v{(a.second.x + b.second.x) / 2.0, (a.second.y + b.second.y) / 2.0};
   const double shift = std::hypot(v.x - obj_target_->x, v.y - obj_target_->y);
   const Pose2d here = *m_.pose();
   if (shift < retarget_min_shift_m_ || std::hypot(v.x - here.x, v.y - here.y) < goal_->standoff_m + 0.10) {
-    return;  // 거의 그대로이거나 이미 코앞 (마지막 맞춤은 집기가 한다)
+    return false;  // 거의 그대로이거나 이미 코앞 (마지막 맞춤은 집기가 한다)
   }
   const auto & p = m_.params();
   RCLCPP_INFO(m_.get_logger(), "이동 중 탐지로 물체 위치 고침: (%.2f, %.2f) → (%.2f, %.2f), %.0f cm", obj_target_->x,
     obj_target_->y, v.x, v.y, shift * 100.0);
   obj_target_ = v;
   ++retargets_;
-  const Pose2d g = standoff_pose(here, v, goal_->standoff_m);
-  segs_ = {BaseMotion::Segment{g, false, p.front_half_angle_deg * kDeg}};
+  const double yaw = object_approach_yaw_.value_or(std::atan2(v.y - here.y, v.x - here.x));
+  const Pose2d g{
+    v.x - goal_->standoff_m * std::cos(yaw),
+    v.y - goal_->standoff_m * std::sin(yaw),
+    yaw};
   char buf[96];
-  std::snprintf(buf, sizeof(buf), ", 이동 중 고침 %d 회 → 물체 (%.2f, %.2f)", retargets_, v.x, v.y);
-  plan_note_ += buf;
-  m_.motion().start(segs_, carrying_);
+  std::snprintf(buf, sizeof(buf), "이동 중 고침 %d 회 → 물체 (%.2f, %.2f)", retargets_, v.x, v.y);
+  std::string note = buf;
+  const auto segments = object_segments(here, g, v, p.front_half_angle_deg * kDeg, note);
+  if (!segments) {
+    finish(false, Code::BLOCKED, note);
+    return true;
+  }
+  Pose2d from = here;
+  for (const auto & segment : *segments) {
+    if (seg_dist(v, from.x, from.y, segment.goal.x, segment.goal.y) < avoid_target_radius_m_) {
+      finish(false, Code::BLOCKED, note + ", 보정 경로가 목표 물체를 가로지름");
+      return true;
+    }
+    from = segment.goal;
+  }
+  segs_ = *segments;
+  begin_follow_path(note);
+  return false;
 }
 
 // PATH_CHECK 는 지금 통과 단계: Nav2 경로의 장애물·통과 가능 여부는 Nav2 (planner·costmap) 가 보고,
@@ -418,6 +559,7 @@ void DriveServer::begin_follow_path(const std::string & note)
 void DriveServer::start_look()
 {
   phase_ = Phase::LOOK;
+  look_restore_pending_ = false;
   if (!q_) {
     fail_later(Code::INVALID_GOAL, "/joint_states 에 팔 관절이 안 옴 — 팔 둘러보기 못 함");
     return;
@@ -434,7 +576,7 @@ void DriveServer::start_look()
       return;
     }
     look_target_ = *look_home_;
-    look_home_.reset();
+    look_restore_pending_ = true;
     std::snprintf(note, sizeof(note), "팔 원래 자세로 (joint1 %.0f°)", look_target_[0] / kDeg);
   } else {
     if (!look_home_) {
@@ -490,6 +632,10 @@ void DriveServer::step_look()
   }
   const double elapsed = (m_.now() - look_t0_).seconds();
   if (err < kLookTolerance && elapsed >= look_dur_) {
+    if (look_restore_pending_) {
+      look_home_.reset();
+      look_restore_pending_ = false;
+    }
     if (object_pending_) {
       start_object_move();
       return;
@@ -556,7 +702,9 @@ void DriveServer::step()
     feedback("FOLLOW_PATH");
     return;
   }
-  retarget();
+  if (retarget()) {
+    return;
+  }
   std::string why;
   uint16_t code = Code::NONE;
   const auto r = m_.motion().tick(why, code);  // 전방 장애물이면 FOLLOW_PATH 안에서 멈춰 기다린다 (PATH_MONITOR)
@@ -589,6 +737,8 @@ void DriveServer::arrive(const std::string & note)
 void DriveServer::on_finish(bool)
 {
   obj_target_.reset();
+  object_class_.clear();
+  object_approach_yaw_.reset();
   object_pending_ = false;
   det_hits_.clear();
   m_.nav().cancel();  // 남은 Nav2 goal (낙하·취소·실패) — 이미 끝났으면 아무것도 안 함

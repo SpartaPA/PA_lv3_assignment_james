@@ -335,6 +335,7 @@ def run_scan(args, log, ctx):
     if os.environ.get('SCAN_NO_VLM') == '1':
         # 수거함 태그만 (물품은 미션 Search 가 탐지기 + 물체 지도로 찾는다). Ollama 불필요
         analyze += ['--no-vlm']
+    tag_stop = ' --stop-after-tags' if os.environ.get('SCAN_NO_VLM') == '1' else ''
 
     def step(name, command=None, nav=False):
         """한 단계 실행 (command 가 없으면 분석). nav=True 면 Nav2 도메인, 아니면 로봇 도메인."""
@@ -348,7 +349,7 @@ def run_scan(args, log, ctx):
         return rc
 
     for name, command, nav in (('위치', f'{scan} pose --dir {d}', True),
-                               ('촬영', f'{scan} capture --dir {d}', False),
+                               ('촬영', f'{scan} capture --dir {d}{tag_stop}', False),
                                ('분석', None, False)):
         rc = step(name, command, nav)
         if rc != 0:
@@ -358,7 +359,7 @@ def run_scan(args, log, ctx):
         if rc == 0:
             with open(os.path.join(view2, 'vantage.json')) as f:
                 angles = ','.join(str(a) for a in json.load(f)['angles'])
-            rc = step('두 번째 촬영', f'{scan} capture --dir {shlex.quote(view2)} --angles={angles}')
+            rc = step('두 번째 촬영', f'{scan} capture --dir {shlex.quote(view2)} --angles={angles}{tag_stop}')
             if rc != 0:
                 return failed('두 번째 촬영', rc)
             rc = step('다시 분석 (두 자리 함께)')

@@ -103,6 +103,10 @@ void ObservationMerger::add(const Observation & o)
   best->syy += o.y * o.y;
   best->score_sum += o.score;
   best->max_score = std::max(best->max_score, o.score);
+  if (best->axis_length <= 0.0 && o.length > 0.0 && std::isfinite(o.axis_yaw) && std::isfinite(o.length)) {
+    best->axis_yaw = o.axis_yaw;
+    best->axis_length = o.length;
+  }
   ++best->n;
 }
 
@@ -267,13 +271,52 @@ bool inside_polygon(const std::vector<Vec2> & poly, double x, double y)
   }
   return inside;
 }
+
+// 오목한 경기장에서는 같은 방위에 있는 점이라도 벽 너머일 수 있다. 로봇이 경계 바로 밖에 있는 경우는
+// 처음 경기장에 들어갈 때까지만 허용하고, 한 번 들어온 뒤 경계를 다시 벗어나는 선분은 가려진 것으로 본다.
+bool visible_in_polygon(const std::vector<Vec2> & poly, const Vec2 & from, const Vec2 & to)
+{
+  const double d = distance(from, to);
+  const int steps = std::max(1, static_cast<int>(std::ceil(d / 0.025)));
+  bool entered = inside_polygon(poly, from.x, from.y);
+  for (int i = 1; i <= steps; ++i) {
+    const double t = static_cast<double>(i) / static_cast<double>(steps);
+    const bool inside = inside_polygon(poly, from.x + t * (to.x - from.x), from.y + t * (to.y - from.y));
+    if (inside) {
+      entered = true;
+    } else if (entered && i < steps) {
+      return false;
+    }
+  }
+  return entered;
+}
+
+// 카메라 중심선이 실제로 볼 수 있는 바닥 길이. 화각 가장자리에만 내부 점이 걸리고 중심은 벽인 후보를 거른다.
+double visible_floor_depth(const std::vector<Vec2> & poly, const Pose2d & robot, double angle,
+  double min_dist, double max_dist)
+{
+  constexpr double kStep = 0.05;
+  const double world = robot.yaw + angle;
+  bool entered = false;
+  double depth = 0.0;
+  for (double r = std::max(0.0, min_dist); r <= max_dist; r += kStep) {
+    const bool inside = inside_polygon(poly, robot.x + r * std::cos(world), robot.y + r * std::sin(world));
+    if (inside) {
+      entered = true;
+      depth += kStep;
+    } else if (entered) {
+      break;
+    }
+  }
+  return depth;
+}
 }  // namespace
 
 std::vector<double> sweep_angles(const Pose2d & robot, const std::vector<Vec2> & polygon, double hfov,
-  double overlap, double min_dist, double limit, double min_share)
+  double overlap, double min_dist, double limit, double min_share, double max_dist)
 {
   if (polygon.size() < 3) {
-    return {0.0};
+    return {};
   }
   double x0 = polygon[0].x, x1 = x0, y0 = polygon[0].y, y1 = y0;
   for (const auto & v : polygon) {
@@ -282,42 +325,97 @@ std::vector<double> sweep_angles(const Pose2d & robot, const std::vector<Vec2> &
     y0 = std::min(y0, v.y);
     y1 = std::max(y1, v.y);
   }
-  // 덮어야 할 점들의 방향 (차체 앞 기준, -π ~ π)
-  std::vector<double> remaining;
+  struct FloorPoint
+  {
+    double angle;
+    double weight;
+    bool covered = false;
+  };
+  // 보이는 바닥 표본. 오목한 경계 뒤쪽은 빼고, 먼 끝보다 탐지 누락 영향이 큰 근·중거리 바닥에 조금 더 무게를 준다.
+  std::vector<FloorPoint> floor;
   constexpr double kGrid = 0.05;
-  for (double y = y0; y < y1; y += kGrid) {
-    for (double x = x0; x < x1; x += kGrid) {
-      if (inside_polygon(polygon, x, y) && std::hypot(x - robot.x, y - robot.y) > min_dist) {
-        remaining.push_back(wrap_angle(std::atan2(y - robot.y, x - robot.x) - robot.yaw));
+  const double arena_diag = std::hypot(x1 - x0, y1 - y0);
+  const double priority_range = std::max(min_dist + 0.25, arena_diag * 0.55);
+  const Vec2 origin{robot.x, robot.y};
+  double far_range = 0.0;
+  for (const auto & v : polygon) {
+    far_range = std::max(far_range, distance(origin, v));
+  }
+  for (double y = y0 + kGrid / 2.0; y < y1; y += kGrid) {
+    for (double x = x0 + kGrid / 2.0; x < x1; x += kGrid) {
+      const Vec2 p{x, y};
+      const double d = distance(origin, p);
+      if (!inside_polygon(polygon, x, y) || d <= min_dist || (max_dist > 0.0 && d > max_dist) ||
+        !visible_in_polygon(polygon, origin, p))
+      {
+        continue;
+      }
+      const double angle = wrap_angle(std::atan2(y - robot.y, x - robot.x) - robot.yaw);
+      if (angle >= -limit - hfov / 2.0 && angle <= limit + hfov / 2.0) {
+        const double q = d / priority_range;
+        floor.push_back({angle, 1.0 / (1.0 + 0.35 * q * q), false});
       }
     }
   }
-  if (remaining.empty()) {
-    return {0.0};
+  if (floor.empty()) {
+    return {};
   }
-  std::sort(remaining.begin(), remaining.end());
   const double half = hfov / 2.0 * (1.0 - overlap);  // 한 장이 확실히 덮는 반폭
-  const std::size_t total = remaining.size();
+  if (!(half > 0.0)) {
+    return {};
+  }
+  double total_weight = 0.0;
+  std::vector<double> candidates;
+  candidates.reserve(floor.size());
+  for (const auto & p : floor) {
+    total_weight += p.weight;
+    candidates.push_back(std::clamp(p.angle, -limit, limit));
+  }
+  std::sort(candidates.begin(), candidates.end());
+  candidates.erase(std::unique(candidates.begin(), candidates.end(), [](double a, double b) {
+    return std::abs(a - b) < M_PI / 360.0;  // 0.5°보다 가까운 후보는 같은 자세
+  }), candidates.end());
+
+  const double minimum_gain = std::max(0.0, min_share) * total_weight;
   std::vector<double> angles;
-  std::size_t i = 0;  // remaining[i] = 아직 안 덮인 가장 작은 방향
-  while (i < total) {
-    const double a = std::clamp(remaining[i] + half, -limit, limit);
-    std::size_t covered = 0;
-    while (i < total && remaining[i] <= a + half) {
-      ++i;
-      ++covered;
+  double current = 0.0;
+  while (true) {
+    double best = 0.0;
+    double best_gain = 0.0;
+    double best_score = 0.0;
+    for (const double a : candidates) {
+      // 이미 고른 자세와 유효 반폭보다 가까운 장은 중복으로 본다.
+      if (std::any_of(angles.begin(), angles.end(), [a, half](double used) {return std::abs(a - used) < half;})) {
+        continue;
+      }
+      const double ray_max = max_dist > 0.0 ? max_dist : far_range + kGrid;
+      if (visible_floor_depth(polygon, robot, a, min_dist, ray_max) < 0.20) {
+        continue;
+      }
+      double gain = 0.0;
+      for (const auto & p : floor) {
+        if (!p.covered && std::abs(p.angle - a) <= half) {
+          gain += p.weight;
+        }
+      }
+      // 같은 면적이면 현재 joint1 에서 가까운 자세를 먼저 골라 불필요한 왕복을 줄인다.
+      const double score = gain / (1.0 + 0.12 * std::abs(a - current));
+      if (score > best_score) {
+        best = a;
+        best_gain = gain;
+        best_score = score;
+      }
     }
-    const bool too_few = static_cast<double>(covered) < min_share * static_cast<double>(total);
-    const bool too_close = !angles.empty() && a - angles.back() < half;
-    if (!too_few && !too_close) {
-      angles.push_back(a);
-    }
-    if (a >= limit) {  // 더 돌 수 없음 (남은 것은 바로 뒤쪽)
+    if (best_gain + 1e-12 < minimum_gain || best_score <= 0.0) {
       break;
     }
-  }
-  if (angles.empty()) {
-    angles.push_back(0.0);
+    angles.push_back(best);
+    current = best;
+    for (auto & p : floor) {
+      if (std::abs(p.angle - best) <= half) {
+        p.covered = true;
+      }
+    }
   }
   return angles;
 }

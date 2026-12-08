@@ -60,6 +60,8 @@ struct Cluster
   double sxx = 0.0, syy = 0.0;
   double score_sum = 0.0;
   double max_score = 0.0;
+  double axis_yaw = 0.0;   // 처음 얻은 유효 주축. axis_length > 0 일 때만 유효
+  double axis_length = 0.0;
   std::size_t n = 0;
 
   Vec2 mean() const { return {sx / n, sy / n}; }
@@ -145,12 +147,12 @@ std::vector<Vec2> detour_waypoints(const Vec2 & a, const Vec2 & b, const std::ve
   double clearance);
 
 // 전체 스캔 각도 (tools/overview_scan/scan_geometry.py sweep_angles 와 같은 계산).
-// 경기장 다각형 안의 점(5 cm 간격, 로봇에서 min_dist 넘게 떨어진 것)의 방향(차체 앞 기준)을 모아, 가장 작은 방향부터
-// 한 장이 확실히 덮는 폭(hfov × (1 − overlap))씩 차례로 덮는 joint1 각도 [rad] 목록 (작은 각부터).
-// joint1 은 ±limit 까지만. 전체의 min_share 미만을 덮는 장, 바로 앞 장과 반폭보다 가까운 장은 뺀다.
-// robot·polygon 은 같은 좌표계 (map). 덮을 점이 없으면 {0}.
+// 경기장 다각형 안의 보이는 바닥점(5 cm 간격, robot 에서 min_dist 넘게 떨어진 것)을 모아, 아직 안 본 근·중거리 바닥을
+// 많이 덮고 현재 joint1 에서 가까운 순서로 고르는 joint1 각도 [rad] 목록. 오목한 경계 뒤와 중심선이 벽인 자세는 뺀다.
+// 한 장의 유효 폭은 hfov × (1 − overlap), joint1 은 ±limit. 전체 가중 면적의 min_share 미만인 장과 중복 장은 뺀다.
+// robot 은 카메라를 회전시키는 joint1 축의 map 자세여야 한다. 유효한 바닥이 없으면 빈 목록.
 std::vector<double> sweep_angles(const Pose2d & robot, const std::vector<Vec2> & polygon, double hfov,
-  double overlap, double min_dist, double limit, double min_share);
+  double overlap, double min_dist, double limit, double min_share, double max_dist = 0.0);
 
 // 조건을 통과한 묶음 중 차체에서 가장 가까운 것의 index
 std::optional<std::size_t> select_target(

@@ -3,6 +3,7 @@
 # 모든 궤적은 recycle_safety_gate 를 거친다 (ACT 궤적 때문에 충돌 검사를 끈 Gate 설정이 필요).
 string command        # 자연어 명령 (Lens-0 입력), 예: "종이팩을 집어". 비면 class_name 으로 만든다
 string class_name     # can | pet | carton (ACT 입력). 비면 command 에서 추정
+ObjectTarget target_geometry  # 미션에서 관측한 목표. 장축은 탐색에서 저장한 바닥 방향과 길이
 ---
 bool success          # true = 집음 (holding)
 bool holding          # 그리퍼가 물체에 막혀 덜 닫힘

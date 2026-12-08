@@ -43,6 +43,7 @@ struct MissionParams
   double search_step_deg = 30.0;
   double search_max_deg = 300.0;  // 팔 joint1 을 앞쪽 중심 ±절반으로 (차체는 돌지 않음)
   double search_dwell_s = 1.5;
+  bool search_require_plan = false;  // 계획이 없을 때 고정 각도 대신 탐색 중단
   // 전체 스캔 각도는 perception_master (SearchObject PLAN, 경기장 모양) 가 계산. 못 하면 위 고정 간격 (search_max·step)
   // search_reuse: 전체 스캔 결과를 회차 안에서 기억해 다음 사이클은 스캔 없이 고른다 (다 쓰면 그 자리에서 다시 스캔)
   bool search_reuse = true;
@@ -249,8 +250,11 @@ struct PerceptionParams
   double scan_hfov_deg = 55.0;       // 손목 카메라 수평 시야 (640×480 은 약 55°)
   double scan_overlap = 0.15;        // 옆 장과 겹치는 비율
   double scan_min_dist_m = 0.45;     // 이보다 가까운 바닥은 둘러보기 자세로 안 보임 (스캔 뒤 원래 자세로 한 번 더 봄)
+  double scan_max_dist_m = 0.0;      // 이보다 먼 바닥은 스캔 범위에서 제외 (0 = 무제한)
   double scan_joint1_limit_rad = 2.677;  // URDF ±0.9π 에서 0.15 여유
   double scan_min_share = 0.03;      // 전체 점의 이 비율도 못 덮는 장은 찍지 않음
+  double scan_pivot_x_m = 0.0;       // base_frame 기준 카메라 회전축(joint1) x
+  double scan_pivot_y_m = 0.0;       // base_frame 기준 카메라 회전축(joint1) y
   // Pick 첫 단계 재관측 (ObserveCheck TARGET)
   int reobserve_frames = 10;
   double reobserve_match_radius_m = 0.15;

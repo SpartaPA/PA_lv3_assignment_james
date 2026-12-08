@@ -3,6 +3,7 @@
 팔 스캔 자세, 둘러볼 joint1 각도, AprilTag → 수거함 위치, 화소 → 지도 좌표, VLM 답 읽기, 같은 물체 합치기.
 좌표: 지도(map) 는 x·y [m]·yaw [rad], 4×4 동차 변환 T_a_b 는 b 좌표를 a 좌표로 바꾼다.
 """
+import itertools
 import json
 import math
 
@@ -93,6 +94,108 @@ def sweep_angles(robot, polygon, hfov=DEFAULT_HFOV, overlap=0.15, min_dist=0.45,
         if a >= limit:                       # 더 돌 수 없음 (남은 것은 바로 뒤쪽)
             break
     return angles
+
+
+def targeted_sweep_angles(robot, polygon, targets, hfov=DEFAULT_HFOV, overlap=0.15, min_dist=0.45,
+                          limit=JOINT1_LIMIT, min_share=0.08):
+    """알려진 표적을 먼저 보고, 경기장 면적을 많이 추가하는 방향만 보완한다.
+
+    ``targets`` 는 지도 좌표의 수거함 슬롯처럼 위치를 이미 아는 표적이다. 첫 촬영들은 표적 방향을 시야 안쪽에
+    넣고, 나머지는 5 cm 경기장 격자 중 아직 안 보인 면적이 전체의 ``min_share`` 이상인 경우만 추가한다.
+    표적 좌표를 못 쓰거나 관절 범위에서 볼 수 없으면 기존 :func:`sweep_angles` 로 안전하게 돌아간다.
+    반환 순서는 표적 촬영이 먼저이며, 보완 촬영은 joint1 총 이동이 가장 짧은 순서다.
+    """
+    x, y, yaw = robot
+    pts = np.array(polygon, dtype=float).reshape(-1, 2)
+    target_bearings = []
+    for target in targets or []:
+        if target is None or len(target) < 2:
+            continue
+        b = wrap(math.atan2(float(target[1]) - y, float(target[0]) - x) - yaw)
+        if abs(b) <= limit + hfov / 2:
+            target_bearings.append(b)
+    if not target_bearings:
+        return sweep_angles(robot, polygon, hfov, overlap, min_dist, limit)
+
+    half = hfov / 2 * (1 - overlap)
+    # 표적 수가 작으므로 각 표적 방향과 두 방향의 중간을 후보로 두고, 아직 안 본 표적을 가장 많이 담는 장을 고른다.
+    candidates = list(target_bearings)
+    for a, b in itertools.combinations(target_bearings, 2):
+        candidates.append(wrap(a + wrap(b - a) / 2))
+    candidates = [min(max(a, -limit), limit) for a in candidates]
+    unseen = set(range(len(target_bearings)))
+    priority = []
+    while unseen:
+        scored = []
+        for a in candidates:
+            covered = {i for i in unseen if abs(wrap(target_bearings[i] - a)) <= half}
+            scored.append((len(covered), -max((abs(wrap(target_bearings[i] - a)) for i in covered), default=math.inf), a,
+                           covered))
+        count, _, angle, covered = max(scored, key=lambda s: (s[0], s[1], -abs(s[2])))
+        if count == 0:
+            return sweep_angles(robot, polygon, hfov, overlap, min_dist, limit)
+        priority.append(angle)
+        unseen -= covered
+
+    xs = np.arange(pts[:, 0].min(), pts[:, 0].max(), 0.05)
+    ys = np.arange(pts[:, 1].min(), pts[:, 1].max(), 0.05)
+    gx, gy = np.meshgrid(xs, ys)
+    grid = np.stack([gx.ravel(), gy.ravel()], axis=1)
+    inside = points_in_polygon(grid, pts)
+    far = np.hypot(grid[:, 0] - x, grid[:, 1] - y) > min_dist
+    grid = grid[inside & far]
+    if not len(grid):
+        return [round(a, 3) for a in priority]
+    bearings = np.arctan2(grid[:, 1] - y, grid[:, 0] - x) - yaw
+    bearings = np.arctan2(np.sin(bearings), np.cos(bearings))
+    remaining = np.ones(len(bearings), dtype=bool)
+
+    def covered_by(angle):
+        return np.abs(np.arctan2(np.sin(bearings - angle), np.cos(bearings - angle))) <= half
+
+    for angle in priority:
+        remaining &= ~covered_by(angle)
+    dense = np.linspace(-limit, limit, 321)
+    additions = []
+    while remaining.any():
+        gains = np.array([np.count_nonzero(remaining & covered_by(a)) for a in dense])
+        best = int(np.argmax(gains))
+        if gains[best] < min_share * len(bearings):
+            break
+        angle = float(dense[best])
+        additions.append(angle)
+        remaining &= ~covered_by(angle)
+
+    # 첫 표적 촬영 뒤 보완 각도 수(보통 2~3)는 작다. 모든 순서를 비교해 팔 이동이 가장 짧은 것을 택한다.
+    if 1 < len(additions) <= 7:
+        start = priority[-1]
+        additions = list(min(itertools.permutations(additions),
+                             key=lambda seq: abs(seq[0] - start) + sum(abs(b - a) for a, b in zip(seq, seq[1:]))))
+    elif additions:
+        # 비정상적으로 좁은 시야에서도 순열 폭증을 피하고, 매번 현재 각도에 가장 가까운 것을 고른다.
+        ordered, left, at = [], list(additions), priority[-1]
+        while left:
+            nxt = min(left, key=lambda a: abs(a - at))
+            ordered.append(nxt)
+            left.remove(nxt)
+            at = nxt
+        additions = ordered
+    return [round(a, 3) for a in priority + additions]
+
+
+def shortest_sweep_order(angles, start=0.0):
+    """같은 각도를 모두 방문하되 ``start``에서 joint1 총 이동이 가장 짧은 순서."""
+    angles = list(angles)
+    if len(angles) < 2:
+        return angles
+    # 한 축 위의 점을 모두 방문하는 최단 경로는 한쪽 끝에서 다른 끝으로 한 번 훑는 두 경우 중 하나다.
+    ascending = sorted(angles)
+    descending = list(reversed(ascending))
+
+    def travel(seq):
+        return abs(seq[0] - start) + sum(abs(b - a) for a, b in zip(seq, seq[1:]))
+
+    return ascending if travel(ascending) <= travel(descending) else descending
 
 
 def points_in_polygon(pts, poly):

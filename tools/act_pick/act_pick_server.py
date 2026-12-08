@@ -34,7 +34,7 @@ from sensor_msgs.msg import CameraInfo, CompressedImage, JointState
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 import tf2_ros
 from recycle_interfaces.action import ActPick
-from recycle_interfaces.msg import DetectedObject, DetectedObjectArray, SafetyEvent
+from recycle_interfaces.msg import DetectedObject, DetectedObjectArray, MissionStatus, SafetyEvent
 
 import act_runner as ar  # Server, clamp_check, env_vector, infer_class, CARRY_POSE, JOINTS, ACT_PY, LENS_PY
 
@@ -43,7 +43,8 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_PROMPTS = {
     "can": "aluminum beverage can lying or standing on the floor",
     "pet": "plastic PET drink bottle on the floor",
-    "carton": "small paper drink carton (milk or juice box) on the floor, not a cardboard shipping box",
+    "carton": ("small standalone milk or juice drink carton on the floor. Ignore paper walls, "
+               "cardboard panels, partitions, shipping boxes, and any part of those objects"),
 }
 # 집기 명령 기본값 (goal.command 가 비었을 때)
 DEFAULT_COMMANDS = {"can": "캔을 집어", "pet": "페트병을 집어", "carton": "종이팩을 집어"}
@@ -70,6 +71,37 @@ def env_mask_axis(cls, axis):
     return v + list(axis) + [0.0]
 
 
+def projected_axis_feature(K, R, t, center, yaw, length, box, image_size):
+    """저장한 바닥 장축을 현재 카메라로 투영해 real_v5 입력 형식으로 변환한다.
+
+    방향은 저장한 축에서 얻고, 영상 중심은 새 Lens 상자에서 읽는다.
+    마스크의 영상 모멘트 대신 투영 길이와 상자 크기로 스케일을 근사한다.
+    """
+    if not math.isfinite(yaw) or not math.isfinite(length) or length <= 0:
+        return None
+    direction = np.array([math.cos(yaw), math.sin(yaw), 0.0])
+    endpoints = np.asarray(center) + np.array([-0.5, 0.5])[:, None] * length * direction
+    optical = (endpoints - t) @ R
+    if not np.isfinite(optical).all() or np.any(optical[:, 2] <= 1e-3):
+        return None
+    uv = optical[:, :2] / optical[:, 2, None] * [K[0], K[4]] + [K[2], K[5]]
+    delta = uv[1] - uv[0]
+    major = float(np.linalg.norm(delta))
+    if major < 1.0:
+        return None
+    angle = math.atan2(delta[1], delta[0])
+    x0, y0, x1, y1 = box
+    diagonal = math.hypot(x1 - x0, y1 - y0)
+    major = min(major, diagonal)
+    if major < 1.0:
+        return None
+    minor = math.sqrt(max(0.0, diagonal**2 - major**2))
+    eccentricity = max(0.0, 1.0 - minor / major)
+    width, height = image_size
+    return [(x0 + x1) / (2 * width), (y0 + y1) / (2 * height),
+            eccentricity * math.cos(2 * angle), eccentricity * math.sin(2 * angle), major / height]
+
+
 def floor_point(K, R, t, u, v, z0=0.0):
     """픽셀 (u, v) 의 시선이 바닥 z = z0 (odom) 과 만나는 점과 광학축 깊이. 위를 보면 None.
     K = [fx, 0, cx, 0, fy, cy, 0, 0, 1], R·t = odom ← 카메라 광학 좌표계."""
@@ -79,6 +111,15 @@ def floor_point(K, R, t, u, v, z0=0.0):
         return None, None
     s = (z0 - t[2]) / ray[2]  # 광학축 방향 깊이 (ray 의 카메라 z 성분 = 1)
     return t + s * ray, s
+
+
+def carton_needs_context(box, image_width, image_height, width, height, distance,
+                         max_width, max_height, max_distance):
+    x0, y0, x1, y1 = box
+    clipped = min(x0, y0, image_width - x1, image_height - y1) <= 4
+    near_limit = (width >= 0.8 * max_width or height >= 0.8 * max_height
+                  or distance >= 0.8 * max_distance)
+    return clipped, clipped or near_limit
 
 
 def box_to_object(K, R, t, box, half_depth):
@@ -96,6 +137,33 @@ def box_to_object(K, R, t, box, half_depth):
     width = (x2 - x1) * depth / K[0]
     height = (y2 - y1) * depth / K[4]
     return center, float(width), float(height), dist
+
+
+def mask_axis_to_ground(K, R, t, axis):
+    """Lens mask_axis(image PCA) -> floor major-axis yaw and length, or None.
+
+    mask_axis is normalized to a 640x480 image.  Its final value encodes four
+    standard deviations along the image major axis.  Project those two ends
+    onto the floor so perspective is accounted for before calculating yaw.
+    """
+    if (not axis or len(axis) != 5 or not all(math.isfinite(v) for v in axis)
+            or axis[4] <= 0.0 or math.hypot(axis[2], axis[3]) < 0.2):
+        return None
+    cx, cy = axis[0] * 640.0, axis[1] * 480.0
+    theta = 0.5 * math.atan2(axis[3], axis[2])
+    half_px = axis[4] * 480.0 / 2.0
+    dx, dy = math.cos(theta) * half_px, math.sin(theta) * half_px
+    a, _ = floor_point(K, R, t, cx - dx, cy - dy)
+    b, _ = floor_point(K, R, t, cx + dx, cy + dy)
+    if a is None or b is None:
+        return None
+    delta = b[:2] - a[:2]
+    length = float(np.linalg.norm(delta))
+    if not 0.04 <= length <= 0.35:
+        return None
+    yaw = math.atan2(delta[1], delta[0])
+    yaw = (yaw + math.pi / 2.0) % math.pi - math.pi / 2.0
+    return float(yaw), length
 
 
 def set_time_from_start(pt, t):
@@ -166,6 +234,11 @@ class ActPickServer(Node):
         # 이동 중 사진도 쓴다 (12-07): 팔만 멈춰 있으면 되고, 차체 위치는 사진이 들어온 순간의 /odom 으로 보정한다.
         # 물체로 가는 동안 바닥 보는 자세로 계속 보며 목표를 고치려고 (control_master drive_look_q)
         self.det_moving = d("detect.moving", False).value
+        self.det_mask_axis = d("detect.mask_axis", False).value
+        self.det_searching = False
+        self.det_only = d("detect.only", False).value
+        self.det_same_frame = d("detect.same_frame", False).value
+        self.det_verify_carton = d("detect.verify_carton", False).value
         self.base_frame = d("base_frame", "base_footprint").value
         self.det_score = d("detect.score", 0.9).value
         self.prompts = dict(DEFAULT_PROMPTS)
@@ -175,7 +248,7 @@ class ActPickServer(Node):
             raise ValueError("joint_offset 은 4 개")
         if not (math.isfinite(self.grip_lo) and math.isfinite(self.grip_hi)):
             raise ValueError("gripper_limits [lo, hi] 가 필요 (닫힘 기준값을 잴 때 끝까지 닫는 목표)")
-        if not self.ckpt:
+        if not self.ckpt and not self.det_only:
             raise ValueError("ckpt (또는 ACT_CKPT) 가 필요")
 
         self.run = Path(d("log_dir", str(ar.RUNS_DIR)).value) / time.strftime("server_%Y%m%d_%H%M%S")
@@ -184,7 +257,7 @@ class ActPickServer(Node):
         self.log_lock = threading.Lock()
 
         self.st = {"js": None, "js_raw": None, "img": None, "img_t": 0.0, "img_frame": "", "info": None,
-                   "odom": None, "img_odom": None, "events": []}
+                   "odom": None, "img_odom": None, "img_js": None, "events": []}
         self.lock = threading.Lock()        # st
         self.lens_lock = threading.Lock()   # Lens 서브프로세스 (집기와 탐지가 같이 씀)
         self.picking = threading.Event()
@@ -198,8 +271,11 @@ class ActPickServer(Node):
         # 미션(control_master)이 "/odom 없음" 으로 시작 거부 (12-05 실물: 이 노드를 끄자 바로 들어옴)
         self.create_subscription(Odometry, "/odom", self.on_odom, qos_profile_sensor_data, callback_group=cb)
         self.create_subscription(SafetyEvent, "/safety/events", self.on_event, 50, callback_group=cb)
-        self.arm_pub = self.create_publisher(JointTrajectory, "/arm_controller/joint_trajectory", 10)
-        self.grip_pub = self.create_publisher(JointTrajectory, "/gripper_controller/joint_trajectory", 10)
+        if self.det_mask_axis or self.det_same_frame:
+            self.create_subscription(MissionStatus, "/mission/status", self.on_mission_status, 10, callback_group=cb)
+        if not self.det_only:
+            self.arm_pub = self.create_publisher(JointTrajectory, "/arm_controller/joint_trajectory", 10)
+            self.grip_pub = self.create_publisher(JointTrajectory, "/gripper_controller/joint_trajectory", 10)
         self.obj_pub = self.create_publisher(DetectedObjectArray, d("detect.topic", "/recycle/objects").value, 10)
         # 탐지 하나하나 보기 (12-07): RViz 마커 (받음 초록·버림 빨강+이유·거리·폭) + 상자 그린 사진 (토픽 + 파일).
         # 왜 못 봤는지 실물에서 바로 확인하려고. 파일은 노트북 act_runs/<서버>/detect/ 에만 (Pi 에 안 씀)
@@ -216,19 +292,22 @@ class ActPickServer(Node):
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
 
-        self.get_logger().info("ACT 서버 시작 중 ...")
-        self.act = ar.Server([ar.ACT_PY, str(HERE / "act_server.py"), "--ckpt", self.ckpt], 120)
+        self.act = None
+        if not self.det_only:
+            self.get_logger().info("ACT 서버 시작 중 ...")
+            self.act = ar.Server([ar.ACT_PY, str(HERE / "act_server.py"), "--ckpt", self.ckpt], 120)
         self.get_logger().info("Lens-0 서버 시작 중 ...")
         lens_py = HERE / "lens_server.py"
-        if self.env_mode == "mask_axis":
+        if self.env_mode == "mask_axis" or self.det_mask_axis or self.det_verify_carton:
             lens_py = HERE.parent / "act_pick_pa22" / "lens_server.py"
         self.lens = ar.Server([ar.LENS_PY, "-B", str(lens_py)], 300)
-        self.action = ActionServer(self, ActPick, "/act_pick", execute_callback=self.execute,
-                                   goal_callback=self.on_goal, cancel_callback=lambda _: CancelResponse.ACCEPT,
-                                   callback_group=cb)
+        if not self.det_only:
+            self.action = ActionServer(self, ActPick, "/act_pick", execute_callback=self.execute,
+                                       goal_callback=self.on_goal, cancel_callback=lambda _: CancelResponse.ACCEPT,
+                                       callback_group=cb)
         self.det_thread = threading.Thread(target=self.detect_loop, daemon=True)
         self.det_thread.start()
-        self.get_logger().info(f"준비: /act_pick, 탐지 {'켬 ' + str(self.det_classes) if self.det_enabled else '끔'}, "
+        self.get_logger().info(f"준비: {'관측 전용' if self.det_only else '/act_pick'}, 탐지 {'켬 ' + str(self.det_classes) if self.det_enabled else '끔'}, "
                                f"joint_offset {self.offset}, 기록 {self.run}")
         if self.env_mode != "class":
             self.get_logger().info(f"env {self.env_mode}, gripper_state {self.grip_state_mode}, "
@@ -248,6 +327,7 @@ class ActPickServer(Node):
         with self.lock:
             self.st["img"], self.st["img_t"], self.st["img_frame"] = bytes(m.data), time.monotonic(), m.header.frame_id
             self.st["img_odom"] = self.st["odom"]  # 이동 중 사진: 찍힌 때 차체 위치 (Wi-Fi 지연만큼 늦음, 0.1 m/s 에서 1~2 cm)
+            self.st["img_js"] = self.st["js"]
 
     def on_info(self, m):
         with self.lock:
@@ -261,6 +341,10 @@ class ActPickServer(Node):
     def on_event(self, m):
         with self.lock:
             self.st["events"].append((m.channel, m.verdict, m.reason))
+
+    def on_mission_status(self, m):
+        with self.lock:
+            self.det_searching = m.run_active and m.task == "Search"
 
     def log(self, **kw):
         kw["t"] = time.time()
@@ -379,6 +463,8 @@ class ActPickServer(Node):
         if cls not in ar.CLASSES:
             return False, False, f"종류를 모름: class '{g.class_name}', command '{g.command}'", math.nan
         command = g.command or DEFAULT_COMMANDS[cls]
+        if cls == "carton":
+            command += ". " + self.prompts["carton"]
         fb = ActPick.Feedback()
 
         def stage(name):
@@ -412,14 +498,34 @@ class ActPickServer(Node):
         view = self.run / f"pick_{time.strftime('%H%M%S')}.jpg"
         view.write_bytes(img)
         req = {"image": str(view), "command": command, "think": self.think}
-        if self.env_mode == "mask_axis":
+        target = g.target_geometry
+        cached_axis = target.class_name == cls and target.axis_length_m > 0
+        if self.env_mode == "mask_axis" and not cached_axis:
             req["mask"] = True  # act_pick_pa22/lens_server.py: mask_axis·mask_px·mask_path (<사진>.mask.png)
         with self.lens_lock:
             r = self.lens.ask(req)
         self.log(event="lens", **{k: r.get(k) for k in ("decision", "boxes", "center", "gen_s")})
         if r.get("decision") != "found":
             return False, False, f"Lens-0: {r.get('decision')} (대상을 하나로 못 찾음)", math.nan
-        if self.env_mode == "mask_axis":
+        if self.env_mode == "mask_axis" and cached_axis:
+            info = self.get("info")
+            if info is None or not info.width or not info.height:
+                return False, False, "저장한 장축을 투영할 카메라 정보 없음", math.nan
+            try:
+                tf = self.tf_buffer.lookup_transform(
+                    target.pose.header.frame_id, self.get("img_frame"), rclpy.time.Time())
+            except tf2_ros.TransformException as exc:
+                return False, False, f"저장한 장축 좌표 변환 실패: {exc}", math.nan
+            p, tr = target.pose.pose.position, tf.transform.translation
+            axis = projected_axis_feature(
+                info.k, quat_to_matrix(tf.transform.rotation), np.array([tr.x, tr.y, tr.z]),
+                [p.x, p.y, p.z], target.axis_yaw_rad, target.axis_length_m,
+                r["boxes"][0], (info.width, info.height))
+            if axis is None:
+                return False, False, "저장한 장축이 현재 카메라에 투영되지 않음", math.nan
+            env = env_mask_axis(cls, axis)
+            self.log(event="mask_axis", source="mission", axis=axis, valid=True)
+        elif self.env_mode == "mask_axis":
             # 학습 라벨처럼 첫(접힌 자세) 사진의 축 하나를 끝까지 쓴다. 멀거나 마스크가 작으면 무효 축
             # (real_v5 91 개 중 29 개가 무효 축으로 학습됨. pa22 runner 는 이때 집지 않고 "far" 로 멈춘다)
             import cv2
@@ -533,14 +639,14 @@ class ActPickServer(Node):
             return "tall"
         return ""
 
-    def still_since(self, ref):
+    def still_since(self, ref, require_base_still=False):
         """ref = (odom, q) 이후 로봇·팔이 움직이지 않았나 (detect.moving 이면 팔만 본다)"""
         o0, q0 = ref
         o1, js = self.get("odom"), self.get("js")
         if o0 is None or o1 is None or js is None:
             return False
         q1 = [js[j] for j in ar.JOINTS]
-        if self.det_moving:
+        if self.det_moving and not require_base_still:
             return max(abs(a - b) for a, b in zip(q0, q1)) < 0.01
         lin = math.hypot(o1[0] - o0[0], o1[1] - o0[1])
         ang = abs(math.atan2(math.sin(o1[2] - o0[2]), math.cos(o1[2] - o0[2])))
@@ -548,37 +654,66 @@ class ActPickServer(Node):
 
     def detect_loop(self):
         k = 0
+        previous_frame = 0.0
         while rclpy.ok():
             time.sleep(self.det_period)
             if not self.det_enabled or self.picking.is_set() or not self.det_classes:
                 continue
             with self.lock:
-                img, frame, info, odom, js = (self.st["img"], self.st["img_frame"], self.st["info"], self.st["odom"],
-                                              self.st["js"])
-                if self.det_moving and self.st["img_odom"] is not None:
-                    odom = self.st["img_odom"]
+                img, frame, info, odom, js = (self.st["img"], self.st["img_frame"], self.st["info"],
+                                              self.st["img_odom"], self.st["img_js"])
+                img_t = self.st["img_t"]
+                searching = self.det_searching
             if img is None or info is None or odom is None or js is None:
+                continue
+            if img_t <= previous_frame or time.monotonic() - img_t > 1.0 or not all(j in js for j in ar.JOINTS):
                 continue
             ref = (odom, [js[j] for j in ar.JOINTS])
             time.sleep(0.2)  # 사진이 멈춘 뒤 찍혔는지: 잠깐 뒤에도 그대로여야 한다
             if not self.still_since(ref):
                 continue
-            cls = self.det_classes[k % len(self.det_classes)]
-            k += 1
+            previous_frame = img_t
+            if self.det_only or (self.det_same_frame and searching):
+                classes = self.det_classes
+            else:
+                classes = [self.det_classes[k % len(self.det_classes)]]
+                k += 1
             try:
-                self.detect_once(cls, img, frame, info, ref)
+                self.detect_frame(classes, img, frame, info, ref, searching or self.det_only, img_t)
             except Exception as e:
-                self.get_logger().warning(f"탐지 실패 ({cls}): {e}", throttle_duration_sec=5.0)
+                self.get_logger().warning(f"탐지 실패 ({','.join(classes)}): {e}", throttle_duration_sec=5.0)
 
-    def detect_once(self, cls, img, frame, info, ref):
-        path = self.run / "detect.jpg"
-        path.write_bytes(img)
+    def verify_carton(self, path, box):
         with self.lens_lock:
             if self.picking.is_set():
+                return "interrupted"
+            result = self.lens.ask({"image": str(path), "command": self.prompts["carton"],
+                                    "think": False, "carton_box": list(map(float, box))})
+        return result.get("carton_class") or "unknown"
+
+    def detect_frame(self, classes, img, frame, info, ref, observing, img_t):
+        path = self.run / "detect.jpg"
+        path.write_bytes(img)
+        responses = []
+        require_base_still = len(classes) > 1 or self.det_only
+        for cls in classes:
+            if self.picking.is_set() or not self.still_since(ref, require_base_still=require_base_still):
+                self.log(event="detect_discarded", classes=classes, completed=len(responses), reason="motion_or_pick")
                 return
-            r = self.lens.ask({"image": str(path), "command": self.prompts[cls], "think": False})
-        if not self.still_since(ref) or self.picking.is_set():
-            return  # 판정하는 동안 움직였으면 이 사진의 위치는 믿지 않는다
+            request = {"image": str(path), "command": self.prompts[cls], "think": False}
+            if self.det_mask_axis and observing:
+                request["floor_axis"] = True
+            with self.lens_lock:
+                if self.picking.is_set():
+                    return
+                r = self.lens.ask(request)
+            if r.get("decision") == "error":
+                self.log(event="detect_discarded", classes=classes, completed=len(responses), reason="lens_error")
+                return
+            responses.append((cls, r))
+        if not self.still_since(ref, require_base_still=require_base_still) or self.picking.is_set():
+            self.log(event="detect_discarded", classes=classes, completed=len(responses), reason="motion_or_pick")
+            return
         tf = self.tf_buffer.lookup_transform(self.odom_frame, frame, rclpy.time.Time())
         R = quat_to_matrix(tf.transform.rotation)
         tv = tf.transform.translation
@@ -599,41 +734,65 @@ class ActPickServer(Node):
         out = DetectedObjectArray()
         out.header.frame_id = self.odom_frame
         out.header.stamp = self.get_clock().now().to_msg()
-        kept, dropped = [], []
         vis = []  # (상자, 받음?, 글, 위치 또는 None)
-        for box in r.get("boxes") or []:
-            if self.in_self_mask(box):
-                dropped.append((box, "self"))
-                vis.append((box, False, "self", None))
-                continue
-            got = box_to_object(info.k, R, t, box, self.det_half_depth)
-            if got is None:
-                dropped.append((box, "above_horizon"))
-                vis.append((box, False, "horizon", None))
-                continue
-            c, w, h, _ = got
-            rng = float(np.linalg.norm(c - robot))
-            why = self.reject_reason(rng, w, h)
-            if why:
-                dropped.append((box, f"{why} r{rng:.2f} w{w:.3f} h{h:.3f}"))
-                vis.append((box, False, f"{why} {rng:.2f}m w{w * 100:.0f}cm", c))
-                continue
-            vis.append((box, True, f"{cls} {rng:.2f}m w{w * 100:.0f}cm", c))
-            o = DetectedObject()
-            o.class_name, o.source_label, o.score = cls, "lens0", float(self.det_score)
-            o.position.x, o.position.y, o.position.z = float(c[0]), float(c[1]), 0.0
-            o.width_m, o.height_m = w, h
-            o.u_min, o.v_min, o.u_max, o.v_max = (int(v) for v in box)
-            out.objects.append(o)
-            kept.append([round(float(c[0]), 3), round(float(c[1]), 3), round(w, 3), round(rng, 2),
-                         [int(v) for v in box]])
+        for cls, r in responses:
+            kept, dropped = [], []
+            boxes = r.get("boxes") or []
+            ground_axis = (mask_axis_to_ground(info.k, R, t, r.get("mask_axis"))
+                           if r.get("decision") == "found" and len(boxes) == 1 else None)
+            for box in boxes:
+                if self.in_self_mask(box):
+                    dropped.append((box, "self"))
+                    vis.append((box, False, "self", None))
+                    continue
+                got = box_to_object(info.k, R, t, box, self.det_half_depth)
+                if got is None:
+                    dropped.append((box, "above_horizon"))
+                    vis.append((box, False, "horizon", None))
+                    continue
+                c, w, h, _ = got
+                rng = float(np.linalg.norm(c - robot))
+                why = self.reject_reason(rng, w, h)
+                if why:
+                    dropped.append((box, f"{why} r{rng:.2f} w{w:.3f} h{h:.3f}"))
+                    vis.append((box, False, f"{why} {rng:.2f}m w{w * 100:.0f}cm", c))
+                    continue
+                if cls == "carton" and self.det_verify_carton and observing:
+                    clipped, uncertain = carton_needs_context(
+                        box, info.width, info.height, w, h, rng,
+                        self.det_max_width, self.det_max_height, self.det_max_range)
+                    if uncertain:
+                        if not self.still_since(ref, require_base_still=require_base_still):
+                            self.log(event="detect_discarded", classes=classes, reason="motion_or_pick")
+                            return
+                        label = self.verify_carton(path, box)
+                        if label != "carton" or clipped:
+                            reason = "carton_wall" if label == "wall" else (
+                                "carton_clipped" if clipped else "carton_unverified")
+                            dropped.append((box, reason))
+                            vis.append((box, False, reason, c))
+                            continue
+                vis.append((box, True, f"{cls} {rng:.2f}m w{w * 100:.0f}cm", c))
+                o = DetectedObject()
+                o.class_name, o.source_label, o.score = cls, "lens0", float(self.det_score)
+                o.position.x, o.position.y, o.position.z = float(c[0]), float(c[1]), 0.0
+                o.width_m, o.height_m = w, h
+                if ground_axis is not None:
+                    o.axis_yaw_rad, o.length_m = ground_axis
+                o.u_min, o.v_min, o.u_max, o.v_max = (int(v) for v in box)
+                out.objects.append(o)
+                kept.append([round(float(c[0]), 3), round(float(c[1]), 3), round(w, 3), round(rng, 2),
+                             [int(v) for v in box], round(float(o.axis_yaw_rad), 3), round(float(o.length_m), 3)])
+            self.log(event="detect", frame=img_t, cls=cls, decision=r.get("decision"), gen_s=r.get("gen_s"), kept=kept,
+                     dropped=[[list(map(int, b)), why] for b, why in dropped])
+        if self.picking.is_set() or not self.still_since(ref, require_base_still=require_base_still):
+            self.log(event="detect_discarded", classes=classes, reason="motion_or_pick")
+            return
         self.obj_pub.publish(out)
         try:
-            self.show_detection(cls, img, vis, out.header)
+            self.show_detection("+".join(classes), img, vis, out.header)
         except Exception as e:  # 보기용 — 탐지 자체는 막지 않는다
             self.get_logger().warning(f"탐지 표시 실패: {e}", throttle_duration_sec=10.0)
-        self.log(event="detect", cls=cls, decision=r.get("decision"), gen_s=r.get("gen_s"), kept=kept,
-                 dropped=[[list(map(int, b)), why] for b, why in dropped])
 
     def show_detection(self, cls, img, vis, header):
         """탐지 한 번을 RViz 마커와 상자 그린 사진으로 낸다 (받음 초록, 버림 빨강 + 이유·거리·폭)."""

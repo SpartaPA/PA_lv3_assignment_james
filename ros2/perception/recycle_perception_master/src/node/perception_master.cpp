@@ -41,6 +41,8 @@ recycle_interfaces::msg::ObjectTarget to_object_target(const Cluster & c, const 
   t.confidence = c.mean_score();
   t.observations = static_cast<uint32_t>(c.n);
   t.position_std_m = c.std_xy();
+  t.axis_yaw_rad = c.axis_yaw;
+  t.axis_length_m = c.axis_length;
   return t;
 }
 
@@ -207,7 +209,9 @@ void PerceptionMaster::on_objects(const recycle_interfaces::msg::DetectedObjectA
         o.class_name.c_str(), pt.x, pt.y);
       continue;
     }
-    frame.push_back({o.class_name, pt.x, pt.y, pt.z, o.score, wrap_angle(o.axis_yaw_rad + tf_yaw), o.length_m});
+    const double axis = o.axis_yaw_rad + tf_yaw;
+    const double axis_yaw = 0.5 * std::atan2(std::sin(2.0 * axis), std::cos(2.0 * axis));
+    frame.push_back({o.class_name, pt.x, pt.y, pt.z, o.score, axis_yaw, o.length_m});
     boxes.push_back({o.class_name, pt.x, pt.y, o.u_min, o.v_min, o.u_max, o.v_max});
   }
   // 물체 지도: 관측 중인 프레임만 (전체 스캔·근처 다시 보기 OBSERVE, 집기 전 재관측). 이동·집기 중 프레임은 넣지 않는다
@@ -305,7 +309,8 @@ void PerceptionMaster::feed_object_map(const rclcpp::Time & stamp, const std::ve
     const Vec2 q = to_world(*T, {o.x, o.y});
     o.x = q.x;
     o.y = q.y;
-    o.axis_yaw = wrap_angle(o.axis_yaw + T->yaw);
+    const double axis = o.axis_yaw + T->yaw;
+    o.axis_yaw = 0.5 * std::atan2(std::sin(2.0 * axis), std::cos(2.0 * axis));
     in_map.push_back(o);
   }
   const auto newly = object_map_.add_frame(in_map, position(*cam), now().seconds());
@@ -358,7 +363,7 @@ std::optional<std::vector<Cluster>> PerceptionMaster::object_map_clusters(std::s
   if (!T) {
     return std::nullopt;
   }
-  return object_map_.confirmed_clusters([&](const Vec2 & q) {return to_world(*T, q);});
+  return object_map_.confirmed_clusters([&](const Vec2 & q) {return to_world(*T, q);}, T->yaw);
 }
 
 void PerceptionMaster::object_map_clear(const std::string & why)
@@ -432,6 +437,8 @@ void PerceptionMaster::publish_object_map()
       o.position.x = q.x;
       o.position.y = q.y;
       o.position.z = it.z();
+      o.axis_yaw_rad = it.axis_yaw;
+      o.length_m = it.axis_length;
       m.objects.push_back(o);
     }
     visualization_msgs::msg::Marker s;
@@ -450,6 +457,26 @@ void PerceptionMaster::publish_object_map()
     s.color.b = it.cls == "can" ? 1.0F : 0.2F;
     s.color.a = it.confirmed ? 0.9F : 0.3F;
     ma.markers.push_back(s);
+    if (it.axis_length > 0.0) {
+      auto axis = s;
+      axis.ns = "object_map_axis";
+      axis.type = visualization_msgs::msg::Marker::LINE_LIST;
+      axis.pose.position.x = axis.pose.position.y = axis.pose.position.z = 0.0;
+      axis.scale.x = 0.015;
+      axis.points.clear();
+      geometry_msgs::msg::Point a;
+      geometry_msgs::msg::Point b;
+      const double dx = 0.5 * it.axis_length * std::cos(it.axis_yaw);
+      const double dy = 0.5 * it.axis_length * std::sin(it.axis_yaw);
+      a.x = q.x - dx;
+      a.y = q.y - dy;
+      a.z = 0.08;
+      b.x = q.x + dx;
+      b.y = q.y + dy;
+      b.z = 0.08;
+      axis.points = {a, b};
+      ma.markers.push_back(axis);
+    }
     auto t = s;
     t.ns = "object_map_text";
     t.type = visualization_msgs::msg::Marker::TEXT_VIEW_FACING;

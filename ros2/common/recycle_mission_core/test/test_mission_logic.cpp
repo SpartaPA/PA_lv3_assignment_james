@@ -102,6 +102,17 @@ TEST(Observations, MeanStdAndMatch)
   EXPECT_FALSE(nearest_match(frame, "carton", {1.0, 0.0}, 0.12));
 }
 
+TEST(Observations, ClusterKeepsFirstValidAxis)
+{
+  ObservationMerger m(0.1);
+  m.add({"pet", 1.0, 0.0, 0.0, 0.9, 0.0, 0.0});
+  m.add({"pet", 1.0, 0.0, 0.0, 0.9, 0.35, 0.18});
+  m.add({"pet", 1.0, 0.0, 0.0, 0.9, -0.8, 0.22});
+  ASSERT_EQ(m.clusters().size(), 1u);
+  EXPECT_NEAR(m.clusters()[0].axis_yaw, 0.35, 1e-9);
+  EXPECT_NEAR(m.clusters()[0].axis_length, 0.18, 1e-9);
+}
+
 TEST(Observations, SelectNearestPassingTarget)
 {
   ObservationMerger m(0.1);
@@ -275,6 +286,50 @@ TEST(Scan, FrontSectorIgnoresTarget)
   EXPECT_NEAR(sector_min_range(r, amin, inc, 0.1, 10, h, 0.0, Vec2{0.23, 0.0}, 0.10), 0.45, 1e-6);
   r[idx(-14)] = 0.12f;  // 물체보다 가까운 장애물 (물체에서 0.117 m, 반경 밖) 도 그대로
   EXPECT_NEAR(sector_min_range(r, amin, inc, 0.1, 10, h, 0.0, Vec2{0.23, 0.0}, 0.10), 0.12, 1e-6);
+}
+
+TEST(ScanPlan, CornerOnlyLooksIntoArena)
+{
+  const std::vector<Vec2> arena{{0, 0}, {3, 0}, {3, 3}, {0, 3}};
+  const auto angles = sweep_angles({0.12, 0.12, 0.0}, arena, 55.0 * M_PI / 180.0, 0.15, 0.45, 2.677, 0.03);
+  ASSERT_GT(angles.size(), 1u);
+  for (const double a : angles) {
+    EXPECT_GT(a, -5.0 * M_PI / 180.0);  // 남쪽 벽을 향하지 않는다
+    EXPECT_LT(a, 95.0 * M_PI / 180.0);  // 서쪽 벽을 향하지 않는다
+  }
+}
+
+TEST(ScanPlan, CornerFacingOutStillUsesReachableInterior)
+{
+  const std::vector<Vec2> arena{{0, 0}, {3, 0}, {3, 3}, {0, 3}};
+  const auto angles = sweep_angles({0.12, 0.12, M_PI}, arena, 55.0 * M_PI / 180.0, 0.15, 0.45, 2.677, 0.03);
+  ASSERT_FALSE(angles.empty());
+  EXPECT_TRUE(std::all_of(angles.begin(), angles.end(), [](double a) {return a < -70.0 * M_PI / 180.0;}));
+}
+
+TEST(ScanPlan, ConcaveArenaOnlyUsesInteriorBranches)
+{
+  // ㄱ자 경기장: 빠진 오른쪽 위 영역은 표본/커버리지에 포함되지 않는다.
+  const std::vector<Vec2> arena{{0, 0}, {3, 0}, {3, 1}, {1, 1}, {1, 3}, {0, 3}};
+  const auto angles = sweep_angles({0.2, 0.2, 0.0}, arena, 50.0 * M_PI / 180.0, 0.15, 0.30, 2.677, 0.02);
+  ASSERT_FALSE(angles.empty());
+  for (const double a : angles) {
+    EXPECT_GT(a, -5.0 * M_PI / 180.0);
+    EXPECT_LT(a, 110.0 * M_PI / 180.0);
+  }
+}
+
+TEST(ScanPlan, NoVisibleFloorHasNoBlindForwardFallback)
+{
+  const std::vector<Vec2> arena{{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+  EXPECT_TRUE(sweep_angles({2, 2, 0}, arena, 55.0 * M_PI / 180.0, 0.15, 0.45, 0.2, 0.03).empty());
+}
+
+TEST(ScanPlan, MaximumRangeDoesNotClaimFarFloor)
+{
+  const std::vector<Vec2> arena{{2, 0}, {3, 0}, {3, 1}, {2, 1}};
+  EXPECT_FALSE(sweep_angles({0, 0.5, 0}, arena, 55.0 * M_PI / 180.0, 0.15, 0.45, 2.677, 0.03).empty());
+  EXPECT_TRUE(sweep_angles({0, 0.5, 0}, arena, 55.0 * M_PI / 180.0, 0.15, 0.45, 2.677, 0.03, 1.5).empty());
 }
 
 // 정상 흐름 (팀 설계 4.2): IDLE →(시작) RUN: Search → Drive(OBJECT) → Pick → Drive(BIN) → Place → Search

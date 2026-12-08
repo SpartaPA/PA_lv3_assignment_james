@@ -105,6 +105,10 @@ std::vector<uint32_t> ObjectMap::add_frame(const std::vector<Observation> & fram
     it->observations += 1;
     it->score_sum += o.score;
     it->max_score = std::max(it->max_score, o.score);
+    if (it->axis_length <= 0.0 && o.length > 0.0 && std::isfinite(o.axis_yaw) && std::isfinite(o.length)) {
+      it->axis_yaw = o.axis_yaw;
+      it->axis_length = o.length;
+    }
     it->last_seen = now_s;
     if (try_confirm(*it)) {
       newly.push_back(it->id);

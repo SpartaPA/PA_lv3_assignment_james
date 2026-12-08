@@ -44,6 +44,7 @@ class ActHandover(Node):
         self.create_subscription(MissionStatus, '/mission/status', self.on_status, 10)
         self.client = ActionClient(self, ActPick, '/act_pick')
         self.target, self.run_id = '', ''
+        self.target_geometry = None
         self.state = 'idle'          # 받은 마지막 요청
         self.goal = None             # 진행 중 ACT goal handle
         self.t_req = self.t_stage = 0.0
@@ -62,6 +63,7 @@ class ActHandover(Node):
 
     def on_status(self, m):
         self.target, self.run_id = m.target_class, m.run_id
+        self.target_geometry = m.target_geometry if m.run_active and m.task == 'Pick' else None
 
     def on_request(self, m):
         prev, self.state = self.state, m.data
@@ -98,6 +100,8 @@ class ActHandover(Node):
             self.log(event='no_server')
             return self.answer(False, '/act_pick 없음')
         goal = ActPick.Goal(class_name=cls, command=f'{KOREAN[cls]}을 집어')
+        if self.target_geometry is not None and self.target_geometry.class_name == cls:
+            goal.target_geometry = self.target_geometry
         self.get_logger().info(f'▶ ACT 집기 시작: {KOREAN[cls]} ({cls})')
         self.log(event='start', cls=cls)
         self.stage, self.t_stage = '', time.time()

@@ -19,6 +19,9 @@ uint8 drive_target
 geometry_msgs/PoseStamped target     # 목표 (OBJECT·VIEW 는 물체 위치, BIN 은 수거함 자세, HEADING 은 yaw)
 geometry_msgs/PoseStamped final_pose # BIN nav2_approach 의 마지막 odom 직선 목표 (frame_id 비면 없음)
 float64 standoff_m                   # OBJECT
+string object_class                  # OBJECT: 이동 중 보정은 이 종류만 사용
+float64 object_axis_yaw_rad          # OBJECT: odom 기준 물체 장축 (axis_length_m > 0 일 때만 유효, 방향은 ±동일)
+float64 object_axis_length_m         # OBJECT: 장축 길이. >0 이면 양끝 접근 후보 중 안전한 쪽을 고름
 float64 view_min_m                   # VIEW (물체를 바라보는 거리 범위)
 float64 view_max_m
 bool look_restore                    # ARM_LOOK: 둘러보기 전 자세로 되돌리기

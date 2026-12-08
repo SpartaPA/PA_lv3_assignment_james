@@ -39,6 +39,8 @@ struct MapItem
   int observations = 0;            // 관측 프레임 수 (스캔 씨앗은 seen 수)
   double score_sum = 0.0;          // 관측 점수 합 (무게 없이)
   double max_score = 0.0;
+  double axis_yaw = 0.0;            // 처음 얻은 유효 주축. axis_length > 0 일 때만 유효
+  double axis_length = 0.0;
   double first_seen = 0.0, last_seen = 0.0;  // [s] (노드 시계)
   bool confirmed = false;
   bool seeded = false;             // 전체 스캔(overview) 결과로 들어옴
@@ -68,7 +70,7 @@ public:
   std::vector<MapItem> confirmed() const;
   // 확정 항목을 예전 Cluster 꼴로 (select_target 에 그대로 넣기 위해). to 로 좌표를 바꿔서
   template<class Fn>
-  std::vector<Cluster> confirmed_clusters(Fn to) const
+  std::vector<Cluster> confirmed_clusters(Fn to, double yaw_offset = 0.0) const
   {
     std::vector<Cluster> out;
     for (const auto & it : items_) {
@@ -88,6 +90,11 @@ public:
       c.syy = (q.y * q.y + s * s) * n;
       c.score_sum = it.mean_score() * n;
       c.max_score = it.max_score;
+      if (it.axis_length > 0.0) {
+        const double yaw = it.axis_yaw + yaw_offset;
+        c.axis_yaw = 0.5 * std::atan2(std::sin(2.0 * yaw), std::cos(2.0 * yaw));
+        c.axis_length = it.axis_length;
+      }
       out.push_back(c);
     }
     return out;

@@ -62,6 +62,8 @@ private:
   ObservationMerger merger_;        // 전체 스캔 관측 (회차 안에서 기억, reset 으로만 비움)
   ObservationMerger local_merger_;  // 근처 다시 보기 관측
   bool selecting_ = false;
+  unsigned observe_frames_ = 0;
+  unsigned completed_frames_ = 0;
 };
 
 }  // namespace recycle_mission

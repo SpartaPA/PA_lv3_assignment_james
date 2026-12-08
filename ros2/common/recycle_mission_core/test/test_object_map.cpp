@@ -111,6 +111,28 @@ TEST(ObjectMap, ConfirmedClustersFeedOldSelector)
   EXPECT_NEAR(cs[0].max_score, 0.9, 1e-9);
 }
 
+TEST(ObjectMap, KeepsFirstValidAxisAndTransformsIt)
+{
+  ObjectMap m;
+  Observation first = obs("pet", 0.5, 0.2, 0.9);
+  first.axis_yaw = 0.25;
+  first.length = 0.18;
+  Observation later = first;
+  later.axis_yaw = -0.7;
+  later.length = 0.22;
+  m.add_frame({first}, kCam, 0.0);
+  m.add_frame({later}, kCam, 0.1);
+  m.add_frame({later}, kCam, 0.2);
+
+  ASSERT_EQ(m.items().size(), 1u);
+  EXPECT_NEAR(m.items()[0].axis_yaw, 0.25, 1e-9);
+  EXPECT_NEAR(m.items()[0].axis_length, 0.18, 1e-9);
+  const auto cs = m.confirmed_clusters([](const Vec2 & p) {return p;}, M_PI / 2.0);
+  ASSERT_EQ(cs.size(), 1u);
+  EXPECT_NEAR(cs[0].axis_yaw, -M_PI / 2.0 + 0.25, 1e-9);
+  EXPECT_NEAR(cs[0].axis_length, 0.18, 1e-9);
+}
+
 TEST(BeepPacer, GroupsAreSpacedSoCountsCanBeHeard)
 {
   recycle_mission::BeepPacer b;

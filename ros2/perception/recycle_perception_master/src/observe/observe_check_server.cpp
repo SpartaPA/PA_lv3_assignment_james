@@ -1,5 +1,6 @@
 #include "observe/observe_check_server.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <utility>
@@ -148,6 +149,13 @@ void ObserveCheckServer::tick_target()
     r.pose.pose.position.z = ms->z;
     r.observations = static_cast<uint32_t>(reobs_.size());
     r.position_std_m = ms->std;
+    if (r.axis_length_m <= 0.0) {
+      const auto axis = std::find_if(reobs_.begin(), reobs_.end(), [](const Observation & o) {return o.length > 0.0;});
+      if (axis != reobs_.end()) {
+        r.axis_yaw_rad = axis->axis_yaw;
+        r.axis_length_m = axis->length;
+      }
+    }
     result_->refined_valid = true;
     target_p_ = ms->mean;
     if (!p.use_vlm) {

@@ -20,6 +20,9 @@ void DriveTask::enter()
     g.drive_target = DriveA::Goal::OBJECT;
     g.target = c_.stamped(c_.p.odom_frame, Pose2d{c_.target.p.x, c_.target.p.y, 0.0});
     g.standoff_m = c_.p.standoff_m;
+    g.object_class = c_.target.cls;
+    g.object_axis_yaw_rad = c_.target.axis_yaw_rad;
+    g.object_axis_length_m = c_.target.axis_length_m;
   } else if (target_ == DriveTarget::BIN) {
     const ClassParams & cp = *c_.p.find(c_.target.cls);
     if (c_.p.bin_path_method == "around") {

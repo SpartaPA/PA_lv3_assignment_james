@@ -14,6 +14,8 @@ namespace recycle_mission
 SearchServer::SearchServer(PerceptionMaster & m, const std::string & action_name)
 : m_(m), merger_(m.params().merge_radius_m), local_merger_(m.params().merge_radius_m)
 {
+  const auto frames = m_.declare_parameter("scan.completed_frames", 0);
+  completed_frames_ = frames > 0 ? static_cast<unsigned>(frames) : 0U;
   server_ = rclcpp_action::create_server<Action>(&m_, action_name,
       [this](const rclcpp_action::GoalUUID &, std::shared_ptr<const Action::Goal> g) {return on_goal(*g);},
       [](const std::shared_ptr<GoalHandle>) {return rclcpp_action::CancelResponse::ACCEPT;},  // tick 에서 끝냄
@@ -51,6 +53,7 @@ void SearchServer::on_accepted(const std::shared_ptr<GoalHandle> & gh)
   selecting_ = false;
   auto fb = std::make_shared<Action::Feedback>();
   if (goal_->mode == Action::Goal::OBSERVE) {
+    observe_frames_ = 0;
     if (goal_->reset && goal_->local) {  // 근처 다시 보기 첫 방향: 근처 묶음만 비운다
       local_merger_.clear();
     } else if (goal_->reset) {  // 전체 스캔 첫 방향: 앞 관측 묶음·VLM 선택 관측 기록을 비운다
@@ -96,6 +99,7 @@ void SearchServer::on_frame(const rclcpp::Time & stamp, const std::vector<Observ
   if (!observing()) {
     return;
   }
+  ++observe_frames_;
   if (!goal_->local) {
     m_.select_step().note_frame(stamp, std::move(boxes), no_depth);  // VLM 대상 선택용 관측 프레임
   }
@@ -286,8 +290,15 @@ void SearchServer::plan_scan()
     finish(r, false, FailureCode::TF_FAIL, "전체 스캔 각도: 차체 지도 위치를 모름 (" + why + ")");
     return;
   }
-  r->look_angles = sweep_angles(*pose, poly, p.scan_hfov_deg * M_PI / 180.0, p.scan_overlap, p.scan_min_dist_m,
-    p.scan_joint1_limit_rad, p.scan_min_share);
+  const Vec2 pivot_xy = to_world(*pose, {p.scan_pivot_x_m, p.scan_pivot_y_m});
+  const Pose2d pivot{pivot_xy.x, pivot_xy.y, pose->yaw};
+  r->look_angles = sweep_angles(pivot, poly, p.scan_hfov_deg * M_PI / 180.0, p.scan_overlap, p.scan_min_dist_m,
+    p.scan_joint1_limit_rad, p.scan_min_share, p.scan_max_dist_m);
+  if (r->look_angles.empty()) {
+    finish(r, false, FailureCode::NO_TARGET,
+      "전체 스캔 각도: joint1 가동 범위에서 보이는 경기장 내부 바닥 없음");
+    return;
+  }
   std::string list;
   for (const double a : r->look_angles) {
     list += " " + std::to_string(static_cast<int>(std::lround(a * 180.0 / M_PI)));
@@ -318,10 +329,18 @@ void SearchServer::tick()
     return;
   }
   if (goal_->mode == Action::Goal::OBSERVE) {
-    if ((m_.now() - since_).seconds() >= goal_->observe_s) {
+    const bool covered = completed_frames_ > 0 && observe_frames_ >= completed_frames_;
+    if (covered || (m_.now() - since_).seconds() >= goal_->observe_s) {
       auto r = std::make_shared<Action::Result>();
       r->clusters = static_cast<uint32_t>(merger().clusters().size());
-      finish(r, true, FailureCode::NONE, "관측 " + std::to_string(r->clusters) + " 묶음");
+      std::string reason = "관측 " + std::to_string(r->clusters) + " 묶음";
+      if (completed_frames_ > 0) {
+        reason += ", 완료 프레임 " + std::to_string(observe_frames_) + "/" + std::to_string(completed_frames_);
+        if (!covered) {
+          RCLCPP_WARN(m_.get_logger(), "방향별 관측 시간 초과: %s", reason.c_str());
+        }
+      }
+      finish(r, true, FailureCode::NONE, reason);
     }
     return;
   }
