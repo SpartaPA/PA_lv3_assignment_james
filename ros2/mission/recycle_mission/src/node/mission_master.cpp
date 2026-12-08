@@ -1202,9 +1202,15 @@ void MissionMaster::tick_queue()
 // 받을 때까지 1 s 마다 다시 묻는다. 이 값들은 perception_master 시작 때 한 번 읽히므로 한 번 받으면 끝
 void MissionMaster::fetch_perception_config()
 {
-  if (perception_cfg_ || perception_cfg_pending_ || !perception_param_client_->service_is_ready()) {
+  // 응답이 유실되면 pending 이 영영 남아 시작이 거부되므로 3 s 지나면 다시 묻는다
+  static std::chrono::steady_clock::time_point asked;
+  const auto now_steady = std::chrono::steady_clock::now();
+  if (perception_cfg_ || (perception_cfg_pending_ && now_steady - asked < std::chrono::seconds(3)) ||
+    !perception_param_client_->service_is_ready())
+  {
     return;
   }
+  asked = now_steady;
   perception_cfg_pending_ = true;
   perception_param_client_->get_parameters(
     {"vlm_select.enabled", "vlm_select.arena.enabled", "vlm_select.detector_guard", "vlm_select.arena.polygon"},
