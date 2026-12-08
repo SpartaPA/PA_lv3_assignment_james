@@ -80,7 +80,6 @@ private:
   Target mem_;                  // 기억에서 고른 대상 (근처 다시 보기 전)
   // 수거함 찾으러 가기 (대상을 고른 뒤 그 종류 수거함을 못 봤을 때). 끝나면 고른 대상으로 select_and_finish 를 다시
   bool bin_located_ = false;    // 이번 Search 에서 한 번만
-  bool viewpoint_done_ = false; // 관측 지점 둘러보기도 이번 Search 에서 한 번만
   recycle_interfaces::msg::ObjectTarget pending_t_;
   unsigned pending_clusters_ = 0;
   std::string pending_how_;

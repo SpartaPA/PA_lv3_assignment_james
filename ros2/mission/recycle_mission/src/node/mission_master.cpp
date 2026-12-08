@@ -532,6 +532,7 @@ bool MissionMaster::start_mission(const Job & job, std::string & msg)
   ctx_.cycle = ctx_.succeeded = ctx_.failed = 0;
   ctx_.retries.clear();
   ctx_.memory_valid = false;  // 새 회차는 전체 스캔 (또는 도구 스캔 물품) 부터
+  ctx_.viewpoint_done = false;
   ctx_.seeded = false;
   ctx_.collected.clear();
   ctx_.place_retries = 0;

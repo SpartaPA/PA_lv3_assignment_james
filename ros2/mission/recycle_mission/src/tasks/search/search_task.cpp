@@ -457,6 +457,11 @@ std::optional<TaskResult> SearchTask::select_and_finish(const recycle_interfaces
   if (cp == nullptr) {
     return TaskResult::fail("클래스 파라미터 없음: " + t.class_name, fc::INVALID_GOAL);
   }
+  if (cp->bin_pose.empty() && c_.p.bin_source == "live" && c_.viewpoint_done) {
+    // 관측 지점까지 가 봤는데도 수거함을 못 봤다 → 재시도해도 같은 둘러보기를 되풀이할 뿐이라 회차를 끝낸다
+    const std::string why = t.class_name + " 수거함 위치 없음 — 시작 자리·관측 지점 둘러보기 모두 태그를 못 봄";
+    return TaskResult::abort(RunEnd::FAILED, why, why + " (수거함 위치·태그·관측 지점 확인)");
+  }
   if (cp->bin_pose.empty()) {
     // 집은 뒤 놓을 곳이 없으면 위험하므로 움직이기 전에 실패시킨다
     return TaskResult::fail(t.class_name + (c_.p.bin_source == "live" ?
@@ -576,10 +581,11 @@ std::optional<TaskResult> SearchTask::finish_bin_locate()
 bool SearchTask::start_viewpoint(const std::string & why)
 {
   const auto & v = c_.p.bin_locate_viewpoint;
-  if (viewpoint_done_ || v.size() != 3 || c_.picked) {
+  // 회차당 한 번 (Search 마다 하면 실패 → 재시도 → 새 Search 가 또 가서 무한 반복, 12-08 22:46 실물)
+  if (c_.viewpoint_done || v.size() != 3 || c_.picked) {
     return false;
   }
-  viewpoint_done_ = true;
+  c_.viewpoint_done = true;
   char buf[220];
   std::snprintf(buf, sizeof(buf), "%s → 관측 지점 (%.2f, %.2f) 으로 가서 다시 둘러보기", why.c_str(), v[0], v[1]);
   c_.ops.set_action(Action::DETECT_ITEMS, buf);
