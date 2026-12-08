@@ -317,14 +317,18 @@ def cmd_capture(args):
     if args.angles:
         angles = [float(a) for a in args.angles.split(',')]
     else:
-        angles = geo.sweep_angles((pose['x'], pose['y'], pose['yaw']), polygon, hfov)
+        known_bins = expected_bins()
+        angles = geo.targeted_sweep_angles((pose['x'], pose['y'], pose['yaw']), polygon,
+                                           list(known_bins.values()), hfov)
     start_q = list(arm.q)
+    if not args.stop_after_tags:
+        angles = geo.shortest_sweep_order(angles, start_q[0])
     where = ', '.join(f'{math.degrees(a):.0f}°' for a in angles)
     print(f'시작 관절 {[round(v, 2) for v in start_q]}, 시야 {math.degrees(hfov):.0f}°, '
           f'joint1 {where} 에서 {len(angles)} 장')
 
     scan_q = [start_q[0], *geo.SCAN_Q234]
-    shots, rc, raised = [], 0, False
+    shots, rc, raised, seen_tags = [], 0, False, set()
     try:
         raised, why = arm.move(scan_q)
         print(f"팔 들기: {'완료 ' if raised else '실패 — '}{why}", flush=True)
@@ -353,6 +357,16 @@ def cmd_capture(args):
                           'T_base_cam': T_base_cam.round(5).tolist(), 'depth': depth is not None})
             print(f"{i}: joint1 {math.degrees(q[0]):.0f}° 촬영 ({'깊이 포함' if depth is not None else '깊이 없음'})",
                   flush=True)
+            if args.stop_after_tags:
+                import cv2
+                image = cv2.imdecode(np.frombuffer(got['color'][1], np.uint8), cv2.IMREAD_GRAYSCALE)
+                if image is not None:
+                    seen_tags.update(tag for tag, *_ in detect_tags(image, cam.info['K'], cam.info['D'])
+                                     if tag in geo.TAG_CLASS)
+                print(f"  태그 확인 {sorted(seen_tags)}", flush=True)
+                if seen_tags == set(geo.TAG_CLASS):
+                    print('  수거함 태그 3개 확인 → 남은 보완 촬영 생략', flush=True)
+                    break
     except KeyboardInterrupt:
         print('중단: 팔을 지금 자세에 세움. 접으려면 overview_scan.py rest')
         arm.hold()
@@ -968,6 +982,8 @@ def main(argv=None):
     c.add_argument('--color-topic', default=COLOR_TOPIC)
     c.add_argument('--depth-topic', default=DEPTH_TOPIC)
     c.add_argument('--info-topic', default=INFO_TOPIC)
+    c.add_argument('--stop-after-tags', action='store_true',
+                   help='태그 30·31·32를 모두 읽으면 남은 각도 생략 (태그 전용 스캔)')
     a = sub.choices['analyze']
     a.add_argument('--ollama', default=os.environ.get('OLLAMA_URL', 'http://localhost:11434'))
     a.add_argument('--model', default=os.environ.get('VLM_MODEL', 'qwen3.5:4b'))

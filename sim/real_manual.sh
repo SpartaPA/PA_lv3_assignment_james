@@ -61,13 +61,15 @@ ENV_R="source $ROS_SETUP && source $WS/install/setup.bash && export ROS_DOMAIN_I
 # 로봇 도메인 노드가 많으면 Fast DDS 고정 주소 연결 한도(기본 4)에 걸려 늦게 뜬 노드가 Pi 의 /odom 을 못 받는다
 # → sim/fastdds/wide_peers.xml (한도 32). Nav2 탭은 따로 설정이 있어 ENV_R 그대로
 ENV_RW="$ENV_R $PEERS_CFG FASTDDS_DEFAULT_PROFILES_FILE=$REPO/sim/fastdds/wide_peers.xml"
+READY_ARGS=""
+[ "${ACT_GRASP:-0}" = 1 ] && READY_ARGS="--require-act"
 
 case "${1:-up}" in
   collect)
     bash -c "$ENV_RW && timeout 8 ros2 service list 2>/dev/null | grep -q '^/mission/collect\$'" \
       || { echo "미션이 안 떠 있음 — sim/real_manual.sh 로 켜고 RViz 위치 지정 뒤 sim/real_manual.sh go (detect·mission 탭은 go 전까지 기다림)" >&2; exit 1; }
     # 시작해도 되는 상태 (제어·안전·카메라·탐지기·위치·미션, tools/real/ready_check.py) 가 될 때까지 기다린 뒤 보낸다
-    bash -c "$ENV_RW && python3 $REPO/tools/real/ready_check.py --timeout ${READY_TIMEOUT:-120}" || exit 1
+    bash -c "$ENV_RW && python3 $REPO/tools/real/ready_check.py --timeout ${READY_TIMEOUT:-120} $READY_ARGS" || exit 1
     bash -c "$ENV_RW && ros2 service call /mission/collect recycle_interfaces/srv/Collect \"{classes: [$CLASSES], instruction: '쓰레기 수거해'}\""
     exit ;;
   stop)
@@ -79,6 +81,8 @@ case "${1:-up}" in
     if [ "${SCAN:-1}" = 1 ] && [ -n "$det_pid" ] && kill -0 "$det_pid" 2>/dev/null; then
       echo "탐지(Lens-0)가 이미 떠 있어 스캔을 건너뜀 (같이 쓰면 GPU 메모리 부족). 최근 스캔 결과를 씀"
     elif [ "${SCAN:-1}" = 1 ]; then
+      bash -c "$ENV_RW && python3 $REPO/tools/real/ready_check.py --camera-only --timeout 8 --hold 1" \
+        || { echo "손목 카메라 영상 없음 — 초기 스캔을 시작하지 않음" >&2; exit 1; }
       echo "▶ 전체 스캔 (팔을 위로 뻗고 joint1 만 돌려 촬영 — 팔 주변 비우기)"
       [ -n "$RMW_ENV" ] && export $RMW_ENV   # say_real 의 ros 명령도 같은 RMW 로 (Cyclone 로봇)
       "$HERE/say_real.sh" -y "전체 스캔해" || { echo "전체 스캔 실패 — 위 메시지 확인. 최근 스캔으로 하려면 SCAN=0 sim/real_manual.sh go" >&2; exit 1; }
@@ -96,7 +100,7 @@ case "${1:-up}" in
       || { echo "미션이 5 분 안에 안 뜸 — detect·mission 탭 확인" >&2; exit 1; }
     # 서비스가 떠도 노드가 로봇 데이터를 받기 전일 수 있다 ("/odom 없음" 거절, 12-07) → 준비 상태까지 기다림
     echo "▶ 준비 확인 (제어·안전·카메라·탐지기·위치·미션)"
-    bash -c "$ENV_RW && python3 $REPO/tools/real/ready_check.py --timeout ${READY_TIMEOUT:-120}" \
+    bash -c "$ENV_RW && python3 $REPO/tools/real/ready_check.py --timeout ${READY_TIMEOUT:-120} $READY_ARGS" \
       || { echo "준비가 안 돼 수거를 보내지 않음 — 위 항목 확인 뒤 sim/real_manual.sh collect" >&2; exit 1; }
     echo "▶ 수거 시작 ($CLASSES)"
     bash -c "$ENV_RW && ros2 service call /mission/collect recycle_interfaces/srv/Collect \"{classes: [$CLASSES], instruction: '쓰레기 수거해'}\""
@@ -174,8 +178,8 @@ T_DET=$(tab detect "$ENV_RW && source $ACT_ENV" "전체 스캔 끝 (sim/real_man
 T_MIS=$(tab mission "$ENV_RW" "전체 스캔 끝 + 팔 작업 서버 + 탐지 (/recycle/objects)" "$SCANNED && $ARM_UP && $OBJ_UP" \
   "ros2 launch recycle_mission mission.launch.py tf_topic:=/tf_mission params_file:=$MISSION_YAML")
 T_HAND=$(tab handover "$ENV_RW" "" "" "python3 tools/manual_grasp/handover.py")
-# ACT 집기 (ACT_GRASP=1): 쥐여 주기 기다림에 /act_pick 으로 답한다. 실패하면 handover 탭에서 사람이 (--human-fallback)
-T_ACT=$(tab act_handover "$ENV_RW" "" "" "python3 tools/act_pick/act_handover.py --human-fallback")
+# ACT 집기 (ACT_GRASP=1): /act_pick 성공·실패를 바로 미션에 돌려준다.
+T_ACT=$(tab act_handover "$ENV_RW" "" "" "python3 tools/act_pick/act_handover.py")
 # 감시 (WATCH=1 기본): 지연 (토픽 나이·끊김·ping, ~/lv3_runs/latency) · 미션 흐름 한 줄 기록 (~/lv3_runs/watch)
 T_LAT=$(tab latency "$ENV_RW" "" "" "python3 tools/real/latency_watch.py --pi $PI_SSH")
 T_WATCH=$(tab watch "$ENV_RW" "" "" "python3 tools/real/mission_watch.py")
@@ -191,7 +195,7 @@ $ENV_RW
 cat <<'TXT'
 명령 탭 (로봇 도메인 환경이 잡혀 있음)
   1. RViz 탭에서 2D Pose Estimate 로 시작 위치 지정
-  2. sim/real_manual.sh go         # 전체 스캔 → 탐지·미션 시작 → 종이팩·페트병·캔 수거 (집기는 handover 탭)
+  2. sim/real_manual.sh go         # 전체 스캔 → 탐지·미션 시작 → 수거
      sim/real_manual.sh collect    # 수거만 다시
      sim/real_manual.sh stop       # 미션 정지
      sim/real_manual.sh down       # 전부 끄기
@@ -201,8 +205,12 @@ EOF
 
 ARGS=(--window --title=pi_bringup -e "bash $T_PI" --tab --title=nav2 -e "bash $T_NAV")
 [ "${RVIZ:-1}" = 1 ] && ARGS+=(--tab --title=rviz -e "bash $T_RVIZ")
-ARGS+=(--tab --title=detect -e "bash $T_DET" --tab --title=mission -e "bash $T_MIS" --tab --title=handover -e "bash $T_HAND")
-[ "${ACT_GRASP:-0}" = 1 ] && ARGS+=(--tab --title=act_handover -e "bash $T_ACT")
+ARGS+=(--tab --title=detect -e "bash $T_DET" --tab --title=mission -e "bash $T_MIS")
+if [ "${ACT_GRASP:-0}" = 1 ]; then
+  ARGS+=(--tab --title=act_handover -e "bash $T_ACT")
+else
+  ARGS+=(--tab --title=handover -e "bash $T_HAND")
+fi
 [ "${WATCH:-1}" = 1 ] && ARGS+=(--tab --title=watch -e "bash $T_WATCH" --tab --title=latency -e "bash $T_LAT")
 [ "${BAG:-1}" = 1 ] && ARGS+=(--tab --title=bag -e "bash $T_BAG")
 ARGS+=(--tab --title=command -e "bash $STATE/cmd.sh")

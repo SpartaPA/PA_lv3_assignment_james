@@ -64,6 +64,43 @@ def test_sweep_in_middle_needs_more_shots_than_corner():
     assert len(middle) > len(corner)
 
 
+def test_targeted_sweep_looks_at_known_bins_first_and_skips_low_value_wall_edge():
+    hfov = 2 * math.atan(320 / 615)
+    bins = [(-0.07, -0.19), (-0.09, 0.31), (-0.12, 0.81)]
+    angles = geo.targeted_sweep_angles(START, POLYGON, bins, hfov)
+    assert 3 <= len(angles) <= 4
+    # 세 수거함 슬롯은 첫 장 시야 안쪽에 모두 들어온다.
+    for x, y in bins:
+        bearing = geo.wrap(math.atan2(y - START[1], x - START[0]) - START[2])
+        assert abs(geo.wrap(bearing - angles[0])) < hfov / 2 * 0.85
+    # 기존 끝점 순회는 129°까지 갔지만, 좁은 벽 모서리만 더 보는 장은 생략한다.
+    assert max(angles) < math.radians(115)
+
+    poly = np.array(POLYGON).reshape(-1, 2)
+    gx, gy = np.meshgrid(np.arange(poly[:, 0].min(), poly[:, 0].max(), 0.05),
+                         np.arange(poly[:, 1].min(), poly[:, 1].max(), 0.05))
+    grid = np.stack([gx.ravel(), gy.ravel()], axis=1)
+    grid = grid[geo.points_in_polygon(grid, poly) &
+                (np.hypot(grid[:, 0] - START[0], grid[:, 1] - START[1]) > 0.45)]
+    bearings = np.arctan2(grid[:, 1] - START[1], grid[:, 0] - START[0]) - START[2]
+    half = hfov / 2 * 0.85
+    covered = np.zeros(len(bearings), dtype=bool)
+    for angle in angles:
+        covered |= np.abs(np.arctan2(np.sin(bearings - angle), np.cos(bearings - angle))) <= half
+    assert covered.mean() > 0.94
+
+
+def test_targeted_sweep_without_known_targets_falls_back_to_full_sweep():
+    hfov = 2 * math.atan(320 / 615)
+    assert geo.targeted_sweep_angles(START, POLYGON, [], hfov) == geo.sweep_angles(START, POLYGON, hfov)
+
+
+def test_shortest_sweep_order_avoids_returning_across_full_range():
+    angles = [math.radians(18), math.radians(-29), math.radians(65), math.radians(113)]
+    ordered = geo.shortest_sweep_order(angles, 0.0)
+    assert [round(math.degrees(a)) for a in ordered] == [-29, 18, 65, 113]
+
+
 # ---------------------------------------------------------------- 태그 → 수거함
 
 def tag_pose_in_cam(T_map_cam, center, normal):

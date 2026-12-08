@@ -1,14 +1,16 @@
 # 실물 시험 명령어 (터미널별, 2026-12-07)
 
 PC(노트북)와 로봇(papimon)으로 나눠 적었습니다. 터미널 하나에 명령 하나씩 띄워 두고 디버깅합니다.
-IP는 DHCP라 매번 확인합니다. 오늘 기준: PC `10.2.150.221`, papimon `10.2.150.230` (`hostname -I`).
+IP는 DHCP로 바뀔 수 있습니다. papimon은 `getent ahostsv4 papimon.local`로 확인하고,
+노트북 IP는 papimon에 접속할 때 사용되는 주소를 확인합니다.
 
 ## 0. 공통 환경 (모든 터미널 맨 처음)
 
 PC 터미널마다:
 ```bash
 source /opt/ros/lyrical/setup.bash && source ~/lv3_ws/install/setup.bash && source ~/act_pick_env/env.bash
-export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp ROS_DOMAIN_ID=27 ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET ROS_STATIC_PEERS=10.2.150.230
+export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp ROS_DOMAIN_ID=27 ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
+export ROS_STATIC_PEERS="$(getent ahostsv4 papimon.local | awk 'NR==1 {print $1}')"
 cd ~/PA_lv3_assignment_james
 ```
 
@@ -16,7 +18,8 @@ papimon 터미널마다 (PC에서 `ssh papimon` 후):
 ```bash
 source /opt/ros/lyrical/setup.bash && source ~/lv3_ws/install/setup.bash
 export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp CYCLONEDDS_URI=file://$HOME/lv3_ws/config/cyclonedds.xml \
-       ROS_DOMAIN_ID=27 ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET ROS_STATIC_PEERS=10.2.150.221
+       ROS_DOMAIN_ID=27 ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
+export ROS_STATIC_PEERS="${SSH_CONNECTION%% *}"
 ```
 - papimon `~/.bashrc`는 도메인 30을 씁니다. act_pick 시험은 27로 맞춥니다 (위 export가 덮어씀).
 - PC↔papimon은 CycloneDDS만 됩니다 (Fast DDS는 서로 못 찾음).
@@ -78,7 +81,33 @@ python3 tools/act_pick/act_runner.py --command "캔을 집어" --execute \
 
 ---
 
-## B. 전체 미션 시험 (pi_all + laptop_all + collect.sh, 팀 흐름)
+## B. papimon ACT 전체 미션
+
+노트북의 `sim/sim.local.env`에 `ACT_GRASP=1`을 설정한 뒤 `sim/real_manual.sh`로 필요한 노드를 띄웁니다.
+RViz에서 초기 자세를 지정한 뒤 `sim/real_manual.sh go`를 실행합니다. 탐지기와 ACT 응답 노드의 준비 확인을 통과하면 수거를 시작합니다.
+
+`ACT_PICK_CFG`의 기본 설정은 `tools/act_pick/cfg/act_pick_papimon.yaml`입니다. `real_v5`를 시험할 때는
+`tools/act_pick/cfg/act_pick_papimon_real_v5.yaml`을 지정합니다. 두 설정 모두 Lens-0가 종이팩·페트병·캔을 번갈아 조회합니다.
+`real_v5`는 ACT 집기 모델입니다. Lens-0가 물체를 찾고, ACT는 관절·영상·종류·중심축 입력을 사용해 집기 동작을 생성합니다.
+
+초기 태그 촬영 전에 손목 카메라 영상 수신을 확인합니다. 물체 탐색은 지도 위치를 기준으로 방향을 정하고,
+각 방향에서 팔을 멈춘 상태로 프레임을 처리합니다. 지도 기반 방향을 계획할 수 없으면 회차를 중단합니다.
+
+### 정지 관측만 시험
+
+로봇에서 카메라·관절·오도메트리·TF가 올라온 상태에서 차체와 팔을 멈춥니다.
+노트북 공통 환경을 적용한 뒤 물체를 앞에 놓고 아래 명령으로 Lens-0 관측만 시작합니다.
+
+```bash
+python3 tools/act_pick/act_pick_server.py --ros-args \
+  --params-file tools/act_pick/cfg/act_pick_papimon.yaml -p detect.only:=true
+```
+
+`/recycle/objects`에서 바닥 좌표를, `/recycle/detect_image/compressed`나 서버 기록의
+`detect/`에서 검출 상자와 탈락 이유를 확인합니다. `log.jsonl`의 같은 `frame` 값 아래에 세 종류의 결과가 기록됩니다.
+가까운 거리와 수거함까지의 중간 거리에서 각각 확인합니다.
+
+## C. 팀 전체 미션 시험 (pi_all + laptop_all + collect.sh)
 
 자세한 내용은 `docs/team_guide.md` 3절과 `docs/real_robot_test.md`.
 

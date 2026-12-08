@@ -12,8 +12,9 @@ sim/real_manual.sh 의 go·collect 가 /mission/collect 를 부르기 전에 쓴
   4 탐지기   /recycle/objects 가 3 s 안에 옴 (act_pick_server 가 사진을 받아 판정 중)
   5 위치     /tf_mission 에 map→odom 이 3 s 안에 옴 (Nav2 AMCL — RViz 2D Pose Estimate 를 찍어야 생김)
   6 미션     /mission/status 가 회차 진행 중이 아님 (run_active false)
+  7 ACT      --require-act 일 때 ACT 서버와 ACT handover 응답 노드가 연결됨
 
-  python3 tools/real/ready_check.py [--timeout 120] [--hold 3]
+  python3 tools/real/ready_check.py [--timeout 120] [--hold 3] [--require-act | --camera-only]
 종료 코드 0 = 준비됨, 1 = 시간 안에 못 됨 (빠진 항목을 출력).
 """
 import argparse
@@ -21,26 +22,32 @@ import sys
 import time
 
 import rclpy
+from rclpy.action import ActionClient
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CompressedImage
 from tf2_msgs.msg import TFMessage
 
+from recycle_interfaces.action import ActPick
 from recycle_interfaces.msg import ControlStatus, DetectedObjectArray, MissionStatus, SafetyStatus
 
 STATUS_MAX_AGE = 3.0   # 상태 메시지는 1 Hz 안팎 → 3 s 안에 와야 살아 있음
 
 
 class Ready:
-    def __init__(self, node):
+    def __init__(self, node, require_act=False, camera_only=False):
         self.node = node
+        self.camera_only = camera_only
+        self.act = ActionClient(node, ActPick, "/act_pick") if require_act else None
         self.t = {}        # 이름 → 마지막으로 받은 시각 (monotonic)
         self.msg = {}
         be = qos_profile_sensor_data
+        node.create_subscription(CompressedImage, "/camera/color/image_raw/compressed",
+                                 lambda m: self.got("camera", None), be)
+        if camera_only:
+            return
         node.create_subscription(ControlStatus, "/control/status", lambda m: self.got("control", m), be)
         node.create_subscription(SafetyStatus, "/safety/status", lambda m: self.got("safety", m), be)
         node.create_subscription(MissionStatus, "/mission/status", lambda m: self.got("mission", m), be)
-        node.create_subscription(CompressedImage, "/camera/color/image_raw/compressed",
-                                 lambda m: self.got("camera", None), be)
         node.create_subscription(DetectedObjectArray, "/recycle/objects", lambda m: self.got("detector", None), be)
         node.create_subscription(TFMessage, "/tf_mission", self.on_tf, be)
 
@@ -58,7 +65,9 @@ class Ready:
 
     def missing(self):
         """준비 안 된 항목 설명 목록 (빈 목록 = 준비됨)"""
-        out = []
+        out = ["3 카메라: 손목 카메라 사진이 1 s 안에 안 옴"] if self.age("camera") > 1.0 else []
+        if self.camera_only:
+            return out
         if self.age("control") > STATUS_MAX_AGE:
             out.append("1 제어: /control/status 안 옴 (미션 탭 control_master)")
         else:
@@ -78,8 +87,6 @@ class Ready:
                 bad.append("비상정지 걸림")
             if bad:
                 out.append("2 안전: " + ", ".join(bad) + (f" ({s.last_reason})" if s.last_reason else ""))
-        if self.age("camera") > 1.0:
-            out.append("3 카메라: 손목 카메라 사진이 1 s 안에 안 옴")
         if self.age("detector") > 3.0:
             out.append("4 탐지기: /recycle/objects 가 3 s 안에 안 옴 (detect 탭)")
         if self.age("map") > 3.0:
@@ -88,6 +95,12 @@ class Ready:
             out.append("6 미션: /mission/status 안 옴 (미션 탭)")
         elif self.msg["mission"].run_active:
             out.append(f"6 미션: 회차 {self.msg['mission'].run_id} 진행 중 (sim/real_manual.sh stop)")
+        if self.act is not None:
+            if not self.act.server_is_ready():
+                out.append("7 ACT: /act_pick 서버 없음 (detect 탭)")
+            if not any(endpoint.node_name == "act_handover" for endpoint in
+                       self.node.get_publishers_info_by_topic("/manipulation/handover_done")):
+                out.append("7 ACT: 집기 결과 응답 노드 없음 (act_handover 탭)")
         return out
 
 
@@ -95,11 +108,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--timeout", type=float, default=120.0)
     ap.add_argument("--hold", type=float, default=3.0, help="이만큼 연속으로 준비돼야 함 [s]")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--require-act", action="store_true", help="ACT 집기 서버와 응답 노드도 확인")
+    mode.add_argument("--camera-only", action="store_true", help="초기 팔 스캔 전에 잠깐 카메라 영상만 확인")
     a = ap.parse_args()
 
     rclpy.init()
     node = rclpy.create_node("ready_check")
-    r = Ready(node)
+    r = Ready(node, require_act=a.require_act, camera_only=a.camera_only)
     t0 = time.monotonic()
     ok_since = None
     last_print = 0.0
@@ -118,7 +134,10 @@ def main():
             continue
         ok_since = ok_since or now
         if now - ok_since >= a.hold:
-            print(f"준비됨 ({now - t0:.1f} s): 제어·안전·카메라·탐지기·위치·미션 모두 정상", flush=True)
+            checks = "카메라" if a.camera_only else "제어·안전·카메라·탐지기·위치·미션"
+            if a.require_act:
+                checks += "·ACT"
+            print(f"준비됨 ({now - t0:.1f} s): {checks} 모두 정상", flush=True)
             node.destroy_node()
             rclpy.shutdown()
             return 0
