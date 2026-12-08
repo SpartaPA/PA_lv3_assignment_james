@@ -10,6 +10,7 @@
 //        스트림이 stream.timeout 넘게 끊기면 실행 중인 걸음을 취소해 현재 위치에 멈춘다.
 // 판단은 모두 /safety/events 로 남긴다. 팔·그리퍼 궤적 요청은 경로(action/topic/stream)와 무관하게 요청마다
 // accept 또는 reject 를 하나씩 남기고 seq(요청 순번)·source_stamp(요청 header.stamp)·마지막 점을 담는다 (VLA 추적용).
+#include <atomic>
 #include <chrono>
 #include <map>
 #include <memory>
@@ -199,11 +200,17 @@ public:
           trigger_estop("/safety/estop");
         }
       });
+    // heartbeat 는 다른 콜백과 따로 (별도 콜백 그룹 + main 의 MultiThreadedExecutor, mutex_ 안 잡음).
+    // 긴 궤적 검사(validate, 바쁜 Pi 에서 수 초)가 기본 그룹을 붙잡는 동안에도 받은 시각이 갱신된다.
+    // 같은 그룹이면 검사 중 도착한 heartbeat 가 줄 서 있다가 검사가 끝나는 순간 "끊김" 으로 보고
+    // 방금 통과시킨 궤적을 스스로 취소했다 (2026-12-08 실물 /safety/status 간격 2.58 s · 1.33 s).
+    heartbeat_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+    rclcpp::SubscriptionOptions hb_opts;
+    hb_opts.callback_group = heartbeat_group_;
     heartbeat_ = create_subscription<std_msgs::msg::Empty>(
       "/safety/heartbeat", 10, [this](std_msgs::msg::Empty::ConstSharedPtr) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        heartbeat_time_ = now();
-      });
+        heartbeat_ns_.store(now().nanoseconds());
+      }, hb_opts);
     reset_ = create_service<std_srvs::srv::Trigger>(
       "/safety/reset", [this](std_srvs::srv::Trigger::Request::SharedPtr,
       std_srvs::srv::Trigger::Response::SharedPtr res) {
@@ -227,7 +234,7 @@ public:
     if (stream_enabled_) {
       stream_timer_ = create_wall_timer(50ms, [this]() {stream_tick();});
     }
-    heartbeat_time_ = now();
+    heartbeat_ns_.store(now().nanoseconds());
     last_base_tick_ = now();
     RCLCPP_INFO(get_logger(), "Safety Gate 시작: 바퀴 ≤ %.2f m/s, %.2f rad/s / heartbeat %s",
       base_limits_.max_linear, base_limits_.max_angular, require_heartbeat_ ? "필수" : "선택");
@@ -323,7 +330,10 @@ private:
     return t;
   }
 
-  bool heartbeat_ok() const { return !require_heartbeat_ || (now() - heartbeat_time_).seconds() < heartbeat_timeout_; }
+  bool heartbeat_ok() const
+  {
+    return !require_heartbeat_ || (now().nanoseconds() - heartbeat_ns_.load()) * 1e-9 < heartbeat_timeout_;
+  }
 
   void trigger_estop(const std::string & source)
   {
@@ -684,7 +694,7 @@ private:
   std::map<rclcpp_action::GoalUUID, RequestTag> pending_tags_;  // 액션 goal 수락 → 실행 사이
   std::optional<Twist2D> base_request_;
   rclcpp::Time base_request_time_{0, 0, RCL_ROS_TIME};
-  rclcpp::Time heartbeat_time_{0, 0, RCL_ROS_TIME};
+  std::atomic<int64_t> heartbeat_ns_{0};  // 마지막 heartbeat 받은 시각 (ROS 시간 ns). heartbeat 콜백 그룹이 씀
   rclcpp::Time joint_state_time_{0, 0, RCL_ROS_TIME};
   rclcpp::Time last_base_tick_{0, 0, RCL_ROS_TIME};
   Twist2D base_last_;
@@ -704,6 +714,7 @@ private:
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_states_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr robot_description_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr estop_;
+  rclcpp::CallbackGroup::SharedPtr heartbeat_group_;
   rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr heartbeat_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr reset_;
   rclcpp::TimerBase::SharedPtr base_timer_, status_timer_, stream_timer_;
@@ -715,7 +726,11 @@ private:
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<recycle_safety_gate::SafetyGate>());
+  // 스레드 2: 기본 콜백 그룹(나머지 전부, 서로 배타 — 기존과 같은 순서 보장) + heartbeat 그룹
+  rclcpp::executors::MultiThreadedExecutor ex(rclcpp::ExecutorOptions(), 2);
+  auto node = std::make_shared<recycle_safety_gate::SafetyGate>();
+  ex.add_node(node);
+  ex.spin();
   rclcpp::shutdown();
   return 0;
 }

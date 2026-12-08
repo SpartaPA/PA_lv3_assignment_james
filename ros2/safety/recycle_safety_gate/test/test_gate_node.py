@@ -125,14 +125,14 @@ class Harness(Node):
         assert wait_for(fut.done, timeout)
         return fut.result()
 
-    def send_arm(self, positions, seconds=2.0):
-        """(수락 여부, goal handle)."""
+    def send_arm(self, positions, seconds=2.0, timeout=5.0):
+        """(수락 여부, goal handle). timeout: goal 응답(Gate 검사 포함)을 기다리는 시간."""
         assert self.arm.wait_for_server(timeout_sec=5.0)
         g = FollowJointTrajectory.Goal()
         g.trajectory = JointTrajectory(joint_names=ARM, points=[JointTrajectoryPoint(
             positions=list(positions), time_from_start=Duration(sec=int(seconds), nanosec=int(seconds % 1 * 1e9)))])
         fut = self.arm.send_goal_async(g)
-        assert wait_for(fut.done, 5.0)
+        assert wait_for(fut.done, timeout)
         h = fut.result()
         return h.accepted, h
 
@@ -339,3 +339,38 @@ class TestHeartbeat:
         reset_state(ros)
         ok3, _ = ros.send_arm([0.1] + HOME[1:])
         assert ok3, 'heartbeat 복구 뒤에도 거부 (latch 하면 안 됨)'
+
+
+# ====================================================================== 느린 궤적 검사 중 heartbeat (2026-12-08 실물)
+# 바쁜 Pi 에서 긴 궤적 검사(validate)가 수 초 걸리는 동안 heartbeat 를 못 받아, 검사가 끝나자마자 "heartbeat 끊김" 으로
+# 방금 통과시킨 궤적을 스스로 취소했다. arm.sample_step 을 아주 작게 해 검사를 일부러 느리게 만들어 재현한다.
+@pytest.fixture(scope='class')
+def gate_slow_check(ros):
+    ros.heartbeat = True
+    p = start_gate({'require_heartbeat': 'true', 'heartbeat_timeout': '0.5', 'arm.sample_step': '0.0002'})
+    try:
+        ready(ros)
+        yield ros
+    finally:
+        stop_gate(p)
+        ros.heartbeat = False
+        reset_state(ros, gate_running=False)
+
+
+@pytest.mark.usefixtures('gate_slow_check')
+class TestSlowCheck:
+    def test_heartbeat_kept_during_slow_validation(self, ros):
+        reset_state(ros)
+        assert ros.fresh_status(lambda st: st.heartbeat_ok, 3.0)
+        n_events = len(ros.events)
+        t0 = time.time()
+        ok, _ = ros.send_arm([1.2] + HOME[1:], seconds=6.0, timeout=60.0)  # joint1 1.2 rad → 보간 샘플 약 6 천 개
+        took = time.time() - t0
+        assert took > 0.8, f'검사가 {took:.2f} s 로 빨라 재현이 안 됨 (sample_step 을 더 작게)'
+        assert ok, '느린 검사 뒤 goal 거부'
+        assert wait_for(lambda: len(ros.goals) == 1, 3.0)
+        time.sleep(1.0)
+        hb_stops = [e for e in ros.events[n_events:] if e.channel == 'heartbeat' and e.verdict == 'stop']
+        assert not hb_stops, f'heartbeat 가 오는데 검사 중 끊김 판정 ({took:.2f} s 검사)'
+        assert not ros.cancels, '느린 검사 뒤 통과시킨 궤적을 스스로 취소'
+        reset_state(ros)
