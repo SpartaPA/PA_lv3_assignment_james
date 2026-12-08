@@ -95,10 +95,16 @@ class Ready:
             out.append("6 미션: /mission/status 안 옴 (미션 탭)")
         elif self.msg["mission"].run_active:
             out.append(f"6 미션: 회차 {self.msg['mission'].run_id} 진행 중 (sim/real_manual.sh stop)")
+        # 노드가 죽어도 상태 토픽만으로는 안 걸린다 (12-08: perception_master segfault 인데 "모두 정상" → 수거 거절)
+        # ponytail: 이름만 확인, 죽은 직후 DDS lease 동안은 남아 보일 수 있음
+        alive = set(self.node.get_node_names())
+        dead = [n for n in ("mission_master", "control_master", "perception_master", "bin_tags") if n not in alive]
+        if dead:
+            out.append("8 노드: " + ", ".join(dead) + " 없음 (mission 탭)")
         if self.act is not None:
             if not self.act.server_is_ready():
                 out.append("7 ACT: /act_pick 서버 없음 (detect 탭)")
-            if not any(endpoint.node_name == "act_handover" for endpoint in
+            if not any(endpoint.node_name in ("act_handover", "pick_handover") for endpoint in
                        self.node.get_publishers_info_by_topic("/manipulation/handover_done")):
                 out.append("7 ACT: 집기 결과 응답 노드 없음 (act_handover 탭)")
         return out
