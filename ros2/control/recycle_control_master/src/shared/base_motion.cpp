@@ -75,7 +75,13 @@ BaseMotion::Result BaseMotion::tick(std::string & why, uint16_t & code)
     double front = std::numeric_limits<double>::infinity();
     if (m_.scan_fresh()) {  // 진행 방향 섹터
       const auto & s = m_.scan();
-      if (seg.ignore_odom) {  // 집을 물체는 장애물이 아님 → 로봇 기준으로 옮겨 그 주변 점을 뺀다
+      if (st.cmd.v < 0.0) {
+        // 후진 중에는 뒤를 본다 (12-08: 앞만 보다가 라이다에 보이는 뒷벽을 밀었다).
+        // 0.12 m 안은 자기 부품. 라이다 → 차체 뒤 끝 0.17 m + 여유 5 cm
+        front = sector_min_range(s->ranges, s->angle_min, s->angle_increment, std::max(0.12, double(s->range_min)),
+            s->range_max, 0.7, p.scan_yaw_offset_rad + M_PI);
+        front += p.stop_distance_m - 0.22;  // 아래 앞쪽 정지 거리 비교를 같이 쓴다
+      } else if (seg.ignore_odom) {  // 집을 물체는 장애물이 아님 → 로봇 기준으로 옮겨 그 주변 점을 뺀다
         const double dx = seg.ignore_odom->x - pose.x, dy = seg.ignore_odom->y - pose.y;
         const double c = std::cos(pose.yaw), sn = std::sin(pose.yaw);
         front = sector_min_range(s->ranges, s->angle_min, s->angle_increment, s->range_min,

@@ -478,6 +478,21 @@ void DriveServer::start_object_move()
   std::snprintf(note, sizeof(note), "물체 앞 standoff (%.3f, %.3f, %.0f°) %s, odom 직선%s%s", g.x, g.y,
     g.yaw / kDeg, p.odom_frame.c_str(), axis_note.empty() ? "" : " · ", axis_note.c_str());
   std::string n = note;
+  // 물체 앞까지도 Nav2 가 장애물을 피해 경로를 만든다 (직선 주행은 옆 벽·물건이 있으면 '전방 장애물'로 멈춤).
+  // 도착 뒤 재관측·정렬이 위치를 다시 잡으므로 Nav2 도착 오차는 괜찮다. Nav2 가 없으면 아래 odom 직선
+  if (p.use_nav2 && m_.nav().ready() && distance(position(here), position(g)) > p.go.position_tolerance) {
+    route_ = Route::NAV2;
+    nav_goal_ = geometry_msgs::msg::PoseStamped();
+    nav_goal_.header.frame_id = p.odom_frame;
+    nav_goal_.pose.position.x = g.x;
+    nav_goal_.pose.position.y = g.y;
+    nav_goal_.pose.orientation.z = std::sin(g.yaw / 2.0);
+    nav_goal_.pose.orientation.w = std::cos(g.yaw / 2.0);
+    std::snprintf(note, sizeof(note), "물체 앞 standoff (%.3f, %.3f, %.0f°) %s, Nav2 경로", g.x, g.y,
+      g.yaw / kDeg, p.odom_frame.c_str());
+    begin_follow_path(note);
+    return;
+  }
   if (!object_approach_yaw_) {
     const auto segments = object_segments(here, g, *obj_target_, p.front_half_angle_deg * kDeg, n);
     if (!segments) {

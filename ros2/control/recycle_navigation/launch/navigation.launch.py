@@ -211,7 +211,7 @@ def generate_launch_description():
         DeclareLaunchArgument('clearance_weight', default_value='8.0',
                               description='장애물 근처 경로 비용 배수 (Smac 2D cost_travel_multiplier). '
                                           '클수록 장애물에서 멀리 돈다 (2 → 0.15 m, 4 → 0.30 m, 8 → 0.31 m)'),
-        DeclareLaunchArgument('footprint_padding', default_value='0.03',
+        DeclareLaunchArgument('footprint_padding', default_value='0.01',
                               description='footprint 여유 (m). costmap 하늘색 띠 = 0.125 m + 이 값'),
         DeclareLaunchArgument('auto_localize', default_value='true',
                               description='브링업 때 라이다로 지도 위 위치 자동 찾기. 대칭 후보는 '
