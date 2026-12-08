@@ -48,3 +48,42 @@ def test_box_right_of_center_is_right_of_robot():
     R, t = camera_looking_down(0.4, math.radians(45))
     c, *_ = s.box_to_object(K, R, t, [400, 200, 440, 240], 0.0)
     assert c[1] < 0.0  # 화면 오른쪽 = 로봇 오른쪽
+
+
+def test_mask_horizontal_axis_projects_across_robot_y():
+    R, t = camera_looking_down(0.4, math.radians(45))
+    # image horizontal line: cos(2t)=1, sin(2t)=0, four-sigma length=120 px
+    yaw, length = s.mask_axis_to_ground(K, R, t, [0.5, 0.5, 0.8, 0.0, 0.25])
+    assert abs(abs(yaw) - math.pi / 2) < 1e-9
+    assert length == pytest.approx(0.08 * math.sqrt(2), abs=1e-9)
+
+
+def test_mask_vertical_axis_projects_along_robot_x():
+    R, t = camera_looking_down(0.4, math.radians(45))
+    # t=pi/2 is encoded by cos(2t)=-1, sin(2t)=0.
+    yaw, length = s.mask_axis_to_ground(K, R, t, [0.5, 0.5, -0.8, 0.0, 0.10])
+    assert min(abs(yaw), abs(abs(yaw) - math.pi)) < 1e-9
+    assert length > 0.0
+
+
+def test_invalid_mask_axis_has_no_ground_axis():
+    R, t = camera_looking_down(0.4, math.radians(45))
+    assert s.mask_axis_to_ground(K, R, t, [-1.0, -1.0, 0.0, 0.0, -1.0]) is None
+
+
+def test_stored_world_axis_projects_into_the_current_act_view():
+    R, t = camera_looking_down(0.4, math.radians(45))
+    box = [265, 228, 375, 252]
+    center = [0.4, 0.0, 0.0]
+    axis = s.projected_axis_feature(K, R, t, center, math.pi / 2, 0.1, box, (640, 480))
+    reverse = s.projected_axis_feature(K, R, t, center, -math.pi / 2, 0.1, box, (640, 480))
+    assert axis == pytest.approx(reverse)
+    assert axis[:2] == pytest.approx([0.5, 0.5])
+    assert axis[2] > 0.6  # across the image, rather than pointing into depth
+    assert axis[3] == pytest.approx(0, abs=1e-9)
+
+
+def test_stored_world_axis_behind_the_camera_is_rejected():
+    R, t = camera_looking_down(0.4, math.radians(45))
+    assert s.projected_axis_feature(
+        K, R, t, [-1.0, 0.0, 0.0], math.pi / 2, 0.1, [265, 228, 375, 252], (640, 480)) is None

@@ -41,7 +41,7 @@ def load_detector():
     sys.path[:0] = [str(LENS_REPO)]
 
     import torch
-    from PIL import Image
+    from PIL import Image, ImageDraw
     from transformers import AutoProcessor
     from infer import (
         MASK_TOKEN, build_inputs, generate_completion, parse_answer_bboxes,
@@ -64,16 +64,38 @@ def load_detector():
     template = processor.apply_chat_template
     mask_id = processor.tokenizer.convert_tokens_to_ids(MASK_TOKEN)
 
-    def detect(image_path, command, think, mask=False, verify=False):
+    def detect(image_path, command, think, mask=False, verify=False, floor_axis=False, carton_box=None):
         with Image.open(image_path) as source:
             image = source.convert("RGB")
         width, height = image.size
+        if carton_box is not None:
+            x0, y0, x1, y1 = carton_box
+            dx, dy = (x1 - x0) * 0.5, (y1 - y0) * 0.5
+            left, top = max(0, math.floor(x0 - dx)), max(0, math.floor(y0 - dy))
+            right, bottom = min(width, math.ceil(x1 + dx)), min(height, math.ceil(y1 + dy))
+            if left >= right or top >= bottom:
+                return {"carton_class": "unknown"}
+            crop = image.crop((left, top, right, bottom))
+            ImageDraw.Draw(crop).rectangle((x0 - left, y0 - top, x1 - left, y1 - top), outline="red", width=2)
+            prompt = ("Classify the object inside the red box using the surrounding image. "
+                      "Answer exactly carton for a separate small milk or juice carton, "
+                      "wall for a paper wall, cardboard panel, partition, or part of one, "
+                      "or unknown if unclear or any other object.")
+            processor.apply_chat_template = lambda *a, **kw: template(*a, **kw, enable_thinking=False)
+            inputs, _ = build_inputs(processor, crop, prompt, device)
+            _, raw, _ = generate_completion(model, processor, inputs, 16, mask_id)
+            answer, _ = split_answer_content(raw)
+            label = answer.strip().lower().rstrip(".")
+            return {"carton_class": label if label in {"carton", "wall"} else "unknown"}
         prompt = (
             f'Find the object described by this instruction: "{command}". '
             + ("First think about which object in the image matches. " if think else "")
             + "If exactly one object matches, report its bbox coordinates and mask. "
             "If no object matches, do not output any bbox or mask; answer exactly: none."
         )
+        if floor_axis:
+            prompt += (" After the bbox and mask of a match, add one tag: pose=lying if its long axis lies "
+                       "on the floor, pose=upright if standing, or pose=unknown if unclear.")
         processor.apply_chat_template = lambda *a, **kw: template(*a, **kw, enable_thinking=think)
         torch.cuda.synchronize(device)
         start = time.perf_counter()
@@ -98,9 +120,11 @@ def load_detector():
             "boxes": boxes, "center": center, "gen_s": elapsed,
             "answer": answer, "think": thought if separator else "",
         }
-        if mask:
+        if mask or floor_axis:
             result.update(mask_axis=INVALID_AXIS, mask_px=0, mask_path=None)
-            if total_masks > thought_mask_count:
+            pose_tags = re.findall(r"\bpose\s*=\s*(lying|upright|unknown)\b", answer, re.IGNORECASE)
+            lying = len(pose_tags) == 1 and pose_tags[0].lower() == "lying"
+            if (not floor_axis or lying) and total_masks > thought_mask_count:
                 pred_masks = run_forward(model, inputs, completion_ids, mask_id, device)
                 answer_masks = pred_masks[:, thought_mask_count:]
                 if answer_masks.shape[1]:
@@ -151,10 +175,12 @@ def load_detector():
 def handle(detect, line):
     mask = False
     verify = False
+    floor_axis = False
     try:
         request = json.loads(line)
         mask = request.get("mask") is True
         verify = request.get("verify") is True
+        floor_axis = request.get("floor_axis") is True
         image, command, think = request["image"], request["command"], request["think"]
         if not isinstance(image, str) or not isinstance(command, str) or not isinstance(think, bool):
             raise ValueError("expected image and command strings and a think boolean")
@@ -163,6 +189,15 @@ def handle(detect, line):
             options["mask"] = True
         if verify:
             options["verify"] = True
+        if floor_axis:
+            options["floor_axis"] = True
+        if "carton_box" in request:
+            box = request["carton_box"]
+            if (not isinstance(box, list) or len(box) != 4
+                    or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in box)
+                    or box[0] >= box[2] or box[1] >= box[3]):
+                return {"carton_class": "unknown"}
+            options["carton_box"] = box
         return detect(image, command, think, **options)
     except Exception:
         traceback.print_exc(file=sys.stderr)
@@ -170,7 +205,7 @@ def handle(detect, line):
             "decision": "error", "boxes": [], "center": None, "gen_s": 0.0,
             "answer": "", "think": "",
         }
-        if mask:
+        if mask or floor_axis:
             result.update(mask_axis=INVALID_AXIS, mask_px=0, mask_path=None)
         if verify:
             result["verify_class"] = None

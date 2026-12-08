@@ -20,7 +20,10 @@ act_pick_server:
     open_span: 0.024                 # papimon 12-05 실물 집기 성공 값 (act_runner --open-span 0.024)
     detect:
       enabled: true
-      classes: [carton]              # 수거 대상 종류만 (act_pick_papimon.yaml 참고)
+      mask_axis: true               # 탐색에서 저장한 장축은 ACT 입력 형식으로 다시 투영해 사용
+      classes: [carton, pet, can]   # Lens-0 가 세 종류를 번갈아 조회
+      same_frame: true              # 정지 탐색에서 같은 사진으로 세 종류를 각각 조회
+      verify_carton: true
       period_s: 0.5
       min_range_m: 0.30              # 이보다 가까운 것은 차체·손가락 (집을 자리 0.23 m 는 REOBSERVE 0.55 m 에서 본다)
       max_range_m: 2.5
