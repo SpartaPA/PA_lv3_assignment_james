@@ -175,6 +175,8 @@ std::optional<TaskResult> SearchTask::tick()
     case Phase::BIN_LOOK:
     case Phase::BIN_DWELL:
       return step_bin_locate();
+    case Phase::VIEWPOINT_DRIVE:
+      return step_viewpoint();
   }
   return std::nullopt;
 }
@@ -300,6 +302,9 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
     if (!scanned_) {  // 기억한 대상을 다 썼다 → 지금 자리에서 전체 스캔
       RCLCPP_INFO(c_.node.get_logger(), "기억한 대상 없음 (%s) → 지금 자리에서 전체 스캔", r.reason.c_str());
       start_scan();
+      return std::nullopt;
+    }
+    if (start_viewpoint("대상 없음 (" + r.reason + ")")) {  // 관측 지점에서 먼 물품까지 다시 본다
       return std::nullopt;
     }
     return TaskResult::ok(r.reason, false);
@@ -481,7 +486,13 @@ bool SearchTask::start_bin_locate(const std::string & cls, std::string & why)
     }
   }
   if (known == nullptr) {
-    why = "본 수거함이 하나도 없음 (시작 둘러보기에서 태그 0 개)";
+    // 본 수거함이 없으면 관측 지점 (bin_locate.viewpoint) 에서 전체 둘러보기. 끝나면 다시 고른다 (select_and_finish)
+    bin_located_ = false;
+    if (start_viewpoint(cls + " 수거함을 못 봄 (태그 0 개)")) {
+      return true;
+    }
+    bin_located_ = true;
+    why = "본 수거함이 하나도 없음 (시작 둘러보기에서 태그 0 개, 관측 지점 없음·이미 감)";
     return false;
   }
   const auto & b = known->bin_pose;
@@ -556,6 +567,47 @@ std::optional<TaskResult> SearchTask::finish_bin_locate()
   RCLCPP_INFO(c_.node.get_logger(), "수거함 찾기 끝: %s 수거함 %s", pending_t_.class_name.c_str(),
     cp != nullptr && cp->bin_pose.size() == 3 ? "찾음" : "못 찾음");
   return select_and_finish(pending_t_, pending_clusters_, pending_how_);
+}
+
+// ---------------- 관측 지점에서 다시 둘러보기 ----------------
+// bin_locate.viewpoint (bin_frame) 로 Nav2 주행 (Drive BIN, 최종 직선 없음): 라이다 장애물은 Nav2 costmap 이, 둘러보기에서 본
+// 바닥 물체는 SELECT 때 control 에 알린 위치를 피한다. 도착하면 전체 스캔 (태그는 bin_tags 가 계속 찾음) → 다시 고르기.
+// 물건을 든 동안은 가지 않는다 (팔 둘러보기 불가)
+bool SearchTask::start_viewpoint(const std::string & why)
+{
+  const auto & v = c_.p.bin_locate_viewpoint;
+  if (viewpoint_done_ || v.size() != 3 || c_.picked) {
+    return false;
+  }
+  viewpoint_done_ = true;
+  char buf[220];
+  std::snprintf(buf, sizeof(buf), "%s → 관측 지점 (%.2f, %.2f) 으로 가서 다시 둘러보기", why.c_str(), v[0], v[1]);
+  c_.ops.set_action(Action::DETECT_ITEMS, buf);
+  RCLCPP_INFO(c_.node.get_logger(), "%s", buf);
+  phase_ = Phase::VIEWPOINT_DRIVE;
+  DriveA::Goal g;
+  c_.fill(g);
+  g.drive_target = DriveA::Goal::BIN;  // final_pose 없음 → Nav2 로 그 자세까지
+  g.target = c_.stamped(c_.p.bin_frame, Pose2d{v[0], v[1], v[2]});
+  g.carrying = c_.picked;
+  c_.drive->send(g, c_.p.master_lease_s, c_.p.control_goal_timeout_s,
+    [this](const DriveA::Feedback & fb) {c_.ops.on_control_feedback(fb.step, fb.detail, false);});
+  return true;
+}
+
+std::optional<TaskResult> SearchTask::step_viewpoint()
+{
+  const auto r = c_.drive->poll();
+  if (!r) {
+    return std::nullopt;
+  }
+  if (!r->success) {
+    RCLCPP_WARN(c_.node.get_logger(), "관측 지점으로 가기 실패 (%s) → 지금 자리에서 다시 둘러보기", r->reason.c_str());
+  } else {
+    RCLCPP_INFO(c_.node.get_logger(), "관측 지점 도착 → 전체 둘러보기");
+  }
+  start_scan();  // 끝나면 begin_select → 대상·수거함 다시 판단
+  return std::nullopt;
 }
 
 }  // namespace recycle_mission

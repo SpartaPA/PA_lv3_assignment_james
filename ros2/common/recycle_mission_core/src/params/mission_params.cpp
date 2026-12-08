@@ -159,6 +159,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.bin_locate_back_m = d("bin_locate.back_m", p.bin_locate_back_m);
   p.bin_locate_angles_deg = d("bin_locate.angles_deg", p.bin_locate_angles_deg);
   p.bin_locate_dwell_s = d("bin_locate.dwell_s", p.bin_locate_dwell_s);
+  p.bin_locate_viewpoint = d("bin_locate.viewpoint", std::vector<double>{});
 
   p.verify_method = d("verify_method", p.verify_method);
   p.verify_min_distance_m = d("verify_min_distance_m", p.verify_min_distance_m);

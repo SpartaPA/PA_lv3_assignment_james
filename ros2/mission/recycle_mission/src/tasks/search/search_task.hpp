@@ -41,7 +41,7 @@ protected:
 private:
   // 지금 기다리는 하위 Master 응답
   enum class Phase { SEED, PLAN, SCAN_LOOK, SCAN_OBSERVE, SELECT, VIEW, LOCAL_LOOK, LOCAL_OBSERVE, LOCAL_SELECT,
-    BIN_DRIVE, BIN_LOOK, BIN_DWELL };
+    BIN_DRIVE, BIN_LOOK, BIN_DWELL, VIEWPOINT_DRIVE };
 
   bool start_seed();
   void start_scan();
@@ -64,6 +64,9 @@ private:
   bool start_bin_locate(const std::string & cls, std::string & why);
   std::optional<TaskResult> step_bin_locate();
   std::optional<TaskResult> finish_bin_locate();
+  // 관측 지점 (bin_locate.viewpoint) 으로 가서 전체 둘러보기를 다시. 시작했으면 true
+  bool start_viewpoint(const std::string & why);
+  std::optional<TaskResult> step_viewpoint();
 
   Phase phase_ = Phase::PLAN;
   std::vector<double> angles_;  // 지금 둘러보기의 joint1 각도 [rad] (전체 스캔 또는 근처)
@@ -77,6 +80,7 @@ private:
   Target mem_;                  // 기억에서 고른 대상 (근처 다시 보기 전)
   // 수거함 찾으러 가기 (대상을 고른 뒤 그 종류 수거함을 못 봤을 때). 끝나면 고른 대상으로 select_and_finish 를 다시
   bool bin_located_ = false;    // 이번 Search 에서 한 번만
+  bool viewpoint_done_ = false; // 관측 지점 둘러보기도 이번 Search 에서 한 번만
   recycle_interfaces::msg::ObjectTarget pending_t_;
   unsigned pending_clusters_ = 0;
   std::string pending_how_;
