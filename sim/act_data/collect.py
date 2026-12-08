@@ -29,6 +29,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "act_pick"))
 from demo_core import JOINTS, Planner, clamp_check  # noqa: E402
+import act_runner  # noqa: E402  (demo_core.clamp_check 가 읽는 act_runner.LIMITS 를 URDF 로 바꾼다, main)
 
 CLASSES = ["can", "pet", "carton"]
 START_POSE = [-0.048, -1.172, 0.514, 0.99]
@@ -41,6 +42,20 @@ ASSETS = {
     "chocoemon": ("carton", 0.115, (0.048, 0.035)), "matchaemon": ("carton", 0.115, (0.048, 0.035)),
 }
 LYING_OK = {"cola_can", "coke_0", "coke_1", "coke_2", "pokemon_bottle", "chocoemon", "matchaemon"}
+
+
+def urdf_joint_limits(xml):
+    """URDF 문자열 → joint1~4 {이름: (lower, upper)}."""
+    import xml.etree.ElementTree as ET
+    lim = {}
+    for j in ET.fromstring(xml).iter("joint"):
+        el = j.find("limit")
+        if j.get("name") in JOINTS and el is not None:
+            lim[j.get("name")] = (float(el.get("lower")), float(el.get("upper")))
+    missing = [n for n in JOINTS if n not in lim]
+    if missing:
+        sys.exit(f"robot_description has no limits for {missing}")
+    return lim
 
 
 def quat_wxyz(R):
@@ -65,7 +80,10 @@ def main():
     ap.add_argument("--postures", default="standing", help="standing,lying")
     ap.add_argument("--out", default=os.path.expanduser("~/act_pick_data/sim"))
     ap.add_argument("--seed", type=int, default=None)
-    ap.add_argument("--r-range", default="0.24,0.30", help="m from joint1 (papimon real can: about 0.29)")
+    # 12-07 Isaac 거리 시험 (sim/act_data/sweep_report.py, 앞면 = joint1 앞 0.169 m): 앞면 → 물체 중심 8 cm 미만은 시작 자세
+    # 카메라에 안 보여 배치 안 됨, 8~11 cm 시연 성공 60~75 %, 누운 물체는 10~11 cm 만 배치됨 → 기본 0.265~0.285
+    # (앞면 → 중심 약 9.6~11.6 cm). sim/run.sh --act 의 정렬 자리 (make_mission_params.py ACT_R 0.275 ± 0.01) 와 같은 폭
+    ap.add_argument("--r-range", default="0.265,0.285", help="m from joint1 to the object centre (papimon real can: about 0.29)")
     ap.add_argument("--bearing", type=float, default=0.35, help="rad, +- around straight ahead")
     ap.add_argument("--lying-yaw", type=float, default=35.0, help="deg, lying axis spread around radial")
     ap.add_argument("--distractors", type=float, default=0.3, help="chance of 1 extra object in view")
@@ -160,6 +178,10 @@ def main():
     rclpy.spin_until_future_complete(node, fut, timeout_sec=10)
     urdf = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "act_data_robot.urdf"
     urdf.write_text(fut.result().values[0].string_value)
+    # 관절 한계: act_runner.LIMITS 는 실물 pa22 값 (joint2 하한 -2.95, joint3 -1.75) 이라 계획기 IK·clamp_check 가
+    # 시뮬레이션 URDF (joint2 -2.15, joint3 -0.9425) 밖 자세를 고를 수 있다 (Gate 가 거부) → robot_description 의 URDF 한계로
+    act_runner.LIMITS = urdf_joint_limits(fut.result().values[0].string_value)
+    print(f"joint limits (URDF): {act_runner.LIMITS}")
     P = Planner(urdf)
     T_opt, end = None, time.monotonic() + 30
     while time.monotonic() < end and (T_opt is None or st["js"] is None or st["info"] is None

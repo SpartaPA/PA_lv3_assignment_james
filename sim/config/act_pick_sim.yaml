@@ -1,0 +1,24 @@
+# Isaac 시뮬레이션 act_pick_server 설정 (2026-12-07). sim/run.sh --act 가 sim/act_bridge/act_pick_server_sim.py 로 쓴다.
+# 실물 설정 (tools/act_pick/cfg/act_pick_papimon.yaml) 에서 로봇 값만 시뮬레이션 것으로. 실물에는 쓰지 말 것.
+act_pick_server:
+  ros__parameters:
+    # ckpt · log_dir · use_sim_time 은 sim/run.sh 가 -p 로 준다
+    # 시뮬레이션 관절 = URDF 영점 (sim/act_data/collect.py 시연도 URDF 기준) → 시뮬레이션 데이터로 학습한 모델이면 0.
+    # 팀 실물 모델(학습 로봇 = 팀 로봇)로 돌릴 때는 papimon 값 [0.822, -0.788, -0.764, -0.072] (12-04 실측, 학습 로봇 − URDF)
+    # 을 SIM_ACT_PARAMS 덧씌움 파일로 준다 (sim/act_data/README.md "미션에서 ACT 집기")
+    joint_offset: [0.0, 0.0, 0.0, 0.0]
+    gripper_dir: -1                  # URDF 그리퍼: 열수록 값이 커짐 (papimon 과 같음)
+    # 닫힘 기준값은 집을 때마다 하한 + 0.001 로 끝까지 닫아 읽는다 → -0.009 = collect.py --grip-close (시뮬레이션 시연 닫힘).
+    # 상한 0.019 = collect.py --grip-open. (URDF 한계 -0.015 ~ 0.020 안)
+    gripper_limits: [-0.010, 0.019]
+    open_span: 0.026                 # 닫힘(-0.009) + 0.026 = 0.017 (collect.py 열림 0.019 근처, 한계 0.019 안)
+    detect:
+      enabled: false                 # 시뮬레이션 미션의 탐지는 region 탐지기 (/recycle/objects). Lens 는 집을 때만 GPU 에 올림
+    sim:
+      # 시작 자세 = collect.py START_POSE (시뮬레이션 시연이 여기서 시작, URDF 기준). 이 자세에서 joint1 앞 0.24~0.30 m 물체가
+      # 손목 카메라 화면 가운데 근처에 보인다 (collect.py visible() 로 배치).
+      start_pose_urdf: [-0.048, -1.172, 0.514, 0.99]
+      # 운반 자세 = act_runner.CARRY_POSE [0.774, -1.96, -0.25, 0.918] (학습 로봇 기준) − papimon offset (12-04 실측)
+      #           = collect.py START_POSE 와 같은 값
+      carry_pose_urdf: [-0.048, -1.172, 0.514, 0.99]
+      unload_ollama: true            # Lens-0 를 띄우기 전에 Ollama VLM 을 내림 (8 GB GPU, sim/act_data/README.md "GPU")

@@ -48,6 +48,7 @@ sim/console.sh                   # VLA 시험: 다른 터미널에서 sim/vla.sh
 SAFETY_STREAM=1 sim/console.sh   # 예전 직접 모드 sim/vla.sh --direct 용 (Gate 연속 스트림 모드)
 TRUTH_HZ=10 sim/console.sh       # 물품 실제 위치를 10 Hz 로 기록 (운반 중 낙하 분석)
 VLA_APPROACH=1 sim/console.sh    # 미션에서 VLA 접근 (아래 "미션에서 VLA 접근")
+sim/console.sh --headless --act  # 미션 PICK 을 Lens-0 + ACT 로 (아래 "미션에서 ACT 집기")
 sim/drop_test.sh                 # (console.sh 를 띄운 뒤 다른 터미널) 지시는 보내지 않음 — 명령 창에서 말로 지시하면
                                  #   운반 중 일부러 떨어뜨리고 감지·바닥 재탐색·다시 집기 과정과 실제 위치 출력. --no-drop: 지켜보기만
 ```
@@ -78,6 +79,13 @@ sim/vla.sh --serve               # 2) 다른 터미널, "준비됨" 이 뜬 뒤.
 - 평가 회차(`:평가`)는 `VLA_APPROACH` 와 상관없이 VLA 접근을 쓴다. `sim/vla.sh --serve` 가 떠 있지 않으면 회차 시작이 거부된다.
 - 창이 닫히면 팔이 멈춘 것을 확인한 뒤(Gate `arm_busy`·관절 속도) 다음 팔 명령을 보낸다. timeout 이면 팔을 관측 자세로 되돌린 뒤 한 번 더.
 - GPU 8 GB: vla.sh 가 Ollama 모델을 내리지만 VLM 질문(명령 해석·대상 확인) 때 다시 올라와 VLA 와 겹칠 수 있다 (시험 안 해 봄).
+
+### 미션에서 ACT 집기 (`--act`)
+
+`sim/console.sh --headless --act` (또는 `sim/run.sh --act ...`): 명령 → VLM 해석 → 탐지 → VLM 선택 → 이동 → 차체 정렬
+(물체 중심을 정면 joint1 앞 0.275 m 에) → PICK 을 실물 ACT 경로 (`act_handover.py` → `/act_pick`: 시작 자세 → Lens-0 조준 →
+ACT → 닫기 → 운반 자세) 로 하고, 수거함·놓기는 미션 그대로. 발제 경기장 시나리오만. 기본 꺼짐 (끄면 이전과 같음).
+준비물 (ACT·Lens 환경, docker 중계), Gate·GPU 설정과 근거: `sim/act_data/README.md` "미션에서 ACT 집기".
 
 ### 팔 단독 파지 시험 (`--pick-test`)
 

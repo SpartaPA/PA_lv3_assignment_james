@@ -19,6 +19,8 @@ tools/analysis/out/
 # 시뮬레이션 실행 결과·개인 설정
 sim/runs/
 sim/sim.local.env
+# sim/act_bridge/start_servers.sh 서버 로그
+sim/act_bridge/*.log
 
 # 작성자 PC 의 docker 실행 파일 (팀원은 docker 를 쓰지 않음 — sim/sim.env 의 native 모드)
 docker/
