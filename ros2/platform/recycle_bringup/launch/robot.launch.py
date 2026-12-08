@@ -15,10 +15,10 @@ from pathlib import Path
 import xacro
 from ament_index_python.packages import get_package_share_directory as share
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetParameter
 from launch_ros.parameter_descriptions import ParameterValue
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -133,14 +133,17 @@ def start(context):
                           parameters=[str(Path(share('coin_d4_driver')) / 'params/single_lidar_node.yaml'),
                                       {'port': arg('lidar_port'), 'frame_id': 'base_scan'}]))
         if arg('camera') == 'true':
-            nodes.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(
-                str(Path(share('realsense2_camera')) / 'launch/rs_launch.py')), launch_arguments={
-                    'camera_namespace': '', 'camera_name': 'camera',
-                    'align_depth.enable': 'true', 'enable_sync': 'true',
-                    'enable_infra1': 'false', 'enable_infra2': 'false',
-                    'depth_module.depth_profile': arg('camera_profile'),
-                    'rgb_camera.color_profile': arg('camera_profile'),
-                }.items()))
+            # 압축 품질은 카메라 노드가 뜰 때 고정 (기본 95 는 Wi-Fi 를 막는다. 재시작해도 유지)
+            nodes.append(GroupAction([
+                SetParameter('camera.color.image_raw.compressed.jpeg_quality', int(arg('camera_jpeg_quality'))),
+                IncludeLaunchDescription(PythonLaunchDescriptionSource(
+                    str(Path(share('realsense2_camera')) / 'launch/rs_launch.py')), launch_arguments={
+                        'camera_namespace': '', 'camera_name': 'camera',
+                        'align_depth.enable': 'true', 'enable_sync': 'true',
+                        'enable_infra1': 'false', 'enable_infra2': 'false',
+                        'depth_module.depth_profile': arg('camera_profile'),
+                        'rgb_camera.color_profile': arg('camera_profile'),
+                    }.items())]))
     nodes.append(Node(package='controller_manager', executable='spawner',
                       arguments=[*controllers, '--param-file', controller_config, '--activate-as-group',
                                  '--switch-timeout', '120', '--controller-ros-args',
@@ -162,6 +165,8 @@ def generate_launch_description():
         DeclareLaunchArgument('camera', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('camera_profile', default_value='640,480,15',
                               description='D435 해상도·fps. Wi-Fi 대역폭 때문에 기본 15 fps'),
+        DeclareLaunchArgument('camera_jpeg_quality', default_value='60',
+                              description='컬러 압축 영상 JPEG 품질 (Wi-Fi 대역폭)'),
         DeclareLaunchArgument('camera_mount_xyz', default_value='0.1061547 0 0.065'),
         DeclareLaunchArgument('camera_mount_rpy', default_value='0 0 0'),
         # 로봇마다 다른 하드웨어 값이라 Pi 의 ~/.bashrc 에 RECYCLE_SCAN_YAW 로 적어 두면 매번 안 줘도 된다
