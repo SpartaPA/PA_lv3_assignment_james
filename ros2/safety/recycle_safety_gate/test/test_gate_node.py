@@ -80,6 +80,7 @@ class Harness(Node):
         self.events = []
         self.create_subscription(SafetyEvent, '/safety/events', self.events.append, 100, callback_group=cb)
         self.traj_pub = self.create_publisher(JointTrajectory, '/arm_controller/joint_trajectory', 10)
+        self.grip_pub = self.create_publisher(JointTrajectory, '/gripper_controller/joint_trajectory', 10)
         self.reset_cli = self.create_client(Trigger, '/safety/reset', callback_group=cb)
         self.get_cli = self.create_client(GetParameters, '/safety_gate/get_parameters', callback_group=cb)
         self.set_cli = self.create_client(SetParameters, '/safety_gate/set_parameters', callback_group=cb)
@@ -373,4 +374,26 @@ class TestSlowCheck:
         hb_stops = [e for e in ros.events[n_events:] if e.channel == 'heartbeat' and e.verdict == 'stop']
         assert not hb_stops, f'heartbeat 가 오는데 검사 중 끊김 판정 ({took:.2f} s 검사)'
         assert not ros.cancels, '느린 검사 뒤 통과시킨 궤적을 스스로 취소'
+        reset_state(ros)
+
+    def test_gripper_after_slow_arm_check(self, ros):
+        """12-08 20:02 실물: 큰 팔 궤적(토픽) 검사 바로 뒤 그리퍼 토픽 요청이 "joint_states 가 오래됨" 으로 거부됐다."""
+        reset_state(ros)
+        assert ros.fresh_status(lambda st: st.heartbeat_ok and st.joint_state_ok, 3.0)
+        n_events = len(ros.events)
+        arm = JointTrajectory(joint_names=ARM, points=[JointTrajectoryPoint(
+            positions=[1.2] + HOME[1:], time_from_start=Duration(sec=6))])
+        grip = JointTrajectory(joint_names=['gripper_left_joint'], points=[JointTrajectoryPoint(
+            positions=[0.0], time_from_start=Duration(sec=1))])
+        ros.traj_pub.publish(arm)
+        time.sleep(0.05)
+        ros.grip_pub.publish(grip)
+
+        def grip_event():
+            return [e for e in ros.events[n_events:] if e.channel == 'gripper' and e.verdict in ('accept', 'reject')]
+        assert wait_for(lambda: grip_event(), 60.0), '그리퍼 요청 판정이 없음'
+        e = grip_event()[0]
+        assert e.verdict == 'accept', f'느린 팔 검사 뒤 그리퍼 거부: {e.reason}'
+        arm_ev = [x for x in ros.events[n_events:] if x.channel == 'arm' and x.verdict == 'accept']
+        assert arm_ev, '팔 요청이 통과하지 않음'
         reset_state(ros)

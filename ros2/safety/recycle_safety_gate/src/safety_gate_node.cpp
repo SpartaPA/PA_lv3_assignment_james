@@ -182,15 +182,25 @@ public:
           event("base", "clip", "차동구동이 쓰지 않는 성분 무시", "", "");
         }
       });
+    // heartbeat·joint_states 는 다른 콜백과 따로 (별도 콜백 그룹 + main 의 MultiThreadedExecutor, mutex_ 안 잡음).
+    // 긴 궤적 검사(validate, 바쁜 Pi 에서 수 초)가 기본 그룹을 붙잡는 동안에도 받은 시각·관절값이 갱신된다.
+    // 같은 그룹이면 검사 중 도착한 메시지가 줄 서 있다가, 검사가 끝나는 순간 heartbeat 는 "끊김" 으로 방금 통과시킨
+    // 궤적을 스스로 취소하고 (2026-12-08 실물 /safety/status 간격 2.58 s · 1.33 s), 바로 뒤 그리퍼 요청은
+    // "joint_states 가 오래됨" 으로 거부됐다 (12-08 20:02 실물: 큰 팔 궤적마다 그리퍼 거부)
+    input_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+    rclcpp::SubscriptionOptions input_opts;
+    input_opts.callback_group = input_group_;
     joint_states_ = create_subscription<sensor_msgs::msg::JointState>(
       "/joint_states", rclcpp::SensorDataQoS(),
       [this](sensor_msgs::msg::JointState::ConstSharedPtr msg) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        for (size_t i = 0; i < msg->name.size() && i < msg->position.size(); ++i) {
-          joints_now_[msg->name[i]] = msg->position[i];
+        {
+          std::lock_guard<std::mutex> lock(joints_mutex_);
+          for (size_t i = 0; i < msg->name.size() && i < msg->position.size(); ++i) {
+            joints_now_[msg->name[i]] = msg->position[i];
+          }
         }
-        joint_state_time_ = now();
-      });
+        joint_state_ns_.store(now().nanoseconds());
+      }, input_opts);
     robot_description_ = create_subscription<std_msgs::msg::String>(
       "/robot_description", rclcpp::QoS(1).transient_local().reliable(),
       [this](std_msgs::msg::String::ConstSharedPtr msg) {load_model(msg->data);});
@@ -200,17 +210,10 @@ public:
           trigger_estop("/safety/estop");
         }
       });
-    // heartbeat 는 다른 콜백과 따로 (별도 콜백 그룹 + main 의 MultiThreadedExecutor, mutex_ 안 잡음).
-    // 긴 궤적 검사(validate, 바쁜 Pi 에서 수 초)가 기본 그룹을 붙잡는 동안에도 받은 시각이 갱신된다.
-    // 같은 그룹이면 검사 중 도착한 heartbeat 가 줄 서 있다가 검사가 끝나는 순간 "끊김" 으로 보고
-    // 방금 통과시킨 궤적을 스스로 취소했다 (2026-12-08 실물 /safety/status 간격 2.58 s · 1.33 s).
-    heartbeat_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
-    rclcpp::SubscriptionOptions hb_opts;
-    hb_opts.callback_group = heartbeat_group_;
     heartbeat_ = create_subscription<std_msgs::msg::Empty>(
       "/safety/heartbeat", 10, [this](std_msgs::msg::Empty::ConstSharedPtr) {
         heartbeat_ns_.store(now().nanoseconds());
-      }, hb_opts);
+      }, input_opts);
     reset_ = create_service<std_srvs::srv::Trigger>(
       "/safety/reset", [this](std_srvs::srv::Trigger::Request::SharedPtr,
       std_srvs::srv::Trigger::Response::SharedPtr res) {
@@ -328,6 +331,17 @@ private:
       t.positions = traj.points.back().positions;
     }
     return t;
+  }
+
+  bool joint_state_fresh() const
+  {
+    return (now().nanoseconds() - joint_state_ns_.load()) * 1e-9 <= joint_state_timeout_;
+  }
+
+  recycle_kinematics::JointValues joints_snapshot()
+  {
+    std::lock_guard<std::mutex> lock(joints_mutex_);
+    return joints_now_;
   }
 
   bool heartbeat_ok() const
@@ -465,7 +479,7 @@ private:
       input_topic, 10, [this, &ch](trajectory_msgs::msg::JointTrajectory::ConstSharedPtr msg) {
         std::lock_guard<std::mutex> lock(mutex_);
         const bool stream = stream_enabled_ && ch.checker &&
-        ch.checker->is_small_step(to_plain(*msg), joints_now_, ch.stream_max_step, stream_max_points_);
+        ch.checker->is_small_step(to_plain(*msg), joints_snapshot(), ch.stream_max_step, stream_max_points_);
         RequestTag tag = make_tag(*msg, stream ? "stream" : "topic");
         std::string why = validate(ch, *msg, stream, &tag.note);
         if (why.empty() && stream) {
@@ -507,7 +521,7 @@ private:
     if (!ch.checker) {
       return "robot_description 미수신";
     }
-    if ((now() - joint_state_time_).seconds() > joint_state_timeout_) {
+    if (!joint_state_fresh()) {
       return "joint_states 가 오래됨";
     }
     if (ch.busy && !(stream && ch.streaming)) {
@@ -517,7 +531,7 @@ private:
     if (!ch.downstream->action_server_is_ready()) {
       return "컨트롤러 액션 서버 없음 (컨트롤러 비활성?)";
     }
-    const auto d = ch.checker->check(to_plain(traj), joints_now_,
+    const auto d = ch.checker->check(to_plain(traj), joints_snapshot(),
         stream ? std::optional<double>(std::min(stream_min_first_, ch.limits.min_first_point_time)) :
         std::nullopt);
     if (!d.ok) {
@@ -675,7 +689,7 @@ private:
     s.estop_latched = estop_latched_;
     s.heartbeat_ok = heartbeat_ok();
     s.heartbeat_required = require_heartbeat_;
-    s.joint_state_ok = (now() - joint_state_time_).seconds() <= joint_state_timeout_;
+    s.joint_state_ok = joint_state_fresh();
     s.arm_busy = arm_.busy || gripper_.busy;
     s.last_reason = last_reason_;
     status_->publish(s);
@@ -695,12 +709,13 @@ private:
   std::optional<Twist2D> base_request_;
   rclcpp::Time base_request_time_{0, 0, RCL_ROS_TIME};
   std::atomic<int64_t> heartbeat_ns_{0};  // 마지막 heartbeat 받은 시각 (ROS 시간 ns). heartbeat 콜백 그룹이 씀
-  rclcpp::Time joint_state_time_{0, 0, RCL_ROS_TIME};
+  std::atomic<int64_t> joint_state_ns_{0};  // 마지막 /joint_states 받은 시각 (ROS 시간 ns). 입력 콜백 그룹이 씀
   rclcpp::Time last_base_tick_{0, 0, RCL_ROS_TIME};
   Twist2D base_last_;
   std::string base_state_;
   bool estop_latched_ = false;
   std::string last_reason_;
+  std::mutex joints_mutex_;  // joints_now_ 전용 (입력 콜백 그룹과 검사가 같이 씀, mutex_ 와 따로)
   recycle_kinematics::JointValues joints_now_;
   std::unique_ptr<recycle_kinematics::RobotModel> model_;
   std::unique_ptr<recycle_kinematics::ArmKinematics> arm_kin_;
@@ -714,7 +729,7 @@ private:
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_states_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr robot_description_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr estop_;
-  rclcpp::CallbackGroup::SharedPtr heartbeat_group_;
+  rclcpp::CallbackGroup::SharedPtr input_group_;  // heartbeat·joint_states (긴 검사 중에도 받음)
   rclcpp::Subscription<std_msgs::msg::Empty>::SharedPtr heartbeat_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr reset_;
   rclcpp::TimerBase::SharedPtr base_timer_, status_timer_, stream_timer_;
@@ -726,7 +741,7 @@ private:
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
-  // 스레드 2: 기본 콜백 그룹(나머지 전부, 서로 배타 — 기존과 같은 순서 보장) + heartbeat 그룹
+  // 스레드 2: 기본 콜백 그룹(나머지 전부, 서로 배타 — 기존과 같은 순서 보장) + 입력 그룹(heartbeat·joint_states)
   rclcpp::executors::MultiThreadedExecutor ex(rclcpp::ExecutorOptions(), 2);
   auto node = std::make_shared<recycle_safety_gate::SafetyGate>();
   ex.add_node(node);
