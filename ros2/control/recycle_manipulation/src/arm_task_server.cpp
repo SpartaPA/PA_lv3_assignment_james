@@ -147,6 +147,7 @@ public:
     // Gate 가 앞 팔 궤적(둘러보기 등 토픽 명령)을 아직 실행 중이면, 작업을 계획하기 전에 끝나기를 최대 이만큼 기다린다.
     // 12-08 20:02 실물: 9 s 짜리 둘러보기 궤적이 끝나는 순간 PICK 준비 자세가 "이전 arm 궤적 실행 중" 으로 거부돼 회차가 끝남
     gate_busy_wait_s_ = declare_parameter("gate_busy_wait_s", 15.0);
+    gate_response_timeout_s_ = declare_parameter("gate_response_timeout_s", 15.0);
     gate_status_sub_ = create_subscription<recycle_interfaces::msg::SafetyStatus>(
       "/safety/status", 10, [this](recycle_interfaces::msg::SafetyStatus::ConstSharedPtr m) {
         gate_arm_busy_.store(m->arm_busy);
@@ -235,7 +236,18 @@ private:
       return "Safety Gate 액션 서버 없음";
     }
     auto goal_future = client->async_send_goal(goal);
-    if (goal_future.wait_for(3s) != std::future_status::ready || !goal_future.get()) {
+    // Gate 답(검사 결과)을 gate_response_timeout_s 까지 기다린다. 바쁜 Pi 에서 Gate 검사가 수 초 걸려 3 s 에 포기하면,
+    // 여기서는 실패로 끝났는데 Gate 는 뒤늦게 궤적을 통과시켜 팔이 움직였다 (12-08 20:47 실물: 14.2 s 포기 → 16.6 s accept).
+    // 시간 안에 답이 없으면 늦게 수락된 goal 을 바로 취소하도록 콜백을 남긴다
+    if (goal_future.wait_for(std::chrono::duration<double>(gate_response_timeout_s_)) != std::future_status::ready) {
+      std::thread([client, goal_future]() {
+          if (goal_future.wait_for(60s) == std::future_status::ready && goal_future.get()) {
+            client->async_cancel_goal(goal_future.get());
+          }
+        }).detach();
+      return "Safety Gate 가 답하지 않음 (" + std::to_string(static_cast<int>(gate_response_timeout_s_)) + " s, 늦게 수락되면 취소)";
+    }
+    if (!goal_future.get()) {
       return "Safety Gate 가 궤적을 거부 (/safety/events 확인)";
     }
     auto gh = goal_future.get();
@@ -642,6 +654,7 @@ private:
   std::atomic<bool> gate_arm_busy_{false};
   std::atomic<int64_t> gate_status_ns_{0};
   double gate_busy_wait_s_ = 15.0;
+  double gate_response_timeout_s_ = 15.0;
 };
 
 }  // namespace recycle_manipulation
