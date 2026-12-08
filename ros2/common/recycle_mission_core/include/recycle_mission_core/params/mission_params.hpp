@@ -165,6 +165,7 @@ struct ControlParams
   double stop_distance_m = 0.25;
   double front_half_angle_deg = 30.0;
   double final_front_half_angle_deg = 15.0;
+  double pick_target_ignore_m = 0.10;  // Pick/ALIGN_BASE: 집을 물체 중심에서 이 반경 안 라이다 점은 장애물 아님
   double obstacle_wait_s = 5.0;
   // 직진 중 stall_s 동안 stall_move_m 도 못 가면 멈춘 것: 목표까지 stall_accept_m 이내면 그 구간 도착으로,
   // 아니면 실패. 받침대 옆 마지막 몇 cm 에서 느린 속도로 멈춰 60 s 시간 초과까지 기다렸다 (Isaac)

@@ -28,6 +28,9 @@ public:
     Pose2d goal;
     bool rotate_only = false;
     double front_half_angle = 0.5;
+    // 전방 장애물 판단에서 뺄 점 (odom). Pick 이 집을 물체 — 물체 앞 grasp_cell 까지 다가가므로
+    std::optional<Vec2> ignore_odom;
+    double ignore_r = 0.0;
   };
   enum class Result { RUNNING, DONE, FAILED };
 

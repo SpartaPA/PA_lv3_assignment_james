@@ -461,6 +461,28 @@ double sector_min_range(
   return best;
 }
 
+double sector_min_range(
+  const std::vector<float> & ranges, double angle_min, double angle_increment, double range_min,
+  double range_max, double half_angle, double yaw_offset, const Vec2 & ignore, double ignore_r)
+{
+  double best = std::numeric_limits<double>::infinity();
+  for (std::size_t i = 0; i < ranges.size(); ++i) {
+    const double r = ranges[i];
+    if (!std::isfinite(r) || r < range_min || r > range_max) {
+      continue;
+    }
+    const double a = wrap_angle(angle_min + static_cast<double>(i) * angle_increment + yaw_offset);
+    if (std::abs(a) > half_angle) {
+      continue;
+    }
+    if (std::hypot(r * std::cos(a) - ignore.x, r * std::sin(a) - ignore.y) < ignore_r) {
+      continue;
+    }
+    best = std::min(best, r);
+  }
+  return best;
+}
+
 // ---------- 미션 3계층 ----------
 const char * to_string(Mission m)
 {

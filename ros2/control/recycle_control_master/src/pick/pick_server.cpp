@@ -59,9 +59,11 @@ void PickServer::start()
   cell_ = Vec2{goal_->grasp_cell.x, goal_->grasp_cell.y};
   const Pose2d g = grasp_pose(*m_.pose(), target_, cell_);
   // 물체 옆을 지나가므로 마지막 구간은 진행 방향으로 직진만 (전방 섹터 좁게)
+  // 집을 물체 자체는 전방 장애물이 아니다 (grasp_cell 이 정면이면 서 있는 물체가 stop_distance 안에 들어온다)
   m_.motion().start({
-      BaseMotion::Segment{pre_pose(g, goal_->align_pre_m), false, p.front_half_angle_deg * kDeg},
-      BaseMotion::Segment{g, false, p.final_front_half_angle_deg * kDeg}}, false);
+      BaseMotion::Segment{pre_pose(g, goal_->align_pre_m), false, p.front_half_angle_deg * kDeg,
+        target_, p.pick_target_ignore_m},
+      BaseMotion::Segment{g, false, p.final_front_half_angle_deg * kDeg, target_, p.pick_target_ignore_m}}, false);
 }
 
 void PickServer::step()
