@@ -1,0 +1,11 @@
+# 실물 pa3 (pa3rpi) 덧씌움 (2026-12-08). mission_real_manual.yaml ← mission_real_papimon.yaml 위에 마지막으로 덮는다:
+#   python3 tools/manual_grasp/make_params.py -o ~/lv3_runs/mission_act.yaml \
+#     --overlay ros2/mission/recycle_mission/config/mission_real_manual.yaml \
+#     --overlay ros2/mission/recycle_mission/config/mission_real_papimon.yaml \
+#     --overlay ros2/mission/recycle_mission/config/mission_real_pa3.yaml
+# pa3 는 ROS 를 모두 Pi 에서 돌려 (Nav2·미션·Gate 같이) 부하가 높다 → 시간 여유만 늘린다
+control_master:
+  ros__parameters:
+    # 둘러보기 도착 판정 = 계획 시간 + 이 여유. Pi 에서 Gate 검사가 약 5 s 걸려 큰 회전(계획 9 s)이 기본 5 s 여유를 넘겨
+    # "팔 둘러보기 14 s 안에 도착 못 함" → Search 처음부터 되풀이 (12-08 21:08, 3 번 반복)
+    arm_look_timeout_margin_s: 15.0

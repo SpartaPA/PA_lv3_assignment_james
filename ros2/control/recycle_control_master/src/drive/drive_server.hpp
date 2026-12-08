@@ -83,6 +83,7 @@ private:
   double look_speed_ = 0.5;                         // [rad/s] 가장 많이 움직이는 관절 기준 (Gate 0.6 보다 낮게)
   rclcpp::Time look_t0_;
   double look_dur_ = 0.0;
+  double look_timeout_margin_ = 5.0;  // arm_look_timeout_margin_s
 
   // 물체로 갈 때 팔 자세 (12-07): 손목 카메라가 앞 바닥을 보게 해 가는 동안 /recycle/objects 로 목표를 고친다.
   // 비우면 안 씀. 라이다보다 낮은 캔·종이팩(서 있든 누웠든)을 이동 중에 계속 본다
