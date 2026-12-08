@@ -64,9 +64,27 @@ bash tools/act_pick_pa22/pick.sh "종이팩을 집어" --speed 1.0 --vmax 0.55 -
 - 그리퍼 혼 밀림으로 보정값 변동. `rest`가 벌어진 상태에서 시작하면 보정 오류. 임시 해결: 그리퍼를 먼저 닫고(`/gripper_controller/joint_trajectory` 에 0.031) `rest` 실행.
 - Lens-0가 바닥 테이프 같은 작은 물체를 대상으로 답하는 경우 있음(박스가 작으면 runner가 거부).
 
+## 2026-12-08 추가 옵션 (Depth 3D 파지 · 근거리 우선 · 고속 스트리밍)
+
+| 옵션 / 파일 | 내용 | 실물 |
+|---|---|---|
+| `--ik-finish`, `--ik-switch` | Lens-0 마스크 + RealSense 정렬 Depth로 3D `(x, y, z)`를 측정하고 `ik_finish_pa22.py`(LiDAR keepout >= 9.5 cm, 75° 누운 파지, 투명 0-depth 마스크 광선 폴백)로 정밀 파지 마무리 | 확인 (페트병·캔 성공, 오차 0.010~0.018 rad) |
+| `--auto-lying` (기본 켜짐) | 3D 점군 90백분위 높이(`z < 9.2 cm`)로 세움/누움을 자동 판별 (`--lying` 수동 생략 가능) | 확인 |
+| `--near-retry` (`pick.sh` 기본 전달) | Lens-0가 사거리 밖(`far`) 물체를 먼저 찍으면 해당 박스를 가리고 1회 근거리 재질의. `lens_server.py`도 여러 물체 중 가장 가까운(화면 아래쪽) 1개 우선 선택 | 확인 |
+| `--stream --ens-k 0.01` + `cfg/safety_gate_pa22_stream.yaml` | 5 Hz 연속 스트리밍 ACT 접근 + `ik_switch` 자동 넘김 + `ik_clear_lidar` 병렬 그리퍼 개방 + Wi-Fi 지터 스킵 + `joint_states` 일시 지연 1회 재시도 (`arm.max_velocity: 1.35 rad/s`) | 확인 (`bringup safety_stream:=true`) |
+
+```bash
+# Pi: bringup safety_stream:=true (safety_params:=cfg/safety_gate_pa22_stream.yaml)
+bash tools/act_pick_pa22/pick.sh "페트병을 집어" \
+  --stream --ens-k 0.01 --ik-finish --ik-switch 0.14 \
+  --aim-geom --lock-j1 --virtual-j1 -2.36 --sweep-angle 0.7 \
+  --no-probe-gripper --vmax 1.2 --finish-vmax 1.2 --finish-speed 0.25 \
+  --lens-tries 1 --lens-agree 1
+```
+
 ## 시험
 
 ```bash
 cd tools/act_pick_pa22 && python3 -m pytest -q .
 ```
-102 통과, 4 건너뜀(ROS·pa22 노트북 경로가 필요한 항목).
+160 통과, 4 건너뜀(ROS·pa22 노트북 경로가 필요한 항목).

@@ -26,6 +26,13 @@ sys.path.insert(0, MASK_AXIS_TOOLS)
 from mask_axis import H, INVALID_AXIS, MIN_PX, W, mask_to_axis
 
 
+def select_closest_box_index(boxes):
+    """Return index of the box lowest in the image (largest y2, closest to the robot)."""
+    if not boxes:
+        return None
+    return max(range(len(boxes)), key=lambda i: (float(boxes[i][3]), float(boxes[i][1])))
+
+
 def parse_verify_class(answer):
     match = re.search(r"\b(can|cans|bottles?|pet|cartons?|paper|other)\b", answer, re.IGNORECASE)
     if match is None:
@@ -90,7 +97,9 @@ def load_detector():
         prompt = (
             f'Find the object described by this instruction: "{command}". '
             + ("First think about which object in the image matches. " if think else "")
-            + "If exactly one object matches, report its bbox coordinates and mask. "
+            + "If multiple objects match, pick the single closest one nearest to the bottom of the image "
+            "(closest to the robot camera) and report only its bbox coordinates and mask. "
+            "If exactly one object matches, report its bbox coordinates and mask. "
             "If no object matches, do not output any bbox or mask; answer exactly: none."
         )
         if floor_axis:
@@ -106,20 +115,24 @@ def load_detector():
 
         answer, thought_mask_count = split_answer_content(raw)
         thought, separator, _ = raw.partition("</think>")
-        boxes = [
+        raw_boxes = [
             [x1 * width / 1000, y1 * height / 1000,
              x2 * width / 1000, y2 * height / 1000]
             for x1, y1, x2, y2 in parse_answer_bboxes(raw)
         ]
+        selected_idx = select_closest_box_index(raw_boxes)
+        boxes = [raw_boxes[selected_idx]] if selected_idx is not None else []
         center = None
         if len(boxes) == 1:
             x1, y1, x2, y2 = boxes[0]
             center = [(x1 + x2) / 2, (y1 + y2) / 2]
         result = {
-            "decision": "found" if center is not None else "ambiguous" if boxes else "none",
+            "decision": "found" if center is not None else "none",
             "boxes": boxes, "center": center, "gen_s": elapsed,
             "answer": answer, "think": thought if separator else "",
         }
+        if len(raw_boxes) > 1:
+            result["multi_boxes"] = len(raw_boxes)
         if mask or floor_axis:
             result.update(mask_axis=INVALID_AXIS, mask_px=0, mask_path=None)
             pose_tags = re.findall(r"\bpose\s*=\s*(lying|upright|unknown)\b", answer, re.IGNORECASE)
@@ -128,7 +141,8 @@ def load_detector():
                 pred_masks = run_forward(model, inputs, completion_ids, mask_id, device)
                 answer_masks = pred_masks[:, thought_mask_count:]
                 if answer_masks.shape[1]:
-                    canvas = (answer_masks[0, 0].sigmoid() >= 0.5).cpu().numpy()
+                    m_idx = selected_idx if (selected_idx is not None and selected_idx < answer_masks.shape[1]) else 0
+                    canvas = (answer_masks[0, m_idx].sigmoid() >= 0.5).cpu().numpy()
                     resized = Image.fromarray(canvas).resize(image.size, Image.Resampling.NEAREST)
                     if resized.size != (W, H):
                         resized = resized.resize((W, H), Image.Resampling.NEAREST)

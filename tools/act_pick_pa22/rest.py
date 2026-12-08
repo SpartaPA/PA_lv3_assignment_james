@@ -58,21 +58,27 @@ def main():
     import rclpy
     from rclpy.qos import qos_profile_sensor_data
     from sensor_msgs.msg import JointState
-    from std_msgs.msg import Empty
+    from std_msgs.msg import Empty, Float64MultiArray
     from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
+    try:
+        from recycle_interfaces.msg import SafetyEvent
+    except ImportError:
+        SafetyEvent = None
 
     rclpy.init()
     node = rclpy.create_node("rest_pose")
     try:
         return run_rest(rclpy, node, qos_profile_sensor_data, JointState,
-                        JointTrajectory, JointTrajectoryPoint, args.no_gripper, Empty)
+                        JointTrajectory, JointTrajectoryPoint, args.no_gripper, Empty,
+                        safety_event_type=SafetyEvent, calib_msg_type=Float64MultiArray)
     finally:
         node.destroy_node()
         rclpy.try_shutdown()
 
 
 def run_rest(rclpy, node, qos_profile_sensor_data, JointState,
-             JointTrajectory, JointTrajectoryPoint, no_gripper, Empty):
+             JointTrajectory, JointTrajectoryPoint, no_gripper, Empty,
+             safety_event_type=None, calib_msg_type=None, calib_path=None):
     js = {}
     gripper_samples = []
 
@@ -140,6 +146,37 @@ def run_rest(rclpy, node, qos_profile_sensor_data, JointState,
     if no_gripper:
         return 0
 
+    safety_events = []
+    bringup_calib = None
+
+    def on_event(msg):
+        safety_events.append((msg.channel, msg.verdict, getattr(msg, "reason", ""), getattr(msg, "source", "")))
+
+    def on_calib(msg):
+        nonlocal bringup_calib
+        data = getattr(msg, "data", None)
+        if data is not None and len(data) >= 2:
+            closed, sign = float(data[0]), float(data[1])
+            if math.isfinite(closed) and sign in (-1.0, 1.0):
+                bringup_calib = (closed, int(sign))
+
+    if safety_event_type is not None:
+        node.create_subscription(safety_event_type, "/safety/events", on_event, 50)
+    if calib_msg_type is not None:
+        from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+
+        calib_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE,
+                               durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        node.create_subscription(calib_msg_type, "/gripper_calib", on_calib, calib_qos)
+        end = time.monotonic() + 2.0
+        while bringup_calib is None and (remaining := end - time.monotonic()) > 0:
+            rclpy.spin_once(node, timeout_sec=min(0.05, remaining))
+    if bringup_calib is None:
+        print("bringup calib: not received")
+    else:
+        b_closed, b_sign = bringup_calib
+        print(f"bringup calib: closed_raw={b_closed:.6f} open_sign={b_sign:+d}")
+
     gripper_pub = node.create_publisher(
         JointTrajectory, "/gripper_controller/joint_trajectory", 10)
 
@@ -153,7 +190,11 @@ def run_rest(rclpy, node, qos_profile_sensor_data, JointState,
             raise ValueError("no valid gripper_left_joint samples")
         return sum(gripper_samples) / len(gripper_samples)
 
-    def move_gripper(raw, settle=0.0):
+    gate_rejected = False
+
+    def move_gripper(raw, settle=0.0, check_gate=True):
+        nonlocal gate_rejected
+        n0 = len(safety_events)
         trajectory = JointTrajectory()
         trajectory.joint_names = [GRIPPER_JOINT]
         point = JointTrajectoryPoint()
@@ -163,28 +204,64 @@ def run_rest(rclpy, node, qos_profile_sensor_data, JointState,
         trajectory.points = [point]
         gripper_pub.publish(trajectory)
         spin_for(1.5 + settle)
+        if check_gate and any(
+            ch == "gripper" and source in ("", "topic") and verdict in ("reject", "stop")
+            for ch, verdict, _, source in safety_events[n0:]
+        ):
+            gate_rejected = True
+            raise ValueError("SafetyGate rejected gripper move")
 
-    d = 0.012
-    start = None
+    d = 0.02
+    original_start = None
+    preclosed = False
     try:
-        start = average_gripper()
+        original_start = start = average_gripper()
+        if bringup_calib is not None:
+            b_closed, b_sign = bringup_calib
+            if b_sign * (start - b_closed) > 0.006:
+                print(f"GRIPPER started open ({start:.4f} vs bringup {b_closed:.4f}) -> pre-closing",
+                      flush=True)
+                preclose_target = b_closed - b_sign * 0.002
+                move_gripper(preclose_target, settle=0.8)
+                preclosed = True
+                start = average_gripper()
+                if abs(start - preclose_target) > 0.004:
+                    move_gripper(original_start, check_gate=False)
+                    print(f"GRIPPER pre-close did not reach target "
+                          f"(target={preclose_target:.6f}, reached={start:.6f}) -> restored to start")
+                    return 1
         move_gripper(start + d, settle=1.0)
         reached_plus = average_gripper()
         move_gripper(start)
         move_gripper(start - d, settle=1.0)
         reached_minus = average_gripper()
         calibration = classify_probe(start, reached_plus, reached_minus, d)
+        if preclosed and (calibration is None or calibration[1] != b_sign):
+            probe_sign = "none" if calibration is None else f"{calibration[1]:+d}"
+            move_gripper(original_start, check_gate=False)
+            print(f"GRIPPER calib disagrees with bringup (bringup {b_sign:+d}, probe {probe_sign}) "
+                  "-> restored to start; close the gripper by hand or power-cycle, then rest")
+            return 1
         if calibration is None:
             raise ValueError(f"start={start:.6f}, plus={reached_plus:.6f}, minus={reached_minus:.6f}")
     except ValueError as exc:
-        if start is not None:
-            move_gripper(start)
+        if not gate_rejected and not preclosed and bringup_calib is not None:
+            b_closed, b_sign = bringup_calib
+            move_gripper(b_closed - b_sign * 0.002, check_gate=False)
+            print(f"GRIPPER calib failed ({exc}) -> closed with bringup calib; pick probe will re-measure")
+            return 3
+        if original_start is not None and not gate_rejected:
+            move_gripper(original_start, check_gate=False)
         print(f"GRIPPER calib failed ({exc})")
         return 1
 
     closed_raw, open_sign = calibration
-    move_gripper(closed_raw - open_sign * 0.002)
-    path = Path.home() / ".ros" / "gripper_calib_rest.json"
+    try:
+        move_gripper(closed_raw - open_sign * 0.002)
+    except ValueError as exc:
+        print(f"GRIPPER calib failed ({exc})")
+        return 1
+    path = Path(calib_path) if calib_path is not None else (Path.home() / ".ros" / "gripper_calib_rest.json")
     data = dict(closed_raw=closed_raw, open_sign=open_sign, start=start,
                 reached_plus=reached_plus, reached_minus=reached_minus, stamp=time.time())
     try:

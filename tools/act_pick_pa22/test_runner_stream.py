@@ -126,7 +126,7 @@ def simulate_runner(tmp_path, scenario, *runner_args):
         now += timeout_sec
         assert now < 12
         callbacks["/camera/color/image_raw/compressed"](SimpleNamespace(data=frame))
-        delayed = scenario == "delayed_joints" and 1.0 <= now < 1.8
+        delayed = scenario == "delayed_joints" and 0.3 <= now < 1.8
         if not delayed and (scenario != "stale" or not sent):
             callbacks["/joint_states"](SimpleNamespace(
                 name=[*act_runner.JOINTS, "gripper_left_joint"], position=[*q, raw]))
