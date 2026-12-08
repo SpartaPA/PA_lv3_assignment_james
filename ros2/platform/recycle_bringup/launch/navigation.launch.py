@@ -73,11 +73,22 @@ def start(context):
                 'map': map_yaml, 'use_sim_time': arg('use_sim_time'), 'params_file': params,
                 'autostart': 'true', 'use_keepout_zones': 'false', 'use_speed_zones': 'false',
             }.items()),
-        # AMCL 이 뜬 뒤 초기 자세 (AMCL 은 /initialpose 를 구독)
+        # 초기 자세는 AMCL 이 active 가 된 뒤 보내고, /amcl_pose 가 나올 때까지 (최대 3 번) 다시 보낸다.
+        # 정해진 시각에 한 번만 보내면 바쁜 Pi 에서 AMCL 활성화가 늦을 때 버려진다 (12-08 20:36 실물:
+        # 8 s 에 보냈는데 AMCL active 는 그 16 s 뒤 → "Please set the initial pose" 만 반복, map TF 없음)
         TimerAction(period=float(arg('initial_pose_delay')), actions=[ExecuteProcess(
-            cmd=['ros2', 'topic', 'pub', '--once', '-w', '1', '/initialpose',
-                 'geometry_msgs/msg/PoseWithCovarianceStamped', pose], output='screen')]),
+            cmd=['bash', '-c', INITIAL_POSE_SH], additional_env={'INITIAL_POSE': pose}, output='screen')]),
     ]
+
+
+INITIAL_POSE_SH = r"""
+for i in $(seq 120); do ros2 lifecycle get /amcl 2>/dev/null | grep -q '^active' && break; sleep 1; done
+for k in 1 2 3; do
+  ros2 topic pub --once -w 1 /initialpose geometry_msgs/msg/PoseWithCovarianceStamped "$INITIAL_POSE" > /dev/null
+  if timeout 5 ros2 topic echo --once /amcl_pose > /dev/null 2>&1; then echo "[initial_pose] AMCL 초기 자세 적용됨 ($k 번째)"; exit 0; fi
+done
+echo "[initial_pose] AMCL 이 /amcl_pose 를 내지 않음 — RViz 2D Pose Estimate 로 직접 지정"
+"""
 
 
 def generate_launch_description():
