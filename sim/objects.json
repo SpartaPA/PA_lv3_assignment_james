@@ -55,6 +55,7 @@
     "solver_position_iterations": 32,
     "gripper_max_force_n": 8.0,
     "gripper_stiffness": 400.0,
-    "grip_friction": 1.2
+    "grip_friction": 1.2,
+    "arm_max_torque_nm": 4.1
   }
 }

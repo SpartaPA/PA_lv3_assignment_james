@@ -1,5 +1,5 @@
 {
-  "description": "팔 단독 시험: round_001 Item3 carton (공간1) 을 집는 자세에서 시작",
+  "description": "팔 단독 시험: round_001 Item3 carton (공간1, 세움) 을 위에서 집는 자세에서 시작 (물품 중심 = grasp_cell, p3_assets.floor_grasp_pose)",
   "world": "project3",
   "round": "usd/rounds/round_001.json",
   "obstacle": "none",

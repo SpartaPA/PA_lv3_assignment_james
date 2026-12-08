@@ -5,6 +5,7 @@
 """
 import glob
 import json
+import math
 import os
 import re
 import sys
@@ -20,6 +21,13 @@ def load_final(path):
         if line.startswith('{'):
             return json.loads(line)
     return None
+
+def item_center(pose, height):
+    """[x, y, z, qw, qx, qy, qz] (원점 = 밑면 중심) → 중심 [x, y, z]: 로컬 +z 의 world 방향 × 높이/2."""
+    x, y, z, qw, qx, qy, qz = pose
+    ax, ay, az = 2 * (qx * qz + qw * qy), 2 * (qy * qz - qw * qx), 1 - 2 * (qx * qx + qy * qy)
+    return [x + ax * height / 2, y + ay * height / 2, z + az * height / 2]
+
 
 def state_at(transitions, wall):
     """mission.log 의 상태 전이 [(벽시계, '이전 → 다음')] 에서 그 시각의 상태."""
@@ -81,6 +89,20 @@ def truth_report(run, sc):
                 transitions.append((float(m.group(1)), m.group(2)))
     except OSError:
         pass
+    if sc.get('floor_items'):
+        # 바닥 배치 (12-03): 처음부터 바닥에 있으므로 처음 위치에서 5 cm 넘게 움직인 첫 시각 (밀림·집음)
+        for obj in sc['objects']:
+            p0 = None
+            for r in rows:
+                p = r.get('objects', {}).get(obj['name'])
+                if not p:
+                    continue
+                p0 = p0 or p
+                if math.dist(p[:2], p0[:2]) > 0.05:
+                    out.append(f'  {obj["name"]} 처음 위치에서 움직임: ({p0[0]:.2f}, {p0[1]:.2f}) → ({p[0]:.2f}, {p[1]:.2f}, '
+                               f'z {p[2]:.2f}), 미션 상태 {state_at(transitions, r.get("wall", 0.0))} (sim {r["t"]:.1f} s)')
+                    break
+        return out
     # 물품 z 는 바닥면 원점: 받침대 위 0.07, 바닥에 서면 ≈0, 누우면 반지름(0.027~0.033). 0.045 아래 = 바닥·수거함 바닥
     for obj in sc['objects']:
         for r in rows:
@@ -128,13 +150,22 @@ def main(run):
         sys.path.insert(0, here)
         import p3_assets
         a = p3_assets.arena()
-        sc['objects'] = [{'name': i['name'], 'class': i['class'], 'xy': i['xy']} for i in p3_assets.round_items(sc['round'])]
+        sc['objects'] = [{'name': i['name'], 'class': i['class'], 'xy': p3_assets.item_center(i)[:2]}
+                         for i in p3_assets.round_items(sc['round'])]
         sc['bins'] = [{'class': b['class'], 'xy': b['xy']} for b in a['bins']]
+        sc['floor_items'] = not a['stands']
         half = [p3_assets.BIN['depth'] / 2, p3_assets.BIN['width'] / 2]
     else:
         shapes = json.load(open(os.path.join(here, 'objects.json')))
         half = [v / 2 for v in shapes['bin']['inner']]
     final = load_final(os.path.join(run, 'final_objects.txt'))
+    if sc.get('world') == 'project3' and final:
+        # 발제 물품 원점 = 밑면 중심 (누우면 한쪽 끝). 자세가 있으면 중심으로 판정 (긴 페트는 원점이 10 cm 어긋남)
+        poses = load_final(os.path.join(run, 'final_object_poses.txt')) or {}
+        assets = {i['name']: i['asset'] for i in p3_assets.round_items(sc['round'])}
+        for name, q in poses.items():
+            if name in final and name in assets and len(q) == 7:
+                final[name] = item_center(q, p3_assets.ITEMS[assets[name]]['height'])
     out = [f"시나리오: {sc.get('description', '')}"]
 
     cycles, end, records = [], None, []

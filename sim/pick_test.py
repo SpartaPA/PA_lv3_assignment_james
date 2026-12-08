@@ -36,9 +36,23 @@ class PickTest(Node):
         super().__init__('pick_test')
         self.base = self.objs = None
         self.create_subscription(PoseStamped, '/sim/ground_truth/base', lambda m: setattr(self, 'base', m), 10)
-        self.create_subscription(String, '/sim/ground_truth/objects',
-                                 lambda m: setattr(self, 'objs', json.loads(m.data)), 10)
+        self.create_subscription(String, '/sim/ground_truth/objects', self.on_objects, 10)
+        # 발제 경기장 물품은 원점이 밑면 중심이라 (누우면 한쪽 끝) 자세로 중심을 구한다: {이름: 축 방향 높이 [m]}
+        self.center_h, self.poses = {}, {}
+        self.create_subscription(String, '/sim/ground_truth/object_poses',
+                                 lambda m: setattr(self, 'poses', json.loads(m.data)), 10)
         self.arm = ActionClient(self, ArmTask, '/arm_task')
+
+    def on_objects(self, m):
+        objs = json.loads(m.data)
+        for name, h in self.center_h.items():
+            pose = self.poses.get(name)
+            if name in objs and pose:
+                x, y, z, qw, qx, qy, qz = pose
+                # 물품 로컬 +z (밑면 → 윗면) 의 world 방향 × 높이/2
+                ax, ay, az = 2 * (qx * qz + qw * qy), 2 * (qy * qz - qw * qx), 1 - 2 * (qx * qx + qy * qy)
+                objs[name] = [x + ax * h / 2, y + ay * h / 2, z + az * h / 2]
+        self.objs = objs
 
     def spin_for(self, sec):
         end = time.time() + sec
@@ -88,18 +102,21 @@ def main():
     args = ap.parse_args()
     sc = json.load(open(args.scenario))
     project3 = sc.get('world') == 'project3'
-    if project3:  # 발제 경기장: 로봇 옆 받침대의 세운 물품 하나 (robot_start: grasp:ItemN)
+    if project3:  # 발제 경기장: 로봇 옆 바닥 물품 하나 (robot_start: grasp:ItemN, 미션과 같은 클래스 파지 설정)
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import p3_assets
         name = sc['robot_start'].split(':', 1)[1]
         it = next(i for i in p3_assets.round_items(sc['round']) if i['name'] == name)
         sc['objects'] = [{'name': name, 'class': it['class']}]
-        z, pitch_deg, width, depth = p3_assets.GRASP[it['class']]
-        GRASP[it['class']] = (math.radians(pitch_deg), z, 0.0, width, depth)
+        g = p3_assets.floor_grasp(it['class'], it['pose'])
+        GRASP[it['class']] = (math.radians(g['approach_pitch_deg']), g['grasp_height_m'], g['grasp_inward_m'],
+                              g['grasp_width_m'], 0.0)
     offsets = [float(v) for v in args.offsets.split(',')]
 
     rclpy.init()
     n = PickTest()
+    if project3:
+        n.center_h = {name: p3_assets.ITEMS[it['asset']]['height']}
     if not n.arm.wait_for_server(timeout_sec=30):
         sys.exit('/arm_task 서버 없음')
     end = time.time() + 30
@@ -133,7 +150,7 @@ def main():
                 r = n.task(g, watch=obj['name'])
                 n.spin_for(1.0)
                 p1 = n.objs[obj['name']]
-                lifted = p1[2] - p0[2] > 0.04  # (발제 경기장은 받침대 0.07 위에서 시작)
+                lifted = p1[2] - p0[2] > 0.04  # 물체 중심이 4 cm 넘게 올라감
                 rec = {'object': obj['name'], 'class': obj['class'], 'offset_m': off, 'trial': t,
                        'target_base': [round(tx, 4), round(ty, 4), height],
                        'object_base': [round(v, 4) for v in (x, y, p0[2])],

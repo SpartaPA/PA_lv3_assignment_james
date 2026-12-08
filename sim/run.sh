@@ -18,6 +18,11 @@
 #   --keep            끝나도 컨테이너·프로세스를 남겨 둠
 #   --pick-test       팔 단독 파지 시험: 인식·이동 없이 실제 물체 위치로 PICK (sim/pick_test.py)
 #                     예) sim/run.sh --pick-test --scenario pick_pet --trials 5 --offsets 0,0.005,-0.005
+#   --act             미션 PICK 을 ACT 로 (발제 경기장만, 기본 꺼짐): 차체 정렬 뒤 Lens-0 조준 + ACT 로 집고 미션이 이어서 수거함에.
+#                     act_pick_server(시뮬레이션 래퍼)·act_handover 를 같이 띄우고 끔. sim/act_data/README.md "미션에서 ACT 집기"
+#                     환경 변수 ACT_ENV (기본 ~/act_pick_env/env.bash: ACT_PY·LENS_PY·ACT_CKPT), SIM_ACT_CKPT (체크포인트 바꾸기),
+#                     SIM_ACT_PARAMS=<yaml> (sim/config/act_pick_sim.yaml 위에 덧씌움, 예: 팀 실물 모델 joint_offset),
+#                     docker 모드: SIM_ACT_SHARE (호스트·ROS 컨테이너가 같은 경로로 보는 폴더, Lens 사진), SIM_ACT_PORT·SIM_LENS_PORT
 #   환경 변수 SAFETY_STREAM=1   Safety Gate 연속 스트림 모드 켜기 (VLA 실행기 시험용, 기본 꺼짐)
 #   환경 변수 SIM_SAFETY_PARAMS=<yaml>  Safety Gate 설정 파일 바꾸기 (예: ACT 학습 데이터 수집은 실물과 같은
 #                               tools/act_pick/cfg/safety_gate_nocollision.yaml, sim/act_data/README.md)
@@ -34,7 +39,7 @@ ROOT="$(dirname "$HERE")"
 source "$HERE/common.sh"   # sim.env · sim.local.env, SIM_MODE, ROS_WORK · ISAAC_WORK, ENV_ROS, ros_sh
 
 SCENARIO=basic GUI=0 VLM=1 ENFORCE=0 MISSION=1 BUILD=1 RECORD=0 TIMEOUT=1800 KEEP=0
-PICKTEST=0 TRIALS=3 OFFSETS=0
+PICKTEST=0 TRIALS=3 OFFSETS=0 ACT=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --scenario) SCENARIO="$2"; shift ;;
@@ -49,7 +54,8 @@ while [ $# -gt 0 ]; do
     --pick-test) PICKTEST=1; VLM=0 ;;
     --trials) TRIALS="$2"; shift ;;
     --offsets) OFFSETS="$2"; shift ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    --act) ACT=1 ;;
+    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     *) echo "알 수 없는 옵션: $1" >&2; exit 2 ;;
   esac
   shift
@@ -62,6 +68,17 @@ if [ "$PICKTEST" = 0 ] && grep -q '"robot_start"' "$SCENARIO_FILE" && grep -q '"
   echo "시나리오 $SCENARIO 는 로봇을 시작 구역이 아닌 곳에 놓습니다 (robot_start). 주행이 있는 실행에서는 쓰지 마세요" >&2
   echo "(위치 추정이 시작 구역을 가정해 Nav2 가 실패함). 팔 단독 시험이면 --pick-test 를 붙이세요." >&2
   exit 2
+fi
+if [ "$ACT" = 1 ]; then  # ACT 집기 (sim/act_data/README.md "미션에서 ACT 집기")
+  grep -q '"world": *"project3"' "$SCENARIO_FILE" || { echo "--act 는 발제 경기장 시나리오 (world project3) 만" >&2; exit 2; }
+  [ "$PICKTEST" = 0 ] || { echo "--act 와 --pick-test 는 같이 못 씀" >&2; exit 2; }
+  ACT_ENV="${ACT_ENV:-$HOME/act_pick_env/env.bash}"
+  [ -f "$ACT_ENV" ] || { echo "--act: ACT·Lens 환경 없음: $ACT_ENV (tools/act_pick/install.sh, 또는 ACT_ENV=<env.bash>)" >&2; exit 2; }
+  ACT_CKPT_USE="${SIM_ACT_CKPT:-$(source "$ACT_ENV"; echo "${ACT_CKPT:-}")}"
+  [ -n "$ACT_CKPT_USE" ] || { echo "--act: ACT 체크포인트 없음 ($ACT_ENV 의 ACT_CKPT 또는 SIM_ACT_CKPT)" >&2; exit 2; }
+  [ -z "${SIM_ACT_PARAMS:-}" ] || [ -f "$SIM_ACT_PARAMS" ] || { echo "--act: SIM_ACT_PARAMS 파일 없음: $SIM_ACT_PARAMS" >&2; exit 2; }
+  # Gate: 바닥 ACT 집기라 충돌 근사 검사 끔, 스트림 모드 끔 (sim/config/safety_gate_act.yaml 머리말). 직접 주면 그 파일
+  SIM_SAFETY_PARAMS="${SIM_SAFETY_PARAMS:-$ROS_WORK/act/sim/config/safety_gate_act.yaml}"
 fi
 if [ "$SIM_MODE" = docker ]; then  # 호스트에서 컨테이너들을 docker exec 로 제어
   command -v docker >/dev/null || { echo "docker 명령이 없음 — 호스트 터미널에서 실행하세요 (또는 sim.env 를 native 로)" >&2; exit 2; }
@@ -222,13 +239,21 @@ cleanup() {
   if [ "$KEEP" = 0 ]; then
     stop_all
     for c in "${CREATED[@]}"; do docker rm -f "$c" >/dev/null 2>&1 || true; done
+    [ -n "${ACT_BRIDGE_PGIDS:-}" ] && stop_groups "$ACT_BRIDGE_PGIDS"  # 호스트 ACT·Lens 중계 (--act, docker)
   fi
+  # --act docker: Lens 사진·집기 기록은 호스트·컨테이너 공유 폴더에 → 회차 폴더로 복사
+  [ -n "${ACT_SHARE_RUN:-}" ] && [ -d "$ACT_SHARE_RUN" ] && cp -r "$ACT_SHARE_RUN" "$RUN/act_runs" 2>/dev/null || true
   log "결과: $RUN"
   exit $rc
 }
 trap cleanup EXIT INT TERM
 [ "$SIM_MODE" = native ] && mkdir -p "$SIM_WORK"
 stop_all  # 이전 실행 잔여물
+# 강제 종료된 이전 실행이 남긴 Fast DDS 공유 메모리 포트(좀비)를 지운다. 2026-12-07 Isaac (docker): 좀비 포트 31개가 쌓인
+# 컨테이너에서 control_master → Safety Gate 토픽 (/arm_controller/joint_trajectory, 팔 둘러보기) 이 Gate 에 닿지 않아
+# Search/DETECT_ITEMS 가 매번 시간 초과 (같은 토픽을 ros2 topic pub 로 보내면 닿음). 정리 뒤 다시 실행하면 정상.
+# 'shm clean' 은 쓰는 프로세스가 없는 것만 지운다 (실행 중인 다른 ROS 프로세스에는 영향 없음)
+ros_sh "fastdds shm clean" >/dev/null 2>&1 || true
 
 # ---------------------------------------------------------------- 빌드·준비
 if [ "$BUILD" = 1 ]; then
@@ -236,12 +261,12 @@ if [ "$BUILD" = 1 ]; then
     log "ROS 워크스페이스 빌드 ($ROS_WS)"
     (cd "$ROS_WS" && source /opt/ros/lyrical/setup.bash && colcon build --symlink-install \
       --base-paths "$ROOT/ros2" \
-      --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py) \
+      --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py topic_based_ros2_control) \
       > "$RUN/build.log" 2>&1 || die "빌드 실패 ($RUN/build.log)"
   else
     log "ROS 워크스페이스 빌드 (컨테이너 $ROSC)"
     XACRO_DOCKER="$ROSC" CONTAINER_WS="$ROS_WS" "$ROOT/docker/container_build.sh" \
-      --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py \
+      --packages-up-to recycle_bringup recycle_mission recycle_perception recycle_perception_py topic_based_ros2_control \
       > "$RUN/build.log" 2>&1 || die "빌드 실패 ($RUN/build.log)"
   fi
 fi
@@ -258,7 +283,8 @@ else
   # (작성자 docker 모드, 미검증) 메시 경로를 Isaac 컨테이너 쪽 복사본으로
   docker exec "$ROSC" sed -i "s#[^\"]*/recycle_description/#$ISAAC_WORK/robot/recycle_description/#g" "$ROS_WORK/robot_isaac.urdf"
   tar -C "$ROOT/ros2/platform" -c recycle_description | isaac_untar robot
-  tar -C "$ROOT" -c sim/isaac_bridge sim/recycle_scene.py sim/p3_assets.py sim/objects.json sim/scenarios | isaac_untar .
+  # sim/assets: act_data 장면의 바닥 질감·제품 에셋 (빠지면 ActData 가 바닥 재질 0 개로 멈춤)
+  tar -C "$ROOT" -c sim/isaac_bridge sim/assets sim/recycle_scene.py sim/p3_assets.py sim/objects.json sim/scenarios | isaac_untar .
   if grep -q '"world": *"project3"' "$SCENARIO_FILE"; then  # 발제 에셋 (USD·텍스처) 복사
     [ -d "$P3_ASSETS/usd" ] || die "발제 에셋 없음: $P3_ASSETS (sim/sim.env 의 P3_ASSETS)"
     tar -C "$P3_ASSETS" -c tools usd textures | isaac_untar assets
@@ -270,13 +296,19 @@ if grep -q '"world": *"project3"' "$SCENARIO_FILE"; then
   [ -d "$P3_ASSETS/usd" ] || die "발제 에셋 없음: $P3_ASSETS (sim/sim.env 의 P3_ASSETS)"
 fi
 if [ "$PICKTEST" = 0 ]; then
-  python3 "$HERE/make_mission_params.py" "$SCENARIO_FILE" $([ "$VLM" = 1 ] || echo --no-vlm) | ros_put mission_sim.yaml
+  python3 "$HERE/make_mission_params.py" "$SCENARIO_FILE" $([ "$VLM" = 1 ] || echo --no-vlm) $([ "$ACT" = 1 ] && echo --act) \
+    | ros_put mission_sim.yaml
 fi
 tar -C "$HERE" -c pick_test.py p3_assets.py truth_log.py "scenarios/$SCENARIO.json" | ros_untar .
 if [ "$SIM_MODE" = docker ] && [ -d "$P3_ASSETS/tools" ]; then  # p3_assets.py 가 읽는 에셋 상수·회차 (ROS 쪽)
   tar -C "$P3_ASSETS" -c tools/build_usd.py usd/rounds | ros_untar assets
 fi
 cp "$SCENARIO_FILE" "$RUN/scenario.json"
+if [ "$ACT" = 1 ]; then  # ACT 집기 실행 파일·설정 (ROS 쪽 작업 폴더 act/ — tools/act_pick 은 그대로, 시뮬레이션 래퍼·설정은 sim/)
+  tar -C "$ROOT" --exclude=__pycache__ --exclude=act_runs --exclude='*.log' -c tools/act_pick tools/analysis \
+    sim/act_bridge sim/config sim/act_data/compress_relay.py | ros_untar act
+  [ -z "${SIM_ACT_PARAMS:-}" ] || ros_put act/act_pick_extra.yaml < "$SIM_ACT_PARAMS"
+fi
 
 if [ "$VLM" = 1 ]; then
   curl -sf -m 3 "$OLLAMA_URL/api/tags" | grep -q "\"$VLM_MODEL\"" \
@@ -320,7 +352,7 @@ start_robot() {  # pitch
   ros_bg robot "ros2 launch recycle_bringup robot.launch.py mode:=isaac camera_mount_rpy:='0 $1 0' \
     require_heartbeat:=$([ "$PICKTEST" = 1 ] && echo false || echo true) \
     safety_stream:=$([ "${SAFETY_STREAM:-0}" = 1 ] && echo true || echo false) \
-    ${SIM_SAFETY_PARAMS:+safety_params:=$SIM_SAFETY_PARAMS}"
+    ${SIM_SAFETY_PARAMS:+safety_params:=$SIM_SAFETY_PARAMS} $([ "$ACT" = 1 ] && echo manual_grasp:=true)"
   for _ in $(seq 1 90); do ros_has '팔 모델 준비' robot.log && break; sleep 2; done
 }
 # 팔 HOME (Gate·컨트롤러가 막 떠서 처음 요청이 거부될 수 있음 → 재시도). 성공하면 0
@@ -432,6 +464,60 @@ done
 ros_has '검사 통과|검사를 건너뜀' mission.log || die "미션 노드가 준비되지 않음 (robot.log, mission.log)"
 log "ROS 스택 준비 완료"
 
+# ---------------------------------------------------------------- ACT 집기 (--act)
+# arm_task_server(manual_grasp) 가 PICK 때 운반 자세로 그리퍼를 열고 /manipulation/handover_request=waiting →
+# act_handover 가 /act_pick 호출 → act_pick_server_sim (시작 자세 → Lens-0 → 조준 → ACT → 닫기 → 운반 자세) → handover_done
+if [ "$ACT" = 1 ]; then
+  if [ "$SIM_MODE" = native ]; then  # ACT·Lens 를 act_pick_server 가 자식 프로세스로 (ACT_PY·LENS_PY)
+    ACT_LOG="$ROS_WORK/act_runs"
+    ACT_PY_ENV="source $ACT_ENV"
+  else  # docker: 호스트 venv 를 TCP 로 중계 (컨테이너는 --network host). Lens 는 사진 경로로 받으므로 공유 폴더에 기록
+    [ -n "${SIM_ACT_SHARE:-}" ] || die "--act (docker): SIM_ACT_SHARE=<호스트와 ROS 컨테이너가 같은 경로로 보는 폴더> 를 sim/sim.local.env 에"
+    mkdir -p "$SIM_ACT_SHARE"
+    probe="$SIM_ACT_SHARE/.probe_$$"; echo ok > "$probe"
+    docker exec "$ROSC" test -f "$probe" || { rm -f "$probe"; die "--act: 컨테이너 $ROSC 에서 $SIM_ACT_SHARE 가 호스트와 같은 폴더가 아님"; }
+    rm -f "$probe"
+    ACT_SHARE_RUN="$SIM_ACT_SHARE/$(basename "$RUN")"; ACT_LOG="$ACT_SHARE_RUN"
+    SIM_ACT_PORT="${SIM_ACT_PORT:-5611}" SIM_LENS_PORT="${SIM_LENS_PORT:-5612}"
+    for p in "$SIM_ACT_PORT" "$SIM_LENS_PORT"; do
+      python3 -c "import socket, sys; s = socket.socket(); s.bind(('127.0.0.1', int(sys.argv[1])))" "$p" 2>/dev/null \
+        || die "--act: 포트 $p 이미 사용 중 (SIM_ACT_PORT·SIM_LENS_PORT 로 바꾸기)"
+    done
+    # 붙을 때 띄우고 끊기면 끄는 서버 (--per-client): Lens-0 는 집을 때만 GPU 에 올라간다 (act_pick_server_sim)
+    ACT_BRIDGE_PGIDS="$RUN/act_bridge.pgids"
+    (
+      source "$ACT_ENV"
+      setsid python3 -u "$HERE/act_bridge/tcp_serve.py" "$SIM_ACT_PORT" --per-client -- \
+        "$ACT_PY" "$ROOT/tools/act_pick/act_server.py" --ckpt "$ACT_CKPT_USE" > "$RUN/act_bridge_act.log" 2>&1 < /dev/null &
+      echo $! >> "$ACT_BRIDGE_PGIDS"
+      setsid python3 -u "$HERE/act_bridge/tcp_serve.py" "$SIM_LENS_PORT" --per-client -- \
+        "$LENS_PY" -B "$ROOT/tools/act_pick/lens_server.py" > "$RUN/act_bridge_lens.log" 2>&1 < /dev/null &
+      echo $! >> "$ACT_BRIDGE_PGIDS"
+    )
+    for _ in $(seq 1 20); do
+      grep -q listening "$RUN/act_bridge_act.log" 2>/dev/null && grep -q listening "$RUN/act_bridge_lens.log" 2>/dev/null && break
+      sleep 0.5
+    done
+    ACT_PY_ENV="export ACT_PY=$ROS_WORK/act/sim/act_bridge/act_py.sh LENS_PY=$ROS_WORK/act/sim/act_bridge/lens_py.sh \
+SIM_ACT_PORT=$SIM_ACT_PORT SIM_LENS_PORT=$SIM_LENS_PORT"
+  fi
+  ros_bg relay "python3 -u $ROS_WORK/act/sim/act_data/compress_relay.py"  # act_pick_server 는 압축 영상을 받는다
+  ros_bg act_pick "$ACT_PY_ENV; export OLLAMA_URL=$OLLAMA_URL; cd $ROS_WORK/act && \
+    python3 -u sim/act_bridge/act_pick_server_sim.py --ros-args --params-file sim/config/act_pick_sim.yaml \
+    ${SIM_ACT_PARAMS:+--params-file act_pick_extra.yaml} -p use_sim_time:=true -p ckpt:=$ACT_CKPT_USE -p log_dir:=$ACT_LOG"
+  for _ in $(seq 1 90); do
+    ros_has '준비: /act_pick' act_pick.log && break
+    ros_has 'Traceback|RuntimeError' act_pick.log && die "act_pick_server 오류 (act_pick.log)"
+    sleep 2
+  done
+  ros_has '준비: /act_pick' act_pick.log || die "act_pick_server 가 3 분 안에 준비되지 않음 (act_pick.log)"
+  ros_bg act_handover "python3 -u $ROS_WORK/act/tools/act_pick/act_handover.py --log $ROS_WORK/act_handover.jsonl"
+  for _ in $(seq 1 30); do ros_has 'ACT 집기 대기' act_handover.log && break; sleep 1; done
+  ros_has 'ACT 집기 대기' act_handover.log || die "act_handover 가 뜨지 않음 (act_handover.log)"
+  log "ACT 집기 준비 (Gate $SIM_SAFETY_PARAMS, 체크포인트 $ACT_CKPT_USE, 기록 $ACT_LOG) GPU $(nvidia-smi \
+--query-gpu=memory.used,memory.total --format=csv,noheader 2>/dev/null || echo ?)"
+fi
+
 if [ "$MISSION" = 0 ]; then
   log "--no-mission: 직접 시험하세요. 예) 다른 터미널에서 sim/console.sh 와 같은 ROS 환경으로 ros2 service call /mission/start std_srvs/srv/Trigger"
   log "Ctrl-C 로 정리합니다."
@@ -457,6 +543,9 @@ done
 # ---------------------------------------------------------------- 요약 (실제 위치로 판정)
 ros_sh "timeout 10 ros2 topic echo /sim/ground_truth/objects std_msgs/msg/String --field data --once" \
   > "$RUN/final_objects.txt" 2>/dev/null || true
+# 자세 (발제 물품은 원점이 밑면 중심이라 누우면 한쪽 끝 → summarize.py 가 중심을 구함)
+ros_sh "timeout 10 ros2 topic echo /sim/ground_truth/object_poses std_msgs/msg/String --field data --once" \
+  > "$RUN/final_object_poses.txt" 2>/dev/null || true
 collect_logs
 python3 "$HERE/summarize.py" "$RUN" | tee "$RUN/summary.txt"
 grep -q '^결과: 전부 성공' "$RUN/summary.txt"

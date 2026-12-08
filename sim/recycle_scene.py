@@ -61,10 +61,9 @@ if PROJECT3:  # 발제 경기장: 좌표·물품은 에셋 기준 (sim/p3_assets
     ITEMS = p3_assets.round_items(SCENARIO['round'], args.assets) if SCENARIO.get('round') else []
     SCENARIO.setdefault('robot_start', list(ARENA['robot_start']))
     if isinstance(SCENARIO['robot_start'], str) and SCENARIO['robot_start'].startswith('grasp:'):
-        # 팔 단독 시험: 그 물품을 집는 자세(받침대 옆)에서 시작 (mission stations 모드와 같은 규칙)
+        # 팔 단독 시험: 그 바닥 물품을 집는 자세에서 시작 (물품 중심 = grasp_cell, 누운 물품 축 = 팔 방향)
         item = next(i for i in ITEMS if i['name'] == SCENARIO['robot_start'].split(':', 1)[1])
-        stand = next(st for st in ARENA['stands'] if st['name'] == item['space'])
-        SCENARIO['robot_start'] = list(p3_assets.grasp_pose(item['xy'], stand, item['class'])[0])
+        SCENARIO['robot_start'] = list(p3_assets.floor_grasp_pose(item, ARENA['walls']))
     SCENARIO.setdefault('objects', [{'name': i['name'], 'class': i['class']} for i in ITEMS])
     SCENARIO.setdefault('bins', [])
 
@@ -210,7 +209,7 @@ def add_bin(stage, b):
 
 
 def add_project3(stage):
-    """발제 레이아웃(맵·받침대·수거함) 참조 + 회차 물품 배치 + 장애물 변형. 에셋 파일은 고치지 않는다."""
+    """발제 레이아웃(맵·수거함) 참조 + 회차 물품 배치 + 장애물 변형. 에셋 파일은 고치지 않는다."""
     assets = (args.assets or p3_assets.root()).resolve()
     arena = stage.DefinePrim('/World/Project3', 'Xform')
     arena.GetReferences().AddReference(str(assets / 'usd' / 'project3_layout.usda'))
@@ -223,8 +222,11 @@ def add_project3(stage):
         prim.GetReferences().AddReference(str(assets / 'usd' / 'props' / f'{item["asset"]}.usda'))
         xf = UsdGeom.Xformable(prim)
         xf.ClearXformOpOrder()
-        xf.AddTranslateOp().Set(Gf.Vec3d(item['xy'][0], item['xy'][1], p3_assets.STAND['height'] + 0.0005))
+        # 바닥 배치 (12-03): 회차 JSON 의 밑면 중심 (x, y, z) 과 pitch(y 축) → yaw(z 축). 0.5 mm 띄워 바닥과 겹치지 않게
+        xf.AddTranslateOp().Set(Gf.Vec3d(item['xy'][0], item['xy'][1], item['z'] + 0.0005))
         xf.AddRotateZOp().Set(math.degrees(item['yaw']))
+        if item['pitch']:
+            xf.AddRotateYOp().Set(math.degrees(item['pitch']))
         # 가벼운 물체 파지 안정화 (objects.json physics, 실물과 무관)
         rb = PhysxSchema.PhysxRigidBodyAPI.Apply(prim)
         rb.CreateMaxDepenetrationVelocityAttr(physics.get('max_depenetration_velocity', 1.0))
@@ -446,6 +448,16 @@ def build():
         if prim.GetName() in ('gripper_left_joint', 'gripper_right_joint') and prim.IsA(UsdPhysics.Joint):
             UsdPhysics.DriveAPI.Apply(prim, 'linear').CreateMaxForceAttr(grip_force)
             print(f'[recycle_scene] {prim.GetPath()} 최대 힘 {grip_force} N', flush=True)
+    # 팔 최대 토크: URDF effort 가 1 N·m 라 팔을 앞으로 숙인 자세(joint2 ≈ 1.2 rad)에서 들어 올리지 못했다
+    # (12-07 act_data: 누운 물체 0/42, joint2 만 0.2 rad 덜 감). objects.json physics.arm_max_torque_nm 이 있으면 그 값
+    arm_torque = SHAPES.get('physics', {}).get('arm_max_torque_nm')
+    if arm_torque:
+        for prim in prims:
+            if prim.GetName() in ('joint1', 'joint2', 'joint3', 'joint4') and prim.IsA(UsdPhysics.Joint):
+                drive = UsdPhysics.DriveAPI.Apply(prim, 'angular')
+                old = drive.GetMaxForceAttr().Get()
+                drive.CreateMaxForceAttr().Set(float(arm_torque))
+                print(f'[recycle_scene] {prim.GetPath()} 최대 토크 {old} → {arm_torque} N·m', flush=True)
     if not args.keep_base_friction:
         # Isaac 에서 차체가 앞으로 약 8.5° 기울어 앞 모서리가 바닥에 닿고, 회전할 때 끌려 바퀴가 미끄러진다
         # (오도메트리 yaw 오차). 실물에는 없는 접촉이므로 차체 쪽 충돌형상을 모두 마찰 0 으로 둔다.
