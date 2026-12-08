@@ -42,6 +42,8 @@ recycle_interfaces::msg::ObjectTarget MissionContext::object_target() const
   t.pose.pose.position.y = target.p.y;
   t.pose.pose.position.z = target.z;
   t.pose.pose.orientation.w = 1.0;
+  t.axis_yaw_rad = target.axis_yaw_rad;
+  t.axis_length_m = target.axis_length_m;
   return t;
 }
 
@@ -755,6 +757,9 @@ void MissionMaster::publish_status()
   s.action = run ? to_string(action_) : "";
   s.drive_target = run ? to_string(drive_target_) : "";
   s.target_class = ctx_.target_valid ? ctx_.target.cls : "";
+  if (run && ctx_.target_valid) {
+    s.target_geometry = ctx_.object_target();
+  }
   s.cycle = ctx_.cycle;
   s.succeeded = ctx_.succeeded;
   s.failed = ctx_.failed;
@@ -966,7 +971,7 @@ void MissionMaster::begin_cycle(const recycle_interfaces::msg::ObjectTarget & t)
 {
   ++ctx_.cycle;
   const auto & p = t.pose.pose.position;
-  ctx_.target = Target{t.class_name, Vec2{p.x, p.y}, p.z};
+  ctx_.target = Target{t.class_name, Vec2{p.x, p.y}, p.z, t.axis_yaw_rad, t.axis_length_m};
   ctx_.target_valid = true;
   ctx_.place_retries = 0;
   ctx_.retry_target = RetryTarget::SEARCH;

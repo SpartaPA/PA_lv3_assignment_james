@@ -42,6 +42,8 @@ struct Target
   std::string cls;
   Vec2 p;  // odom
   double z = 0.0;
+  double axis_yaw_rad = 0.0;  // odom 에서의 수평 장축
+  double axis_length_m = 0.0;  // 양수일 때만 축이 유효함
 };
 
 // Task 하나의 끝 (TaskBase::step → MissionMaster::finish)

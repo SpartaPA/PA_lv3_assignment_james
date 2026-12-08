@@ -17,3 +17,4 @@ uint32 interventions   # 이 회차의 사람 개입 수 (>0 이면 자율 성�
 string task            # 중위 Task: Search | Drive | Pick | Place | Fail | Retry
 string action          # 하위 Action: 예) DETECT_ITEMS, FOLLOW_PATH, MOVE_ARM_TO_PREGRASP, CONFIRM_IN_BIN (없으면 "")
 string drive_target    # Drive 의 목표: OBJECT (물체 앞 standoff) | BIN (수거함 앞). 그 밖 Task 는 ""
+ObjectTarget target_geometry  # 현재 목표 좌표와 바닥 장축 (활성 목표가 없으면 빈 값)

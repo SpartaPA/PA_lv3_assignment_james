@@ -57,6 +57,7 @@ void PickServer::start()
   }
   target_ = position(obj);
   cell_ = Vec2{goal_->grasp_cell.x, goal_->grasp_cell.y};
+  // Re-center from the side reached by Drive, keeping any obstacle-driven approach offset.
   const Pose2d g = grasp_pose(*m_.pose(), target_, cell_);
   // 물체 옆을 지나가므로 마지막 구간은 진행 방향으로 직진만 (전방 섹터 좁게)
   // 집을 물체 자체는 전방 장애물이 아니다 (grasp_cell 이 정면이면 서 있는 물체가 stop_distance 안에 들어온다)

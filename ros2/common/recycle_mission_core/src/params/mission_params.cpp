@@ -119,6 +119,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.search_step_deg = d("search_step_deg", p.search_step_deg);
   p.search_max_deg = d("search_max_deg", p.search_max_deg);
   p.search_dwell_s = d("search_dwell_s", p.search_dwell_s);
+  p.search_require_plan = d("search_require_plan", p.search_require_plan);
   p.search_reuse = d("search_reuse", p.search_reuse);
   p.local_search = d("local_search.enabled", p.local_search);
   p.local_look_deg = d("local_search.look_deg", p.local_look_deg);
@@ -385,8 +386,11 @@ PerceptionParams declare_perception_params(rclcpp::Node & n)
   p.scan_hfov_deg = d("scan.hfov_deg", p.scan_hfov_deg);
   p.scan_overlap = d("scan.overlap", p.scan_overlap);
   p.scan_min_dist_m = d("scan.min_dist_m", p.scan_min_dist_m);
+  p.scan_max_dist_m = d("scan.max_dist_m", p.scan_max_dist_m);
   p.scan_joint1_limit_rad = d("scan.joint1_limit_rad", p.scan_joint1_limit_rad);
   p.scan_min_share = d("scan.min_share", p.scan_min_share);
+  p.scan_pivot_x_m = d("scan.pivot_x_m", p.scan_pivot_x_m);
+  p.scan_pivot_y_m = d("scan.pivot_y_m", p.scan_pivot_y_m);
   p.reobserve_frames = static_cast<int>(d("reobserve_frames", static_cast<int64_t>(p.reobserve_frames)));
   p.reobserve_match_radius_m = d("reobserve_match_radius_m", p.reobserve_match_radius_m);
   p.max_position_std_m = d("max_position_std_m", p.max_position_std_m);
@@ -419,7 +423,10 @@ PerceptionParams declare_perception_params(rclcpp::Node & n)
   require(p.merge_radius_m > 0.0, "merge_radius_m > 0");
   require(p.scan_hfov_deg > 0.0 && p.scan_hfov_deg < 180.0, "scan.hfov_deg 는 (0, 180)");
   require(p.scan_overlap >= 0.0 && p.scan_overlap < 1.0, "scan.overlap 는 [0, 1)");
+  require(p.scan_max_dist_m == 0.0 || p.scan_max_dist_m > p.scan_min_dist_m,
+    "scan.max_dist_m 는 0 또는 min_dist_m 보다 큼");
   require(p.scan_joint1_limit_rad > 0.0 && p.scan_joint1_limit_rad <= M_PI, "scan.joint1_limit_rad 는 (0, π]");
+  require(std::isfinite(p.scan_pivot_x_m) && std::isfinite(p.scan_pivot_y_m), "scan.pivot_x_m/y_m 는 유한수");
   require(p.reobserve_frames >= 1 && p.verify_frames >= 1, "프레임 수 >= 1");
   require(p.verify_min_hits >= 1 && p.verify_min_hits <= p.verify_frames, "verify_min_hits 는 [1, verify_frames]");
   require(p.reobserve_timeout_s > 0.0 && p.verify_timeout_s > 0.0 && p.vlm_timeout_s > 0.0, "시간 제한 > 0");

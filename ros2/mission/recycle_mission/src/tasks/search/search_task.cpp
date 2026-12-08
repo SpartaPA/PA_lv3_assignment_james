@@ -146,6 +146,10 @@ std::optional<TaskResult> SearchTask::tick()
       return std::nullopt;
     case Phase::PLAN:
       if (const auto r = c_.search->poll()) {
+        if (c_.p.search_require_plan && (!r->success || r->look_angles.empty())) {
+          const std::string why = "탐색 방향 없음: " + r->reason;
+          return TaskResult::abort(RunEnd::FAILED, why, why);
+        }
         on_plan(*r);
       }
       return std::nullopt;
