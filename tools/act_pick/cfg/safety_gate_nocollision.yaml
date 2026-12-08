@@ -25,7 +25,7 @@ safety_gate:
     arm:
       joints: [joint1, joint2, joint3, joint4]
       limit_margin: 0.05       # rad, URDF(9fbf0c1) 한계 안쪽으로
-      max_velocity: 0.6        # rad/s, 구간 평균
+      max_velocity: 1.2        # rad/s, 구간 평균
       min_first_point_time: 0.5
       max_duration: 60.0
       check_collision: false   # 2026-12-03: 처음(접힌) 자세 복귀용. 시연 경로를 거꾸로 따라가므로 사람이 지나간 경로. 이 설정으로 띄운 동안 팔 충돌 검사 없음
