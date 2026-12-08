@@ -20,11 +20,13 @@ trajectory (slowed by --speed, every segment <= --vmax) -> wait -> repeat, until
 (--converge-tol, twice) or --max-cycles. Then gripper close and optional lift.
 """
 import argparse
+import io
 import os
 import shutil
 import base64
 import json
 import math
+import random
 import re
 import subprocess
 import sys
@@ -54,7 +56,9 @@ def _default_urdf():
 
 
 DEFAULT_URDF = _default_urdf()
-ACT_SERVER = HERE.parent / "act_pick" / "act_server.py"
+ACT_SERVER = (HERE.parent / "act_pick" / "act_server.py"
+              if (HERE.parent / "act_pick" / "act_server.py").is_file()
+              else HERE / "act_server.py")
 ACT_PY = os.environ.get("ACT_PY", os.path.expanduser("~/waffle_ex/act_test/.venv/bin/python"))
 LENS_ROOT = Path(os.environ.get("LENS_ROOT", os.path.expanduser("~/waffle_ex/lens0_test")))
 LENS_PY = os.environ.get("LENS_PY", str(LENS_ROOT / ".venv" / "bin" / "python"))
@@ -68,6 +72,8 @@ CLASSES = ["can", "pet", "carton"]
 # Carry pose (joint1~4 as read on this robot): half-folded, camera ahead. Same as replay_episode OBSERVE_POSE;
 # reached with a can held on 2026-12-03 (replay --reverse). Verified on the robot, not computed from the URDF.
 CARRY_POSE = [-2.3676, -1.96, -0.25, 0.918]
+FRONT_X = 0.069  # URDF base_link collision box: center x = -0.064 m, length = 0.266 m.
+PLACE_REF = [-2.75, -0.104, -0.799, 0.46]  # Closed pose from the successful 2026-12-07 12:20 run.
 KEYWORDS = {"can": ["캔", "can", "콜라", "음료캔"],
             "carton": ["종이", "우유팩", "팩", "carton", "milk", "paper"]}
 BOTTLE_COMMAND = re.compile(
@@ -121,6 +127,30 @@ def mask_axis_from_lens(result, h):
     if valid_lens_box(result, h) is not None and result.get("mask_px", 0) >= MIN_PX:
         return result.get("mask_axis", INVALID_AXIS)
     return INVALID_AXIS
+
+
+def mask_box_in_jpeg(jpg_bytes, box, pad=8, fill=(128, 128, 128)):
+    """Mask out a bounding box in JPEG bytes with neutral gray; return new JPEG bytes or None."""
+    try:
+        from PIL import Image, ImageDraw
+        with Image.open(io.BytesIO(jpg_bytes)) as src:
+            img = src.convert("RGB")
+        w, h = img.size
+        x1, y1, x2, y2 = box
+        rect = [
+            max(0, int(math.floor(x1 - pad))),
+            max(0, int(math.floor(y1 - pad))),
+            min(w - 1, int(math.ceil(x2 + pad))),
+            min(h - 1, int(math.ceil(y2 + pad))),
+        ]
+        if rect[0] >= rect[2] or rect[1] >= rect[3]:
+            return None
+        ImageDraw.Draw(img).rectangle(rect, fill=fill)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=92)
+        return buf.getvalue()
+    except Exception:
+        return None
 
 
 def classify_lens_try(cls, result, w, h, *, verify=True, use_mask=False, min_mask_cy=None):
@@ -190,7 +220,7 @@ def check_sweep(initial_pose, angle, move, confirm):
 
 
 def exit_code(status):
-    if status in ("DONE(holding)", "DRY_RUN", "LENS_CHECK"):
+    if status in ("DONE(holding)", "DONE(placed)", "DRY_RUN", "LENS_CHECK"):
         return 0
     if status == "DONE(empty)":
         return 2
@@ -359,7 +389,6 @@ class Server:
 
 
 def start_act_server(ckpt, factory=Server):
-    # ACT 서버는 팀 tools/act_pick/act_server.py 를 같이 쓴다 (pa22 복사본과 내용이 같아 12-07 정리에서 합침)
     return factory([ACT_PY, str(ACT_SERVER), "--ckpt", ckpt], 120)
 
 
@@ -420,6 +449,84 @@ def frame_pose(table, q4, frame, j1_zero=AIM_J1_ZERO):
     return transform
 
 
+def sample_place_target(rng, dist_min, dist_max, j1_range, axis_xy=(-0.08, 0.0)):
+    delta = rng.uniform(-j1_range, j1_range)
+    d = rng.uniform(dist_min, dist_max)
+    r = (FRONT_X + d - axis_xy[0]) / math.cos(delta)
+    xy = (axis_xy[0] + r * math.cos(delta), axis_xy[1] + r * math.sin(delta))
+    return delta, d, r, xy
+
+
+def place_ref(grasp_q):
+    if grasp_q is not None and len(grasp_q) == 4 and all(map(math.isfinite, grasp_q)):
+        return grasp_q
+    return PLACE_REF
+
+
+def place_ik(table, delta, r, z, ref=PLACE_REF):
+    """Solve the radial reach, height and wrist inclination in lens joint coordinates."""
+    j1 = AIM_J1_ZERO + delta
+    lower, upper = np.asarray([LIMITS[j] for j in JOINTS]).T
+    lower, upper = lower + MARGIN, upper - MARGIN
+    if not lower[0] <= j1 <= upper[0] or not all(map(math.isfinite, (r, z))):
+        return None
+    axis_link = next(child for child, joint in table.items() if joint[1] == "joint1")
+    axis_xy = frame_pose(table, ref, axis_link)[:2, 3]
+    frame = "end_effector_link"
+    ref_vertical = frame_pose(table, ref, frame)[2, 0]
+    weights = np.array([1.0, 1.0, 0.02])
+    target = np.array([r, z, ref_vertical])
+
+    def features(joints):
+        transform = frame_pose(table, [j1, *joints], frame)
+        return np.array([np.linalg.norm(transform[:2, 3] - axis_xy),
+                         transform[2, 3], transform[2, 0]])
+
+    joints = np.clip(ref[1:], lower[1:], upper[1:])
+    perturbations = np.eye(3) * 1e-5
+    for _ in range(60):
+        current = features(joints)
+        error = (target - current) * weights
+        if np.linalg.norm(error) < 1e-6:
+            break
+        jacobian = np.column_stack([
+            (features(joints + step) - features(joints - step)) * weights / 2e-5
+            for step in perturbations
+        ])
+        update = np.linalg.solve(jacobian.T @ jacobian + 1e-5 * np.eye(3), jacobian.T @ error)
+        next_joints = np.clip(joints + np.clip(update, -0.2, 0.2), lower[1:], upper[1:])
+        if np.linalg.norm(next_joints - joints) < 1e-8:
+            break
+        joints = next_joints
+
+    actual = features(joints)
+    direction_error = abs(math.asin(np.clip(actual[2], -1, 1))
+                          - math.asin(np.clip(ref_vertical, -1, 1)))
+    if np.linalg.norm(actual[:2] - target[:2]) <= 0.005 and direction_error <= 0.3:
+        return [j1, *joints.tolist()]
+    return None
+
+
+def place_plan(table, a, log, ref=PLACE_REF):
+    seed = time.time_ns() if a.place_seed is None else a.place_seed
+    rng = random.Random(seed)
+    frame = "end_effector_link"
+    z = frame_pose(table, ref, frame)[2, 3] + a.place_release
+    if a.floor_z > 0:
+        z = max(z, a.floor_z + 0.005)
+    for tries in range(1, 21):
+        delta, d, r, xy = sample_place_target(rng, a.place_dist_min, a.place_dist_max, a.place_j1_range)
+        pose = place_ik(table, delta, r, z, ref=ref)
+        above = place_ik(table, delta, r, z + 0.05, ref=ref) if pose is not None else None
+        if above is not None and all(frame_pose(table, q, frame)[2, 3] >= a.floor_z
+                                     for q in (pose, above)):
+            log(event="place", seed=seed, delta=delta, d=d, r=r, xy=xy, z=z,
+                j1=pose[0], pose=pose, above=above, tries=tries, ref=ref)
+            return pose, above
+    log(event="place", seed=seed, z=z, tries=20, status="HOLD(place_no_ik)", ref=ref)
+    return None
+
+
 def geom_aim_j1(table, q4, u, v, K, z_obj, camera="camera_color_optical_frame", j1_zero=AIM_J1_ZERO):
     """2026-12-07: joint1 that puts the arm plane through the target, not the camera axis.
 
@@ -440,6 +547,20 @@ def geom_aim_j1(table, q4, u, v, K, z_obj, camera="camera_color_optical_frame", 
     axis_xy = frame_pose(table, q4, child, j1_zero)[:2, 3]
     bearing = math.atan2(target[1] - axis_xy[1], target[0] - axis_xy[0])
     return bearing + j1_zero, target
+
+
+def classify_gripper_probe(start, plus, minus, d):
+    """2026-12-07: gripper direction from a two-sided probe, robust to a slightly open start.
+
+    The open side moves (almost) the full step d; the closed side stops at the hard stop, so it moves
+    clearly less. Returns (closed_raw, open_sign) or None when the probe is inconclusive.
+    """
+    mp, mm = plus - start, start - minus
+    if mp >= 0.6 * d and mm < 0.5 * mp:
+        return minus, 1
+    if mm >= 0.6 * d and mp < 0.5 * mm:
+        return plus, -1
+    return None
 
 
 def act_input_state(state, lock, virtual_j1):
@@ -492,6 +613,17 @@ def smooth_arm(q0, arm, window):
 def model_arrival(g_hist, open_min, close_drop):
     gmax = max(g_hist)
     return gmax >= open_min and g_hist[-1] <= gmax - close_drop, gmax
+
+
+def model_lift_grasp(g_hist, z_now, z_low, open_min, grasp_zmax, lift_rise=0.03, min_drop=0.0015):
+    """Detect arm lifting back up with an open gripper after reaching object height."""
+    if not g_hist or not (math.isfinite(z_now) and math.isfinite(z_low)):
+        return False
+    gmax = max(g_hist)
+    if gmax < open_min:
+        return False
+    z_cap = grasp_zmax if grasp_zmax > 0 else 0.12
+    return z_low <= z_cap and z_now >= z_low + lift_rise and (gmax - g_hist[-1]) >= min_drop
 
 
 def split_trajectory_step(current, target, duration, min_first, vmax):
@@ -588,8 +720,13 @@ def main(argv=None, servers=None):
     ap.add_argument("--sweep-angle", type=float, default=0.5, help="joint1 sweep offset in radians")
     ap.add_argument("--retry-empty", type=int, default=2,
                     help="Lens-confirmed retries after an empty grasp (0 disables retry and empty return)")
+    ap.add_argument("--retry-mode", choices=["rest", "in_place"], default="rest",
+                    help="empty-grasp retry path: rest returns to folded rest before re-detecting; "
+                         "in_place lifts 5 cm and re-aims without returning to rest")
     ap.add_argument("--min-mask-cy", type=float, default=0.45,
                     help="minimum normalized vertical mask center for target confirmation")
+    ap.add_argument("--near-retry", action=argparse.BooleanOptionalAction, default=False,
+                    help="when Lens-0 picks a far object, mask that box out and re-query once for a nearer one")
     ap.add_argument("--settle-tol", type=float, default=0.08,
                     help="maximum per-joint arrival error in radians")
     ap.add_argument("--record", action=argparse.BooleanOptionalAction, default=True,
@@ -607,12 +744,14 @@ def main(argv=None, servers=None):
     ap.add_argument("--open-span", type=float, default=0.026)
     ap.add_argument("--grip-follow-ratio", type=float, default=0.5,
                     help="minimum actual-to-command opening ratio (0 = off)")
+    ap.add_argument("--probe-gripper", action=argparse.BooleanOptionalAction, default=False,
+                    help="measure the gripper closed raw and opening direction at start (do not trust bringup/rest)")
     ap.add_argument("--grip-follow-min", type=float, default=0.008,
                     help="minimum opening command to check")
     ap.add_argument("--grip-follow-n", type=int, default=2,
                     help="consecutive gripper shortfalls before stopping")
     ap.add_argument("--open-min", type=float, default=0.015, help="model arrival minimum gripper opening")
-    ap.add_argument("--close-drop", type=float, default=0.005, help="model arrival drop from peak opening")
+    ap.add_argument("--close-drop", type=float, default=0.0035, help="model arrival drop from peak opening")
     ap.add_argument("--floor-z", type=float, default=0.03, help="end-effector floor height in m (0 = off)")
     ap.add_argument("--urdf", default=DEFAULT_URDF, help="robot URDF for the floor guard")
     ap.add_argument("--grasp-zmax", type=float, default=0.15,
@@ -649,15 +788,52 @@ def main(argv=None, servers=None):
                     help="rad: arm moved less than this between cycles, twice in a row -> arrived")
     ap.add_argument("--max-excess", type=float, default=0.15, help="stop if ACT asks this far past a limit")
     ap.add_argument("--lift", type=float, default=0.0, help="after closing, joint2 -= this (rad) to lift; 0 = off")
-    ap.add_argument("--return-to", choices=["carry", "start", "none"], default="carry",
+    ap.add_argument("--return-to", choices=["carry", "start", "none", "place"], default="carry",
                     help="after closing: back along the path the arm took. carry = stop before the folded region "
-                         "and finish at the carry/observation pose (holding the object); start = all the way back")
+                         "and finish at the carry/observation pose (holding the object); start = all the way back; "
+                         "place = carry, release at a random target, then rest")
+    ap.add_argument("--place-dist-min", type=float, default=0.10)
+    ap.add_argument("--place-dist-max", type=float, default=0.15)
+    ap.add_argument("--place-j1-range", type=float, default=0.5)
+    ap.add_argument("--place-release", type=float, default=0.015)
+    ap.add_argument("--place-seed", type=int)
+    ap.add_argument("--ik-finish", action="store_true",
+                    help="measure target with Lens-0 box + aligned wrist depth, then finish grasp via ik_finish_pa22 "
+                         "(use --max-cycles 0 for pure Lens+Depth+IK without ACT approach cycles)")
+    ap.add_argument("--ik-switch", type=float, default=0.08,
+                    help="m: tip-to-pre-grasp distance that hands over from ACT to ik_finish_pa22")
+    ap.add_argument("--finish-speed", type=float, default=0.13, help="m/s final straight-in approach speed")
+    ap.add_argument("--finish-vmax", type=float, default=0.57, help="rad/s peak joint speed for ik_finish_pa22")
+    ap.add_argument("--finish-pregrasp", type=float, default=0.08, help="m pre-grasp pullback distance")
+    ap.add_argument("--finish-lateral", type=float, default=0.0, help="m sideways shift (+ = robot left)")
+    ap.add_argument("--finish-radius", type=float, default=0.033, help="m front-surface to object-center offset")
+    ap.add_argument("--finish-pitch", type=float, default=45.0,
+                    help="deg preferred standing approach pitch (45 deg clears bottle cap while keeping LiDAR >22 cm)")
+    ap.add_argument("--finish-height", type=float, default=0.075, help="m standing grasp height")
+    ap.add_argument("--lying", action="store_true", help="force steep grasp for a lying object (--ik-finish)")
+    ap.add_argument("--auto-lying", action=argparse.BooleanOptionalAction, default=True,
+                    help="auto-detect standing vs lying from 3D depth height when --ik-finish is set without --lying")
     ap.add_argument("--hold-return", choices=["rest", "none"], default="none",
                     help="after an ACT hold or error, retrace the arm path to rest (default: none; manual: rest command)")
     ap.add_argument("--think", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--zero-gripper-state", action=argparse.BooleanOptionalAction, default=True,
                     help="send 0 as the gripper input (must match training; recycle_v2 = on)")
     a = ap.parse_args(argv)
+    place_table = None
+    if a.return_to == "place":
+        if (not math.isfinite(a.place_dist_max) or not 0 <= a.place_dist_min <= a.place_dist_max
+                or not 0 <= a.place_j1_range < math.pi / 2
+                or not math.isfinite(a.place_release) or a.place_release < 0
+                or not math.isfinite(a.floor_z) or not math.isfinite(a.vmax) or a.vmax <= 0):
+            ap.error("invalid place distance, angle, release height, floor height or speed")
+        try:
+            place_table = load_urdf(a.urdf)
+        except OSError as exc:
+            ap.error(f"cannot load --urdf: {exc}")
+        if not a.execute and not a.lens_check:
+            place_plan(place_table, a, lambda **entry: print(json.dumps(entry)))
+            print("END DRY_RUN")
+            return exit_code("DRY_RUN")
     if a.sweep and (not math.isfinite(a.sweep_angle) or a.sweep_angle <= 0):
         ap.error("--sweep-angle must be finite and positive")
     if not 0 <= a.min_mask_cy <= 1:
@@ -707,11 +883,11 @@ def main(argv=None, servers=None):
     floor_table = None
     floor_enabled = a.floor_z > 0
     if model_gripper:
-        if a.exec_steps <= 0:
+        if a.exec_steps <= 0 and not (a.ik_finish and a.max_cycles == 0):
             ap.error("--exec-steps must be positive in model gripper mode")
         print("WARNING: --zero-gripper-state is ignored in model gripper mode", file=sys.stderr)
     retry_supported = not a.lens_check and not a.no_lens and a.execute and a.retry_empty > 0
-    if floor_enabled or retry_supported or (model_gripper and a.grasp_zmax > 0):
+    if floor_enabled or retry_supported or a.ik_finish or (model_gripper and a.grasp_zmax > 0):
         try:
             floor_table = load_urdf(a.urdf)
         except OSError as exc:
@@ -909,21 +1085,22 @@ def main(argv=None, servers=None):
                     return verdict, reason
         return None, None
 
-    def wait_arm_motion(tt, n0):
-        verdict, reason = gate_verdict(n0)
+    def wait_arm_motion(tt, n0, sent_at=None):
+        verdict, reason = gate_verdict(n0, wait=0.5)
         if verdict in ("reject", "stop"):
             return verdict, reason
-        spin(tt + 0.5)
+        remaining = tt + 0.5 if sent_at is None else max(0.0, sent_at + tt + 0.5 - time.monotonic())
+        spin(remaining)
         for ch, verdict_after, reason_after, source in st["events"][n0:]:
             if ch == "arm" and source in ("", "topic") and verdict_after in ("reject", "stop"):
                 return verdict_after, reason_after
         return verdict, reason
 
-    def move_and_settle(target, duration, label, *, busy_retries=0):
+    def move_and_settle(target, duration, label, *, busy_retries=0, verdict_wait=1.5, settle_pad=0.5):
         for attempt in range(busy_retries + 1):
             sent_at = time.monotonic()
             tt, n0 = send_arm([target], [duration], label)
-            verdict, why = gate_verdict(n0)
+            verdict, why = gate_verdict(n0, wait=verdict_wait)
             log(event=label, target=target, duration_s=tt, verdict=verdict, reason=why)
             if (attempt == busy_retries or verdict != "reject"
                     or not (why or "").startswith("이전 arm 궤적 실행 중")):
@@ -938,7 +1115,7 @@ def main(argv=None, servers=None):
                 return "HOLD(gate_busy)"
         if verdict in ("reject", "stop"):
             return "HOLD(gate_reject)"
-        spin(max(0.0, sent_at + tt + 0.5 - time.monotonic()))
+        spin(max(0.0, sent_at + tt + settle_pad - time.monotonic()))
         deadline = time.monotonic() + 1.5
         while True:
             actual = [st["js"].get(j, math.nan) for j in JOINTS]
@@ -962,8 +1139,9 @@ def main(argv=None, servers=None):
     def return_along_path(poses, label, event):
         check_stop()
         back, dts = return_path(poses, q_now(), a.vmax)
+        sent_at = time.monotonic()
         tt, n0 = send_arm(back, dts, event)
-        v, why = wait_arm_motion(tt, n0)
+        v, why = wait_arm_motion(tt, n0, sent_at)
         print(f"{label}: {len(back)} poses, {tt:.1f} s, Gate {v}: {why}")
         log(event=event, poses=back, verdict=v, reason=why)
         return v
@@ -992,6 +1170,76 @@ def main(argv=None, servers=None):
             return_along_path(path, "HOLD RETURN to rest", "hold_return")
         return 1
 
+    def place_held_object(open_target, ref):
+        plan = place_plan(place_table, a, log, ref=ref)
+        if plan is None:
+            return "HOLD(place_no_ik)"
+        pose, above = plan
+        carry_deadline = time.monotonic() + 1.0
+        while True:
+            if time.monotonic() - st["js_t"] >= STREAM_STALE:
+                return "HOLD(stale_frame)"
+            actual = q_now()
+            if all(abs(q - goal) <= a.settle_tol for q, goal in zip(actual, CARRY_POSE)):
+                break
+            if time.monotonic() >= carry_deadline:
+                log(event="place_carry", verdict="motion_not_reached", actual=actual)
+                return "HOLD(motion_not_reached)"
+            spin_once(0.02)
+
+        def move(target, vmax, label):
+            delta = max(abs(x - y) for x, y in zip(target, q_now()))
+            failure = move_and_settle(
+                target, max(0.8, delta / vmax), label,
+                verdict_wait=0.4, settle_pad=0.15,
+            )
+            log(event="place_step", step=label, verdict=failure or "reached")
+            return failure
+
+        def set_gripper(target, label):
+            n0 = len(st["events"])
+            sent_at = time.monotonic()
+            got = gripper(target, label)
+            rejected = any(ch == "gripper" and source in ("", "topic")
+                           and verdict in ("reject", "stop")
+                           for ch, verdict, _, source in st["events"][n0:])
+            reached = (st["js_t"] > sent_at and time.monotonic() - st["js_t"] < STREAM_STALE
+                       and got is not None and math.isfinite(got) and abs(got - target) <= 0.004)
+            log(event=label, verdict="reject" if rejected else "reached" if reached else "not_reached")
+            return rejected, reached
+
+        turn = [pose[0], *CARRY_POSE[1:]]
+        for target, vmax, label in ((turn, a.vmax, "place_turn"),
+                                    (above, a.vmax, "place_above"),
+                                    (pose, min(a.vmax, 0.45), "place_lower")):
+            failure = move(target, vmax, label)
+            if failure:
+                return failure
+        rejected, reached = set_gripper(open_target, "place_open")
+        if rejected or not reached:
+            return "HOLD(place_open_failed)"
+        failure = move(above, a.vmax, "place_raise")
+        if failure:
+            return failure
+        # 2026-12-08 run 091805: closing at `above` (~15 cm) re-grabbed the top of a tall PET bottle
+        # (after=0.0525). Lift to carry height (`turn`, z=28 cm) before closing the gripper.
+        failure = move(turn, a.vmax, "place_clear")
+        if failure:
+            return failure
+        rejected, reached = set_gripper(a.gripper_closed, "place_close")
+        if rejected:
+            return "HOLD(gate_reject)"
+        if not reached:
+            return "HOLD(place_close_failed)"
+        poses, _ = plan_rest(q_now())
+        for target in poses:
+            failure = move(target, a.vmax, "place_rest")
+            if failure:
+                return "HOLD(rest_not_reached)" if failure == "HOLD(motion_not_reached)" else failure
+        reached = rest_reached(rest_error(q_now()))
+        log(event="place_rest_check", verdict="reached" if reached else "not_reached")
+        return "DONE(placed)" if reached else "HOLD(rest_not_reached)"
+
     def send_gripper(target, dur, stamp=None):
         g = JointTrajectory()
         if stamp is not None:
@@ -1000,7 +1248,17 @@ def main(argv=None, servers=None):
         points, dts = [[target]], [dur]
         if stamp is None:
             current = st["js"]["gripper_left_joint"]
-            points, dts = split_trajectory_step([current], [target], dur, 0.3, 0.025)
+            # 2026-12-08 run 091056: after closing onto an object, ros2_control joint_limits keeps
+            # previous_command at the close target (e.g. 0.0278) while actual stops at 0.0514;
+            # jumping directly from 0.0514 triggers velocity=0.1 clamp on place_open. Ramp from
+            # last_grip_cmd when reopening after a blocked close so velocity stays <= 0.025 m/s.
+            prev_cmd = st.get("last_grip_cmd")
+            start_pos = current
+            if (prev_cmd is not None and math.isfinite(prev_cmd)
+                    and abs(target - prev_cmd) > abs(target - current) + 0.004):
+                start_pos = prev_cmd
+                dur = max(dur, abs(target - start_pos) / 0.025)
+            points, dts = split_trajectory_step([start_pos], [target], dur, 0.3, 0.025)
         total = 0.0
         for point, dt in zip(points, dts):
             total += dt
@@ -1011,24 +1269,34 @@ def main(argv=None, servers=None):
         if grip_pub is not None:
             check_stop()
             grip_pub.publish(g)
+            st["last_grip_cmd"] = float(target)
         return total
 
     def gripper(target, label):
-        now = st["js"].get("gripper_left_joint")
-        dur = max(1.5, abs(target - now) / 0.025)
+        now = (st["js"] or {}).get("gripper_left_joint")
+        if now is None or not math.isfinite(now):
+            log(event="gripper", label=label, target=target, after=None, error="no_gripper_state")
+            return None
+        dur = max(0.9, abs(target - now) / 0.025)
         n0 = len(st["events"])
         dur = send_gripper(target, dur)
         print(f"GRIPPER {label}: {now:.4f} -> {target:.4f}")
-        spin(dur + 0.8)
+        spin(dur + (0.6 if label == "close" else 0.35))
         got = st["js"].get("gripper_left_joint")
         log(event="gripper", label=label, target=target, after=got)
         if label == "close":
             rejected = any(ch == "gripper" and source in ("", "topic")
                            and verdict in ("reject", "stop")
                            for ch, verdict, _, source in st["events"][n0:])
-            if rejected or got is None or not math.isfinite(got) or not (
-                a.gripper_open_sign * (now - got) >= 0.003
-            ):
+            if rejected or got is None or not math.isfinite(got):
+                return None
+            if not a.gripper_open_sign * (now - got) >= 0.003:
+                # 2026-12-07 run 122253: fingers already on a wide object (pet) -> no travel, still 2.2 cm open.
+                # Still open by > 4 mm = blocked by the object -> holding; near closed = gripper did not move.
+                if st.get("gripper_probed") and a.gripper_open_sign * (got - a.gripper_closed) > 0.004:
+                    log(event="gripper_close_blocked", now=now, after=got)
+                    print("GRIPPER close blocked by the object (no travel, still open) -> holding")
+                    return got
                 return None
         return got
 
@@ -1047,7 +1315,7 @@ def main(argv=None, servers=None):
         requested, hardware, sim = reply.result().values
         return requested.bool_value and (hardware.bool_value or sim.bool_value)
 
-    def run_stream(act, env, path):
+    def run_stream(act, env, path, ik_plan=None, planner_fn=None):
         after = time.monotonic()
         n_img0, n_js0, spins = st.get("n_img", 0), st.get("n_js", 0), 0
         while time.monotonic() < after + 6.0:
@@ -1089,6 +1357,7 @@ def main(argv=None, servers=None):
         reach = math.inf
         g_hist, grip_state_hist = [], []
         calm = stall = floor_hits = 0
+        z_low = math.inf
         last_motion_check = started
         last_motion_q = None
         st["stream_events"].clear()
@@ -1125,6 +1394,9 @@ def main(argv=None, servers=None):
                         continue
                     if verdict in ("accept", "reject"):
                         pending.pop(key, None)
+                        if verdict == "reject" and source == "stream" and reason.startswith("스트림 걸음 간격"):
+                            log(event="stream_jitter_skip", channel=channel, reason=reason)
+                            continue
                         if verdict == "reject" or source != "stream":
                             log(event="stream_gate_reject", channel=channel, reason=reason, source=source)
                             return "HOLD(gate_reject)"
@@ -1218,6 +1490,7 @@ def main(argv=None, servers=None):
                         last_motion_check, last_motion_q = now, q
                         reach = math.inf
                         calm = stall = floor_hits = 0
+                        z_low = math.inf
                         g_hist.clear()
                         grip_state_hist.clear()
 
@@ -1251,7 +1524,8 @@ def main(argv=None, servers=None):
                 if excess > a.max_excess:
                     log(event="stream_limit", excess=excess)
                     return "HOLD(limit)"
-                step = stream_step(q, target, min(0.09, min(a.vmax, 0.6) * STREAM_MOVE_TIME))
+                max_step = min(0.09, a.vmax * STREAM_MOVE_TIME) if a.vmax <= 0.6 else min(0.24, a.vmax * STREAM_MOVE_TIME)
+                step = stream_step(q, target, max_step)
                 held = 0
                 if floor_enabled:
                     [step], held, heights = floor_hold(floor_table, q, [step], a.floor_z)
@@ -1301,7 +1575,15 @@ def main(argv=None, servers=None):
                     last_motion_check, last_motion_q = now, q
                 if model_gripper:
                     arrived, gmax = model_arrival(g_hist, a.open_min, a.close_drop)
-                    if arrived and (a.grasp_zmax <= 0 or ee_z(floor_table, q) <= a.grasp_zmax):
+                    z_now = ee_z(floor_table, q) if floor_table is not None else None
+                    if arrived and a.grasp_zmax > 0 and z_now is not None and z_now > a.grasp_zmax:
+                        arrived = False
+                    if not arrived and z_now is not None and gmax >= a.open_min:
+                        z_low = min(z_low, z_now)
+                        if model_lift_grasp(g_hist, z_now, z_low, a.open_min, a.grasp_zmax):
+                            log(event="lift_grasp", z_low=z_low, z_now=z_now, g=g_hist[-1], peak=gmax)
+                            arrived = True
+                    if arrived:
                         draining = True
                     if gmax < a.open_min:
                         continue
@@ -1311,6 +1593,13 @@ def main(argv=None, servers=None):
                     stall = stall + 1 if moved < a.stall_tol else 0
                     draining = draining or max(calm, stall) >= 2 or floor_hits >= 3 or (
                         floor_hits >= 2 and moved < a.stall_tol)
+                if ik_plan is not None and planner_fn is not None and not draining:
+                    tip_xyz, _ = planner_fn().tip(q)
+                    dist_pre = float(np.linalg.norm(tip_xyz - ik_plan["pre"]))
+                    if dist_pre <= a.ik_switch:
+                        print(f"IK handoff (stream, within {a.ik_switch:.2f} m of pre-grasp)")
+                        log(event="ik_handoff_stream", dist=dist_pre)
+                        draining = True
                 if draining:
                     waiting_idle = last_send + STREAM_MOVE_TIME
         finally:
@@ -1408,6 +1697,8 @@ def main(argv=None, servers=None):
                 st["n_cb"] = st.get("n_cb", 0) + 1
                 return fn(m)
             return wrapped
+        # 2026-12-07: keep BEST_EFFORT (sensor_data) + 4 MB UDP buffer (fastdds_udp_4mb.xml);
+        # RELIABLE on Pi's KEEP_LAST(1) compressed publisher deadlocked mid-run (174309/174934).
         node.create_subscription(CompressedImage, "/camera/color/image_raw/compressed", _counted(on_img), qos_profile_sensor_data)
         if not a.lens_check:
             node.create_subscription(JointState, "/joint_states",
@@ -1456,8 +1747,67 @@ def main(argv=None, servers=None):
                     node, a.gripper_closed, a.gripper_open_sign)
             except ValueError as exc:
                 ap.error(str(exc))
+        wait_js_end = time.monotonic() + 4.0
+        while st["js"] is None and time.monotonic() < wait_js_end:
+            spin_once(0.05)
+        spin(0.3)
+        if a.execute and a.probe_gripper:  # 2026-12-07: bringup flipped open_sign (12:03) -> gripper pushed shut
+            def grip_raw():
+                spin(0.2)
+                v = (st["js"] or {}).get("gripper_left_joint")
+                return v if v is not None and math.isfinite(v) else None
+
+            def grip_rejected(since):
+                return any(ch == "gripper" and source in ("", "topic")
+                           and verdict in ("reject", "stop")
+                           for ch, verdict, _, source in st["events"][since:])
+
+            d = 0.02
+            start = grip_raw()
+            if start is None:
+                status = "HOLD(gripper_probe_failed)"
+                log(event="gripper_probe", status=status, reason="no gripper state")
+                print("GRIPPER probe failed: no gripper_left_joint")
+                return 1
+            n0 = len(st["events"])
+            spin(send_gripper(start + d, 1.5) + 0.8)
+            plus_rejected = grip_rejected(n0)
+            plus = grip_raw()
+            n1 = len(st["events"])
+            spin(send_gripper(start, 1.5) + 0.8)
+            mid_rejected = grip_rejected(n1)
+            n2 = len(st["events"])
+            spin(send_gripper(start - d, 1.5) + 0.8)
+            minus_rejected = grip_rejected(n2)
+            minus = grip_raw()
+            gate_rejected = plus_rejected or mid_rejected or minus_rejected
+            probe = (None if gate_rejected or plus is None or minus is None
+                     else classify_gripper_probe(start, plus, minus, d))
+            log(event="gripper_probe", start=start, plus=plus, minus=minus, result=probe,
+                gate_reject=gate_rejected, prior=[a.gripper_closed, a.gripper_open_sign])
+            if probe is None:
+                if not gate_rejected:
+                    spin(send_gripper(start, 1.5) + 0.8)
+                status = "HOLD(gripper_probe_failed)"
+                print(f"GRIPPER probe failed (start={start}, plus={plus}, minus={minus}, "
+                      f"gate_reject={gate_rejected}): "
+                      "close the gripper by hand-check / power-cycle, then retry")
+                return 1
+            closed, sign = probe
+            if a.gripper_open_sign is not None and sign != a.gripper_open_sign:
+                print(f"GRIPPER probe: open_sign {a.gripper_open_sign:+d} from calibration was wrong -> {sign:+d}")
+            a.gripper_closed, a.gripper_open_sign = float(closed), int(sign)
+            n3 = len(st["events"])
+            spin(send_gripper(a.gripper_closed - a.gripper_open_sign * 0.002, 1.5) + 0.8)
+            if grip_rejected(n3):
+                status = "HOLD(gripper_probe_failed)"
+                log(event="gripper_probe", status=status, reason="close_gate_reject",
+                    closed_raw=a.gripper_closed, open_sign=a.gripper_open_sign)
+                print("GRIPPER probe failed: close command rejected by Gate")
+                return 1
+            st["gripper_probed"] = True
+            print(f"GRIPPER probe: closed_raw={a.gripper_closed:.4f} open_sign={a.gripper_open_sign:+d}")
         start_episode()
-        spin(1.0)
         if a.no_lens:
             img, _ = fresh_frame(0.0, timeout=8.0)
             if img is None:
@@ -1479,8 +1829,13 @@ def main(argv=None, servers=None):
             for i in range(1, a.lens_tries + 1):
                 img, _ = fresh_frame(time.monotonic(), timeout=8.0)
                 if img is None:
-                    print("NO fresh camera/joint_states")
-                    log(event="target_check", phase=phase, outcome="no_data", tries=attempt_log)
+                    now = time.monotonic()
+                    diag = dict(n_img=st.get("n_img", 0),
+                                img_age=round(now - st["img_t"], 2) if st.get("n_img") else None,
+                                n_js=st.get("n_js", 0),
+                                js_age=round(now - st["js_t"], 2) if st.get("n_js") else None)
+                    print(f"NO fresh camera/joint_states {diag}")
+                    log(event="target_check", phase=phase, outcome="no_data", tries=attempt_log, diag=diag)
                     return "HOLD(no_data)", None
 
                 view_jpg = run / f"lens_view{suffix}_try{i}.jpg"
@@ -1498,6 +1853,20 @@ def main(argv=None, servers=None):
                     cls, r, w, h, verify=a.verify_class, use_mask=a.env_mask_axis,
                     min_mask_cy=a.min_mask_cy,
                 )
+                if reason == "far" and a.near_retry and (r.get("boxes") or []):
+                    masked_img = mask_box_in_jpeg(img, r["boxes"][0])
+                    if masked_img is not None:
+                        near_jpg = run / f"lens_view{suffix}_try{i}_near.jpg"
+                        r_near = ask_lens(lens, masked_img, near_jpg, request_mask=True)
+                        reason_near, u_near = classify_lens_try(
+                            cls, r_near, w, h, verify=a.verify_class, use_mask=a.env_mask_axis,
+                            min_mask_cy=a.min_mask_cy,
+                        )
+                        print(f"LENS near-retry {i}/{a.lens_tries}: {cls} {r_near.get('decision')} "
+                              f"verify={r_near.get('verify_class')} -> {reason_near}")
+                        if reason_near == "ok":
+                            r, reason, u = r_near, reason_near, u_near
+                            view_jpg = near_jpg
                 display_axis = mask_axis_from_lens(r, h)
                 if is_first_recorded and not record_failed:
                     first_axis = display_axis
@@ -1547,6 +1916,8 @@ def main(argv=None, servers=None):
                 target, max(1.0, abs(position - q[0]) / a.vmax), "sweep_move",
                 busy_retries=3 if phase == "rest" else 0,
             )
+            if failure is None and phase != "rest":
+                spin(0.25)
             log(event="sweep", phase=phase, joint1=position, outcome=failure or "settled")
             sweep_results.append({"phase": phase, "joint1": position, "outcome": failure or "settled"})
             return failure
@@ -1636,8 +2007,9 @@ def main(argv=None, servers=None):
                 print(f"AIM: joint1 {q0[0]:.3f} -> {tgt[0]:.3f}  ({math.degrees(dj1):+.1f} deg)")
                 log(event="aim", dj1=dj1, target=tgt)
                 if a.execute:
+                    sent_at = time.monotonic()
                     tt, n0 = send_arm([tgt], [dur], "aim")
-                    v, why = wait_arm_motion(tt, n0)
+                    v, why = wait_arm_motion(tt, n0, sent_at)
                     print(f"  Gate {v}: {why}")
                     if v in ("reject", "stop"):
                         return "HOLD(gate_reject_aim)"
@@ -1657,10 +2029,268 @@ def main(argv=None, servers=None):
         if a.execute:
             open_target = a.gripper_closed + a.gripper_open_sign * a.open_span
             if not model_gripper:
-                gripper(open_target, "open")
+                if gripper(open_target, "open") is None:
+                    status = "HOLD(gripper_open_failed)"
+                    return exit_code(status)
+
+        ik_planner = None
+
+        def get_ik_planner():
+            nonlocal ik_planner
+            if ik_planner is None:
+                import ik_finish_pa22
+                ik_planner = ik_finish_pa22.PA22Planner(a.urdf)
+            return ik_planner
+
+        def measure_object_ik(det, reask_lens):
+            import ik_finish_pa22
+
+            if st["info"] is None:
+                end = time.monotonic() + 3.0
+                while st["info"] is None and time.monotonic() < end:
+                    spin_once(0.05)
+                if st["info"] is None:
+                    print("MEASURE: no /camera/color/camera_info received")
+                    log(event="ik_measure_fail", reason="no_camera_info")
+                    return None
+
+            depth_box = {"raw": None, "t": 0.0}
+            need_t = time.monotonic()
+
+            def on_depth(msg):
+                depth_box["raw"] = bytes(msg.data)
+                depth_box["t"] = time.monotonic()
+
+            sub = node.create_subscription(
+                CompressedImage,
+                "/camera/aligned_depth_to_color/image_raw/compressedDepth",
+                _counted(on_depth),
+                qos_profile_sensor_data,
+            )
+            try:
+                end = need_t + 4.0
+                while time.monotonic() < end and depth_box["t"] < need_t:
+                    spin_once(0.02)
+            finally:
+                node.destroy_subscription(sub)
+
+            if depth_box["raw"] is None:
+                print("MEASURE: no aligned depth frame (bringup enable_depth:=true required)")
+                log(event="ik_measure_fail", reason="no_depth")
+                return None
+
+            depth_m = ik_finish_pa22.decode_depth(depth_box["raw"])
+            if depth_m is None:
+                print("MEASURE: failed to decode compressedDepth")
+                log(event="ik_measure_fail", reason="bad_depth")
+                return None
+
+            box = None
+            mask_path = None
+            if not reask_lens and det is not None:
+                _, _, _, det_r, _, _ = det
+                boxes = det_r.get("boxes") or []
+                box = valid_lens_box(det_r, depth_m.shape[0]) or (boxes[0] if boxes else None)
+                mask_path = det_r.get("mask_path")
+            use_auto_lying = a.auto_lying and not a.lying
+            if box is None:
+                img_m, _ = fresh_frame(time.monotonic() - 0.1, timeout=4.0)
+                if img_m is None or lens is None:
+                    print("MEASURE: no fresh color frame or Lens-0")
+                    log(event="ik_measure_fail", reason="no_color")
+                    return None
+                r_m = ask_lens(lens, img_m, run / "ik_measure_view.jpg", request_mask=(a.lying or use_auto_lying))
+                boxes = r_m.get("boxes") or []
+                if r_m.get("decision") != "found" or not boxes:
+                    print(f"MEASURE: Lens-0 {r_m.get('decision')}")
+                    log(event="ik_measure_fail", reason="lens_not_found")
+                    return None
+                box = valid_lens_box(r_m, depth_m.shape[0]) or boxes[0]
+                mask_path = r_m.get("mask_path")
+
+            obj_mask = None
+            if mask_path:
+                try:
+                    from PIL import Image
+                    with Image.open(mask_path) as m_img:
+                        obj_mask = np.asarray(m_img.convert("L")) > 127
+                except Exception as exc:
+                    print(f"MEASURE warning: failed to load mask {mask_path}: {exc}")
+                    obj_mask = None
+
+            P = get_ik_planner()
+            q = np.array(q_now(), dtype=float)
+            T_base_opt = P.camera_optical_pose(q)
+            if use_auto_lying:
+                is_lying, est_top, n_cls = ik_finish_pa22.classify_lying(
+                    depth_m, st["info"].k, T_base_opt, box, mask=obj_mask,
+                )
+                print(f"MEASURE pose: {'lying' if is_lying else 'standing'} "
+                      f"(auto top={est_top:.3f} m, {n_cls} pts)")
+            else:
+                is_lying = a.lying
+            loc = ik_finish_pa22.localize(
+                depth_m, st["info"].k, T_base_opt, box,
+                radius=a.finish_radius, lying=is_lying,
+                length=ik_finish_pa22.LENGTH.get(cls),
+                mask=obj_mask,
+            )
+            if loc is None:
+                print("MEASURE: no valid depth points on object")
+                log(event="ik_measure_fail", reason="no_depth_points", lying=is_lying,
+                    used_mask=(obj_mask is not None))
+                return None
+            axis_xy, top, npts = loc
+            bad = ik_finish_pa22.sane(axis_xy, top, npts, is_lying, used_mask=(obj_mask is not None))
+            if bad:
+                print(f"MEASURE rejected: {bad}")
+                log(event="ik_measure_fail", reason=bad, axis_xy=axis_xy.tolist(), top=top, npts=npts,
+                    lying=is_lying, used_mask=(obj_mask is not None))
+                return None
+            # Prefer the user's real_v5 elbow-up grasp posture (j3=-1.20, j4=+0.76) so wrist never flips.
+            near_demo = np.array([q[0], 0.18, -1.20, 0.76], dtype=float)
+            pl = ik_finish_pa22.plan_grasp(
+                P, axis_xy, top, near_demo,
+                grasp_height=a.finish_height,
+                pitch_pref=a.finish_pitch,
+                pregrasp=a.finish_pregrasp,
+                lying=is_lying,
+                lateral_shift=a.finish_lateral,
+                floor_z=max(0.0, a.floor_z),
+            )
+            if pl is None:
+                dist_j1 = math.hypot(axis_xy[0] - P.j1[0], axis_xy[1] - P.j1[1])
+                print(f"MEASURE: object {np.round(axis_xy, 3).tolist()} top {top:.3f} m ({npts} pts) "
+                      f"NO reachable grasp ({dist_j1:.3f} m from joint1)")
+                log(event="ik_measure_fail", reason="unreachable", axis_xy=axis_xy.tolist(), top=top, npts=npts,
+                    lying=is_lying, used_mask=(obj_mask is not None))
+                return None
+            print(f"MEASURE: object {np.round(axis_xy, 3).tolist()} top {top:.3f} m ({npts} pts) "
+                  f"{'lying' if is_lying else 'standing'} grasp {np.round(pl['grasp'], 3).tolist()} "
+                  f"pitch {math.degrees(pl['pitch']):.0f} deg")
+            log(event="ik_measure", axis_xy=axis_xy.tolist(), top=top, npts=npts,
+                lying=is_lying, used_mask=(obj_mask is not None),
+                grasp=pl["grasp"].tolist(), pre=pl["pre"].tolist(), pitch=pl["pitch"])
+            return pl
+
+        def run_ik_finish(pl, why):
+            import ik_finish_pa22
+
+            P = get_ik_planner()
+            q0 = np.array(q_now(), dtype=float)
+            need_open = False
+            open_cmd = a.gripper_closed + a.gripper_open_sign * a.open_span
+            if a.execute:
+                got = (st["js"] or {}).get("gripper_left_joint")
+                rel = (relative_gripper(got, a.gripper_closed, a.gripper_open_sign)
+                       if got is not None and math.isfinite(got) else -1.0)
+                need_open = rel < max(a.open_min, a.open_span - 0.005)
+            # 2026-12-08 run 091056: going straight from folded REST (j2=-2.85) to q_pre swept
+            # through z=0.14..0.17 m at x=0.05..0.08 m and grazed the LiDAR. Lift to CARRY height
+            # (z=0.28 m) first so the approach clears the LiDAR by >10 cm before descending in front.
+            from_carry = False
+            if a.execute and q0[1] < -2.1:
+                if need_open:
+                    g_now = (st["js"] or {}).get("gripper_left_joint")
+                    g_dur = max(0.8, abs(open_cmd - g_now) / 0.025) if (g_now is not None and math.isfinite(g_now)) else 1.0
+                    send_gripper(open_cmd, g_dur)
+                    print(f"GRIPPER open (parallel): {g_now:.4f} -> {open_cmd:.4f}" if g_now is not None else "GRIPPER open (parallel)")
+                    need_open = False
+                carry_clear = [float(q0[0]), *CARRY_POSE[1:]]
+                delta = max(abs(x - y) for x, y in zip(carry_clear, q0))
+                sent_c = time.monotonic()
+                tt_c, n0_c = send_arm([carry_clear], [max(0.8, delta / a.finish_vmax)], "ik_clear_lidar")
+                v_c, why_c = wait_arm_motion(tt_c, n0_c, sent_c)
+                print(f"IK CLEAR LIDAR: -> carry height {tt_c:.1f} s, Gate {v_c}: {why_c}")
+                log(event="ik_clear_lidar", target=carry_clear, verdict=v_c, reason=why_c)
+                if v_c in ("reject", "stop"):
+                    return "HOLD(gate_reject)"
+                q0 = np.array(q_now(), dtype=float)
+                path.append(q0.tolist())
+                from_carry = True
+            if a.execute and need_open:
+                if gripper(open_cmd, "open") is None:
+                    return "HOLD(gripper_open_failed)"
+            bt = None
+            if not from_carry and not rest_reached(rest_error(q0.tolist())):
+                bt = ik_finish_pa22.direct(
+                    P, pl, q0, vmax=a.finish_vmax, approach_speed=a.finish_speed,
+                    floor_z=max(0.0, a.floor_z),
+                )
+            if bt is None:
+                bt = ik_finish_pa22.blend(
+                    P, pl, q0, vmax=a.finish_vmax, approach_speed=a.finish_speed,
+                    floor_z=max(0.0, a.floor_z),
+                )
+            if bt is None:
+                print("IK FINISH: no valid trajectory (IK/limits/floor)")
+                log(event="ik_finish", why=why, status="no_trajectory")
+                return "HOLD(ik_finish)"
+            pts, times, info = bt
+            if not a.execute:
+                print(f"IK FINISH dry run ({info['mode']}): {len(pts)} pts, "
+                      f"T={times[-1]:.2f} s, peak={info['peak']:.2f} rad/s")
+                return None
+            max_v = min(a.finish_vmax, 1.25)
+            dts, prev_q = [], q0
+            for i, p in enumerate(pts):
+                p_arr = np.asarray(p, dtype=float)
+                step = float(np.max(np.abs(p_arr - prev_q)))
+                base_dt = float(times[0]) if i == 0 else float(times[i] - times[i - 1])
+                dts.append(max(base_dt, step / max_v, 0.5 if i == 0 else 0.02))
+                prev_q = p_arr
+            sent_at = time.monotonic()
+            arm_pts = [np.asarray(p, dtype=float).tolist() for p in pts]
+            tt, n0 = send_arm(arm_pts, dts, "ik_finish")
+            v, why_g = wait_arm_motion(tt, n0, sent_at)
+            if v == "reject" and "joint_states" in (why_g or ""):
+                print(f"IK FINISH retry after transient Gate reject: {why_g}")
+                spin(0.4)
+                sent_at = time.monotonic()
+                tt, n0 = send_arm(arm_pts, dts, "ik_finish")
+                v, why_g = wait_arm_motion(tt, n0, sent_at)
+            print(f"IK FINISH ({why}, {info['mode']}): {len(pts)} pts {tt:.1f} s, "
+                  f"peak {info['peak']:.2f} rad/s, Gate {v}: {why_g}")
+            log(event="ik_finish", why=why, verdict=v, reason=why_g, **info)
+            if v in ("reject", "stop"):
+                return "HOLD(gate_reject)"
+            # Wait until arm actually settles at the grasp pose before closing the gripper.
+            target_last = np.asarray(pts[-1], dtype=float)
+            settle_end = time.monotonic() + 1.5
+            while time.monotonic() < settle_end:
+                if float(np.max(np.abs(np.array(q_now(), dtype=float) - target_last))) <= 0.035:
+                    break
+                spin_once(0.02)
+            # 2026-12-08 run 091056: retracting through low q_pre (z=0.105 m) bumped the LiDAR
+            # with the held bottle. Insert a vertical lift pose (+12 cm above grasp, well in front
+            # of base_link) so return_along_path lifts straight up first before moving to CARRY_POSE.
+            q_end = np.array(q_now(), dtype=float)
+            g_xyz, g_pitch = P.tip(q_end)
+            q_lift = None
+            for dz in (0.12, 0.10, 0.08):
+                cand = P.ik([g_xyz[0], g_xyz[1], g_xyz[2] + dz], g_pitch, q_end)
+                if cand is not None:
+                    q_lift = cand
+                    break
+            path.append(np.asarray(q_lift if q_lift is not None else pl["q_pre"], dtype=float).tolist())
+            path.append(q_end.tolist())
+            err = float(np.max(np.abs(q_end - np.asarray(pts[-1]))))
+            print(f"IK FINISH: at grasp (joint err {err:.3f} rad)")
+            return None
 
         # 4) ACT loop
+        aimed_this_round = not a.no_aim and a.execute
         while True:
+            ik_plan = None
+            if a.ik_finish:
+                ik_plan = measure_object_ik(detection if not a.no_lens else None, aimed_this_round)
+                if ik_plan is None:
+                    status = "HOLD(measure)"
+                    return stop_act(path)
+                if not a.execute and a.max_cycles == 0:
+                    run_ik_finish(ik_plan, "dry_run")
+                    status = "DRY_RUN"
+                    return 0
             st["lock_j1"] = None
             if a.lock_j1:  # 2026-12-07: re-measured at every ACT (re)entry, kept through stream resumes
                 try:
@@ -1681,19 +2311,27 @@ def main(argv=None, servers=None):
                     act = start_act_server(a.ckpt)
                     if servers is not None:
                         servers["act"] = act
-                outcome = run_stream(act, env, path)
+                outcome = run_stream(act, env, path, ik_plan=ik_plan, planner_fn=get_ik_planner)
                 if outcome != "ARRIVED":
                     status = outcome
                     return exit_code(status)
                 path.append(q_now())
             dt = 0.1 / a.speed if not a.stream else None
             calm = stall = floor_hits = 0
+            z_low = math.inf
             g_hist = []
             grip_state_hist = []
             for cyc in range(0 if a.stream else a.max_cycles):
                 check_stop()
                 img, js = fresh_frame(time.monotonic() - 0.05)
                 if img is None:
+                    now = time.monotonic()
+                    diag = dict(cyc=cyc, n_img=st.get("n_img", 0),
+                                img_age=round(now - st["img_t"], 2) if st.get("n_img") else None,
+                                n_js=st.get("n_js", 0),
+                                js_age=round(now - st["js_t"], 2) if st.get("n_js") else None)
+                    print(f"STALE frame {diag}")
+                    log(event="stale_frame", **diag)
                     status = "HOLD(stale_frame)"
                     return stop_act(path)
                 if model_gripper:
@@ -1713,7 +2351,7 @@ def main(argv=None, servers=None):
                         cmd, actual = g_hist[-1], grip_state_hist[-1]
                         count = "twice" if a.grip_follow_n == 2 else f"{a.grip_follow_n} time(s)"
                         print(f"GRIPPER not following command (cmd {cmd:.4f} -> actual {actual:.4f}, {count}). "
-                              "Check /gripper_calib open_sign; retry with "
+                              "Check /gripper_calib open_sign (I-037); retry with "
                               "--gripper-closed <raw> --gripper-open-sign <+-1>")
                         status = "HOLD(gripper_follow)"
                         log(event="grip_follow_fail", cyc=cyc, cmd=cmd, actual=actual, status=status)
@@ -1784,6 +2422,14 @@ def main(argv=None, servers=None):
                         status = "DRY_RUN"
                         return 0
                     continue
+                if model_gripper and floor_table is not None and len(pts) > 1:
+                    will_grasp, _ = model_arrival(g_hist + [g], a.open_min, a.close_drop)
+                    if will_grasp:
+                        zs = [ee_z(floor_table, p) for p in pts]
+                        i_min = int(np.argmin(zs))
+                        if (a.grasp_zmax <= 0 or zs[i_min] <= a.grasp_zmax) and i_min + 1 < len(pts):
+                            pts, dts = pts[:i_min + 1], dts[:i_min + 1]
+                sent_at = time.monotonic()
                 tt, n0 = send_arm(pts, dts, f"act{cyc}")
                 if model_gripper:
                     tt = max(tt, send_gripper(target, tt))
@@ -1794,17 +2440,23 @@ def main(argv=None, servers=None):
                     status = "HOLD(gate_reject)"
                     return stop_act(path)
                 # Gate (topic path) rejects a new trajectory while one is running -> wait until this one ends
-                spin(tt + 0.3)
+                spin(max(0.0, sent_at + tt + 0.3 - time.monotonic()))
                 if model_gripper:
                     arrived, gmax = model_arrival(g_hist, a.open_min, a.close_drop)
-                    if arrived and a.grasp_zmax > 0 and floor_table is not None:
-                        z_now = ee_z(floor_table, q_now())
-                        if z_now > a.grasp_zmax:
-                            print(f"  grasp signal ignored: ee z {z_now:.3f} m > {a.grasp_zmax:.3f}")
-                            arrived = False
+                    z_now = ee_z(floor_table, q_now()) if floor_table is not None else None
+                    if arrived and a.grasp_zmax > 0 and z_now is not None and z_now > a.grasp_zmax:
+                        print(f"  grasp signal ignored: ee z {z_now:.3f} m > {a.grasp_zmax:.3f}")
+                        arrived = False
                     if arrived:
                         print(f"ACT grasp (g {g:.4f} <= peak {gmax:.4f} - drop {a.close_drop:.4f})")
                         break
+                    if z_now is not None and gmax >= a.open_min:
+                        z_low = min(z_low, z_now)
+                        if model_lift_grasp(g_hist, z_now, z_low, a.open_min, a.grasp_zmax):
+                            print(f"ACT grasp (lift after low z {z_low:.3f} -> {z_now:.3f} m, "
+                                  f"g {g:.4f}, peak {gmax:.4f})")
+                            log(event="lift_grasp", z_low=z_low, z_now=z_now, g=g, peak=gmax)
+                            break
                     if gmax < a.open_min:
                         continue
                 moved = float(np.max(np.abs(np.array(q_now()) - q0)))
@@ -1815,11 +2467,24 @@ def main(argv=None, servers=None):
                         break
                 calm = calm + 1 if reach < a.converge_tol else 0
                 stall = stall + 1 if moved < a.stall_tol else 0
+                if ik_plan is not None:
+                    tip_xyz, _ = get_ik_planner().tip(q_now())
+                    if float(np.linalg.norm(tip_xyz - ik_plan["pre"])) <= a.ik_switch:
+                        print(f"IK handoff at cycle {cyc} (within {a.ik_switch:.2f} m of pre-grasp)")
+                        break
                 if calm >= 2 or stall >= 2:
                     print(f"ACT arrived (chunk-end {reach:.3f} rad, moved {moved:.3f} rad) -> close gripper")
                     break
 
+            if ik_plan is not None and a.execute:
+                ik_why = "direct" if a.max_cycles == 0 else "handed_over"
+                ik_fail = run_ik_finish(ik_plan, ik_why)
+                if ik_fail is not None:
+                    status = ik_fail
+                    return stop_act(path)
+
             # 5) close the gripper (current-limited; stops on the object)
+            grasp_q = None
             if a.execute:
                 check_stop()
                 got = st["js"].get("gripper_left_joint")
@@ -1829,6 +2494,10 @@ def main(argv=None, servers=None):
                     if got is None or not math.isfinite(got):
                         status = "HOLD(gripper_close_failed)"
                         return 1
+                    grasp_q = q_now()
+                    grasp_z = (ee_z(floor_table, grasp_q)
+                               if floor_table is not None and place_ref(grasp_q) is not PLACE_REF else None)
+                    log(event="grasp_pose", q=grasp_q, ee_z=grasp_z)
                     got = gripper(a.gripper_closed - a.gripper_open_sign * 0.004, "close")
                     if got is None:
                         status = "HOLD(gripper_close_failed)"
@@ -1838,22 +2507,30 @@ def main(argv=None, servers=None):
                 status = "DONE(holding)" if holding else "DONE(empty)"
                 if retry_supported and retry_empty(status, retries, a.retry_empty):
                     q = q_now()
-                    target = retry_lift_target(floor_table, q, max(0.0, a.floor_z))
-                    if target is None:
-                        status = "HOLD(retry_lift_unavailable)"
-                        return exit_code(status)
-                    retries += 1
-                    log(event="retry_empty", retry=retries, from_pose=q, target=target)
-                    print(f"EMPTY retry {retries}/{a.retry_empty}")
-                    path.append(q)
-                    duration = max(1.5, abs(target[1] - q[1]) / a.vmax)
-                    failure = move_and_settle(target, duration, "retry_lift")
-                    if failure:
-                        status = failure
-                        return exit_code(status)
-                    path.append(q_now())
-                    outcome, detection = confirm_target("retry")
-                    retry_route = "in_place" if outcome == "ok" else "rest"
+                    if a.retry_mode == "in_place":
+                        target = retry_lift_target(floor_table, q, max(0.0, a.floor_z))
+                        if target is None:
+                            status = "HOLD(retry_lift_unavailable)"
+                            return exit_code(status)
+                        retries += 1
+                        log(event="retry_empty", retry=retries, from_pose=q, target=target, mode="in_place")
+                        print(f"EMPTY retry {retries}/{a.retry_empty}")
+                        path.append(q)
+                        duration = max(1.5, abs(target[1] - q[1]) / a.vmax)
+                        failure = move_and_settle(target, duration, "retry_lift")
+                        if failure:
+                            status = failure
+                            return exit_code(status)
+                        path.append(q_now())
+                        outcome, detection = confirm_target("retry")
+                        retry_route = "in_place" if outcome == "ok" else "rest"
+                    else:
+                        retries += 1
+                        log(event="retry_empty", retry=retries, from_pose=q, mode="rest")
+                        print(f"EMPTY retry {retries}/{a.retry_empty} (rest)")
+                        path.append(q)
+                        outcome = None
+                        retry_route = "rest"
                     retry_path.append(retry_route)
                     log(event="retry_path", retry=retries, retry_path=retry_route, outcome=outcome)
                     if retry_route == "rest":
@@ -1868,7 +2545,7 @@ def main(argv=None, servers=None):
                         ) > 0.004:
                             status = "HOLD(gripper_close_failed)"
                             return exit_code(status)
-                        if outcome == "far":
+                        if a.retry_mode == "in_place" and outcome == "far":
                             status = "HOLD(target_far)"
                             return exit_code(status)
                         finish_episode(status)
@@ -1901,26 +2578,33 @@ def main(argv=None, servers=None):
                 q0 = q_now()
                 tgt, _ = clamp_check([q0[0], q0[1] - a.lift, q0[2], q0[3]])
                 duration = max(1.5, max(abs(x - y) for x, y in zip(tgt, q0)) / a.vmax)
+                sent_at = time.monotonic()
                 tt, n0 = send_arm([tgt], [duration], "lift")
-                verdict, why = wait_arm_motion(tt, n0)
+                verdict, why = wait_arm_motion(tt, n0, sent_at)
                 log(event="lift", target=tgt, verdict=verdict, reason=why)
                 if verdict in ("reject", "stop"):
                     status = "HOLD(gate_reject)"
                     return 1
             stop_recording()
-            # Empty runs retrace to rest after the retry budget. A zero budget keeps the legacy stop.
-            if not holding and a.retry_empty:
+            # Empty runs retrace to rest when retrying or in place-loop mode so the next round starts at rest.
+            if not holding and (a.retry_empty or a.return_to == "place"):
                 status = return_empty_to_rest(path) or status
-            elif holding and a.return_to in ("carry", "start"):
+            elif holding and a.return_to in ("carry", "start", "place"):
                 poses = path
-                if a.return_to == "carry":
+                if a.return_to in ("carry", "place"):
                     # stop before the folded rest region (object would hit the body), then the carry pose.
                     # CARRY_POSE = observation pose reached yesterday holding a can (replay --reverse, 2026-12-03)
-                    cut = next((i for i, q in enumerate(reversed(path)) if q[1] < -2.0), len(path))
-                    poses = [CARRY_POSE] + path[len(path) - cut:]
+                    cut = next((i for i, q in enumerate(reversed(poses)) if q[1] < -2.0), len(poses))
+                    poses = [CARRY_POSE] + poses[len(poses) - cut:]
                 verdict = return_along_path(poses, "RETURN", "return")
                 if verdict in ("reject", "stop"):
                     status = "HOLD(gate_reject)"
+                elif a.return_to == "place":
+                    ref = place_ref(grasp_q)
+                    if ref is PLACE_REF:
+                        log(event="place_ref_fallback", warning="Invalid grasp pose; using PLACE_REF",
+                            q=grasp_q, ref=ref)
+                    status = place_held_object(open_target, ref)
         if not a.execute:
             status = "DRY_RUN"
         return exit_code(status)

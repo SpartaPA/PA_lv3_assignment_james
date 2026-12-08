@@ -29,6 +29,7 @@ Call from one thread. Supply measured joints in the reassembled joint1 frame.
 A HOLD with no usable samples is published with zero frames for review.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from io import BytesIO
 import json
@@ -120,13 +121,22 @@ class RunRecorder:
         staging = self.path.with_name(f".{self.path.name}.{uuid4().hex}.partial")
         rgb_dir = staging / "rgb"
         rgb_dir.mkdir(parents=True)
-        for index, (_, _, frame) in enumerate(self._samples):
+        def _save_frame(item):
+            index, (_, _, frame) = item
             path = rgb_dir / f"{index:06d}.png"
             if isinstance(frame, bytes):
                 with Image.open(BytesIO(frame)) as source:
-                    source.convert("RGB").save(path)
+                    source.convert("RGB").save(path, compress_level=1)
             else:
-                frame.save(path)
+                frame.save(path, compress_level=1)
+
+        if count <= 8:
+            for item in enumerate(self._samples):
+                _save_frame(item)
+        else:
+            workers = min(8, os.cpu_count() or 4)
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                list(pool.map(_save_frame, enumerate(self._samples)))
         if count:
             t -= t[0]
         np.savez(staging / "data_raw_gripper.npz", t=t, state=state, action=action, env_state=env)

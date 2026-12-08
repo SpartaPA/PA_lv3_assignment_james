@@ -65,11 +65,12 @@ def test_safety_hold_is_never_retried(status):
 
 @pytest.fixture
 def simulate_pick(monkeypatch, tmp_path):
-    def run(*options, lens_replies, hold_on_close=2, open_sign=1, close_failure=None, stop_during_lens=False, arm_failure=None, restore_busy=0, never_idle=False, cleanup_failures=False, settle_delay=None, aim=False):
+    def run(*options, lens_replies, hold_on_close=2, open_sign=1, close_failure=None, stop_during_lens=False, arm_failure=None, restore_busy=0, never_idle=False, cleanup_failures=False, settle_delay=None, aim=False, probe_mode=None, initial_raw=0.1, skip_gripper_js_on_open=False, emit_arm_event=True):
         now = 0.0
         q = list(REST)
-        raw = 0.1
+        raw = initial_raw
         closes = 0
+        probing = "--probe-gripper" in options
         callbacks, arm_goals, gripper_goals = {}, [], []
         late_stop = False
         busy_until = 0.0
@@ -82,7 +83,7 @@ def simulate_pick(monkeypatch, tmp_path):
         node.create_subscription.side_effect = lambda _, topic, cb, qos: callbacks.update({topic: cb})
 
         def publish(msg):
-            nonlocal q, raw, closes, late_stop, busy_until, restore_attempts, pending_arm
+            nonlocal q, raw, closes, late_stop, busy_until, restore_attempts, pending_arm, probing
             goal = msg.points[-1].positions
             if msg.joint_names == runner.JOINTS:
                 arm_goals.append(list(goal))
@@ -104,11 +105,28 @@ def simulate_pick(monkeypatch, tmp_path):
                 failure = arm_failure if len(arm_goals) == 2 else None
                 verdict = "reject" if failure == "reject" else "accept"
                 late_stop = failure == "stop"
-                callbacks["/safety/events"](SimpleNamespace(channel="arm", verdict=verdict, reason="fake"))
+                if emit_arm_event or failure is not None:
+                    callbacks["/safety/events"](SimpleNamespace(channel="arm", verdict=verdict, reason="fake"))
             else:
                 target, = goal
                 gripper_goals.append(target)
-                closing = open_sign * (target - 0.1) < 0
+                if probing:
+                    if probe_mode == "reject":
+                        callbacks["/safety/events"](SimpleNamespace(
+                            channel="gripper", verdict="reject", reason="fake", source="topic"))
+                        return
+                    if probe_mode == "flip":
+                        # Hardware actually opens in -1 direction; +0.02 hits closed hard stop at 0.101.
+                        raw = min(target, 0.101)
+                    else:
+                        # Hardware opens in `open_sign` direction; hard stop at 0.1.
+                        raw = max(target, 0.1) if open_sign == 1 else min(target, 0.1)
+                    if len(gripper_goals) == 4:
+                        probing = False
+                    return
+                actual_sign = -1 if probe_mode == "flip" else open_sign
+                closed_ref = 0.101 if probe_mode == "flip" else 0.1
+                closing = actual_sign * (target - closed_ref) < 0
                 if closing:
                     closes += 1
                     if close_failure == "reject":
@@ -116,7 +134,7 @@ def simulate_pick(monkeypatch, tmp_path):
                             channel="gripper", verdict="reject", reason="fake", source="topic"))
                     if close_failure == "still":
                         return
-                raw = 0.1 + open_sign * 0.015 if closing and closes == hold_on_close else target
+                raw = closed_ref + actual_sign * 0.015 if closing and closes == hold_on_close else target
 
         node.create_publisher.return_value = SimpleNamespace(publish=publish)
 
@@ -138,8 +156,9 @@ def simulate_pick(monkeypatch, tmp_path):
             stamp = SimpleNamespace(sec=1000, nanosec=round(now * 1e9))
             header = SimpleNamespace(stamp=stamp)
             callbacks["/camera/color/image_raw/compressed"](SimpleNamespace(data=frame, header=header))
-            callbacks["/joint_states"](SimpleNamespace(
-                name=[*runner.JOINTS, "gripper_left_joint"], position=[*q, raw], header=header))
+            names = list(runner.JOINTS) if skip_gripper_js_on_open else [*runner.JOINTS, "gripper_left_joint"]
+            pos = list(q) if skip_gripper_js_on_open else [*q, raw]
+            callbacks["/joint_states"](SimpleNamespace(name=names, position=pos, header=header))
 
         shutdown = Mock()
         modules = {
@@ -225,7 +244,8 @@ def episode_from_output(capsys, tmp_path):
 
 
 def test_sweep_retry_and_record_through_lift(simulate_pick, capsys, tmp_path):
-    rc, act, arm, gripper = simulate_pick("--lift", "0.1", lens_replies=[ABSENT, FOUND, FOUND])
+    rc, act, arm, gripper = simulate_pick("--lift", "0.1", "--retry-mode", "in_place",
+                                          lens_replies=[ABSENT, FOUND, FOUND])
     assert rc == 0
     assert arm[0] == pytest.approx([REST[0] + 0.5, *REST[1:]])
     first, second = [call.args[0] for call in act.ask.call_args_list]
@@ -256,7 +276,8 @@ def test_sweep_retry_and_record_through_lift(simulate_pick, capsys, tmp_path):
 
 
 def test_retry_budget_exhausted_returns_to_rest(simulate_pick, capsys, tmp_path):
-    rc, act, arm, gripper = simulate_pick("--retry-empty", "1", lens_replies=[FOUND, FOUND], hold_on_close=None)
+    rc, act, arm, gripper = simulate_pick("--retry-empty", "1", "--retry-mode", "in_place",
+                                          lens_replies=[FOUND, FOUND], hold_on_close=None)
     assert rc == 2
     assert act.ask.call_count == 2
     assert gripper == pytest.approx([0.126, 0.096, 0.126, 0.096])
@@ -309,7 +330,7 @@ def test_retry_lift_rejects_unfolding_and_out_of_limit_joints(monkeypatch):
 
 
 def test_retry_lifts_before_opening(simulate_pick, tmp_path):
-    rc, *_ = simulate_pick("--retry-empty", "1", lens_replies=[FOUND, FOUND])
+    rc, *_ = simulate_pick("--retry-empty", "1", "--retry-mode", "in_place", lens_replies=[FOUND, FOUND])
     assert rc == 0
     rows = [json.loads(line) for line in (tmp_path / "logs/test/log.jsonl").read_text().splitlines()]
     lift = next(i for i, row in enumerate(rows) if row.get("event") == "retry_lift")
@@ -471,7 +492,7 @@ def test_far_triggers_sweep_and_final_hold(simulate_pick, tmp_path, capsys, last
 
 @pytest.mark.parametrize("delay", [1.0, float("inf")])
 def test_retry_lift_waits_and_logs_arrival_failure(simulate_pick, tmp_path, delay):
-    rc, act, _, _ = simulate_pick(lens_replies=[FOUND, UPDATED], settle_delay=delay)
+    rc, act, _, _ = simulate_pick("--retry-mode", "in_place", lens_replies=[FOUND, UPDATED], settle_delay=delay)
     events = run_log(tmp_path)
     lift = next(row for row in events if row["event"] == "retry_lift")
     if delay == 1.0:
@@ -491,7 +512,7 @@ def test_retry_lift_waits_and_logs_arrival_failure(simulate_pick, tmp_path, dela
 
 
 def test_retry_in_place_aims_and_uses_fresh_mask(simulate_pick, tmp_path):
-    rc, act, _, _ = simulate_pick(lens_replies=[FOUND, UPDATED], aim=True)
+    rc, act, _, _ = simulate_pick("--retry-mode", "in_place", lens_replies=[FOUND, UPDATED], aim=True)
     assert rc == 0
     requests = [call.args[0] for call in act.ask.call_args_list]
     assert requests[1]["env"] == [0, 0, 1, *UPDATED["mask_axis"], 0]
@@ -501,7 +522,7 @@ def test_retry_in_place_aims_and_uses_fresh_mask(simulate_pick, tmp_path):
 
 
 def test_retry_far_returns_closed_to_rest_and_signals(simulate_pick, tmp_path, capsys):
-    rc, act, arm, gripper = simulate_pick(lens_replies=[FOUND, FAR])
+    rc, act, arm, gripper = simulate_pick("--retry-mode", "in_place", lens_replies=[FOUND, FAR])
     assert rc == 4
     act.ask.assert_called_once()
     assert gripper == pytest.approx([0.126, 0.096])
@@ -526,7 +547,8 @@ def test_retry_far_returns_closed_to_rest_and_signals(simulate_pick, tmp_path, c
 @pytest.mark.parametrize("found_at_rest", [True, False])
 def test_retry_rest_splits_recording_and_shares_budget(simulate_pick, tmp_path, found_at_rest):
     replies = [FOUND, ABSENT, ABSENT, FAR, UPDATED if found_at_rest else FAR]
-    rc, act, arm, gripper = simulate_pick("--retry-empty", "1", lens_replies=replies, hold_on_close=None)
+    rc, act, arm, gripper = simulate_pick("--retry-empty", "1", "--retry-mode", "in_place",
+                                          lens_replies=replies, hold_on_close=None)
     assert rc == (2 if found_at_rest else 4)
     assert act.ask.call_count == (2 if found_at_rest else 1)
     assert gripper == pytest.approx([0.126, 0.096] * act.ask.call_count)
@@ -548,8 +570,85 @@ def test_retry_rest_splits_recording_and_shares_budget(simulate_pick, tmp_path, 
 
 
 def test_retry_lift_settle_tolerance_override(simulate_pick, tmp_path):
-    rc, act, _, _ = simulate_pick("--settle-tol", "0.13", lens_replies=[FOUND, UPDATED],
-                                  settle_delay=float("inf"))
+    rc, act, _, _ = simulate_pick("--settle-tol", "0.13", "--retry-mode", "in_place",
+                                  lens_replies=[FOUND, UPDATED], settle_delay=float("inf"))
     assert rc == 0
     assert act.ask.call_count == 2
     assert not any(row["event"] == "motion_not_reached" for row in run_log(tmp_path))
+
+
+def test_retry_default_rest_returns_without_in_place_lift(simulate_pick, tmp_path):
+    rc, act, arm, gripper = simulate_pick("--retry-empty", "1", lens_replies=[FOUND, UPDATED], aim=True)
+    assert rc == 0
+    assert act.ask.call_count == 2
+    events = run_log(tmp_path)
+    assert not any(row["event"] == "retry_lift" for row in events)
+    assert [row["event"] for row in events if row["event"] in ("empty_return", "aim")] == [
+        "aim", "empty_return", "aim",
+    ]
+    assert [row["phase"] for row in events if row["event"] == "target_check"] == ["initial", "initial"]
+    assert arm[-1] == runner.CARRY_POSE
+    episodes = sorted((tmp_path / "episodes").iterdir())
+    assert len(episodes) == 2
+    old, new = [json.loads((ep / "meta.json").read_text()) for ep in episodes]
+    assert old["status"] == "DONE(empty)"
+    assert new["status"] == "DONE(holding)"
+
+
+def test_probe_gripper_updates_recorder_calibration(simulate_pick, capsys, tmp_path):
+    rc, _, _, _ = simulate_pick("--probe-gripper", "--retry-empty", "0",
+                                lens_replies=[FOUND], hold_on_close=1, probe_mode="flip")
+    assert rc == 0
+    _, meta = episode_from_output(capsys, tmp_path)
+    assert meta["gripper_open_sign"] == -1
+    assert meta["gripper_closed_raw"] == pytest.approx(0.101)
+
+
+def test_probe_gripper_gate_reject_holds(simulate_pick, tmp_path):
+    rc, act, arm, _ = simulate_pick("--probe-gripper", lens_replies=[FOUND], probe_mode="reject")
+    assert rc == 1
+    assert arm == []
+    act.ask.assert_not_called()
+    assert not (tmp_path / "episodes").exists()
+    events = run_log(tmp_path)
+    assert events[-1]["status"] == "HOLD(gripper_probe_failed)"
+    assert any(row.get("gate_reject") is True for row in events if row["event"] == "gripper_probe")
+
+
+@pytest.mark.parametrize(("probe", "expected_rc", "expected_status"), [
+    (True, 0, "DONE(holding)"),
+    (False, 1, "HOLD(gripper_close_failed)"),
+])
+def test_close_blocked_when_probed(simulate_pick, tmp_path, probe, expected_rc, expected_status):
+    opts = ["--probe-gripper"] if probe else []
+    rc, _, _, _ = simulate_pick(*opts, "--retry-empty", "0", lens_replies=[FOUND],
+                                close_failure="still")
+    assert rc == expected_rc
+    events = run_log(tmp_path)
+    assert events[-1]["status"] == expected_status
+    if probe:
+        assert any(row["event"] == "gripper_close_blocked" for row in events)
+
+
+def test_gripper_missing_state_on_open_holds_without_typeerror(simulate_pick, tmp_path):
+    rc, act, _, _ = simulate_pick("--retry-empty", "0", lens_replies=[FOUND], skip_gripper_js_on_open=True)
+    assert rc == 1
+    act.ask.assert_not_called()
+    assert run_log(tmp_path)[-1]["status"] == "HOLD(gripper_open_failed)"
+
+
+def test_gate_verdict_timeout_does_not_double_wait(simulate_pick, tmp_path):
+    rc_fast, *_ = simulate_pick("--retry-empty", "0", "--no-record", lens_replies=[FOUND],
+                                hold_on_close=1, emit_arm_event=True)
+    events_fast = run_log(tmp_path)
+    dt_fast = (next(r for r in events_fast if r.get("label") == "close")["t"]
+               - next(r for r in events_fast if r["event"] == "cycle")["t"])
+
+    rc_none, *_ = simulate_pick("--retry-empty", "0", "--no-record", lens_replies=[FOUND],
+                                hold_on_close=1, emit_arm_event=False)
+    events_none = run_log(tmp_path)
+    dt_none = (next(r for r in events_none if r.get("label") == "close")["t"]
+               - next(r for r in events_none if r["event"] == "cycle")["t"])
+
+    assert rc_fast == 0 and rc_none == 0
+    assert dt_none == pytest.approx(dt_fast, abs=0.1)

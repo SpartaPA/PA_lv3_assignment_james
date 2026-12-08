@@ -51,3 +51,15 @@ def test_act_input_state_virtual_j1():
     out = ar.act_input_state(state, -2.81, -2.36)
     assert out == [-2.36, 0.1, -1.2, 1.0, 0.02] and state[0] == -2.81
     assert SRC.count("act_input_state(state, st.get(\"lock_j1\"), a.virtual_j1)") == 2
+
+
+def test_classify_gripper_probe():
+    d = 0.02
+    assert ar.classify_gripper_probe(0.108, 0.108 + 0.02, 0.108 - 0.0002, d) == (0.108 - 0.0002, 1)
+    assert ar.classify_gripper_probe(0.108, 0.108 + 0.0003, 0.108 - 0.019, d) == (0.108 + 0.0003, -1)
+    # slightly open start: closed side moves a little, open side the full step
+    assert ar.classify_gripper_probe(0.100, 0.120, 0.096, d) == (0.096, 1)
+    # stalled motor (12:07 rest): nothing moves
+    assert ar.classify_gripper_probe(0.109273, 0.109480, 0.109213, d) is None
+    # both sides move fully: inconclusive
+    assert ar.classify_gripper_probe(0.10, 0.12, 0.08, d) is None
