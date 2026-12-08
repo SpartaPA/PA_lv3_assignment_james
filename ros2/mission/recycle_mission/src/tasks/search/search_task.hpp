@@ -9,6 +9,9 @@
 //      팔 자세는 그대로 joint1 만 ±local_look_deg 로 SearchObject OBSERVE(local) → 팔 원래 자세로 →
 //      SearchObject SELECT(local): 기억 위치 local_match_radius_m 안의 같은 종류로 위치를 고침.
 //      없으면 그 기억을 빼고 2) 로 (기억이 다 떨어졌으면 지금 자리에서 1) 부터).
+//   2') 다음 대상 쪽 보기 (look_next, 3) 대신): 앞 사이클 기억으로 고른 대상이면 (보통 수거함에 넣은 자리) 차체는 그대로
+//      팔 joint1 만 대상 쪽으로 돌려 (둘러보기 자세) SearchObject OBSERVE(local) → 팔 원래 자세로 → SELECT(local) 로
+//      위치를 고친다 (3) 과 같은 근처 묶음·선택). 없으면 그 기억을 빼고 2) 로. 거리·각도가 범위 밖이면 3) 또는 바로.
 // 관측 병합·선택은 perception_master (SearchServer), 팔·바퀴는 control_master (DriveServer). Perception 은 Control 을
 // 직접 부르지 않는다 — 이 Task 가 번갈아 부른다.
 // 결과: 대상 고름 → OK (사이클 열림), 목표 없음 → OK(target_found=false), VLM 보류 → ABORT(HELD), 그 밖 → FAIL.
@@ -47,6 +50,8 @@ private:
   void send_observe(bool reset, bool local);
   void begin_select();
   std::optional<TaskResult> on_select_result(const SearchObjectA::Result & r);
+  // 다음 대상 쪽 보기 (look_next). 시작했으면 true
+  bool start_look_next();
   void start_view();
   std::optional<TaskResult> step_view();
   void begin_local_select();
@@ -66,6 +71,8 @@ private:
   bool restoring_ = false;      // 팔을 둘러보기 전 자세로 되돌리는 중
   bool rest_observed_ = false;  // 전체 스캔: 원래 자세로 돌아와 마지막 관측 중
   bool scanned_ = false;        // 이번 Search 에서 전체 스캔을 했다 (기억이 떨어져도 다시 하지 않음)
+  bool reused_ = false;         // 이번 Search 는 앞 사이클 기억으로 시작했다 (다음 대상 쪽 보기 조건)
+  bool looking_next_ = false;   // 지금 근처 둘러보기가 다음 대상 쪽 보기 (look_next) 다
   unsigned clusters_ = 0;       // 마지막 SELECT 결과의 관측 묶음 수
   Target mem_;                  // 기억에서 고른 대상 (근처 다시 보기 전)
   // 수거함 찾으러 가기 (대상을 고른 뒤 그 종류 수거함을 못 봤을 때). 끝나면 고른 대상으로 select_and_finish 를 다시

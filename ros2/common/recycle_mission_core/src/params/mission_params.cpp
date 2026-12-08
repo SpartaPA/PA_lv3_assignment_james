@@ -128,6 +128,12 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.local_view_min_m = d("local_search.view_min_m", p.local_view_min_m);
   p.local_view_max_m = d("local_search.view_max_m", p.local_view_max_m);
   p.local_match_radius_m = d("local_search.match_radius_m", p.local_match_radius_m);
+  p.look_next = d("look_next.enabled", p.look_next);
+  p.look_next_max_joint1_deg = d("look_next.max_joint1_deg", p.look_next_max_joint1_deg);
+  p.look_next_min_m = d("look_next.min_dist_m", p.look_next_min_m);
+  p.look_next_max_m = d("look_next.max_dist_m", p.look_next_max_m);
+  p.look_next_observe_s = d("look_next.observe_s", p.look_next_observe_s);
+  p.look_next_match_radius_m = d("look_next.match_radius_m", p.look_next_match_radius_m);
   p.select.max_retries = static_cast<int>(d("max_retries", static_cast<int64_t>(p.select.max_retries)));
 
   p.standoff_m = d("standoff_m", p.standoff_m);
@@ -235,6 +241,11 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(p.local_view_min_m > 0.0 && p.local_view_max_m > p.local_view_min_m,
     "local_search.view_max_m > view_min_m > 0");
   require(p.local_match_radius_m > 0.0, "local_search.match_radius_m > 0");
+  require(p.look_next_max_joint1_deg > 0.0 && p.look_next_max_joint1_deg <= 162.0,
+    "look_next.max_joint1_deg 는 (0, 162] (URDF joint1 한도)");
+  require(p.look_next_min_m >= 0.0 && p.look_next_max_m > p.look_next_min_m, "look_next.max_dist_m > min_dist_m >= 0");
+  require(p.look_next_observe_s >= 0.0, "look_next.observe_s >= 0 (0 = search_dwell_s)");
+  require(p.look_next_match_radius_m > 0.0, "look_next.match_radius_m > 0");
   require(p.standoff_m >= 0.40, "standoff_m >= 0.40 (D435 는 x >= 0.40 m 부터 봄)");
   require(p.verify_min_distance_m >= 0.40, "verify_min_distance_m >= 0.40");
   require(p.verify_max_distance_m > p.verify_min_distance_m, "verify_max_distance_m > verify_min_distance_m");

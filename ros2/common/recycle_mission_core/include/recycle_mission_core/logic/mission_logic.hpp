@@ -43,6 +43,19 @@ Pose2d pre_pose(const Pose2d & goal, double back);
 // 아니면 물체→차체 방향 직선 위의 가까운 끝(min 또는 max) 지점.
 Pose2d verify_pose(const Pose2d & robot, const Vec2 & object, double min_dist, double max_dist);
 
+// 선 자리에서 odom 점 target 쪽으로 팔 joint1 만 돌려 볼 수 있나 (다음 대상 쪽 보기: 수거함에 넣은 자리에서 차체는 그대로).
+// joint1 축은 차체 정면 j1x [m] (base_footprint). joint1 = joint1 축에서 본 target 방향 (차체 정면 0, 왼쪽 +) [rad],
+// dist = joint1 축 ~ target [m]. dist 가 [min_dist, max_dist] 밖이거나 |joint1| > max_joint1 이면 ok = false (why 에 사유)
+struct ArmLookAt
+{
+  bool ok = false;
+  double joint1 = 0.0;
+  double dist = 0.0;
+  std::string why;
+};
+ArmLookAt arm_look_at(const Pose2d & robot, const Vec2 & target, double j1x, double min_dist, double max_dist,
+  double max_joint1);
+
 // ---------- 관측 병합 ----------
 struct Observation
 {

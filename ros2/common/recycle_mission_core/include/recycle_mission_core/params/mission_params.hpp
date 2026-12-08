@@ -59,6 +59,16 @@ struct MissionParams
   double local_view_min_m = 0.45;
   double local_view_max_m = 0.65;
   double local_match_radius_m = 0.25;
+  // 다음 대상 쪽 보기 (look_next): 기억에서 고른 대상(앞 사이클 기억 재사용)으로 가기 전에, 선 자리(보통 수거함 앞)에서
+  // 차체는 그대로 팔 joint1 만 그쪽으로 돌려 둘러보기 자세로 look_next_observe_s 관측 → 기억 위치 look_next_match_radius_m
+  // 안의 같은 종류로 위치를 고침 (없으면 그 기억을 빼고 다시 고름). joint1 축에서 거리 [min, max] · |joint1| ≤ max_joint1_deg
+  // 일 때만 (밖이면 예전처럼 근처 다시 보기 또는 기억 위치로 바로). 하면 근처 다시 보기는 건너뜀
+  bool look_next = false;
+  double look_next_max_joint1_deg = 150.0;  // URDF joint1 ±162° 안
+  double look_next_min_m = 0.45;            // 둘러보기 자세는 이보다 가까운 바닥이 안 보임
+  double look_next_max_m = 2.5;             // 이보다 멀면 탐지가 잘 안 됨 (안 보여도 있는 물체를 뺄 위험)
+  double look_next_observe_s = 0.0;         // 관측 시간 [s]. 0 = search_dwell_s
+  double look_next_match_radius_m = 0.30;   // 멀리서 본 위치라 근처 다시 보기보다 넓게
   // classes (이번 회차 고를 수 있는 종류) · max_retries (RetryBook 제외 기준) 만 쓴다.
   // min_score · min_observations · max_target_distance_m 은 perception_master (PerceptionParams)
   SelectParams select;

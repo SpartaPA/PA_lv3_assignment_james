@@ -17,6 +17,13 @@ mission_master:
       view_min_m: 0.45
       view_max_m: 0.65
       match_radius_m: 0.25         # 기억 위치에서 이 안의 같은 종류로 위치를 고침 (없으면 그 기억을 빼고 다음 대상)
+    look_next:                     # 다음 대상 쪽 보기: 앞 사이클 기억으로 고른 대상을, 선 자리(보통 수거함 앞)에서 차체는 그대로
+      enabled: false               # 팔 joint1 만 그쪽으로 돌려 (둘러보기 자세) 관측 → 위치 고침 / 없으면 그 기억을 빼고 다시 고름.
+      max_joint1_deg: 150.0        # 이 각도 밖이거나 joint1 축에서 거리 [min_dist_m, max_dist_m] 밖이면 안 봄 (예전대로).
+      min_dist_m: 0.45             # 했으면 근처 다시 보기는 건너뜀
+      max_dist_m: 2.5
+      observe_s: 0.0               # 0 = search_dwell_s
+      match_radius_m: 0.30
     search_dwell_s: 1.5            # 각 방향에서 멈춰서 관측하는 시간 (SearchObject OBSERVE observe_s)
     max_retries: 2                 # 같은 목표 실패가 이 횟수를 넘으면 제외
     retry_match_radius_m: 0.15
