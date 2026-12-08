@@ -14,6 +14,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
 #include "recycle_interfaces/action/arm_task.hpp"
+#include "recycle_interfaces/msg/safety_status.hpp"
 #include "recycle_manipulation/arm_planner.hpp"
 #include "recycle_manipulation/grasp_state.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
@@ -143,6 +144,40 @@ public:
     if (manual_grasp_) {
       RCLCPP_WARN(get_logger(), "수동 집기 켬: PICK 은 사람이 그리퍼에 쥐여 줌 (/manipulation/handover_done)");
     }
+    // Gate 가 앞 팔 궤적(둘러보기 등 토픽 명령)을 아직 실행 중이면, 작업을 계획하기 전에 끝나기를 최대 이만큼 기다린다.
+    // 12-08 20:02 실물: 9 s 짜리 둘러보기 궤적이 끝나는 순간 PICK 준비 자세가 "이전 arm 궤적 실행 중" 으로 거부돼 회차가 끝남
+    gate_busy_wait_s_ = declare_parameter("gate_busy_wait_s", 15.0);
+    gate_status_sub_ = create_subscription<recycle_interfaces::msg::SafetyStatus>(
+      "/safety/status", 10, [this](recycle_interfaces::msg::SafetyStatus::ConstSharedPtr m) {
+        gate_arm_busy_.store(m->arm_busy);
+        gate_status_ns_.store(now().nanoseconds());
+      }, sub_opts);
+  }
+
+  // Gate 가 최근(1.5 s 안) 상태에서 팔 궤적을 실행 중이라고 알렸는가
+  bool gate_arm_busy() const
+  {
+    return gate_arm_busy_.load() && (now().nanoseconds() - gate_status_ns_.load()) * 1e-9 < 1.5;
+  }
+
+  // Gate 팔 채널이 빌 때까지 최대 gate_busy_wait_s. 비었으면 true. 끝난 뒤 joint_states 가 새 자세를 내도록 조금 더 기다림
+  bool wait_gate_idle(const std::shared_ptr<ServerHandle> & handle)
+  {
+    if (!gate_arm_busy()) {
+      return true;
+    }
+    feedback(handle, "Gate 가 앞 팔 궤적 실행 중 — 끝나기를 기다림");
+    RCLCPP_WARN(get_logger(), "Gate 가 앞 팔 궤적 실행 중 — 끝날 때까지 최대 %.0f s 기다린 뒤 계획", gate_busy_wait_s_);
+    const rclcpp::Time start = now();
+    while (gate_arm_busy()) {
+      if (handle->is_canceling() || (now() - start).seconds() > gate_busy_wait_s_) {
+        return false;
+      }
+      std::this_thread::sleep_for(100ms);
+    }
+    std::this_thread::sleep_for(200ms);
+    RCLCPP_INFO(get_logger(), "Gate 앞 팔 궤적 끝남 (%.1f s 기다림)", (now() - start).seconds());
+    return true;
   }
 
 private:
@@ -314,6 +349,12 @@ private:
     const auto goal = handle->get_goal();
     if (!planner_) {
       return done(false, "robot_description 미수신");
+    }
+    // Gate 가 앞 팔 궤적(둘러보기 등 토픽 명령)을 아직 실행 중이면 끝날 때까지 기다린 뒤 지금 자세에서 계획한다.
+    // 같은 궤적을 다시 보내면 앞 궤적이 끝난 자세와 맞지 않아 (구간 속도 초과 등) 다시 거부된다
+    if (!wait_gate_idle(handle)) {
+      return done(false, handle->is_canceling() ? "취소됨 (Gate 앞 궤적 기다리는 중)" :
+               "Gate 가 앞 팔 궤적을 끝내지 않음 (gate_busy_wait_s 초과)");
     }
     auto q = current();
     if (!q) {
@@ -597,6 +638,10 @@ private:
   rclcpp_action::Server<ArmTask>::SharedPtr server_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr holding_pub_;
   rclcpp::TimerBase::SharedPtr holding_timer_;
+  rclcpp::Subscription<recycle_interfaces::msg::SafetyStatus>::SharedPtr gate_status_sub_;
+  std::atomic<bool> gate_arm_busy_{false};
+  std::atomic<int64_t> gate_status_ns_{0};
+  double gate_busy_wait_s_ = 15.0;
 };
 
 }  // namespace recycle_manipulation
