@@ -1,5 +1,6 @@
 #include "node/perception_master.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -65,6 +66,14 @@ PerceptionMaster::PerceptionMaster(const rclcpp::NodeOptions & options)
   bin_sub_ = create_subscription<recycle_interfaces::msg::DetectedObjectArray>(
     "/recycle/bin_objects", 10,
     [this](recycle_interfaces::msg::DetectedObjectArray::ConstSharedPtr m) {check_->on_bin_frame(*m);});
+  // 수거함 위치 (bin_tags, 종류마다 한 메시지, latched) — 수거함 자리의 탐지는 물체가 아니다
+  bins_sub_ = create_subscription<recycle_interfaces::msg::DetectedObjectArray>(
+    "/recycle/bins", rclcpp::QoS(10).reliable().transient_local(),
+    [this](recycle_interfaces::msg::DetectedObjectArray::ConstSharedPtr m) {
+      for (const auto & o : m->objects) {
+        bins_[o.class_name] = {m->header.frame_id, Vec2{o.position.x, o.position.y}};
+      }
+    });
   // lease (R6): mission 생존 신호
   status_sub_ = create_subscription<recycle_interfaces::msg::MissionStatus>(
     "/mission/status", 10, [this](recycle_interfaces::msg::MissionStatus::ConstSharedPtr m) {
@@ -172,6 +181,16 @@ void PerceptionMaster::on_objects(const recycle_interfaces::msg::DetectedObjectA
   std::vector<Observation> frame;
   std::vector<TargetSelectStep::Box> boxes;  // VLM 대상 선택 후보의 영상 상자
   std::vector<std::string> no_depth;          // 3D 위치 없는 탐지의 종류 (반사 필터 no_depth)
+  std::vector<Vec2> bins_odom;                 // 수거함 가운데 (odom) — 그 반경 안 탐지는 버림
+  if (p_.bin_exclude_radius_m > 0.0) {
+    for (const auto & [cls, b] : bins_) {
+      std::string why;
+      const auto o = to_odom(b.first.empty() ? p_.object_map_frame : b.first, {b.second}, why);
+      if (o) {
+        bins_odom.push_back(o->front());
+      }
+    }
+  }
   for (const auto & o : m.objects) {
     geometry_msgs::msg::Point pt = o.position;
     if (tf) {
@@ -179,6 +198,13 @@ void PerceptionMaster::on_objects(const recycle_interfaces::msg::DetectedObjectA
     }
     if (!std::isfinite(pt.x) || !std::isfinite(pt.y)) {
       no_depth.push_back(o.class_name);
+      continue;
+    }
+    const auto near_bin = std::find_if(bins_odom.begin(), bins_odom.end(), [&](const Vec2 & b) {
+        return std::hypot(pt.x - b.x, pt.y - b.y) < p_.bin_exclude_radius_m;});
+    if (near_bin != bins_odom.end()) {
+      RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 5000, "수거함 자리 탐지 버림: %s (%.2f, %.2f) odom",
+        o.class_name.c_str(), pt.x, pt.y);
       continue;
     }
     frame.push_back({o.class_name, pt.x, pt.y, pt.z, o.score, wrap_angle(o.axis_yaw_rad + tf_yaw), o.length_m});

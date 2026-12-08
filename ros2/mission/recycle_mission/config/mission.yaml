@@ -233,6 +233,9 @@ perception_master:
   ros__parameters:
     # Search 관측 (SearchObject). 차체 위치는 TF (odom → base_footprint)
     observe_settle_s: 0.3          # goal 을 받은 뒤 이 시간이 지난 프레임부터 (회전 직후 흔들림)
+    # 수거함 (/recycle/bins 가운데) 반경 안의 탐지는 물체로 안 본다 (흰 수거함을 carton 으로 잡음, 12-07 실물). 0 = 끔
+    object_map:
+      bin_exclude_radius_m: 0.25
     merge_radius_m: 0.10
     scan:                          # 전체 스캔 각도 (SearchObject PLAN). 경기장 다각형은 vlm_select.arena.polygon (map)
       hfov_deg: 55.0               # 손목 카메라 수평 시야 (640×480 은 약 55°)
