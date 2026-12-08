@@ -208,8 +208,12 @@ class VlmVerifier(Node):
         line = json.dumps(record, ensure_ascii=False)
         self.log_pub.publish(String(data=line))
         self.append_log(run_id, line)
-        log = self.get_logger().info if response.accepted else self.get_logger().warning
-        log(f'{request.class_name} → {label} ({response.latency_s:.1f} s) {reason}')
+        # rclpy 는 호출 위치마다 심각도를 기억해 같은 줄에서 info↔warning 을 바꾸면 예외 → 위치를 나눈다
+        msg = f'{request.class_name} → {label} ({response.latency_s:.1f} s) {reason}'
+        if response.accepted:
+            self.get_logger().info(msg)
+        else:
+            self.get_logger().warning(msg)
         return response
 
     def crop(self, position):
@@ -342,9 +346,12 @@ class VlmVerifier(Node):
         line = json.dumps(record, ensure_ascii=False)
         self.log_pub.publish(String(data=line))
         self.append_log(run_id, line)
-        log = self.get_logger().info if verdict == 'select' else self.get_logger().warning
-        log(f'대상 선택 → {verdict} {sel if verdict == "select" else ""} ({response.latency_s:.1f} s, 후보 '
-            f'{len(st["marks"])} 그림 / {len(st["missing"])} 못 그림) {reason}')
+        msg = (f'대상 선택 → {verdict} {sel if verdict == "select" else ""} ({response.latency_s:.1f} s, 후보 '
+               f'{len(st["marks"])} 그림 / {len(st["missing"])} 못 그림) {reason}')
+        if verdict == 'select':  # 심각도별로 호출 위치를 나눔 (위 check 와 같은 이유)
+            self.get_logger().info(msg)
+        else:
+            self.get_logger().warning(msg)
         return response
 
     def select(self, request, instruction, info, images, run_id, seq, st):
