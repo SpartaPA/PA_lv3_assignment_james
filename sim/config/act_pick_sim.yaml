@@ -12,8 +12,15 @@ act_pick_server:
     # 상한 0.019 = collect.py --grip-open. (URDF 한계 -0.015 ~ 0.020 안)
     gripper_limits: [-0.010, 0.019]
     open_span: 0.026                 # 닫힘(-0.009) + 0.026 = 0.017 (collect.py 열림 0.019 근처, 한계 0.019 안)
+    # 탐지기: 실물 ACT 경로와 같이 Lens-0 가 손목 카메라 사진의 물품을 바닥에 투영해 /recycle/objects (odom) 로 낸다
+    # (sim/real_act.sh · act_pick_papimon.yaml detect.enabled true). sim/run.sh --act 는 region 탐지기·VLM(Ollama) 을 띄우지 않는다.
+    # 거리 거르기는 act_pick_server 기본값 (실물 값) 그대로
     detect:
-      enabled: false                 # 시뮬레이션 미션의 탐지는 region 탐지기 (/recycle/objects). Lens 는 집을 때만 GPU 에 올림
+      enabled: true
+      classes: [carton, pet, can]    # 종류마다 번갈아 (act_pick_papimon.yaml 과 같음). Isaac 1 장 약 2.5 s (12-08 실측)
+      # 폭 상한: 실물 0.15 (골판지 상자 ≈0.3 m 거르기). Isaac 발제 페트병은 길이 0.21 m 라 옆으로 누우면 폭 0.19 m 로 재져
+      # 버려졌다 (12-08, detect/ 사진 "wide 0.77m w19cm") → 0.25 (상자 0.3 m 는 그대로 걸러짐)
+      max_width_m: 0.25
     sim:
       # 시작 자세 = collect.py START_POSE (시뮬레이션 시연이 여기서 시작, URDF 기준). 이 자세에서 joint1 앞 0.24~0.30 m 물체가
       # 손목 카메라 화면 가운데 근처에 보인다 (collect.py visible() 로 배치).
@@ -21,4 +28,3 @@ act_pick_server:
       # 운반 자세 = act_runner.CARRY_POSE [0.774, -1.96, -0.25, 0.918] (학습 로봇 기준) − papimon offset (12-04 실측)
       #           = collect.py START_POSE 와 같은 값
       carry_pose_urdf: [-0.048, -1.172, 0.514, 0.99]
-      unload_ollama: true            # Lens-0 를 띄우기 전에 Ollama VLM 을 내림 (8 GB GPU, sim/act_data/README.md "GPU")

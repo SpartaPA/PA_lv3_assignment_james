@@ -15,4 +15,10 @@ export SIM_MODE ENV_ROS ROS_CONTAINER="${ROSC:-}" P3_ASSETS="${P3_ASSETS:-}"
 [ -n "$P3_ASSETS" ] || unset P3_ASSETS
 # 해석 기록을 미션·VLM 과 같은 회차 뿌리 폴더에 (run.sh 가 log_dir·vlm_log_dir 로 주는 $ROS_WORK)
 export LV3_RUN_DIR="${LV3_RUN_DIR:-$ROS_WORK}"
+# sim/run.sh --act 실행 중이면 해석 모델을 CPU 로: Lens-0 (4.2 GB) 가 GPU 에 계속 있어 4b 모델 (약 4 GB) 이 들어가지 않는다.
+# 12-08 sim/say_bench.py 18 문장: qwen3-vl:4b-instruct CPU 18/18·중앙 7.3 s (첫 적재 21 s) — sim/act_data/README.md "명령 해석"
+if [ -f "${TMPDIR:-/tmp}/lv3-sim-$(id -un).act" ] && [ -z "${SAY_NUM_GPU+x}" ]; then
+  export SAY_NUM_GPU=0
+  echo "(ACT 실행 중: 명령 해석을 CPU 로 — 약 7 s)"
+fi
 exec python3 "$HERE/say.py" "$@"

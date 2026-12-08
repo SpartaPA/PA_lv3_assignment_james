@@ -233,7 +233,12 @@ def interpret(text, url, model, names, with_raw=False):
         'stations': {'type': 'array', 'items': {'type': 'string', 'enum': STATIONS}},
         'question': {'type': 'string'}, 'clear': {'type': 'boolean'}, 'reask': {'type': 'string'},
         'reason': {'type': 'string'}}}
-    body = {'model': model, 'stream': False, 'think': False, 'format': schema, 'options': {'temperature': 0},
+    options = {'temperature': 0}
+    # SAY_NUM_GPU: GPU 에 올릴 층 수 (0 = CPU 만). sim/run.sh --act 는 Lens-0 가 GPU 를 쓰므로 0 (sim/act_data/README.md "GPU").
+    # 비우면 Ollama 기본 (모두 GPU)
+    if os.environ.get('SAY_NUM_GPU', '') != '':
+        options['num_gpu'] = int(os.environ['SAY_NUM_GPU'])
+    body = {'model': model, 'stream': False, 'think': False, 'format': schema, 'options': options,
             'keep_alive': '10m', 'messages': [{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': text}]}
     req = urllib.request.Request(url.rstrip('/') + '/api/chat', json.dumps(body).encode(),
                                  {'Content-Type': 'application/json'})

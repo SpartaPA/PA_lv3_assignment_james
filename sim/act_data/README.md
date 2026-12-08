@@ -38,13 +38,15 @@ python3 sim/act_data/collect.py --episodes 20 --classes can --postures standing
   (예전 기록: 0.24~0.30 세운 캔 3/3, 0.30~0.35 는 0/11 — 잡아도 1~2 cm 밖에 못 들어 올림)
 - 관절 한계: `collect.py` 는 `robot_description` 의 URDF 한계를 쓴다 (`act_runner.LIMITS` 는 실물 pa22 값이라 시작할 때 바꿈)
 
-## 미션에서 ACT 집기 (`sim/run.sh --act`, 2026-12-07)
+## 미션에서 ACT 집기 (`sim/run.sh --act`, 2026-12-07 · 12-08 실물 ACT 경로에 맞춤)
 
 ```bash
 sim/console.sh --headless --scenario p3_round001 --act
 명령> 페트병 수거해줘
 ```
-VLM 해석 → 탐지 → VLM 선택 → 이동 → 차체 정렬 (물체 중심을 정면 joint1 앞 0.275 m 에, 허용 ±1 cm) → PICK:
+실물 ACT 경로 (`sim/real_act.sh`, `mission_real_manual.yaml` + `mission_real_papimon.yaml`) 와 같이 **VLM 은 Lens-0** 이다:
+명령 해석 (Ollama, **CPU**) → 탐지 = Lens-0 (`act_pick_server` detect → `/recycle/objects`, odom) → 대상 선택 = 규칙
+(Ollama VLM 확인·선택 끔, region 탐지기·`vlm_verifier` 를 띄우지 않음) → 이동 → 차체 정렬 (물체 중심을 정면 joint1 앞 0.275 m 에, 허용 ±1 cm) → PICK:
 `arm_task_server` (`manual_grasp:=true`) 가 운반 자세로 그리퍼를 열고 기다림 → `tools/act_pick/act_handover.py` 가 `/act_pick` 호출
 → `sim/act_bridge/act_pick_server_sim.py` (시작 자세 → Lens-0 → joint1 조준 → 그리퍼 열기 → ACT → 닫기 → 운반 자세)
 → 결과가 `handover_done` 으로 미션에 → 닫기·빈손 판정·수거함·놓기는 미션 그대로. 실패하면 미션 재시도 정책대로.
@@ -55,7 +57,8 @@ VLM 해석 → 탐지 → VLM 선택 → 이동 → 차체 정렬 (물체 중심
 | act_pick_server 시뮬레이션 래퍼 | `sim/act_bridge/act_pick_server_sim.py` (`tools/act_pick` 은 고치지 않고 import) |
 | act_pick_server 설정 | `sim/config/act_pick_sim.yaml` (덧씌움: 환경 변수 `SIM_ACT_PARAMS=<yaml>`) |
 | Safety Gate 설정 | `sim/config/safety_gate_act.yaml` (직접 주면 `SIM_SAFETY_PARAMS`) |
-| 미션 파라미터 | `sim/make_mission_params.py --act` (grasp_cell 0.181, 0 · 정렬 허용 0.01 m · IK 검사 끔 · 팔 시간 330 s) |
+| 미션 파라미터 | `sim/make_mission_params.py --act` (grasp_cell 0.181, 0 · 정렬 허용 0.01 m · IK 검사 끔 · 팔 시간 330 s · VLM 끔 · 실물 ACT 인식 값) |
+| 명령 해석 CPU | `sim/say.sh` (run.sh --act 가 만든 `${TMPDIR:-/tmp}/lv3-sim-<사용자>.act` 가 있으면 `SAY_NUM_GPU=0`), `sim/say.py` `SAY_NUM_GPU` |
 | 호스트↔컨테이너 중계 | `sim/act_bridge/tcp_serve.py` (호스트) · `tcp_client.py` · `act_py.sh` · `lens_py.sh` (컨테이너) |
 
 준비물: ACT·Lens 환경 `~/act_pick_env/env.bash` (`ACT_PY`·`LENS_PY`·`ACT_CKPT`, `tools/act_pick/install.sh`). 다른 곳이면 `ACT_ENV=<env.bash>`,
@@ -73,7 +76,7 @@ VLM 해석 → 탐지 → VLM 선택 → 이동 → 차체 정렬 (물체 중심
 2. 시작·운반 자세를 URDF 기준 값 (`sim.start_pose_urdf`·`sim.carry_pose_urdf`, collect.py START_POSE) + joint_offset 으로
 3. 궤적·그리퍼 대기를 시뮬레이션 시간으로 (Isaac 은 실제 시간의 약 0.68 배 — act_data 장면 `/clock` 실측. 실제 시간으로 기다리면
    앞 궤적이 아직 도는 중에 다음을 보내 Gate 가 "이전 arm 궤적 실행 중" 으로 거부)
-4. Lens-0 는 집을 때만 띄우고 (먼저 Ollama 모델을 내림) 집기가 끝나면 끈다. 탐지 (`detect.enabled`) 는 끔 — 시뮬레이션 미션은 region 탐지기
+4. Lens-0 는 계속 띄워 둔다 (탐지기와 집기가 같이 씀, 실물과 같음). 띄우기 전에 Ollama 에서 GPU 를 쓰는 모델만 내린다 (CPU 해석 모델은 그대로)
 5. `act_runner.py` 는 고치지 않았다 (act_pick_server 는 `main()` 을 타지 않아 develop 의 279 줄 시작 로그 버그와 무관)
 
 joint_offset: 시뮬레이션 관절 = URDF 영점이라 시뮬레이션 데이터로 학습한 모델이면 0 (기본). 팀 실물 모델(학습 로봇 = 팀 로봇)로
@@ -97,21 +100,39 @@ SIM_ACT_PARAMS=/tmp/act_team.yaml sim/console.sh --headless --act
   기다린다 (`move_arm`). 스트림 모드면 작은 걸음 궤적이 스트림으로 분류돼 `stream.timeout` 0.5 s 뒤 Gate 가 취소한다.
   → 일반 모드 + 대기를 시뮬레이션 시간으로 (래퍼 3). 12-07 실행에서 미션 팔 명령·ACT 궤적 모두 Gate 거부 0 건 (`robot.log`)
 
-### GPU (8 GB, 12-07 실측, nvidia-smi)
+### Lens-0 탐지 (12-08 Isaac 실측)
+
+- 1 장 판정 `gen_s` 중앙 1.81 s (247 장), 사진 간격 포함 약 2.5 s/장 → 종류 셋을 번갈아 종류마다 약 7.6 s 에 한 번
+  → `search_dwell_s` 16 (종류마다 2 장, 실물 papimon 10), `reobserve_timeout_s` 30 (10 이면 6 번 중 5 번 2/3 장에서 끊김)
+- 폭 상한 `detect.max_width_m` 0.25 (실물 0.15): Isaac 발제 페트병 (길이 0.21 m) 이 옆으로 누우면 폭 0.19 m 로 재져 "wide" 로 버려졌다
+- 예: `act_runs/server_*/detect/*_pet.jpg` (초록 = 받음, 빨강 = 버림 + 이유). Lens-0 는 같은 페트병에 종류 프롬프트 셋 모두 "found" 를
+  내기도 한다 (물체 지도에 같은 자리 다른 종류 — 실물 papimon 의 `remove_radius_m` 0.15 와 같은 이유)
+- Isaac 장면의 빨간 끝점 표시 상자가 손목 카메라에 보인다 (act_data 장면만 숨김)
+
+### 명령 해석 (Ollama CPU, 12-08 `sim/say_bench.py` 18 문장)
+
+| 모델 | 어디서 | 정답 | 중앙 s | 첫 적재 s | GPU |
+|---|---|---|---|---|---|
+| qwen3-vl:4b-instruct | GPU (12-02 기록) | 18/18 | 1.0 | — | 약 4 GB → Lens-0 와 같이 못 씀 |
+| **qwen3-vl:4b-instruct** | **CPU (`SAY_NUM_GPU=0`)** | **18/18** | **7.3** (최대 10.8) | 21 | **0** |
+| qwen2.5:1.5b | GPU | 13/18 | 0.35 | 3 | 1.2 GB (7.0 + 1.2 > 8.15) |
+| qwen2.5:1.5b | CPU | 12/18 | 1.95 | 6.5 | 0 |
+
+→ `--act` 는 qwen3-vl:4b-instruct 를 CPU 로 (노트북 24 코어 · RAM 30 GB, 약 3.6 GB). Isaac 이 같이 돌 때 첫 명령은 적재 포함 26 s.
+1.5b 는 구역·장소를 자주 틀려 되묻는다. 실물 `sim/real_act.sh collect` 처럼 해석 없이 `/mission/collect` 를 바로 보내는 방법도 있지만
+자연어 명령이 빠져 쓰지 않았다. **실물 설정·실물 미션은 그대로** (CPU 전환은 sim/say.sh 가 --act 표시 파일을 볼 때만).
+
+### GPU (8 GB, nvidia-smi)
 
 | 상태 | 사용량 |
 |---|---|
 | 바탕 (Xorg 등) | 약 0.5 GB |
-| Isaac 발제 경기장 (headless) + ACT 서버 | 1.9 + 0.4 → 합계 2.8 GB |
-| + Ollama `qwen3-vl:4b-instruct` (명령 해석·대상 선택) | 4.1~4.2 GB → 합계 7.0 GB |
-| + Lens-0 | 4.2 GB → VLM 과 같이는 11 GB 넘음 (들어가지 않음) |
-| PICK 중 (VLM 내림 → Lens-0 올림) | 최대 7.0 GB / 8.15 GB |
-| PICK 끝 (Lens-0 내림) | 2.8 GB → 다음 VLM 질문 때 Ollama 가 다시 올림 (3~7 s) |
+| Isaac 발제 경기장 (headless) + ACT 서버 | 1.9 + 0.3~0.4 → 합계 2.8 GB |
+| + Lens-0 (계속 띄움) | 4.2 GB → **합계 6.8~6.9 GB / 8.15 GB** (12-08 `--act` 준비 직후 6811·6868 MiB) |
+| + Ollama 명령 해석 | CPU 라 0 |
+| (12-07 방식) Ollama 4b 를 GPU 에 | 4.1~4.2 GB — Lens-0 와 같이는 11 GB 넘어 들어가지 않음 |
 
-방법: Lens-0 는 집을 때만 (Ollama 에 올라 있는 모델을 `keep_alive 0` 으로 내린 뒤 띄움, 약 14~15 s), 집기가 끝나면 끈다.
-ACT (0.4 GB) 는 계속. VLM 을 CPU 로 돌리는 방법은 대상 선택 시간 제한 (45~60 s) 때문에 쓰지 않았다.
-
-### 12-07 끝까지 시험 (팀 ACT 모델, joint_offset 0)
+### 12-07 끝까지 시험 (팀 ACT 모델, joint_offset 0 — 이때는 Ollama VLM 선택·region 탐지기, Lens 는 집을 때만)
 
 `sim/run.sh --scenario p3_round001 --no-mission --no-build --act` → `sim/say.sh -y "페트병 수거해줘"`:
 VLM 해석 (8.3 s) → 스캔 → VLM 선택 → 이동 → 재관측·VLM 확인 → 정렬 (cell 오차 0.010 m) → PICK → `/act_pick`
