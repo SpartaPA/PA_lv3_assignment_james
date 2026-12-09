@@ -152,6 +152,7 @@ struct MissionContext
   // 전체 스캔 기억 (관측 묶음은 perception_master 가 갖고, mission 은 쓸 수 있는지·뺄 것만 안다)
   bool seeded = false;           // 이번 회차에 도구 전체 스캔 물품 (클래스 scan_items) 으로 기억을 채웠다 (한 번만)
   bool memory_valid = false;     // 이번 회차에 전체 스캔을 마쳤다 (search_reuse 면 다음 사이클은 스캔 없이 고름)
+  bool viewpoint_done = false;   // 관측 자리를 이미 갔다 (keep_memory_across_commands 면 다음 지시에도 유지)
   Vec2 target_memory;            // 지금 대상을 고른 기억 위치 (odom, 근처 다시 보기 전)
   std::vector<Target> collected; // 수거를 마친 대상 (기억 위치·고친 위치 둘 다) — 다시 고르지 않음
 

@@ -442,6 +442,29 @@ TEST(TaskMachine, SearchOutcomes)
   EXPECT_EQ(next_task(p).drive_target, DriveTarget::BIN);
 }
 
+// one_cycle_per_command: 종류를 정한 지시는 PLACE 성공 하나로 끝 (COMPLETE success, 다시 SEARCH 하지 않음)
+TEST(TaskMachine, JobDoneCompletesAfterPlace)
+{
+  TaskEnd e;
+  e.task = Task::PLACE;
+  e.job_done = true;
+  TaskNext n = next_task(e);
+  EXPECT_EQ(n.mission, Mission::COMPLETE);
+  EXPECT_EQ(n.result, MissionResult::SUCCESS);
+  e.cycle_limit = true;  // 한도와 겹쳐도 지시 완료 (success) 가 먼저
+  EXPECT_EQ(next_task(e).result, MissionResult::SUCCESS);
+  // 끔 (전부 수거) → 예전처럼 SEARCH
+  e.job_done = false;
+  e.cycle_limit = false;
+  n = next_task(e);
+  EXPECT_EQ(n.mission, Mission::RUN);
+  EXPECT_EQ(n.task, Task::SEARCH);
+  // PLACE 실패는 job_done 이어도 FAIL 먼저
+  e.job_done = true;
+  e.ok = false;
+  EXPECT_EQ(next_task(e).task, Task::FAIL);
+}
+
 // 일반 실패는 모두 FAIL → RETRY (팀 설계 4.7)
 TEST(TaskMachine, EveryFailureGoesToFailThenRetry)
 {

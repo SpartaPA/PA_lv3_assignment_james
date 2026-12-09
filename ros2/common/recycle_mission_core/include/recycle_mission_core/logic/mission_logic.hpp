@@ -428,6 +428,7 @@ struct TaskEnd
   bool ok = true;
   bool target_found = true;         // SEARCH: 대상을 골랐나
   bool cycle_limit = false;         // max_cycles 도달 (PLACE·RETRY 성공 뒤에만 봄)
+  bool job_done = false;            // 지시가 한 개만 원함 (one_cycle_per_command, 종류 지정) — PLACE 성공 → COMPLETE(success)
   DriveTarget drive_target = DriveTarget::NONE;  // DRIVE 의 목표
   bool hold = false;                // SEARCH: VLM 보류
   bool collected = false;           // 이 회차에서 하나 이상 수거함 (SEARCH 목표 없음 → success / no_target)
@@ -447,7 +448,7 @@ struct TaskNext
 // Task 결과 → 다음 (순수 함수).
 //  SEARCH: 보류 → COMPLETE(hold), 목표 없음 → COMPLETE(success|no_target), 있음 → DRIVE(OBJECT).
 //  DRIVE(OBJECT) → PICK, DRIVE(BIN) → PLACE. PICK → DRIVE(BIN).
-//  PLACE → (한도 ? COMPLETE(cycle_limit) : SEARCH). 어느 Task 든 실패 → FAIL → RETRY.
+//  PLACE → (job_done ? COMPLETE(success) : 한도 ? COMPLETE(cycle_limit) : SEARCH). 어느 Task 든 실패 → FAIL → RETRY.
 //  FAIL → retry_target 이 ERROR 면 (recover_before_error ? RETRY (팔 안전 자세만) : ERROR), 아니면 RETRY.
 //  RETRY 실패(팔 HOME 실패 등) → ERROR (사람 확인). RETRY 성공 → retry_target ERROR 면 ERROR,
 //    빈손이면 (한도 ? COMPLETE(cycle_limit) : retry_target (SEARCH | PICK | PLACE | DRIVE_BIN → DRIVE(BIN))),

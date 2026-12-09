@@ -312,7 +312,7 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
     const auto & p = r.target.pose.pose.position;
     mem_ = Target{r.target.class_name, Vec2{p.x, p.y}, p.z};
     // 첫 대상인데 관측 자리를 아직 안 갔으면 먼저 거기로 (거기서 다시 고른 뒤 아래 정밀 관측)
-    const bool viewpoint_first = !c_.p.search_arm_only && c_.cycle == 0 &&
+    const bool viewpoint_first = !c_.p.search_arm_only && c_.cycle == 0 && !c_.viewpoint_done &&
       !bin_located_ && c_.p.bin_source == "live";
     // 12-09: 고른 대상은 늘 다시 봐서 정밀 위치로 접근한다 (멀리서 한 번 본 위치는 10~20 cm 틀려 ACT 가 HOLD).
     // 가까우면 팔만 돌려 보고 (다음 대상 쪽 보기), 멀면 0.55~0.75 m 로 다가가 정면을 본다 (근처 다시 보기)
@@ -346,6 +346,7 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
     pending_t_ = recycle_interfaces::msg::ObjectTarget();
     if (!c_.p.search_arm_only && !bin_located_) {  // 이 자리에서 안 보임 → 안 본 곳이 보이는 자리로 옮겨 다시
       bin_located_ = true;
+      c_.viewpoint_done = true;
       start_viewpoint();
       return std::nullopt;
     }
@@ -484,14 +485,15 @@ std::optional<TaskResult> SearchTask::select_and_finish(const recycle_interfaces
   // 고른 대상의 수거함을 아직 못 봤으면 (bin_source live) 사이클을 열기 전에 수거함부터 찾으러 간다
   // 회차 첫 대상이면 (물체를 본 다음) 수거함이 다 보이는 곳에서 태그를 본다
   if (const ClassParams * cp0 = c_.p.find(t.class_name);
-    !c_.p.search_arm_only && cp0 != nullptr && (cp0->bin_pose.empty() || c_.cycle == 0) && c_.p.bin_source == "live" && !bin_located_)
+    !c_.p.search_arm_only && cp0 != nullptr && (cp0->bin_pose.empty() || (c_.cycle == 0 && !c_.viewpoint_done)) && c_.p.bin_source == "live" && !bin_located_)
   {
     std::string why;
-    if (c_.cycle == 0) {  // 첫 대상: 관측 자리로 옮겨 안 본 곳·수거함을 보고 다시 고른다
+    if (c_.cycle == 0 && !c_.viewpoint_done) {  // 첫 대상: 관측 자리로 옮겨 안 본 곳·수거함을 보고 다시 고른다
       bin_located_ = true;
       pending_t_ = t;
       pending_clusters_ = clusters;
       pending_how_ = how;
+      c_.viewpoint_done = true;
       start_viewpoint();
       return std::nullopt;
     }

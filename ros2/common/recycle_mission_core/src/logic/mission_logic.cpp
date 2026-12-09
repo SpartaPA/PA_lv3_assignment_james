@@ -904,7 +904,11 @@ TaskNext next_task(const TaskEnd & e)
       }
       return e.drive_target == DriveTarget::BIN ? run(Task::PLACE) : run(Task::FAIL);
     case Task::PICK: return run(Task::DRIVE, DriveTarget::BIN);
-    case Task::PLACE: return e.cycle_limit ? complete(MissionResult::CYCLE_LIMIT) : run(Task::SEARCH);
+    case Task::PLACE:
+      if (e.job_done) {
+        return complete(MissionResult::SUCCESS);
+      }
+      return e.cycle_limit ? complete(MissionResult::CYCLE_LIMIT) : run(Task::SEARCH);
     case Task::FAIL:
     case Task::RETRY:
       break;  // 위에서 처리

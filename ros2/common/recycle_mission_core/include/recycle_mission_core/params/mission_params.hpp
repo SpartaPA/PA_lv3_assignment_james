@@ -123,6 +123,11 @@ struct MissionParams
   // 새 물체로 다시 잡히면 끝없이 돈다. 0 = 끔
   int max_fails_in_row = 4;
   int max_cycles = 0;  // 0 = 무제한
+  // 12-09 pa3: 종류를 정한 지시 (/mission/collect pet 등) 는 한 개를 수거함에 넣으면 끝 (COMPLETE success → 새 지시 대기).
+  // 전부 수거 (종류 비움) 는 그대로 남은 대상이 없을 때까지
+  bool one_cycle_per_command = false;
+  // 12-09 pa3: 다음 지시에서도 앞 회차의 전체 스캔 기억·관측 자리 방문을 그대로 쓴다 (다시 둘러보지 않고 기억에서 고름)
+  bool keep_memory_across_commands = false;
   // 회차 기록 뿌리 폴더 (<log_dir>/<run_id>/mission.jsonl). "" = $LV3_RUN_DIR, 없으면 ~/lv3_runs
   std::string log_dir = "";
   // 성공으로 인정하는 실패 사이클 수 (미션 명세서의 허용 재시도). 0 = 실패가 한 번이라도 있으면 성공 아님
