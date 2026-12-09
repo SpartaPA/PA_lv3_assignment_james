@@ -39,6 +39,10 @@ DriveServer::DriveServer(ControlMaster & m, const std::string & action_name)
   // 둘러보기 도착 판정 여유 (계획 시간 + 이만큼). Gate 검사·컨트롤러 지연을 포함한다. 바쁜 Pi 에서 Gate 검사가
   // 5 s 걸려 큰 회전(103° → −153°, 계획 9 s)이 계획 + 5 s 를 넘겨 실패하고 Search 를 처음부터 되풀이했다 (12-08 21:08 실물)
   look_timeout_margin_ = m_.declare_parameter("arm_look_timeout_margin_s", look_timeout_margin_);
+  // 둘러보기 명령(토픽, 한 번만 보냄)을 보냈는데 이만큼 지나도 팔이 전혀 안 움직이면 다시 보낸다 (최대 arm_look_max_resends 번).
+  // Gate 가 그 순간만 거부하면 (예: joint_states 0.5 s 끊김) 팔이 안 움직인 채 시간 초과 → Search 처음부터 (12-09 09:40 실물)
+  look_stuck_s_ = m_.declare_parameter("arm_look_resend_after_s", look_stuck_s_);
+  look_max_resends_ = static_cast<int>(m_.declare_parameter("arm_look_max_resends", look_max_resends_));
   look_pub_ = m_.create_publisher<trajectory_msgs::msg::JointTrajectory>("/arm_controller/joint_trajectory", 10);
   // 둘러보기 때 그리퍼를 연다 (12-07 papimon: 닫힌 손가락이 손목 카메라 아래쪽을 가려 바로 앞 물체가 안 보임).
   // 값은 로봇마다 (열림 방향·한계가 다름). 비우면(NaN) 그리퍼는 그대로
@@ -593,6 +597,7 @@ void DriveServer::start_look()
     }
     std::snprintf(note, sizeof(note), "팔 둘러보기 joint1 → %.0f°%s", j1 / kDeg, goal_->look_keep_pose ? " (자세 유지)" : "");
   }
+  look_resends_ = 0;
   send_arm(look_target_, note);
 }
 
@@ -605,6 +610,7 @@ void DriveServer::send_arm(const std::vector<double> & q, const std::string & no
     gap = std::max(gap, std::fabs(look_target_[i] - (*q_)[i]));
   }
   look_dur_ = std::max(1.5, gap / look_speed_);
+  look_err0_ = gap;
   trajectory_msgs::msg::JointTrajectory msg;
   msg.joint_names = kArmJoints;
   trajectory_msgs::msg::JointTrajectoryPoint pt;
@@ -644,6 +650,16 @@ void DriveServer::step_look()
       return;
     }
     arrive("");
+    return;
+  }
+  // 팔이 전혀 안 움직였으면 (Gate 일시 거부 등) 같은 목표를 다시 보낸다. 보낼 때보다 2° 이상 가까워졌으면 움직이는 중
+  if (elapsed > look_stuck_s_ && err > look_err0_ - 2.0 * kDeg && look_err0_ > 2.0 * kDeg &&
+    look_resends_ < look_max_resends_)
+  {
+    ++look_resends_;
+    RCLCPP_WARN(m_.get_logger(), "팔 둘러보기: %.1f s 동안 안 움직임 (남은 %.1f°) — 다시 보냄 (%d/%d, Gate 거부일 수 있음)",
+      elapsed, err / kDeg, look_resends_, look_max_resends_);
+    send_arm(look_target_, plan_note_ + " (다시 보냄)");
     return;
   }
   if (elapsed > look_dur_ + look_timeout_margin_) {

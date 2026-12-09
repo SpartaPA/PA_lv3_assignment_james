@@ -99,6 +99,12 @@ void SearchTask::on_plan(const SearchObjectA::Result & r)
     }
     RCLCPP_WARN(c_.node.get_logger(), "전체 스캔 각도를 못 구해 고정 간격 %d 개로 (%s)", n, r.reason.c_str());
   }
+  // 한 방향으로 쓸도록 정렬 (팔은 원래 자세 joint1 ≈ 0 에서 출발 → 0 에 가까운 끝부터). 계획 순서 그대로면 좌우를 오가
+  // 0 → −47 → 47 → −92 → 93° 처럼 팔이 465° 를 돌았다 (정렬하면 185°, 12-09 09:40 실물)
+  std::sort(angles_.begin(), angles_.end());
+  if (std::fabs(angles_.back()) < std::fabs(angles_.front())) {
+    std::reverse(angles_.begin(), angles_.end());
+  }
   index_ = 0;
   restoring_ = false;
   rest_observed_ = false;

@@ -67,7 +67,7 @@ def start(context):
         # 복구 동작(spin) 도 같은 한계로 (upstream 1.0 rad/s, 3.2 rad/s²)
         'max_rotational_vel': wz_max, 'rotational_acc_lim': az_max,
         'model_delay_vx': model_delay, 'model_delay_wz': model_delay}, convert_types=True)
-    return [
+    out = [
         IncludeLaunchDescription(PythonLaunchDescriptionSource(
             str(Path(share('nav2_bringup')) / 'launch/bringup_launch.py')), launch_arguments={
                 'map': map_yaml, 'use_sim_time': arg('use_sim_time'), 'params_file': params,
@@ -76,16 +76,25 @@ def start(context):
         # 초기 자세는 AMCL 이 active 가 된 뒤 보내고, /amcl_pose 가 나올 때까지 (최대 3 번) 다시 보낸다.
         # 정해진 시각에 한 번만 보내면 바쁜 Pi 에서 AMCL 활성화가 늦을 때 버려진다 (12-08 20:36 실물:
         # 8 s 에 보냈는데 AMCL active 는 그 16 s 뒤 → "Please set the initial pose" 만 반복, map TF 없음)
-        TimerAction(period=float(arg('initial_pose_delay')), actions=[ExecuteProcess(
-            cmd=['bash', '-c', INITIAL_POSE_SH], additional_env={'INITIAL_POSE': pose}, output='screen')]),
     ]
+    # publish_initial_pose:=false — 위치를 다른 노드 (recycle_navigation auto_localize) 가 찾아 알릴 때. 켜 두면 이 스크립트가
+    # AMCL 활성 뒤 (0,0,0) 을 보내 auto_localize 가 맞춘 위치를 덮어썼다 (12-09 09:40 실물: 정확한 위치 (−0.89, 0.84) → (0,0)
+    # → Nav2 "Failed to create plan", 관측 지점 주행 실패)
+    if arg('publish_initial_pose').lower() == 'true':
+        out.append(TimerAction(period=float(arg('initial_pose_delay')), actions=[ExecuteProcess(
+            cmd=['bash', '-c', INITIAL_POSE_SH], additional_env={'INITIAL_POSE': pose}, output='screen')]))
+    return out
 
 
 INITIAL_POSE_SH = r"""
 for i in $(seq 120); do ros2 lifecycle get /amcl 2>/dev/null | grep -q '^active' && break; sleep 1; done
+# 이미 위치가 있으면 (다른 노드가 알림) 보내지 않는다. /amcl_pose 는 transient_local 이라 그 QoS 로 받아야 마지막 값이 온다
+if timeout 5 ros2 topic echo --once --qos-durability transient_local --qos-reliability reliable /amcl_pose > /dev/null 2>&1; then
+  echo "[initial_pose] AMCL 에 이미 위치가 있음 — 보내지 않음"; exit 0
+fi
 for k in 1 2 3; do
   ros2 topic pub --once -w 1 /initialpose geometry_msgs/msg/PoseWithCovarianceStamped "$INITIAL_POSE" > /dev/null
-  if timeout 5 ros2 topic echo --once /amcl_pose > /dev/null 2>&1; then echo "[initial_pose] AMCL 초기 자세 적용됨 ($k 번째)"; exit 0; fi
+  if timeout 5 ros2 topic echo --once --qos-durability transient_local --qos-reliability reliable /amcl_pose > /dev/null 2>&1; then echo "[initial_pose] AMCL 초기 자세 적용됨 ($k 번째)"; exit 0; fi
 done
 echo "[initial_pose] AMCL 이 /amcl_pose 를 내지 않음 — RViz 2D Pose Estimate 로 직접 지정"
 """
@@ -115,5 +124,7 @@ def generate_launch_description():
         DeclareLaunchArgument('ax_max', default_value='', description='MPPI 최대 가속·감속 [m/s²] (비우면 drive_speed.max_linear_accel)'),
         DeclareLaunchArgument('az_max', default_value='', description='MPPI 최대 각가속 [rad/s²] (비우면 drive_speed.nav_angular_accel)'),
         DeclareLaunchArgument('initial_pose_delay', default_value='8.0'),
+        DeclareLaunchArgument('publish_initial_pose', default_value='true', choices=['true', 'false'],
+                              description='false 면 초기 자세를 보내지 않음 (auto_localize 등이 따로 알릴 때)'),
         OpaqueFunction(function=start),
     ])
