@@ -108,6 +108,13 @@ private:
   std::string usb_port_;
   uint32_t baud_rate_;
   uint8_t heartbeat_;
+  // 전원 전압 기록 (OpenCR battery_voltage). 시작 직후 "no status packet / Can't control wheels" 가 전원 강하 때문인지 보려고
+  // 2 s 마다 그동안의 최소·최대를 INFO 로, 쓰기 실패 때는 마지막 전압을 ERROR 에 같이 남긴다 (12-09)
+  double volt_last_ = 0.0;
+  double volt_min_ = 1e9;
+  double volt_max_ = 0.0;
+  std::chrono::steady_clock::time_point volt_logged_{};
+  void log_voltage();
   bool active_{false};
 
   std::array<int32_t, 4> joints_acceleration_;

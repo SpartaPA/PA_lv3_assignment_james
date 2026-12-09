@@ -497,7 +497,7 @@ hardware_interface::return_type RecycleSystemHardware::read(
   RCLCPP_INFO_ONCE(logger, "Start to read wheels and manipulator states");
 
   if (opencr_->read_all() == false) {
-    RCLCPP_ERROR(logger, "OpenCR feedback lost");
+    RCLCPP_ERROR(logger, "OpenCR feedback lost (마지막 전원 전압 %.2f V)", volt_last_);
     return hardware_interface::return_type::ERROR;
   }
 
@@ -534,7 +534,22 @@ hardware_interface::return_type RecycleSystemHardware::read(
   opencr_sensor_states_[12] = opencr_->get_battery().design_capacity;
   opencr_sensor_states_[13] = opencr_->get_battery().present;
 
+  log_voltage();
   return hardware_interface::return_type::OK;
+}
+
+void RecycleSystemHardware::log_voltage()
+{
+  volt_last_ = opencr_sensor_states_[10];
+  volt_min_ = std::min(volt_min_, volt_last_);
+  volt_max_ = std::max(volt_max_, volt_last_);
+  const auto now = std::chrono::steady_clock::now();
+  if (now - volt_logged_ >= std::chrono::seconds(2)) {
+    RCLCPP_INFO(logger, "전원 전압 %.2f V (최근 2 s 최소 %.2f, 최대 %.2f)", volt_last_, volt_min_, volt_max_);
+    volt_logged_ = now;
+    volt_min_ = 1e9;
+    volt_max_ = 0.0;
+  }
 }
 
 hardware_interface::return_type RecycleSystemHardware::write(
@@ -554,12 +569,14 @@ hardware_interface::return_type RecycleSystemHardware::write(
   }
 
   if (opencr_->set_wheel_velocities(dxl_wheel_commands_) == false) {
-    RCLCPP_ERROR(logger, "Can't control wheels");
+    RCLCPP_ERROR(logger, "Can't control wheels (마지막 전원 전압 %.2f V, 최근 최소 %.2f V)", volt_last_,
+      volt_min_ < 1e8 ? volt_min_ : volt_last_);
     return hardware_interface::return_type::ERROR;
   }
 
   if (opencr_->set_joint_positions(dxl_joint_commands_) == false) {
-    RCLCPP_ERROR(logger, "Can't control joints");
+    RCLCPP_ERROR(logger, "Can't control joints (마지막 전원 전압 %.2f V, 최근 최소 %.2f V)", volt_last_,
+      volt_min_ < 1e8 ? volt_min_ : volt_last_);
     return hardware_interface::return_type::ERROR;
   }
 
