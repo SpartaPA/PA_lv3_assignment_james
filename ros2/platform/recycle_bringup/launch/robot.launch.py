@@ -140,6 +140,9 @@ def start(context):
                     'enable_infra1': 'false', 'enable_infra2': 'false',
                     'depth_module.depth_profile': arg('camera_profile'),
                     'rgb_camera.color_profile': arg('camera_profile'),
+                    # true 면 켤 때 D435 를 하드웨어 리셋한 뒤 연다. 앞 실행이 USB 를 멈춘 채 남기면 노드는 뜨는데
+                    # 영상이 0 장인 일이 있었다 (12-08 20:25·12-09 11:01 실물)
+                    'initial_reset': arg('camera_initial_reset'),
                 }.items()))
     nodes.append(Node(package='controller_manager', executable='spawner',
                       arguments=[*controllers, '--param-file', controller_config, '--activate-as-group',
@@ -160,6 +163,8 @@ def generate_launch_description():
         DeclareLaunchArgument('arm_profile_velocity', default_value='80'),
         DeclareLaunchArgument('lidar_port', default_value='/dev/ttyUSB0'),
         DeclareLaunchArgument('camera', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('camera_initial_reset', default_value='false', choices=['true', 'false'],
+                              description='켤 때 RealSense 하드웨어 리셋 (영상이 안 나오는 USB 멈춤 대비, 시작이 몇 초 늦어짐)'),
         DeclareLaunchArgument('camera_profile', default_value='640,480,15',
                               description='D435 해상도·fps. Wi-Fi 대역폭 때문에 기본 15 fps'),
         DeclareLaunchArgument('camera_mount_xyz', default_value='0.1061547 0 0.065'),
