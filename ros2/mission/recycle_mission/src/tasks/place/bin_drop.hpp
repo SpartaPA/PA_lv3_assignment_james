@@ -73,6 +73,18 @@ inline std::vector<BinSpot> plan_bin_spots(const BinCenter & c, const std::optio
     s.approach = Pose2d{c.x - p.bin_standoff_m * std::cos(yaw), c.y - p.bin_standoff_m * std::sin(yaw), yaw};
     s.front = Pose2d{c.x - p.bin_front_m * std::cos(yaw), c.y - p.bin_front_m * std::sin(yaw), yaw};
     bool blocked = false;
+    // 바깥(벽) 쪽 자리는 뺀다: 정면 자리보다 다른 수거함 무리에서 멀어지는 각도 (12-08 끝 수거함에서 벽을 밀었다).
+    // ponytail: 수거함이 한 벽을 따라 한 줄이라는 가정. 배치가 달라지면 경기장 다각형 거리 검사로 바꾼다
+    if (!others.empty()) {
+      double ox = 0.0, oy = 0.0;
+      for (const auto & o : others) {
+        ox += o.x / others.size();
+        oy += o.y / others.size();
+      }
+      const double front_d = std::hypot(c.x - p.bin_standoff_m * std::cos(c.face) - ox,
+          c.y - p.bin_standoff_m * std::sin(c.face) - oy);
+      blocked = std::hypot(s.approach.x - ox, s.approach.y - oy) > front_d + 0.05;
+    }
     for (const auto & o : others) {
       if (bin_detail::seg_dist(o.x, o.y, s.approach.x, s.approach.y, s.front.x, s.front.y) < a.neighbor_clearance_m) {
         blocked = true;
