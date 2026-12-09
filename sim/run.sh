@@ -79,7 +79,12 @@ if [ "$ACT" = 1 ]; then  # ACT 집기 (sim/act_data/README.md "미션에서 ACT 
   [ -z "${SIM_ACT_PARAMS:-}" ] || [ -f "$SIM_ACT_PARAMS" ] || { echo "--act: SIM_ACT_PARAMS 파일 없음: $SIM_ACT_PARAMS" >&2; exit 2; }
   # Gate: 바닥 ACT 집기라 충돌 근사 검사 끔, 스트림 모드 끔 (sim/config/safety_gate_act.yaml 머리말). 직접 주면 그 파일
   SIM_SAFETY_PARAMS="${SIM_SAFETY_PARAMS:-$ROS_WORK/act/sim/config/safety_gate_act.yaml}"
+  # 실물 ACT 경로와 같이 VLM 은 Lens-0 (탐지·집기). Ollama VLM 확인·대상 선택은 쓰지 않는다 (mission_real_manual.yaml
+  # use_vlm·vlm_select.enabled false). Ollama 는 명령 해석(sim/say.sh)만, GPU 대신 CPU 로 (아래 ACT_MARK)
+  VLM=0
 fi
+# --act 실행 중 표시: sim/say.sh 가 보고 명령 해석 모델을 CPU 로 (SAY_NUM_GPU=0 — Lens-0 가 GPU 를 쓰므로)
+ACT_MARK="${TMPDIR:-/tmp}/lv3-sim-$(id -un).act"
 if [ "$SIM_MODE" = docker ]; then  # 호스트에서 컨테이너들을 docker exec 로 제어
   command -v docker >/dev/null || { echo "docker 명령이 없음 — 호스트 터미널에서 실행하세요 (또는 sim.env 를 native 로)" >&2; exit 2; }
 else  # native: 설치 확인
@@ -89,6 +94,7 @@ fi
 # 한 번에 하나만: 두 실행이 같은 컨테이너를 정리·재시작하며 서로의 스택을 끊었다 (Nav2 "Goal was rejected")
 exec 9>"${TMPDIR:-/tmp}/lv3-sim-$(id -un).lock"
 flock -n 9 || { echo "sim/run.sh 가 이미 실행 중 — 그 터미널에서 Ctrl-C 로 끝낸 뒤 다시 실행하세요 (pgrep -af sim/run.sh)" >&2; exit 2; }
+rm -f "$ACT_MARK"  # 강제 종료된 이전 --act 실행이 남긴 표시
 
 RUN="$HERE/runs/$(date +%Y%m%d_%H%M%S)_$SCENARIO"
 mkdir -p "$RUN"
@@ -241,6 +247,7 @@ cleanup() {
     for c in "${CREATED[@]}"; do docker rm -f "$c" >/dev/null 2>&1 || true; done
     [ -n "${ACT_BRIDGE_PGIDS:-}" ] && stop_groups "$ACT_BRIDGE_PGIDS"  # 호스트 ACT·Lens 중계 (--act, docker)
   fi
+  rm -f "$ACT_MARK"
   # --act docker: Lens 사진·집기 기록은 호스트·컨테이너 공유 폴더에 → 회차 폴더로 복사
   [ -n "${ACT_SHARE_RUN:-}" ] && [ -d "$ACT_SHARE_RUN" ] && cp -r "$ACT_SHARE_RUN" "$RUN/act_runs" 2>/dev/null || true
   log "결과: $RUN"
@@ -315,6 +322,10 @@ if [ "$VLM" = 1 ]; then
     || die "Ollama($OLLAMA_URL)에 $VLM_MODEL 없음 — 'ollama pull $VLM_MODEL' 또는 --no-vlm"
   curl -sf -m 3 "$OLLAMA_URL/api/tags" | grep -q "\"$SAY_MODEL\"" \
     || log "주의: Ollama 에 명령 해석 모델 $SAY_MODEL 없음 — 'ollama pull $SAY_MODEL' (또는 sim.env SAY_MODEL 비우기)"
+fi
+if [ "$ACT" = 1 ]; then  # --act: Ollama 는 명령 해석만 (CPU)
+  curl -sf -m 3 "$OLLAMA_URL/api/tags" | grep -q "\"$SAY_MODEL\"" \
+    || log "주의: Ollama 에 명령 해석 모델 $SAY_MODEL 없음 — sim/say.sh 가 해석 못 함 ('ollama pull $SAY_MODEL')"
 fi
 
 # ---------------------------------------------------------------- 실행
@@ -433,7 +444,8 @@ if [ "$PROJECT3" = 1 ]; then  # 발제 경기장: Nav2 (지도 = 에셋 좌표, 
   [ "$amcl_ok" = 1 ] || die "AMCL 이 위치를 내지 않음 (nav.log)"
   log "Nav2 준비 완료"
 fi
-ros_bg perception "ros2 launch recycle_perception perception.launch.py use_sim_time:=true \
+# --act: 탐지는 Lens-0 (act_pick_server_sim detect, 아래 ACT 블록), VLM(Ollama) 확인·선택 없음 → 인식 launch 를 띄우지 않는다
+[ "$ACT" = 1 ] || ros_bg perception "ros2 launch recycle_perception perception.launch.py use_sim_time:=true \
   $([ "$PROJECT3" = 1 ] && echo 'detector:=region localizer:=false' || echo 'detector:=sim_color') \
   vlm:=$([ "$VLM" = 1 ] && echo true || echo false) vlm_compressed:=false vlm_enforce:=$([ "$ENFORCE" = 1 ] && echo true || echo false) \
   vlm_model:=$VLM_MODEL ollama_url:=$OLLAMA_URL vlm_log_dir:=$ROS_WORK"
@@ -483,7 +495,7 @@ if [ "$ACT" = 1 ]; then
       python3 -c "import socket, sys; s = socket.socket(); s.bind(('127.0.0.1', int(sys.argv[1])))" "$p" 2>/dev/null \
         || die "--act: 포트 $p 이미 사용 중 (SIM_ACT_PORT·SIM_LENS_PORT 로 바꾸기)"
     done
-    # 붙을 때 띄우고 끊기면 끄는 서버 (--per-client): Lens-0 는 집을 때만 GPU 에 올라간다 (act_pick_server_sim)
+    # 붙을 때 띄우고 끊기면 끄는 서버 (--per-client): act_pick_server 가 끝나면 Lens-0·ACT 도 GPU 에서 내려간다
     ACT_BRIDGE_PGIDS="$RUN/act_bridge.pgids"
     (
       source "$ACT_ENV"
@@ -514,6 +526,7 @@ SIM_ACT_PORT=$SIM_ACT_PORT SIM_LENS_PORT=$SIM_LENS_PORT"
   ros_bg act_handover "python3 -u $ROS_WORK/act/tools/act_pick/act_handover.py --log $ROS_WORK/act_handover.jsonl"
   for _ in $(seq 1 30); do ros_has 'ACT 집기 대기' act_handover.log && break; sleep 1; done
   ros_has 'ACT 집기 대기' act_handover.log || die "act_handover 가 뜨지 않음 (act_handover.log)"
+  echo "$RUN" > "$ACT_MARK"
   log "ACT 집기 준비 (Gate $SIM_SAFETY_PARAMS, 체크포인트 $ACT_CKPT_USE, 기록 $ACT_LOG) GPU $(nvidia-smi \
 --query-gpu=memory.used,memory.total --format=csv,noheader 2>/dev/null || echo ?)"
 fi

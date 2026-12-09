@@ -9,8 +9,9 @@ act_runner·act_pick_server 를 import 해 시뮬레이션에서 다른 것만 �
   3) 대기: Isaac 은 실제 시간보다 느리게 돈다 (12-07 act_data 장면 /clock 실측 0.68 배). act_pick_server 는 궤적 시간만큼
      실제 시간으로 기다려, 앞 궤적이 아직 도는 중에 다음을 보내 Gate 가 "이전 arm 궤적 실행 중" 으로 거부한다
      → 궤적·그리퍼 대기를 시뮬레이션 시간(/clock, use_sim_time)으로
-  4) GPU (8 GB): Lens-0 (약 4.2 GB) 는 집을 때만 띄우고 끝나면 끈다. 띄우기 전에 Ollama 에 올라 있는 VLM 을 내린다
-     (실물 sim/real_act.sh 도 Ollama 를 내린 뒤 Lens 를 올림). ACT (약 0.4 GB) 는 계속 띄워 둔다
+  4) GPU (8 GB): Lens-0 (약 4.2 GB) 는 탐지기(/recycle/objects)와 집기가 같이 쓰므로 계속 띄워 둔다 (실물 sim/real_act.sh 와 같음).
+     띄우기 전에 Ollama 에 올라 있는 모델을 내린다 (실물도 Ollama 를 내린 뒤 Lens 를 올림). 명령 해석은 Ollama CPU
+     (sim/say.sh, SAY_NUM_GPU=0). Isaac 1.9 + ACT 0.4 + Lens 4.2 + 바탕 0.5 ≈ 7.0 GB / 8.15 GB
 
   python3 sim/act_bridge/act_pick_server_sim.py --ros-args --params-file sim/config/act_pick_sim.yaml \
     -p use_sim_time:=true -p ckpt:=<pretrained_model> -p log_dir:=<기록 폴더>
@@ -65,11 +66,16 @@ def urdf_limits(timeout=30.0):
     return lim
 
 
+def gpu_models():
+    """Ollama 에서 GPU 메모리를 쓰는 모델 이름 (size_vram > 0). CPU 로 올린 명령 해석 모델(SAY_NUM_GPU=0)은 빼고."""
+    with urllib.request.urlopen(OLLAMA_URL + "/api/ps", timeout=3) as r:
+        return [m["name"] for m in json.load(r).get("models", []) if m.get("size_vram", 1) > 0]
+
+
 def unload_ollama():
-    """Ollama 에 올라 있는 모델을 모두 내린다 (keep_alive 0). 내린 모델 이름 목록. Ollama 가 없으면 빈 목록."""
+    """Ollama 에서 GPU 를 쓰는 모델을 내린다 (keep_alive 0). 내린 모델 이름 목록. Ollama 가 없으면 빈 목록."""
     try:
-        with urllib.request.urlopen(OLLAMA_URL + "/api/ps", timeout=3) as r:
-            names = [m["name"] for m in json.load(r).get("models", [])]
+        names = gpu_models()
     except Exception:
         return []
     for n in names:
@@ -81,45 +87,29 @@ def unload_ollama():
             pass
     for _ in range(50):  # GPU 에서 내려갈 때까지 (최대 10 s)
         try:
-            with urllib.request.urlopen(OLLAMA_URL + "/api/ps", timeout=3) as r:
-                if not json.load(r).get("models"):
-                    break
+            if not gpu_models():
+                break
         except Exception:
             break
         time.sleep(0.2)
     return names
 
 
-class SimServer:
-    """act_runner.Server 대신. Lens-0 (lens_server.py) 는 처음 ask 때 띄우고 release() 로 끈다. ACT 는 바로 띄운다."""
-
-    def __init__(self, cmd, ready_timeout):
-        self.cmd, self.ready_timeout = cmd, ready_timeout
-        self.lazy = any("lens_server.py" in str(c) for c in cmd)
-        self.s = None if self.lazy else _Server(cmd, ready_timeout)
-        self.on_load = None  # (내린 Ollama 모델, 띄우는 데 걸린 s) 를 받는 함수 (노드가 기록)
-        self.unload_vlm = True
-
-    def ask(self, req):
-        if self.s is None:
-            t0 = time.monotonic()
-            unloaded = unload_ollama() if self.unload_vlm else []
-            self.s = _Server(self.cmd, self.ready_timeout)
-            if self.on_load:
-                self.on_load(unloaded, time.monotonic() - t0)
-        return self.s.ask(req)
-
-    def release(self):
-        if self.lazy:
-            self.close()
-
-    def close(self):
-        if self.s is not None:
-            self.s.close()
-            self.s = None
+LENS_LOAD = {}  # Lens-0 를 띄울 때 내린 Ollama 모델·걸린 시간 (노드가 기록)
 
 
-ar.Server = SimServer  # act_pick_server 가 ar.Server(...) 로 ACT·Lens 를 띄운다
+def sim_server(cmd, ready_timeout):
+    """act_runner.Server 대신: Lens-0 (lens_server.py) 를 띄우기 전에 Ollama 모델을 GPU 에서 내린다."""
+    if any("lens_server.py" in str(c) for c in cmd):
+        t0 = time.monotonic()
+        LENS_LOAD["ollama_unloaded"] = unload_ollama() if os.environ.get("SIM_UNLOAD_OLLAMA", "1") == "1" else []
+        s = _Server(cmd, ready_timeout)
+        LENS_LOAD["seconds"] = round(time.monotonic() - t0, 2)
+        return s
+    return _Server(cmd, ready_timeout)
+
+
+ar.Server = sim_server  # act_pick_server 가 ar.Server(...) 로 ACT·Lens 를 띄운다
 
 
 class SimActPickServer(aps.ActPickServer):
@@ -135,18 +125,12 @@ class SimActPickServer(aps.ActPickServer):
         self.start_pose = [u + o for u, o in zip(start_u, off)]
         ar.CARRY_POSE = [u + o for u, o in zip(carry_u, off)]
         ar.LIMITS = {n: (limits[n][0] + o, limits[n][1] + o) for n, o in zip(ar.JOINTS, off)}
-        self.lens.unload_vlm = d("sim.unload_ollama", True).value
-        self.lens.on_load = self.on_lens_load
         if not self.get_parameter("use_sim_time").value:
             self.get_logger().warn("use_sim_time=false: 궤적 대기가 실제 시간이라 Isaac 이 느리면 Gate 가 다음 궤적을 거부한다")
         self.get_logger().info(f"시뮬레이션: URDF 한계 {limits} (+offset), 시작 {self.start_pose}, 운반 {ar.CARRY_POSE}, "
-                               f"Lens-0 는 집을 때만")
+                               f"Lens-0 띄움 {LENS_LOAD.get('seconds')} s (내린 Ollama 모델: {LENS_LOAD.get('ollama_unloaded') or '없음'})")
         self.log(event="sim_config", limits_urdf=limits, limits_model=ar.LIMITS, start_pose=self.start_pose,
-                 carry_pose=ar.CARRY_POSE, offset=off)
-
-    def on_lens_load(self, unloaded, secs):
-        self.get_logger().info(f"Lens-0 띄움 {secs:.1f} s (내린 Ollama 모델: {unloaded or '없음'})")
-        self.log(event="lens_load", seconds=round(secs, 2), ollama_unloaded=unloaded)
+                 carry_pose=ar.CARRY_POSE, offset=off, lens_load=LENS_LOAD)
 
     def sim_sleep(self, sec):
         """시뮬레이션 시간으로 sec 초. /clock 이 멈추면 실제 시간 4 배 + 5 s 에서 그만 기다린다"""
@@ -179,12 +163,6 @@ class SimActPickServer(aps.ActPickServer):
         self.grip_pub.publish(g)
         self.sim_sleep(dur + 0.8)
         return self.get("js").get("gripper_left_joint")
-
-    def execute(self, gh):
-        try:
-            return super().execute(gh)
-        finally:
-            self.lens.release()  # Lens-0 를 내려 GPU 를 VLM 에 돌려준다
 
 
 def main():

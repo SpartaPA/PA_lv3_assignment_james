@@ -34,6 +34,9 @@ ACT_R = 0.275
 ACT_JOINT1_X = -0.094
 ACT_CELL = (round(ACT_JOINT1_X + ACT_R, 3), 0.0)   # (0.181, 0.0)
 ACT_ALIGN_TOL = 0.01  # m. ACT 시연 거리 폭 ±1 cm (collect.py --r-range 0.265,0.285)
+# s. 방향마다 머무는 시간. 실물 mission_real_papimon.yaml 10.0. Isaac Lens-0 탐지는 1 장 약 2.5 s × 종류 3 = 종류마다 7.6 s 에
+# 한 번 (12-08 실측) → 종류마다 2 장 (object_map confirm_observations 2) 이 한 방향에서 모이게 16 s
+ACT_SEARCH_DWELL = 16.0
 
 
 def speed_lines():
@@ -72,6 +75,11 @@ def project3(sc, use_vlm, path, act=False):
         # ACT 가 집으므로 팔 IK 로 집는 자리 검사는 끈다 (실물 ACT·수동 집기와 같음, mission_real_manual.yaml).
         # 정면 cell 은 위에서 집는 IK 로는 닿지 않는다 (수직은 joint1 에서 0.22 m 까지, demo_core.py)
         lines += ['    check_grasp_ik: false   # --act: ACT 가 집음 (mission_real_manual.yaml 과 같음)']
+        # 탐지가 Lens-0 (act_pick_server detect, 종류 셋을 번갈아) 라 느리다 → 실물 ACT 값 (mission_real_papimon.yaml)
+        lines += ['    search_dwell_s: %.1f   # --act: Lens-0 탐지 종류마다 2 장 (Isaac 실측, 실물 papimon 10.0)'
+                  % ACT_SEARCH_DWELL,
+                  '    local_search:',
+                  '      enabled: false   # --act: 물체 앞에서 ACT 집기가 Lens-0 로 다시 찾는다 (mission_real_papimon.yaml)']
     for b in a['bins']:
         cls = b['class']
         pose = poses.get(cls, 'lying')
@@ -108,8 +116,25 @@ def project3(sc, use_vlm, path, act=False):
             # (mission_real_manual.yaml 과 같은 값. 시뮬레이션은 Lens-0 를 집을 때 띄워 실물보다 오래 걸림)
             '    arm_task_timeout_s: 330.0   # --act: manual_grasp.timeout_s 300 s 보다 길게']
     # perception_master 구역 (관측·VLM 키, 3 Master 분리 뒤 mission_manager 에서 옮김)
-    lines += ['perception_master:', '  ros__parameters:', '    map_frame: map',
-              '    use_vlm: %s' % ('true' if use_vlm else 'false'),
+    lines += ['perception_master:', '  ros__parameters:', '    map_frame: map']
+    if act:
+        # 실물 ACT 경로 (mission_real_manual.yaml + mission_real_papimon.yaml) 의 인식 값: VLM 은 Lens-0 뿐이라 Ollama VLM
+        # 확인·선택 끔 (선택은 규칙), Lens-0 탐지 (1 장 수 초) 에 맞춘 관측 장 수·시간·물체 지도 확정 값
+        use_vlm = False
+        lines += ['    # --act: 실물 ACT 경로 값 (mission_real_manual.yaml · mission_real_papimon.yaml). Isaac 전용 생성',
+                  '    min_observations: 1',
+                  '    reobserve_frames: 3',
+                  # 실물 papimon 10.0 (대상 종류만 탐지하는 develop 탐지기 기준). 이 브랜치 탐지기는 세 종류를 번갈아 대상 종류가
+                  # 약 7.6 s 마다 → Isaac 에서 10 s (시뮬레이션 시간) 로는 6 번 중 5 번 2/3 장에서 끊김 (12-08) → 30
+                  '    reobserve_timeout_s: 30.0   # Isaac Lens-0 대상 종류 3 장 (실물 papimon 10.0)',
+                  '    max_position_std_m: 0.03',
+                  '    verify_frames: 3',
+                  '    verify_timeout_s: 20.0',
+                  '    object_map:',
+                  '      confirm_std_m: 0.05        # Lens-0 상자 아래 + 바닥 투영이라 깊이보다 흔들림 (papimon)',
+                  '      confirm_observations: 2',
+                  '      remove_radius_m: 0.15']
+    lines += ['    use_vlm: %s' % ('true' if use_vlm else 'false'),
               # VLM 대상 선택 (Nav 전). VLM 노드 없이 (--no-vlm) 켜면 매번 보류(vlm_error) 로 끝난다.
               # 반사 필터 다각형: mission.yaml 은 실물 SLAM 지도 기준이라 Isaac 은 에셋 경기장 외벽 선으로 덮어쓴다.
               '    vlm_select:', '      enabled: %s' % ('true' if use_vlm else 'false'),
