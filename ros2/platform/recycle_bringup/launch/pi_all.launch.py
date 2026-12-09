@@ -34,7 +34,8 @@ ROBOT_PASS = [('opencr_port', 'opencr_port'), ('lidar_port', 'lidar_port'), ('ca
               ('drive_speed', 'drive_speed'), ('safety_params', 'safety_params'),
               ('manipulation_params', 'manipulation_params'),
               # ACT 집기 (tools/act_pick/act_handover.py): true 면 PICK 때 arm_task_server 가 운반 자세로 기다림
-              ('manual_grasp', 'manual_grasp'), ('camera_initial_reset', 'camera_initial_reset')]
+              ('manual_grasp', 'manual_grasp'), ('camera_initial_reset', 'camera_initial_reset'),
+              ('camera_depth', 'camera_depth')]
 PERCEPTION_PASS = [('detector', 'detector'), ('region_params', 'region_params'),
                    ('perception_params', 'params_file'), ('target_frame', 'target_frame')]
 NAVIGATION_PASS = [('map', 'map'), ('initial_pose', 'initial_pose'), ('nav_params', 'params_file'),
@@ -164,6 +165,7 @@ def generate_launch_description():
             ('wrist_d435', 'robot'), ('drive_speed', 'robot·navigation'), ('safety_params', 'robot'),
             ('manipulation_params', 'robot'), ('manual_grasp', 'robot (true = ACT 집기 기다림)'),
             ('camera_initial_reset', 'robot (true = 켤 때 D435 하드웨어 리셋)'),
+            ('camera_depth', 'robot (false = 깊이·정렬 끔, 컬러만)'),
             ('detector', 'perception (기본 region)'), ('region_params', 'perception'),
             ('perception_params', 'perception params_file'), ('target_frame', 'perception'),
             ('map', 'navigation'), ('initial_pose', 'navigation (x y yaw)'), ('nav_params', 'navigation params_file'),

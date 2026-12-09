@@ -17,3 +17,9 @@ mission_master:
     # 지도 arena_slam: x −2.269 ~ 0.071, y −0.758 ~ 1.302 → 가운데 (−1.10, 0.27). yaw 0 (지도 +x, 시작 자리 쪽)
     bin_locate:
       viewpoint: [-1.10, 0.27, 0.0]
+
+# 수거함 AprilTag 관측: 초당 2 → 1 장 (Pi CPU 절약). 확대 배율(upsample 3)은 그대로 — 2·1.5 배로 낮추면 1.25 m 넘는
+# 태그 인식률이 크게 떨어졌다 (12-09 합성 시험: 1.75 m 에서 3 배 29/60, 2 배 9/60). 한 장의 인식 성능은 같고 횟수만 줄어든다
+bin_tags:
+  ros__parameters:
+    rate_hz: 1.0

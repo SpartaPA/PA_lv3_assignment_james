@@ -136,7 +136,9 @@ def start(context):
             nodes.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(
                 str(Path(share('realsense2_camera')) / 'launch/rs_launch.py')), launch_arguments={
                     'camera_namespace': '', 'camera_name': 'camera',
-                    'align_depth.enable': 'true', 'enable_sync': 'true',
+                    # camera_depth:=false 면 깊이·정렬을 끈다 (컬러만). 깊이를 쓰는 Pi 탐지(region·object_localizer)를 끈
+                    # ACT 실행에서 깊이·정렬이 Pi CPU 를 크게 썼다 (12-09 실물: 카메라 드라이버 70~80 %)
+                    'enable_depth': arg('camera_depth'), 'align_depth.enable': arg('camera_depth'), 'enable_sync': 'true',
                     'enable_infra1': 'false', 'enable_infra2': 'false',
                     'depth_module.depth_profile': arg('camera_profile'),
                     'rgb_camera.color_profile': arg('camera_profile'),
@@ -163,6 +165,8 @@ def generate_launch_description():
         DeclareLaunchArgument('arm_profile_velocity', default_value='80'),
         DeclareLaunchArgument('lidar_port', default_value='/dev/ttyUSB0'),
         DeclareLaunchArgument('camera', default_value='true', choices=['true', 'false']),
+        DeclareLaunchArgument('camera_depth', default_value='true', choices=['true', 'false'],
+                              description='false 면 RealSense 깊이·깊이 정렬을 끔 (컬러만, Pi CPU 절약)'),
         DeclareLaunchArgument('camera_initial_reset', default_value='false', choices=['true', 'false'],
                               description='켤 때 RealSense 하드웨어 리셋 (영상이 안 나오는 USB 멈춤 대비, 시작이 몇 초 늦어짐)'),
         DeclareLaunchArgument('camera_profile', default_value='640,480,15',
