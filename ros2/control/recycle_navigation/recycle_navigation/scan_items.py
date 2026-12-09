@@ -38,7 +38,7 @@ class ScanItems(Node):
     def __init__(self):
         super().__init__('scan_items')
         self.scans_dir = os.path.expanduser(self.declare_parameter('scans_dir', '~/lv3_runs/scans').value)
-        self.radius = float(self.declare_parameter('item_radius_m', 0.08).value)  # 물품 반 크기 (종이팩 약 0.2 × 0.25 m)
+        self.radius = float(self.declare_parameter('item_radius_m', 0.03).value)  # 작은 경기장: 캔 반지름 정도만 (0.08 은 물품 6 개로 길이 막힘)
         self.frame = self.declare_parameter('frame', 'map').value
         self.source = self.declare_parameter('source', 'auto').value  # auto | topic | file
         if self.source not in ('auto', 'topic', 'file'):

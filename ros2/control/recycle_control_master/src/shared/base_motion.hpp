@@ -31,6 +31,7 @@ public:
     // 전방 장애물 판단에서 뺄 점 (odom). Pick 이 집을 물체 — 물체 앞 grasp_cell 까지 다가가므로
     std::optional<Vec2> ignore_odom;
     double ignore_r = 0.0;
+    bool reverse = false;  // 회전 없이 후진 (들어온 길로 물러나기)
   };
   enum class Result { RUNNING, DONE, FAILED };
 
@@ -66,6 +67,7 @@ private:
   std::size_t i_ = 0;
   bool carrying_ = false;
   GoToPhase phase_ = GoToPhase::ROTATE_TO_PATH;
+  double turn_dir_ = 0.0;  // 벽 때문에 바꾼 회전 방향 (0 = 짧은 쪽)
   rclcpp::Time seg_since_{0, 0, RCL_ROS_TIME};
   std::optional<rclcpp::Time> blocked_since_;
   std::optional<std::pair<Vec2, rclcpp::Time>> stall_ref_;  // 멈춤 감지 기준 (위치, 시각)

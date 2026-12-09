@@ -57,7 +57,7 @@ ControlMaster::ControlMaster(const rclcpp::NodeOptions & options)
   hb_pub_ = create_publisher<std_msgs::msg::Empty>("/safety/heartbeat", 10);
   status_pub_ = create_publisher<recycle_interfaces::msg::ControlStatus>(kControlStatusTopic, 10);
   run_log_pub_ = create_publisher<std_msgs::msg::String>(kControlRunLogTopic, rclcpp::QoS(50).reliable());
-  action_buzzer_ = declare_parameter<bool>("action_buzzer", true);
+  action_buzzer_ = declare_parameter<bool>("action_buzzer", false);
   buzzer_pub_ = create_publisher<std_msgs::msg::UInt8>("/recycle/buzzer", rclcpp::QoS(10).reliable());
   odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
     "/odom", rclcpp::SensorDataQoS(), [this](nav_msgs::msg::Odometry::ConstSharedPtr m) {on_odom(*m);});
@@ -125,6 +125,10 @@ void ControlMaster::on_odom(const nav_msgs::msg::Odometry & m)
 {
   pose_ = Pose2d{m.pose.pose.position.x, m.pose.pose.position.y, tf2::getYaw(m.pose.pose.orientation)};
   odom_rx_ = steady_.now();
+  if (trail_.empty() || std::hypot(pose_->x - trail_.back().x, pose_->y - trail_.back().y) > 0.03) {
+    trail_.push_back(*pose_);
+    if (trail_.size() > 40) {trail_.pop_front();}
+  }
   interlock_.on_odom(m.twist.twist.linear.x, m.twist.twist.angular.z, odom_rx_.seconds());
 }
 

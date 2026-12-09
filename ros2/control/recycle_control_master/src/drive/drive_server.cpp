@@ -1,3 +1,4 @@
+#include "drive/approach_choose.hpp"
 #include "drive/drive_server.hpp"
 
 #include <algorithm>
@@ -474,6 +475,37 @@ void DriveServer::start_object_move()
     object_approach_yaw_.reset();
     g = standoff_pose(here, *obj_target_, goal_->standoff_m);
   }
+  // 접근 방향을 지도 벽 + 지금 라이다 점으로 고른다 (approach_choose.hpp)
+  {
+    static const std::vector<recycle_control::Pt> map_walls =
+      recycle_control::load_map_walls(m_.declare_parameter<std::string>("approach_map", ""));
+    std::vector<recycle_control::Pt> walls;
+    if (const auto t = m_.to_odom("map", Pose2d{0.0, 0.0, 0.0})) {
+      const double c = std::cos(t->yaw), sn = std::sin(t->yaw);
+      for (const auto & w : map_walls) {
+        walls.push_back({t->x + c * w.x - sn * w.y, t->y + sn * w.x + c * w.y});
+      }
+    }
+    if (m_.scan_fresh()) {
+      const auto & sc = m_.scan();
+      for (std::size_t k = 0; k < sc->ranges.size(); ++k) {
+        const double r = sc->ranges[k];
+        if (!std::isfinite(r) || r < 0.12 || r > 2.0) {continue;}
+        const double a = here.yaw + sc->angle_min + k * sc->angle_increment + p.scan_yaw_offset_rad;
+        walls.push_back({here.x - 0.024 * std::cos(here.yaw) + r * std::cos(a),
+            here.y - 0.024 * std::sin(here.yaw) + r * std::sin(a)});
+      }
+    }
+    const auto a = recycle_control::choose_approach(
+      walls, {here.x, here.y}, {obj_target_->x, obj_target_->y}, goal_->standoff_m);
+    if (!a) {
+      fail_later(Code::BLOCKED, "물체 둘레 어느 방향도 벽에 걸림 (지도·라이다)");
+      return;
+    }
+    g = Pose2d{a->x, a->y, a->yaw};
+    RCLCPP_INFO(m_.get_logger(), "접근 방향 %d° 돌려서 선택 (벽 점 지도 %zu 포함 %zu)", a->turned_deg,
+      map_walls.size(), walls.size());
+  }
   char note[160];
   std::snprintf(note, sizeof(note), "물체 앞 standoff (%.3f, %.3f, %.0f°) %s, odom 직선%s%s", g.x, g.y,
     g.yaw / kDeg, p.odom_frame.c_str(), axis_note.empty() ? "" : " · ", axis_note.c_str());
@@ -557,11 +589,21 @@ bool DriveServer::retarget()
 
 // PATH_CHECK 는 지금 통과 단계: Nav2 경로의 장애물·통과 가능 여부는 Nav2 (planner·costmap) 가 보고,
 // odom 직선은 따로 미리 검사하지 않고 FOLLOW_PATH 중 전방 scan 섹터로 막힘을 본다 (BaseMotion::tick).
+constexpr double kNavMinM = 0.20;  // Nav2 xy_goal_tolerance 보다 커야 한다
+
 void DriveServer::begin_follow_path(const std::string & note)
 {
   plan_note_ = note;
   feedback("PATH_CHECK", note);
   feedback("FOLLOW_PATH", note);
+  // 코앞 목표는 Nav2 에 안 맡긴다: 차동구동은 옆 10 cm 를 못 가 속도 0 으로 멈춘다 (2026-12-09)
+  if (route_ == Route::NAV2) {
+    const auto g = m_.to_odom(nav_goal_.header.frame_id, to_pose2d(nav_goal_.pose));
+    if (g && distance(position(*m_.pose()), position(*g)) < kNavMinM) {
+      route_ = Route::ODOM;
+      segs_ = {BaseMotion::Segment{*g, false, m_.params().front_half_angle_deg * kDeg}};
+    }
+  }
   if (route_ == Route::ODOM) {
     m_.motion().start(segs_, carrying_);
     return;

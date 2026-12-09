@@ -1,3 +1,4 @@
+#include "shared/footprint.hpp"
 #include "shared/base_motion.hpp"
 
 #include <algorithm>
@@ -42,6 +43,7 @@ void BaseMotion::begin_segment()
   }
   const Segment & seg = segs_[i_];
   phase_ = seg.rotate_only ? GoToPhase::ROTATE_FINAL : GoToPhase::ROTATE_TO_PATH;
+  turn_dir_ = 0.0;
   seg_since_ = m_.now();
   blocked_since_.reset();
   stall_ref_.reset();
@@ -70,7 +72,53 @@ BaseMotion::Result BaseMotion::tick(std::string & why, uint16_t & code)
     return Result::FAILED;
   }
   const Segment & seg = segs_[i_];
-  const GoToStep st = goto_step(phase_, pose, seg.goal, params());
+  GoToStep st = seg.reverse ? reverse_step(pose, seg.goal, params()) : goto_step(phase_, pose, seg.goal, params());
+  // 제자리 회전: 도는 방향을 벽을 보고 고른다 (12-09: 짧은 쪽만 돌아 뒤 모서리 (반경 0.24) 가 벽에 닿음).
+  // 짧은 쪽이 닿으면 긴 쪽으로, 둘 다 닿으면 실패. 외곽 = 실측 + 0.5 cm (2 cm 는 벽 0.27 m 안에서 늘 막힘), 라이다는 base 뒤 0.024 m, 0.12 m 안은 자기 부품.
+  // 이미 외곽 안에 있는 점은 뺀다 (벽 옆에서 시작해도 빠져나올 수 있게)
+  if (!st.driving() && std::abs(st.cmd.w) > 0.0 && m_.scan_fresh()) {
+    const double target = phase_ == GoToPhase::ROTATE_FINAL || st.phase == GoToPhase::ROTATE_FINAL ?
+      seg.goal.yaw : std::atan2(seg.goal.y - pose.y, seg.goal.x - pose.x);
+    const double err = std::atan2(std::sin(target - pose.yaw), std::cos(target - pose.yaw));
+    const auto & s = m_.scan();
+    const auto hits = [&](double dir, double limit) {
+        const double sweep = std::min(limit, dir * err >= 0.0 ? std::abs(err) : 2.0 * M_PI - std::abs(err));
+        const auto inside = [](double x, double y) {return recycle_control::in_body(x, y);};
+        for (std::size_t k = 0; k < s->ranges.size(); ++k) {
+          const double r = s->ranges[k];
+          if (!std::isfinite(r) || r < 0.12 || r > 0.30) {continue;}
+          const double a = s->angle_min + k * s->angle_increment + p.scan_yaw_offset_rad;
+          const double x = r * std::cos(a) + recycle_control::kLidarX, y = r * std::sin(a);
+          if (inside(x, y)) {continue;}
+          for (double t = 0.1; t < sweep + 0.1; t += 0.1) {
+            const double th = dir * std::min(t, sweep);
+            if (inside(std::cos(th) * x + std::sin(th) * y, -std::sin(th) * x + std::cos(th) * y)) {return true;}
+          }
+        }
+        return false;
+      };
+    // 방향: 끝까지 안 닿는 쪽 (처음 한 번). 정지: 곧 (0.2 rad) 닿을 때만 — 미리 막으면 좁은 곳에서 늘 실패
+    if (turn_dir_ == 0.0) {
+      turn_dir_ = std::copysign(1.0, st.cmd.w);
+      if (hits(turn_dir_, 2.0 * M_PI) && !hits(-turn_dir_, 2.0 * M_PI)) {
+        turn_dir_ = -turn_dir_;
+        RCLCPP_INFO(m_.get_logger(), "회전 방향 바꿈: 짧은 쪽에 벽");
+      }
+    }
+    double dir = turn_dir_;
+    if (hits(dir, 0.2)) {
+      if (hits(-dir, 0.2)) {
+        request_stop();
+        why = "회전 공간 없음: 양쪽 다 벽";
+        code = Code::NAV_FAILED;
+        return Result::FAILED;
+      }
+      dir = turn_dir_ = -dir;
+    }
+    st.cmd.w = dir * std::abs(st.cmd.w);
+  } else if (st.driving()) {
+    turn_dir_ = 0.0;
+  }
   if (st.driving()) {
     double front = std::numeric_limits<double>::infinity();
     if (m_.scan_fresh()) {  // 진행 방향 섹터
@@ -90,6 +138,25 @@ BaseMotion::Result BaseMotion::tick(std::string & why, uint16_t & code)
       } else {
         front = sector_min_range(s->ranges, s->angle_min, s->angle_increment, s->range_min,
             s->range_max, seg.front_half_angle, p.scan_yaw_offset_rad);
+      }
+      if (st.cmd.v > 0.0) {
+        // 직진 때 차체 폭 안의 옆 벽 (12-09: 정면 섹터 밖 46° 의 벽으로 0.13 m 까지 감). 라이다 기준 차체 앞 끝 0.12 m +
+        // 여유 6 cm, 반폭 0.15 m + 1 cm. 집을 물체 둘레는 뺀다
+        const auto & s = m_.scan();
+        for (std::size_t k = 0; k < s->ranges.size(); ++k) {
+          const double r = s->ranges[k];
+          if (!std::isfinite(r) || r < std::max(0.10, double(s->range_min))) {continue;}
+          const double a = s->angle_min + k * s->angle_increment + p.scan_yaw_offset_rad;
+          const double x = r * std::cos(a), y = r * std::sin(a);
+          if (x <= 0.0 || !recycle_control::in_body(x + recycle_control::kLidarX, y, 0.0)) {continue;}
+          if (seg.ignore_odom) {
+            const double dx = seg.ignore_odom->x - pose.x, dy = seg.ignore_odom->y - pose.y;
+            const double ox = std::cos(pose.yaw) * dx + std::sin(pose.yaw) * dy;
+            const double oy = -std::sin(pose.yaw) * dx + std::cos(pose.yaw) * dy;
+            if (std::hypot(x - ox, y - oy) < seg.ignore_r) {continue;}
+          }
+          front = std::min(front, 0.0);
+        }
       }
     } else if (p.require_scan) {
       why = "/scan 끊김";
