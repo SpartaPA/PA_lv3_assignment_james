@@ -321,6 +321,14 @@ bool SearchTask::start_look_next()
   if (!c_.p.look_next || !reused_ || scanned_ || c_.picked) {
     return false;
   }
+  // 12-09: 같은 물체를 통신·주행 문제 (odom 늦음·막힘 등) 로 다시 시도할 때는 물체가 그대로이니 다시 보지 않는다 (10 s, 반복 관측)
+  if (is_transient_failure(c_.failure.code) &&
+    std::hypot(mem_.p.x - c_.target.p.x, mem_.p.y - c_.target.p.y) < c_.retries.radius())
+  {
+    RCLCPP_INFO(c_.node.get_logger(), "다음 대상 쪽 보기 건너뜀: 같은 %s 를 다시 시도 (앞 실패 %s 는 물체 위치와 무관)", mem_.cls.c_str(),
+      failure_code_name(c_.failure.code).c_str());
+    return false;
+  }
   const auto robot = c_.robot_pose(c_.p.odom_frame);
   if (!robot) {
     RCLCPP_WARN(c_.node.get_logger(), "다음 대상 쪽 보기 못 함: 차체 위치 모름 (TF %s → %s)", c_.p.odom_frame.c_str(),

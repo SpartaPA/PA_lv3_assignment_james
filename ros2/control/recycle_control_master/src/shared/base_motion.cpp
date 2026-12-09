@@ -33,6 +33,7 @@ void BaseMotion::clear()
   segs_.clear();
   i_ = 0;
   blocked_since_.reset();
+  odom_stale_since_.reset();
   stall_ref_.reset();
 }
 
@@ -56,10 +57,18 @@ BaseMotion::Result BaseMotion::tick(std::string & why, uint16_t & code)
   }
   const auto & p = m_.params();
   if (!m_.odom_fresh()) {
-    why = m_.odom_lost();
-    code = Code::ODOM_LOST;
-    return Result::FAILED;
+    // 12-09: Wi-Fi 지연으로 odom 이 0.5~1 s 늦으면 미션 전체가 실패 → 재관측 반복. 멈추고 기다리다 3 s 넘으면 실패
+    constexpr double kOdomGraceS = 3.0;
+    if (!odom_stale_since_) {odom_stale_since_ = m_.now();}
+    if ((m_.now() - *odom_stale_since_).seconds() > kOdomGraceS) {
+      why = m_.odom_lost();
+      code = Code::ODOM_LOST;
+      return Result::FAILED;
+    }
+    send_cmd(0.0, 0.0);
+    return Result::RUNNING;
   }
+  odom_stale_since_.reset();
   const Pose2d & pose = *m_.pose();
   if ((m_.now() - seg_since_).seconds() > p.segment_timeout_s) {
     why = "이동 시간 초과 (구간 " + std::to_string(i_ + 1) + ")";
@@ -148,7 +157,8 @@ BaseMotion::Result BaseMotion::tick(std::string & why, uint16_t & code)
           if (!std::isfinite(r) || r < std::max(0.10, double(s->range_min))) {continue;}
           const double a = s->angle_min + k * s->angle_increment + p.scan_yaw_offset_rad;
           const double x = r * std::cos(a), y = r * std::sin(a);
-          if (x <= 0.0 || !recycle_control::in_body(x + recycle_control::kLidarX, y, 0.0)) {continue;}
+          // 가운데 줄 (|y| < 0.10) 은 자기 팔·집은 물체가 라이다에 잡히는 곳 → 앞 섹터 검사가 맡는다 (13:46 수거함 앞 "0.00 m")
+          if (x <= 0.0 || std::abs(y) < 0.10 || !recycle_control::in_body(x + recycle_control::kLidarX, y, 0.0)) {continue;}
           if (seg.ignore_odom) {
             const double dx = seg.ignore_odom->x - pose.x, dy = seg.ignore_odom->y - pose.y;
             const double ox = std::cos(pose.yaw) * dx + std::sin(pose.yaw) * dy;

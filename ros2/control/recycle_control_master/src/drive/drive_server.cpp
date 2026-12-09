@@ -340,7 +340,7 @@ void DriveServer::start()
     start_look();
     return;
   }
-  if (kind != Goal::BIN && !m_.odom_fresh()) {
+  if (kind != Goal::BIN && !m_.odom_fresh(1.5)) {
     fail_later(Code::ODOM_LOST, m_.odom_lost());
     return;
   }
@@ -442,7 +442,7 @@ void DriveServer::start()
   if (p.use_nav2) {
     RCLCPP_WARN(m_.get_logger(), "use_nav2=true 이지만 %s 서버 없음 — odom 직선 이동", p.nav2_action.c_str());
   }
-  if (!m_.odom_fresh()) {
+  if (!m_.odom_fresh(1.5)) {
     fail_later(Code::ODOM_LOST, m_.odom_lost());
     return;
   }

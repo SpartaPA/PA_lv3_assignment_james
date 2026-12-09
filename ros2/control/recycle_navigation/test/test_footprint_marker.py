@@ -1,6 +1,6 @@
 """footprint_marker.py의 순수 함수 시험 (ROS 없이)."""
 import pytest
-from recycle_navigation.footprint_marker import (closed_loop, pad_footprint, parse_footprint,
+from recycle_navigation.footprint_marker import (circle_points, circumradius, closed_loop, pad_footprint, parse_footprint,
                                                  triangles)
 
 WAFFLE = '[[-0.205,-0.16],[0.125,-0.16],[0.125,0.16],[-0.205,0.16]]'
@@ -36,3 +36,10 @@ def test_closed_loop_repeats_first_point():
 def test_triangles_cover_rectangle():
     tris = triangles(parse_footprint(WAFFLE))
     assert len(tris) == 6  # 사각형 = 삼각형 2개
+
+
+def test_circle_covers_farthest_corner():
+    r = circumradius(pad_footprint(parse_footprint('[[-0.19,-0.15],[0.15,-0.15],[0.15,0.15],[-0.19,0.15]]'), 0.01))
+    assert r == pytest.approx(0.2561, abs=1e-3)
+    pts = circle_points(r)
+    assert len(pts) == 49 and (pts[0].x, pts[0].y) == pytest.approx((pts[-1].x, pts[-1].y), abs=1e-9)

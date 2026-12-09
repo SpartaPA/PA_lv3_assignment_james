@@ -132,9 +132,9 @@ void ControlMaster::on_odom(const nav_msgs::msg::Odometry & m)
   interlock_.on_odom(m.twist.twist.linear.x, m.twist.twist.angular.z, odom_rx_.seconds());
 }
 
-bool ControlMaster::odom_fresh() const
+bool ControlMaster::odom_fresh(double max_age_s) const
 {
-  return pose_ && (steady_.now() - odom_rx_).seconds() < p_.odom_timeout_s;
+  return pose_ && (steady_.now() - odom_rx_).seconds() < (max_age_s > 0.0 ? max_age_s : p_.odom_timeout_s);
 }
 
 std::string ControlMaster::odom_lost() const

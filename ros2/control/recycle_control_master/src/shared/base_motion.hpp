@@ -70,6 +70,7 @@ private:
   double turn_dir_ = 0.0;  // 벽 때문에 바꾼 회전 방향 (0 = 짧은 쪽)
   rclcpp::Time seg_since_{0, 0, RCL_ROS_TIME};
   std::optional<rclcpp::Time> blocked_since_;
+  std::optional<rclcpp::Time> odom_stale_since_;  // odom 이 늦어 멈추고 기다리는 중 (Wi-Fi 지연 대응)
   std::optional<std::pair<Vec2, rclcpp::Time>> stall_ref_;  // 멈춤 감지 기준 (위치, 시각)
   int stop_left_ = 0;
   double last_w_ = 0.0;  // 마지막으로 보낸 회전 명령 (운반 중 각가속 제한)

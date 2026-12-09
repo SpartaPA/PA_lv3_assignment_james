@@ -41,7 +41,7 @@
   </link>
   <!-- camera body, with origin at bottom screw mount -->
   <joint name="camera_joint" type="fixed">
-    <origin rpy="0.0279 0.4851 0" xyz="0.03254423 0 0.05809733"/>
+    <origin rpy="0.0279 0.5501 0" xyz="0.03254423 0 0.05809733"/>
     <parent link="wrist_bracket"/>
     <child link="camera_bottom_screw_frame"/>
   </joint>

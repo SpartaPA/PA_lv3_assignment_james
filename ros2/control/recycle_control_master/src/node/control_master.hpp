@@ -85,7 +85,7 @@ public:
   const std::optional<Pose2d> & pose() const { return pose_; }
   // 지나온 odom 자세 (3 cm 마다, 최근 40 개 ≈ 1.2 m). 빠져나올 때 이 길로 되돌아간다
   const std::deque<Pose2d> & trail() const { return trail_; }
-  bool odom_fresh() const;
+  bool odom_fresh(double max_age_s = -1.0) const;
   std::string odom_lost() const;
   bool scan_fresh() const;
   const sensor_msgs::msg::LaserScan::ConstSharedPtr & scan() const { return scan_; }

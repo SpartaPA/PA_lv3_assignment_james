@@ -10,6 +10,7 @@ TF로 로봇과 같이 움직인다 (frame_locked).
     3 앞 방향 화살표        4 크기·padding 글자
 """
 import ast
+import math
 
 from geometry_msgs.msg import Point
 import rclpy
@@ -31,6 +32,17 @@ def pad_footprint(points, padding):
     def sign(v):
         return (v > 0) - (v < 0)
     return [(x + sign(x) * padding, y + sign(y) * padding) for x, y in points]
+
+
+def circumradius(points):
+    """원점에서 가장 먼 점까지 거리."""
+    return max(math.hypot(x, y) for x, y in points)
+
+
+def circle_points(radius, n=48):
+    """닫힌 원 (LINE_STRIP)."""
+    return [Point(x=radius * math.cos(2 * math.pi * k / n), y=radius * math.sin(2 * math.pi * k / n), z=0.0)
+            for k in range(n + 1)]
 
 
 def closed_loop(points):
@@ -87,36 +99,36 @@ class FootprintMarker(Node):
         width = max(ys) - min(ys)
         markers = []
 
-        outline = self.marker(frame, 0, Marker.LINE_STRIP, (0.1, 1.0, 0.1, 1.0), 0.03)
-        outline.scale.x = 0.01
-        outline.points = closed_loop(footprint)
-        markers.append(outline)
+        # 회전 중심 (base_footprint) 에서 padding 포함 가장 먼 모서리 = 회전 반경. 원 하나로 그린다
+        radius = circumradius(pad_footprint(footprint, padding))
+        ring = self.marker(frame, 0, Marker.LINE_STRIP, (0.1, 1.0, 0.1, 1.0), 0.03)
+        ring.scale.x = 0.01
+        ring.points = circle_points(radius)
+        markers.append(ring)
 
-        body = self.marker(frame, 1, Marker.TRIANGLE_LIST, (0.1, 1.0, 0.1, 0.25), 0.02)
-        body.scale.x = body.scale.y = body.scale.z = 1.0
-        body.points = triangles(footprint)
-        markers.append(body)
+        disk = self.marker(frame, 1, Marker.TRIANGLE_LIST, (0.1, 1.0, 0.1, 0.2), 0.02)
+        disk.scale.x = disk.scale.y = disk.scale.z = 1.0
+        disk.points = [q for a, b in zip(ring.points[:-1], ring.points[1:])
+                       for q in (Point(x=0.0, y=0.0, z=0.0), a, b)]
+        markers.append(disk)
 
-        padded = self.marker(frame, 2, Marker.LINE_STRIP, (1.0, 0.6, 0.0, 1.0), 0.03)
-        if padding > 0.0:
-            padded.scale.x = 0.008
-            padded.points = closed_loop(pad_footprint(footprint, padding))
-        else:
-            padded.action = Marker.DELETE  # 이전 실행에서 그린 주황 선을 지운다
-        markers.append(padded)
+        for mid in (2,):  # 이전 실행의 주황 선을 지운다
+            old = self.marker(frame, mid, Marker.LINE_STRIP, (0.0, 0.0, 0.0, 0.0), 0.0)
+            old.action = Marker.DELETE
+            markers.append(old)
 
-        # 앞 방향: 중심에서 앞면까지
+        # 앞 방향: 회전 중심에서 원 끝까지
         arrow = self.marker(frame, 3, Marker.ARROW, (0.2, 0.4, 1.0, 1.0), 0.04)
         arrow.scale.x, arrow.scale.y, arrow.scale.z = 0.012, 0.03, 0.03
-        arrow.points = [Point(x=0.0, y=0.0, z=0.0), Point(x=max(xs), y=0.0, z=0.0)]
+        arrow.points = [Point(x=0.0, y=0.0, z=0.0), Point(x=radius, y=0.0, z=0.0)]
         markers.append(arrow)
 
         # RViz 글꼴은 한글이 깨져 영어로 쓴다. 공백은 RViz 2에서 수십 cm 너비로 그려져
         # 단어가 화면에 흩어졌다 (2026-12-03 실물 화면) → 공백 없이 쓴다
         text = self.marker(frame, 4, Marker.TEXT_VIEW_FACING, (1.0, 1.0, 1.0, 1.0), 0.15)
         text.scale.z = 0.05
-        text.pose.position.x = min(xs) - 0.08
-        text.text = f'{length:.2f}x{width:.2f}m_pad{padding:.2f}m'
+        text.pose.position.x = -radius - 0.08
+        text.text = f'r{radius:.2f}m'
         markers.append(text)
         return MarkerArray(markers=markers)
 

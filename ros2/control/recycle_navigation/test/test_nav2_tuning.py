@@ -89,3 +89,15 @@ def test_goal_tolerance_and_one_body_size():
     for name in ('local_costmap', 'global_costmap'):
         pts = yaml.safe_load(p[name][name]['ros__parameters']['footprint'])
         assert (max(x for x, _ in pts), -min(x for x, _ in pts), max(y for _, y in pts)) == (front, rear, half)
+
+
+def test_robot_padding_only_objects_true_size():
+    """로봇 몸은 inflation (consider_footprint 는 Lyrical 에서 종료), 물체는 실제 반폭 — 12-09 페트병 밀기"""
+    import yaml, pathlib, re
+    p = pathlib.Path(__file__).resolve().parents[1] / "config" / "nav2_params.yaml"
+    cfg = yaml.safe_load(p.read_text())
+    for name in ("local_costmap", "global_costmap"):
+        infl = cfg[name][name]["ros__parameters"]["inflation_layer"]
+        assert infl.get("enabled", True) and 0.15 <= infl["inflation_radius"] <= 0.25
+    src = (pathlib.Path(__file__).resolve().parents[1] / "recycle_navigation" / "scan_items.py").read_text()
+    assert float(re.search(r"item_radius_m., ([0-9.]+)", src).group(1)) <= 0.05
