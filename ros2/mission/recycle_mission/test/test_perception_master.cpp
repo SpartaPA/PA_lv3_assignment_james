@@ -276,9 +276,9 @@ TEST_F(Perception, ObjectMapConfirmsBeepsKeepsAndRemoves)
       EXPECT_NEAR(o.position.y, 0.0, 1e-6);
     }
   }
-  // 확정 부저: 페트 0×3, 캔 0×2 (묶음 사이 쉼, 순서는 확정 순)
+  // 확정 부저: 물체마다 1×1
   spin_for(4000ms);
-  EXPECT_EQ(beeps_, std::vector<uint8_t>(5, 0));
+  EXPECT_EQ(beeps_, std::vector<uint8_t>(2, 1));
 
   // 전체 스캔을 다시 시작해도 (reset, 이번엔 아무것도 안 보임) 지도는 기억 → 선택 가능
   objects_.clear();
