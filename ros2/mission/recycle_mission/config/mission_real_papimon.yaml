@@ -5,6 +5,10 @@
 # 집기는 사람 대신 ACT (tools/act_pick/act_handover.py 가 arm_task_server 의 "쥐여 주기" 기다림에 /act_pick 으로 답함)
 mission_master:
   ros__parameters:
+    # 12-08 실물: 차체가 너무 붙어 3 cm 뒤에서 집는다 (0.23 → 0.26)
+    can: {grasp_cell: [0.26, 0.0]}
+    pet: {grasp_cell: [0.26, 0.0]}
+    carton: {grasp_cell: [0.26, 0.0]}
     # 한 방향에서 세 종류 조회를 끝낸 새 프레임 2장을 기다린다. 14 s는 방향별 대기 상한이다.
     search_dwell_s: 14.0
     search_require_plan: true
@@ -34,7 +38,7 @@ mission_master:
     # 수거함 위치는 이번 실행의 AprilTag 관측으로만 (bin_tags 가 미션과 같이 뜸). yaml(전체 스캔) 값으로 대체하지 않는다:
     # 12-07 13:27 스캔 값을 오후 내내 써서 옮겨진 수거함 대신 빈 벽으로 감. 못 본 종류는 "수거함 위치 없음" 으로 실패
     bin_source: live
-    bin_yaml_fallback: false
+    bin_yaml_fallback: true    # 12-08: 태그를 못 읽는 수거함(벽에 가림)은 마지막 스캔 좌표 사용
     bin_live_max_age_s: 1800.0   # 수거함은 사람이 옮기지 않는 한 그대로 (옮기면 bin_tags 가 연속 관측으로 따라감)
     # 수거함 넣기: 수거함 둘레 여러 방향 중 유리한 자리부터 (Nav2 → AMCL 재보정 → odom 직선 bin_front_m), 정면이 막혀도
     # 비스듬히 서서 joint1 을 돌려 넣는다 (12-07 PR #95 + live 위치). 수거함 3 개가 나란히 붙어 있어 옆 방향은 대개 빠진다
@@ -58,13 +62,15 @@ control_master:
 perception_master:
   ros__parameters:
     scan:
-      completed_frames: 2
+      completed_frames: 1   # 12-08: 한 번에 찾기 + 상자 분류라 각도당 1 장
       pivot_x_m: -0.08   # base_footprint 에서 joint1 까지의 x 오프셋 (로봇 모델)
       max_dist_m: 1.5    # 바닥을 보는 자세의 실측 시야에 맞춰 각도를 계산
     # 세 종류를 번갈아 보는 중에도 현재 대상의 재관측 3 프레임을 받을 시간을 확보한다.
     reobserve_timeout_s: 14.0
+    reobserve_frames: 2
+    reobserve_match_radius_m: 0.35   # 멀리서 본 위치는 20 cm 넘게 어긋남 → 가까이서 다시 잰다
     # 물체 지도 확정 퍼짐: Lens-0 상자 아래 + 바닥 평면 투영이라 깊이보다 흔들림이 크다 (실물 미측정, 첫 시험값)
     object_map:
       confirm_std_m: 0.05
-      confirm_observations: 2   # 3 → 2: 한 각도 머무는 동안 같은 종류 관측이 2~3 번뿐 (위 search_dwell_s 참고)
+      confirm_observations: 1   # 각도당 1 장과 맞춤 (completed_frames)
       remove_radius_m: 0.15     # 집은 자리 지우기 (모든 종류): 같은 물체가 다른 종류로 겹쳐 잡힌 점이 0.1 m 넘게 떨어지기도 함

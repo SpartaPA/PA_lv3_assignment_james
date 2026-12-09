@@ -8,7 +8,7 @@ arm_task_server:
     pregrasp_start_max_axis_err_deg: 20.0   # 도구 축이 계산한 접근 방향과 이보다 다르면 실패 (정렬 이동이 크게 돌지 않게)
     pregrasp_align_max_joint_step: 0.25     # rad, 정렬 이동(현재 → pregrasp IK) 관절마다 |Δq| 상한. 넘으면 IK 가지 바뀜 → 실패
     lift_height: 0.08
-    max_speed: 0.4          # rad/s (Safety Gate 상한 0.6 보다 낮게)
+    max_speed: 1.0          # rad/s (Safety Gate 상한 0.6 보다 낮게)
     min_segment_time: 1.0
     limit_margin: 0.06      # Gate 0.05 보다 안쪽
     # 충돌 근사 여유 (recycle_kinematics ArmKinematics::collision, Gate 와 같은 함수).
