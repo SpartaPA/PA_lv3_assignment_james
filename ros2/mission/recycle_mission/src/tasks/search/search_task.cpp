@@ -600,7 +600,15 @@ bool SearchTask::start_viewpoint(const std::string & why)
   DriveA::Goal g;
   c_.fill(g);
   g.drive_target = DriveA::Goal::BIN;  // final_pose 없음 → Nav2 로 그 자세까지
-  g.target = c_.stamped(c_.p.bin_frame, Pose2d{v[0], v[1], v[2]});
+  // 도착 방향은 가는 방향 그대로: 도착 뒤 전체 둘러보기라 방향은 상관없고, 고정 yaw 면 Nav2 가 끝에서 제자리 반 바퀴를
+  // 돈다 (12-09 실물: 179° 로 출발 → yaw 0 맞추느라 반 바퀴). 차체 위치를 모르면 설정한 yaw
+  double yaw = v[2];
+  if (const auto robot = c_.robot_pose(c_.p.bin_frame)) {
+    if (std::hypot(v[0] - robot->x, v[1] - robot->y) > 0.05) {
+      yaw = std::atan2(v[1] - robot->y, v[0] - robot->x);
+    }
+  }
+  g.target = c_.stamped(c_.p.bin_frame, Pose2d{v[0], v[1], yaw});
   g.carrying = c_.picked;
   c_.drive->send(g, c_.p.master_lease_s, c_.p.control_goal_timeout_s,
     [this](const DriveA::Feedback & fb) {c_.ops.on_control_feedback(fb.step, fb.detail, false);});

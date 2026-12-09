@@ -103,7 +103,8 @@ struct MissionParams
   double bin_locate_back_m = 0.8;
   std::vector<double> bin_locate_angles_deg{-60.0, -30.0, 0.0, 30.0, 60.0};
   double bin_locate_dwell_s = 2.0;
-  // 관측 지점 [x, y, yaw] (bin_frame, 보통 지도 가운데). 비우면 끔 (기존 동작). 시작 자리 둘러보기에서
+  // 관측 지점 [x, y, yaw] (bin_frame, 보통 지도 가운데). 비우면 끔 (기존 동작). yaw 는 차체 위치를 모를 때만 쓰고,
+  // 보통은 가는 방향 그대로 도착한다 (끝에서 제자리 회전 없음). 시작 자리 둘러보기에서
   // (1) 수거함 태그를 하나도 못 봤거나 (2) 대상 물품이 없으면, 이 지점으로 Nav2 주행 (라이다 장애물·스캔에서 본 바닥 물체는
   // 피함) 해서 전체 둘러보기를 한 번 더 한다 (태그·먼 물품). Search 마다 한 번. 12-08 실물: 시작 자리에서 수거함이 안 보임
   std::vector<double> bin_locate_viewpoint;
