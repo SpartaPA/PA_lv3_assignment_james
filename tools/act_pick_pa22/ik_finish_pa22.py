@@ -223,14 +223,32 @@ def localize(
                 return (cam + t_hit * d_w)[:2], top_est, n_depth
         return None
 
-    can_mask_ray = lying and mask_bool is not None and int(mask_bool.sum()) >= 500
+    def _standing_mask_fallback(top_est: float, n_depth: int):
+        vs_m, us_m = np.nonzero(mask_bool)
+        # Lower-middle portion of a standing bottle mask corresponds to z ~ 0.055 m
+        v_cut = np.percentile(vs_m, 65)
+        low = vs_m >= v_cut
+        uc = float(np.mean(us_m[low])) if np.any(low) else float(np.mean(us_m))
+        vc = float(np.mean(vs_m[low])) if np.any(low) else float(np.mean(vs_m))
+        d_cam = np.array([(uc - K[2]) / K[0], (vc - K[5]) / K[4], 1.0], dtype=float)
+        d_w = T_base_opt[:3, :3] @ d_cam
+        z_plane = 0.055
+        if d_w[2] < -0.05:
+            t_hit = (z_plane - cam[2]) / d_w[2]
+            if 0.12 < t_hit < 1.5:
+                return (cam + t_hit * d_w)[:2], top_est, n_depth
+        return None
+
+    can_mask_ray = mask_bool is not None and int(mask_bool.sum()) >= 500
 
     Z = depth_m[V, U]
     ok = (Z > 0.17) & (Z < 1.5)
     if ok.sum() >= 20:
         ok &= Z > np.median(Z[ok]) - 0.09
     if ok.sum() < 20:
-        return _lying_mask_fallback(0.055, 0) if can_mask_ray else None
+        if can_mask_ray:
+            return _lying_mask_fallback(0.055, 0) if lying else _standing_mask_fallback(0.145, 0)
+        return None
     pts_cam = np.stack([
         (U[ok] - K[2]) * Z[ok] / K[0],
         (V[ok] - K[5]) * Z[ok] / K[4],
@@ -245,7 +263,9 @@ def localize(
         keep = W[:, 2] > 0.015
     W, Zc = W[keep], Z[ok][keep]
     if len(W) < 20:
-        return _lying_mask_fallback(0.055, int(len(W))) if can_mask_ray else None
+        if can_mask_ray:
+            return _lying_mask_fallback(0.055, int(len(W))) if lying else _standing_mask_fallback(0.145, int(len(W)))
+        return None
     front = W[Zc <= np.percentile(Zc, 30) + 0.02]
     surf = np.median(front, axis=0)
     ray = surf[:2] - cam[:2]
@@ -269,6 +289,125 @@ def localize(
     return axis_xy, float(np.percentile(W[:, 2], 95)), len(W)
 
 
+def analyze_mask_grasp(
+    depth_m: np.ndarray,
+    K,
+    T_base_opt: np.ndarray,
+    mask: np.ndarray | None,
+    axis_xy,
+    j1_xy=(-0.08, 0.0),
+    z_plane: float = 0.035,
+    max_jaw_m: float = 0.068,
+) -> dict | None:
+    """Estimate object footprint (major/minor length, jaw span, orbit angle) in base_footprint.
+
+    Uses valid 3D depth points inside the Lens-0 mask when available, and falls back to
+    camera-ray intersection with z=z_plane for transparent/0-depth objects.
+    """
+    if mask is None:
+        return None
+    h_img, w_img = depth_m.shape[:2]
+    m = np.asarray(mask)
+    if m.ndim == 3:
+        m = m[..., 0]
+    if m.shape[:2] != (h_img, w_img):
+        import cv2
+        m = cv2.resize(m.astype(np.uint8), (w_img, h_img), interpolation=cv2.INTER_NEAREST)
+    mask_bool = m > 0
+    if int(mask_bool.sum()) < 40:
+        return None
+
+    V, U = np.nonzero(mask_bool)
+    if len(U) > 2000:
+        step = max(1, len(U) // 2000)
+        U, V = U[::step], V[::step]
+
+    Z = depth_m[V, U]
+    ok = (Z > 0.17) & (Z < 1.5)
+    pts_xy = None
+    source = "depth"
+    if int(ok.sum()) >= 40:
+        ok &= Z > np.median(Z[ok]) - 0.09
+    if int(ok.sum()) >= 40:
+        pts_cam = np.stack([
+            (U[ok] - K[2]) * Z[ok] / K[0],
+            (V[ok] - K[5]) * Z[ok] / K[4],
+            Z[ok],
+            np.ones(int(ok.sum())),
+        ])
+        W = (T_base_opt @ pts_cam)[:3].T
+        keep = (W[:, 2] > 0.012) & (W[:, 2] < 0.30)
+        if int(keep.sum()) >= 40:
+            pts_xy = W[keep, :2]
+
+    if pts_xy is None:
+        source = "mask_ray"
+        cam = T_base_opt[:3, 3]
+        d_cam = np.stack([(U - K[2]) / K[0], (V - K[5]) / K[4], np.ones(len(U))], axis=0)
+        d_w = (T_base_opt[:3, :3] @ d_cam).T
+        valid_ray = d_w[:, 2] < -0.05
+        if int(valid_ray.sum()) < 40:
+            return None
+        d_w = d_w[valid_ray]
+        t_hit = (z_plane - cam[2]) / d_w[:, 2]
+        in_range = (t_hit > 0.12) & (t_hit < 1.5)
+        if int(in_range.sum()) < 40:
+            return None
+        pts_xy = cam[:2] + t_hit[in_range, None] * d_w[in_range, :2]
+
+    ray = np.asarray(axis_xy, dtype=float)[:2] - np.asarray(j1_xy, dtype=float)[:2]
+    rn = float(np.linalg.norm(ray))
+    if rn < 1e-6:
+        return None
+    ray = ray / rn
+    jaw = np.array([-ray[1], ray[0]], dtype=float)
+
+    centered = pts_xy - np.median(pts_xy, axis=0)
+    cov = np.cov(centered, rowvar=False)
+    vals, vecs = np.linalg.eigh(cov)
+    v_maj = vecs[:, 1]
+    v_min = vecs[:, 0]
+
+    proj_maj = centered @ v_maj
+    proj_min = centered @ v_min
+    proj_jaw = centered @ jaw
+    major_len = float(np.percentile(proj_maj, 95) - np.percentile(proj_maj, 5))
+    minor_len = float(np.percentile(proj_min, 95) - np.percentile(proj_min, 5))
+    jaw_span = float(np.percentile(proj_jaw, 95) - np.percentile(proj_jaw, 5))
+
+    dot_mr = float(np.dot(v_maj, ray))
+    v_dir = v_maj if dot_mr >= 0.0 else -v_maj
+    angle_off = float(math.acos(min(1.0, max(-1.0, abs(dot_mr)))))
+    orbit_rad = float(math.atan2(
+        ray[0] * v_dir[1] - ray[1] * v_dir[0],
+        ray[0] * v_dir[0] + ray[1] * v_dir[1],
+    ))
+
+    graspable_now = jaw_span <= max_jaw_m
+    graspable_after_orbit = minor_len <= max_jaw_m
+    if graspable_now:
+        status = "ok"
+    elif graspable_after_orbit and major_len > 1.2 * max(minor_len, 1e-4):
+        status = "orbit_needed"
+    else:
+        status = "too_wide"
+
+    return {
+        "source": source,
+        "n_pts": int(len(pts_xy)),
+        "major_len_m": round(major_len, 4),
+        "minor_len_m": round(minor_len, 4),
+        "jaw_span_m": round(jaw_span, 4),
+        "max_jaw_m": float(max_jaw_m),
+        "angle_off_deg": round(math.degrees(angle_off), 1),
+        "orbit_deg": round(math.degrees(orbit_rad), 1),
+        "orbit_rad": round(orbit_rad, 4),
+        "graspable_now": bool(graspable_now),
+        "graspable_after_orbit": bool(graspable_after_orbit),
+        "status": status,
+    }
+
+
 def sane(
     axis_xy,
     top: float,
@@ -278,7 +417,7 @@ def sane(
     used_mask: bool = False,
 ) -> str | None:
     """Return None if measurement passes physical safety bounds (allows crushed/varied shapes)."""
-    min_pts = 0 if (lying and used_mask) else (30 if lying else 50)
+    min_pts = 0 if used_mask else (30 if lying else 50)
     if npts < min_pts:
         return f"only {npts} depth points"
     if min_x is not None:
@@ -289,6 +428,8 @@ def sane(
         r_j1 = math.hypot(float(axis_xy[0]) + 0.08, float(axis_xy[1]))
         if r_j1 < 0.185 or float(axis_xy[0]) < 0.08:
             return f"object [{axis_xy[0]:.3f}, {axis_xy[1]:.3f}] (r={r_j1:.3f} m): too close (chassis/fingers)"
+        if r_j1 > 0.345:
+            return f"object [{axis_xy[0]:.3f}, {axis_xy[1]:.3f}] (r={r_j1:.3f} m): out of reach (>0.345 m)"
     if lying and not 0.015 <= top <= 0.15:
         return f"top {top:.3f} m outside lying range (0.015..0.15 m)"
     if not lying and not 0.05 <= top <= 0.30:

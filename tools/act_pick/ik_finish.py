@@ -108,10 +108,10 @@ def sane(axis_xy, top, npts, lying, min_x=0.17):
 
 
 def plan_grasp(P, axis_xy, top, near, grasp_height=0.07, top_margin=0.03, pitch_pref=30.0, pregrasp=0.07,
-               lying=False, lying_pitch=60.0, tip_advance=0.0):
+               lying=False, lying_pitch=60.0, tip_advance=0.0, floor_z=0.03):
     z = min(grasp_height, top - top_margin)
     if lying:
-        z, pitch_pref = max(0.03, 0.5 * top + 0.005), lying_pitch
+        z, pitch_pref = max(floor_z, 0.5 * top + 0.005), lying_pitch
     yaw = math.atan2(axis_xy[1] - P.j1[1], axis_xy[0] - P.j1[0])
     # lying: only steep approaches; a shallow one runs the fingers into the near half of the body
     for pd in sorted(range(45 if lying else 0, 81, 5), key=lambda p: abs(p - pitch_pref)):

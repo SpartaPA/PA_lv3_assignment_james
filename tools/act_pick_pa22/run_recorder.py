@@ -46,14 +46,15 @@ DEFAULT_ROOT = Path(os.environ["REAL_AUTO_DIR"]) if os.environ.get("REAL_AUTO_DI
     Path(__file__).resolve().parents[1] / "recycle_vla/data/real_auto"
     if (Path(__file__).resolve().parents[1] / "recycle_vla").is_dir() else Path.home() / "act_pick_data/real_auto")
 CLASSES = ("can", "pet", "carton")
+ANY_CLASS = "any"
 FPS = 10
 JOINT1_FRAME = "reassembled_20261204"
 
 
 class RunRecorder:
     def __init__(self, task, target_class, *, closed_raw, open_sign, root=DEFAULT_ROOT):
-        if not task.strip() or target_class not in CLASSES:
-            raise ValueError("Expected a command and target class can, pet, or carton")
+        if not task.strip() or (target_class not in CLASSES and target_class != ANY_CLASS):
+            raise ValueError("Expected a command and target class can, pet, carton, or any")
         if open_sign not in (-1, 1) or not math.isfinite(closed_raw):
             raise ValueError("Expected calibrated closed_raw and open_sign")
         self.started = datetime.now().astimezone()
@@ -115,7 +116,8 @@ class RunRecorder:
         action = state.copy()
         action[:-1] = state[1:]
         env = np.zeros((count, 7), dtype=np.float32)
-        env[:, CLASSES.index(self.target_class)] = 1
+        if self.target_class in CLASSES:
+            env[:, CLASSES.index(self.target_class)] = 1
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
         staging = self.path.with_name(f".{self.path.name}.{uuid4().hex}.partial")

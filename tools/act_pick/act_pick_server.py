@@ -73,6 +73,17 @@ def env_mask_axis(cls, axis):
     return v + list(axis) + [0.0]
 
 
+def env_3d_vector(cls, grasp_xyz, j1_xy, is_lying):
+    """real_v7c environment_state 9 개 = 종류 one-hot 3 + [x, y, z, r_j1, bearing, is_lying]"""
+    v = [0.0] * 3
+    if cls in ar.CLASSES:
+        v[ar.CLASSES.index(cls)] = 1.0
+    x, y, z = float(grasp_xyz[0]), float(grasp_xyz[1]), float(grasp_xyz[2])
+    dx = x - float(j1_xy[0])
+    dy = y - float(j1_xy[1])
+    return v + [x, y, z, math.hypot(dx, dy), math.atan2(dy, dx), 1.0 if is_lying else 0.0]
+
+
 def projected_axis_feature(K, R, t, center, yaw, length, box, image_size):
     """저장한 바닥 장축을 현재 카메라로 투영해 real_v5 입력 형식으로 변환한다.
 
@@ -269,8 +280,8 @@ class ActPickServer(Node):
         # 이 서버 기준(joint_offset 을 더한 값) → ACT 모델 기준 관절 차이. real_v5 는 pa22 joint1 재조립(12-04)
         # 뒤 데이터라 joint1 이 −π (pa22 CARRY_POSE·LIMITS 가 팀 값과 정확히 π 차이). 한계·자세는 이 서버 기준 그대로
         self.act_offset = [float(v) for v in d("act_offset", [0.0, 0.0, 0.0, 0.0]).value]
-        if self.env_mode not in ("class", "mask_axis"):
-            raise ValueError("env_mode 는 class 또는 mask_axis")
+        if self.env_mode not in ("class", "mask_axis", "env_3d"):
+            raise ValueError("env_mode 는 class, mask_axis 또는 env_3d")
         if self.grip_state_mode not in ("zero", "relative"):
             raise ValueError("gripper_state 는 zero 또는 relative")
         if len(self.act_offset) != 4:
@@ -278,6 +289,7 @@ class ActPickServer(Node):
         # 마지막 몇 cm 는 Lens 상자 + 손목 깊이로 잰 자리로 IK 이동 → 수직 들기 (act_runner --ik-finish, 12-05 성공 방식)
         self.ik_finish = d("ik_finish", False).value
         self.ik_switch = d("ik_switch", 0.08).value      # m: 손끝이 잰 pre-grasp 에 이만큼 오면 ACT 에서 넘겨받음
+        self.floor_z = float(d("floor_z", 0.03).value)   # m: 눕힌 물체 최소 파지 높이 (납작한 페트·캔은 0.022 권장)
         self.lift_z = d("lift_z", 0.05).value
         self.finish_lateral = d("finish_lateral", 0.015).value  # m, + = 로봇 왼쪽 (act_runner 기본)
         self.planner = None
@@ -364,7 +376,7 @@ class ActPickServer(Node):
             self.act = ar.Server([ar.ACT_PY, str(HERE / "act_server.py"), "--ckpt", self.ckpt], 120)
         self.get_logger().info("Lens-0 서버 시작 중 ...")
         lens_py = HERE / "lens_server.py"
-        if self.env_mode == "mask_axis" or self.det_mask_axis or self.det_verify_carton:
+        if self.env_mode in ("mask_axis", "env_3d") or self.det_mask_axis or self.det_verify_carton:
             lens_py = HERE.parent / "act_pick_pa22" / "lens_server.py"
         self.lens = ar.Server([ar.LENS_PY, "-B", str(lens_py)], 300)
         self.lens_lent_until = 0.0
@@ -618,11 +630,16 @@ class ActPickServer(Node):
                 return False, False, "조준: " + err, math.nan
             path.append(self.q_now())
         plan = None
-        if self.ik_finish:  # 팔이 물체를 가리기 전에 잰다
+        if self.ik_finish or self.env_mode == "env_3d":  # 팔이 물체를 가리기 전에 잰다
             stage("measure")
-            plan, why = self.measure_grasp(cls, command)
-            if plan is None:
+            measured_plan, why = self.measure_grasp(cls, command)
+            if measured_plan is None:
                 return False, False, f"파지 위치 측정 실패: {why}", math.nan
+            if self.env_mode == "env_3d":
+                env = env_3d_vector(cls, measured_plan["grasp"], self.planner.j1, measured_plan.get("lying", False))
+                self.log(event="env_3d", env=env)
+            if self.ik_finish:
+                plan = measured_plan
             if self.get_parameter("measure_only").value:  # 위치 보정용: 재기만 하고 끝
                 return False, False, "측정만", math.nan
         # 4) 그리퍼 열기
@@ -786,7 +803,9 @@ class ActPickServer(Node):
         if not bad:
             yaw = math.atan2(axis_xy[1] - P.j1[1], axis_xy[0] - P.j1[0])
             axis_xy = axis_xy + self.finish_lateral * np.array([-math.sin(yaw), math.cos(yaw)])
-        pl = None if bad else ikf.plan_grasp(P, axis_xy, top, q, lying=lying)
+        pl = None if bad else ikf.plan_grasp(P, axis_xy, top, q, lying=lying, floor_z=self.floor_z)
+        if pl is not None:
+            pl["lying"] = bool(lying)
         self.log(event="measure", box=r["boxes"][0], axis_xy=axis_xy.tolist(), top=top, npts=npts, lying=lying,
                  bad=bad, grasp=None if pl is None else pl["grasp"].tolist())
         if bad:
