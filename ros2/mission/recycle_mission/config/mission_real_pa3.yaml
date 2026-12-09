@@ -22,4 +22,6 @@ mission_master:
 # 태그 인식률이 크게 떨어졌다 (12-09 합성 시험: 1.75 m 에서 3 배 29/60, 2 배 9/60). 한 장의 인식 성능은 같고 횟수만 줄어든다
 bin_tags:
   ros__parameters:
-    rate_hz: 1.0
+    # Pi 에서 한 번 찾는 데 약 1 s 라 1 Hz 로도 CPU 70~85 % 그대로였다 (12-09 측정) → 3 s 에 한 번 + 주행 중에는 쉼
+    rate_hz: 0.33
+    only_when_still: true

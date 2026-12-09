@@ -18,11 +18,13 @@ import json
 import math
 import os
 import threading
+import time
 
 import cv2
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Point
+from nav_msgs.msg import Odometry
 from rclpy.duration import Duration
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
@@ -56,6 +58,13 @@ class BinTagNode(Node):
         self.tag_size = float(d('tag_size_m', core.TAG_SIZE).value)
         self.tag_to_center = float(d('tag_to_center_m', core.TAG_TO_BIN_CENTER).value)
         self.upsample = float(d('upsample', 3.0).value)
+        # only_when_still: 차체가 움직이는 동안(·멈춘 뒤 still_hold_s 까지)은 태그를 찾지 않는다. Pi 에서 한 번 찾는 데 약 1 s 라
+        # 주행 중에도 계속 돌면 CPU 를 70~85 % 썼다 (12-09 pa3). 주행 중 사진은 흔들려 어차피 잘 안 읽힘. 기본은 끔 (기존 동작)
+        self.only_still = bool(d('only_when_still', False).value)
+        self.still_lin = float(d('still_linear_mps', 0.02).value)
+        self.still_ang = float(d('still_angular_rps', 0.05).value)
+        self.still_hold = float(d('still_hold_s', 0.5).value)
+        self.last_moving = 0.0
         self.max_dist = float(d('max_dist_m', 3.0).value)        # 이보다 먼 태그는 버림 (작아서 위치 오차 큼)
         self.min_px = float(d('min_side_px', 8.0).value)         # 태그 한 변이 이보다 작으면 버림
         self.z_range = list(d('tag_z_range_m', [0.0, 0.45]).value)  # 태그 높이 (수거함 벽 160 mm 안쪽)
@@ -82,6 +91,8 @@ class BinTagNode(Node):
         self.create_subscription(CompressedImage, '/camera/color/image_raw/compressed', self.on_img,
                                  qos_profile_sensor_data)
         self.create_subscription(CameraInfo, '/camera/color/camera_info', self.on_info, qos_profile_sensor_data)
+        if self.only_still:
+            self.create_subscription(Odometry, '/odom', self.on_odom, qos_profile_sensor_data)
         latched = QoSProfile(depth=3, reliability=ReliabilityPolicy.RELIABLE,
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.pub = self.create_publisher(DetectedObjectArray, '/recycle/bins', latched)
@@ -91,7 +102,7 @@ class BinTagNode(Node):
         self.create_service(Trigger, '/recycle/bins/reset', self.on_reset)
         self.create_timer(self.period, self.process)
         self.create_timer(1.0, self.publish_all)
-        self.stats = {'frames': 0, 'tags': 0, 'rejected': 0, 'no_tf': 0}
+        self.stats = {'frames': 0, 'tags': 0, 'rejected': 0, 'no_tf': 0, 'moving_skip': 0}
         self.create_timer(30.0, self.report)
         self.get_logger().info(
             f'수거함 태그 관측 시작: tag {self.tag_size * 1000:.0f} mm, {1 / self.period:.1f} Hz, 최대 {self.max_dist} m, '
@@ -105,7 +116,8 @@ class BinTagNode(Node):
         now = self.get_clock().now().nanoseconds * 1e-9
         bins = ', '.join(f'{c} ({e["x"]:.2f}, {e["y"]:.2f}) {e["n"]}회 {now - e["last_t"]:.0f}s 전' if e else f'{c} 없음'
                          for c, e in sorted(ests.items()))
-        self.get_logger().info(f'사진 {st["frames"]} · 태그 {st["tags"]} (버림 {st["rejected"]}, TF 없음 {st["no_tf"]}) | {bins}'
+        self.get_logger().info(f'사진 {st["frames"]} · 태그 {st["tags"]} (버림 {st["rejected"]}, TF 없음 {st["no_tf"]}'
+                               f'{", 주행 중 건너뜀 " + str(st["moving_skip"]) if self.only_still else ""}) | {bins}'
                                + ('' if self.info else ' | camera_info 못 받음'))
 
     def load_state(self):
@@ -144,6 +156,11 @@ class BinTagNode(Node):
     def on_info(self, m):
         self.info = m
 
+    def on_odom(self, m):
+        t = m.twist.twist
+        if abs(t.linear.x) > self.still_lin or abs(t.angular.z) > self.still_ang:
+            self.last_moving = time.monotonic()
+
     def on_reset(self, req, res):
         with self.lock:
             self.tracker = core.BinTracker(self.tracker.window, self.tracker.jump_m, self.tracker.jump_count)
@@ -172,6 +189,9 @@ class BinTagNode(Node):
             m, self.img = self.img, None
         info = self.info
         if m is None or info is None:
+            return
+        if self.only_still and time.monotonic() - self.last_moving < self.still_hold:
+            self.stats['moving_skip'] += 1
             return
         gray = cv2.imdecode(np.frombuffer(bytes(m.data), np.uint8), cv2.IMREAD_GRAYSCALE)
         if gray is None:
