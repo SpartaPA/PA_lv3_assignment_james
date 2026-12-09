@@ -71,6 +71,7 @@ LIMITS = {"joint1": (-4.7124, -1.5708), "joint2": (-2.95, 1.5708),
           "joint3": (-1.75, 1.3823), "joint4": (-1.30, 2.0420)}
 MARGIN = 0.05
 CLASSES = ["can", "pet", "carton"]
+ANY_CLASS = "any"
 # Carry pose (joint1~4 as read on this robot): half-folded, camera ahead. Same as replay_episode OBSERVE_POSE;
 # reached with a can held on 2026-12-03 (replay --reverse). Verified on the robot, not computed from the URDF.
 CARRY_POSE = [-2.3676, -1.96, -0.25, 0.918]
@@ -164,7 +165,7 @@ def classify_lens_try(cls, result, w, h, *, verify=True, use_mask=False, min_mas
         return "ambiguous", None
     if decision != "found":
         return "error", None
-    if verify and result.get("verify_class") != cls:
+    if verify and cls in CLASSES and result.get("verify_class") != cls:
         return "wrong_class", None
     box = valid_lens_box(result, h)
     if box is None:
@@ -333,12 +334,24 @@ def jpeg_size(path):
 
 def env_vector(cls, axis=None, *, mask_axis=None):
     v = [0.0] * 7
-    v[CLASSES.index(cls)] = 1.0
+    if cls in CLASSES:
+        v[CLASSES.index(cls)] = 1.0
     if mask_axis is not None:
         return v[:3] + list(mask_axis) + [0.0]
     if axis is not None:
         v[3:6] = axis
     return v
+
+
+def env3d_vector(cls, grasp_xyz, j1_xy, is_lying):
+    """9D physical 3D target env vector for real_v7: [can, pet, carton, x, y, z, r_j1, bearing, is_lying]."""
+    v = [0.0] * 3
+    if cls in CLASSES:
+        v[CLASSES.index(cls)] = 1.0
+    x, y, z = float(grasp_xyz[0]), float(grasp_xyz[1]), float(grasp_xyz[2])
+    dx = x - float(j1_xy[0])
+    dy = y - float(j1_xy[1])
+    return v + [x, y, z, math.hypot(dx, dy), math.atan2(dy, dx), 1.0 if is_lying else 0.0]
 
 
 class Server:
@@ -713,6 +726,8 @@ def main(argv=None, servers=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--command", required=True, help='e.g. "캔을 집어"')
     ap.add_argument("--class", dest="cls", choices=CLASSES, help="override the class guessed from --command")
+    ap.add_argument("--any-class", action="store_true",
+                    help="allow arbitrary objects outside can/pet/carton (generic [0,0,0] class vector, skips 3-class verify)")
     ap.add_argument("--ckpt", default=os.environ.get("ACT_CKPT"),
                     help=".../pretrained_model (default: $ACT_CKPT)")
     ap.add_argument("--execute", action="store_true")
@@ -778,6 +793,8 @@ def main(argv=None, servers=None):
     axis_modes.add_argument("--env-axis", action="store_true", help="include the Lens-0 axis in the ACT env vector")
     axis_modes.add_argument("--env-mask-axis", action="store_true",
                             help="include the Lens-0 mask axis in the 9-value ACT env vector")
+    ap.add_argument("--env-3d", action="store_true",
+                    help="measure 3D target (x,y,z,r_j1,bearing,is_lying) via Depth+Lens-0 for 9D ACT env_state (real_v7)")
     ap.add_argument("--exec-steps", type=int, default=10, help="chunk points executed per cycle (10 Hz)")
     ap.add_argument("--smooth", type=int, default=None,
                     help="arm moving-average window in model mode (default 5; <=1 off; rule mode off)")
@@ -815,6 +832,10 @@ def main(argv=None, servers=None):
     ap.add_argument("--lying", action="store_true", help="force steep grasp for a lying object (--ik-finish)")
     ap.add_argument("--auto-lying", action=argparse.BooleanOptionalAction, default=True,
                     help="auto-detect standing vs lying from 3D depth height when --ik-finish is set without --lying")
+    ap.add_argument("--max-jaw-m", type=float, default=0.068,
+                    help="m: effective gripper jaw span used to diagnose wide/broadside objects from Lens-0 mask")
+    ap.add_argument("--reject-wide", action="store_true",
+                    help="reject grasp when mask jaw span exceeds --max-jaw-m (returns base orbit recommendation)")
     ap.add_argument("--hold-return", choices=["rest", "none"], default="none",
                     help="after an ACT hold or error, retrace the arm path to rest (default: none; manual: rest command)")
     ap.add_argument("--think", action=argparse.BooleanOptionalAction, default=True)
@@ -863,8 +884,11 @@ def main(argv=None, servers=None):
             print("WARNING: aim changes the start pose; v4 demos start without aim", file=sys.stderr)
 
     cls = a.cls or infer_class(a.command)
+    if cls is None and a.any_class:
+        cls = ANY_CLASS
     if cls is None and not a.lens_check:
-        ap.error("could not tell can/pet/carton from --command; add --class")
+        ap.error("could not tell can/pet/carton from --command; add --class or --any-class")
+    effective_verify = a.verify_class and cls in CLASSES
     if a.stream:
         if not math.isfinite(a.ens_k) or a.ens_k < 0 or a.stream_resume < 0:
             ap.error("--ens-k and --stream-resume must be finite and nonnegative")
@@ -1599,12 +1623,12 @@ def main(argv=None, servers=None):
                     stall = stall + 1 if moved < a.stall_tol else 0
                     draining = draining or max(calm, stall) >= 2 or floor_hits >= 3 or (
                         floor_hits >= 2 and moved < a.stall_tol)
-                if ik_plan is not None and planner_fn is not None and not draining:
+                if ik_plan is not None and planner_fn is not None and not draining and q[1] > -1.4:
                     tip_xyz, _ = planner_fn().tip(q)
                     dist_pre = float(np.linalg.norm(tip_xyz - ik_plan["pre"]))
                     if dist_pre <= a.ik_switch:
-                        print(f"IK handoff (stream, within {a.ik_switch:.2f} m of pre-grasp)")
-                        log(event="ik_handoff_stream", dist=dist_pre)
+                        print(f"IK handoff (stream, j2={q[1]:.2f}, within {a.ik_switch:.2f} m of pre-grasp)")
+                        log(event="ik_handoff_stream", dist=dist_pre, j2=float(q[1]))
                         draining = True
                 if draining:
                     waiting_idle = last_send + STREAM_MOVE_TIME
@@ -1621,7 +1645,7 @@ def main(argv=None, servers=None):
         request = {"image": str(view_jpg), "command": a.command, "think": a.think}
         if request_mask:
             request["mask"] = True
-        if a.verify_class:
+        if effective_verify:
             request["verify"] = True
         try:
             result = lens.ask(request)
@@ -1735,7 +1759,7 @@ def main(argv=None, servers=None):
                 suffix = "" if a.lens_check_loop is None else f"_{i:02d}"
                 view_jpg = run / f"lens_view{suffix}.jpg"
                 result = ask_lens(lens, img, view_jpg, request_mask=True)
-                if a.verify_class:
+                if effective_verify:
                     picked = result.get("verify_class")
                     if picked is None:
                         print("VERIFY: unavailable")
@@ -1856,7 +1880,7 @@ def main(argv=None, servers=None):
                     log(event="target_check", phase=phase, outcome="error", tries=attempt_log)
                     return "ERROR(lens_image)", None
                 reason, u = classify_lens_try(
-                    cls, r, w, h, verify=a.verify_class, use_mask=a.env_mask_axis,
+                    cls, r, w, h, verify=effective_verify, use_mask=a.env_mask_axis,
                     min_mask_cy=a.min_mask_cy,
                 )
                 if reason == "far" and a.near_retry and (r.get("boxes") or []):
@@ -1865,7 +1889,7 @@ def main(argv=None, servers=None):
                         near_jpg = run / f"lens_view{suffix}_try{i}_near.jpg"
                         r_near = ask_lens(lens, masked_img, near_jpg, request_mask=True)
                         reason_near, u_near = classify_lens_try(
-                            cls, r_near, w, h, verify=a.verify_class, use_mask=a.env_mask_axis,
+                            cls, r_near, w, h, verify=effective_verify, use_mask=a.env_mask_axis,
                             min_mask_cy=a.min_mask_cy,
                         )
                         print(f"LENS near-retry {i}/{a.lens_tries}: {cls} {r_near.get('decision')} "
@@ -2153,6 +2177,22 @@ def main(argv=None, servers=None):
                 log(event="ik_measure_fail", reason=bad, axis_xy=axis_xy.tolist(), top=top, npts=npts,
                     lying=is_lying, used_mask=(obj_mask is not None))
                 return None
+            shape_info = ik_finish_pa22.analyze_mask_grasp(
+                depth_m, st["info"].k, T_base_opt, obj_mask, axis_xy,
+                j1_xy=P.j1[:2], z_plane=(0.035 if is_lying else 0.055), max_jaw_m=a.max_jaw_m,
+            )
+            if shape_info is not None:
+                orbit_hint = (f", recommend base orbit {shape_info['orbit_deg']:+.0f} deg"
+                              if shape_info["status"] == "orbit_needed" else "")
+                print(f"MEASURE shape ({shape_info['source']}): "
+                      f"{shape_info['major_len_m']:.3f}x{shape_info['minor_len_m']:.3f} m, "
+                      f"jaw_span={shape_info['jaw_span_m']:.3f} m [{shape_info['status']}{orbit_hint}]")
+                if a.reject_wide and shape_info["status"] != "ok":
+                    reason_w = f"wide_object({shape_info['status']},jaw={shape_info['jaw_span_m']:.3f}m)"
+                    print(f"MEASURE rejected: {reason_w}")
+                    log(event="ik_measure_fail", reason=reason_w, axis_xy=axis_xy.tolist(), top=top,
+                        npts=npts, lying=is_lying, used_mask=True, shape=shape_info)
+                    return None
             # Prefer the user's real_v5 elbow-up grasp posture (j3=-1.20, j4=+0.76) so wrist never flips.
             near_demo = np.array([q[0], 0.18, -1.20, 0.76], dtype=float)
             pl = ik_finish_pa22.plan_grasp(
@@ -2174,8 +2214,11 @@ def main(argv=None, servers=None):
             print(f"MEASURE: object {np.round(axis_xy, 3).tolist()} top {top:.3f} m ({npts} pts) "
                   f"{'lying' if is_lying else 'standing'} grasp {np.round(pl['grasp'], 3).tolist()} "
                   f"pitch {math.degrees(pl['pitch']):.0f} deg")
+            pl["lying"] = bool(is_lying)
+            if shape_info is not None:
+                pl["shape"] = shape_info
             log(event="ik_measure", axis_xy=axis_xy.tolist(), top=top, npts=npts,
-                lying=is_lying, used_mask=(obj_mask is not None),
+                lying=is_lying, used_mask=(obj_mask is not None), shape=shape_info,
                 grasp=pl["grasp"].tolist(), pre=pl["pre"].tolist(), pitch=pl["pitch"])
             return pl
 
@@ -2288,15 +2331,21 @@ def main(argv=None, servers=None):
         aimed_this_round = not a.no_aim and a.execute
         while True:
             ik_plan = None
-            if a.ik_finish:
-                ik_plan = measure_object_ik(detection if not a.no_lens else None, aimed_this_round)
-                if ik_plan is None:
+            if a.ik_finish or a.env_3d:
+                measured_plan = measure_object_ik(detection if not a.no_lens else None, aimed_this_round)
+                if measured_plan is None:
                     status = "HOLD(measure)"
                     return stop_act(path)
-                if not a.execute and a.max_cycles == 0:
-                    run_ik_finish(ik_plan, "dry_run")
-                    status = "DRY_RUN"
-                    return 0
+                if a.env_3d:
+                    env = env3d_vector(cls, measured_plan["grasp"], get_ik_planner().j1, measured_plan.get("lying", a.lying))
+                    print(f"ENV 3D: {[round(x, 4) for x in env]}")
+                    log(event="env_3d", env=env)
+                if a.ik_finish:
+                    ik_plan = measured_plan
+                    if not a.execute and a.max_cycles == 0:
+                        run_ik_finish(ik_plan, "dry_run")
+                        status = "DRY_RUN"
+                        return 0
             st["lock_j1"] = None
             if a.lock_j1:  # 2026-12-07: re-measured at every ACT (re)entry, kept through stream resumes
                 try:
@@ -2474,9 +2523,10 @@ def main(argv=None, servers=None):
                 calm = calm + 1 if reach < a.converge_tol else 0
                 stall = stall + 1 if moved < a.stall_tol else 0
                 if ik_plan is not None:
-                    tip_xyz, _ = get_ik_planner().tip(q_now())
-                    if float(np.linalg.norm(tip_xyz - ik_plan["pre"])) <= a.ik_switch:
-                        print(f"IK handoff at cycle {cyc} (within {a.ik_switch:.2f} m of pre-grasp)")
+                    q_cur = q_now()
+                    tip_xyz, _ = get_ik_planner().tip(q_cur)
+                    if q_cur[1] > -1.4 and float(np.linalg.norm(tip_xyz - ik_plan["pre"])) <= a.ik_switch:
+                        print(f"IK handoff at cycle {cyc} (j2={q_cur[1]:.2f}, within {a.ik_switch:.2f} m of pre-grasp)")
                         break
                 if calm >= 2 or stall >= 2:
                     print(f"ACT arrived (chunk-end {reach:.3f} rad, moved {moved:.3f} rad) -> close gripper")

@@ -1,0 +1,35 @@
+# act_pick_server.py 설정 — papimon + pa22 real_v7c (3D 9D env_3d + 가림·블러 증강 50k)
+# 기존 act_pick_papimon_real_v6.yaml 의 detect(탐색용 mask_axis 포함)·오프셋은 그대로 유지하고
+# 집기 모델만 real_v7c (env_mode: env_3d, floor_z: 0.022) 로 전환한 설정이다.
+act_pick_server:
+  ros__parameters:
+    # real_v7c 50k (구글 드라이브 real_v7c_050000/pretrained_model 다운로드 경로로 맞춤)
+    ckpt: /home/pa27/models/real_v7c_050000/pretrained_model
+    env_mode: env_3d
+    gripper_state: relative
+    joint_offset: [0.822, -0.788, -0.764, -0.072]
+    act_offset: [-3.178, 0.0, 0.0, 0.0]        # PA22_ZERO joint1 -2.356 − 0.822
+    start_pose_model: [0.818, -2.85, 0.73, 0.65]  # pa22 REST [-2.36, -2.85, 0.73, 0.65] − act_offset
+    aim: false
+    vmax: 0.4
+    speed: 0.5                       # ACT 재생 배속. 첫 성공 확인 뒤 단계적으로 올릴 것
+    ik_finish: true
+    ik_switch: 0.14                  # m: pre-grasp 인계 거리 (pa22 실물 찌그러진 캔·페트 검증값)
+    floor_z: 0.022                   # m: 납작하게 찌그러진 페트·캔(top ~2.1 cm) 바닥 컷 방지
+    gripper_dir: -1
+    gripper_limits: [-0.015, 0.020]
+    open_span: 0.024
+    detect:
+      enabled: true
+      classes: [carton, pet, can]
+      same_frame: true
+      verify_carton: false
+      period_s: 0.5
+      mask_axis: true                # 탐색 때 Lens 마스크 축을 계산해 map 기준 물체 장축으로 전달 (주행 접근용 유지)
+      moving: true
+      min_range_m: 0.30
+      max_range_m: 2.5
+      max_width_m: 0.15
+      max_height_m: 0.28
+      half_depth_m: 0.02
+      self_mask_px: [560, 230, 640, 480]
