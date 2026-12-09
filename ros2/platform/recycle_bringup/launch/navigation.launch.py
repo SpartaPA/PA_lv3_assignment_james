@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory as share
 from launch import LaunchDescription
+from launch_ros.actions import Node
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction, TimerAction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -68,6 +69,12 @@ def start(context):
         'max_rotational_vel': wz_max, 'rotational_acc_lim': az_max,
         'model_delay_vx': model_delay, 'model_delay_wz': model_delay}, convert_types=True)
     out = [
+        # 라이다에 찍히는 로봇 자기 부품 (라이다 옆 4~9 cm, 차체 footprint 안) 을 지운 /scan_nav. Nav2 (AMCL·costmap·
+        # collision_monitor) 는 이것을 쓴다 (config/nav2.yaml). /scan 그대로면 collision_monitor 가 차체 안 점을 장애물로 보고
+        # 속도를 0 으로 묶어 Nav2 목표를 줘도 출발하지 않았다 (12-09 12:24 실물: 75 s 동안 /cmd_vel 0, "Failed to make progress").
+        # recycle_navigation 의 Wi-Fi 중계 launch 와 같은 노드 (scan_filter.py)
+        Node(package='recycle_navigation', executable='scan_filter', output='screen',
+             parameters=[{'use_sim_time': sim, 'footprint': arg('footprint')}]),
         IncludeLaunchDescription(PythonLaunchDescriptionSource(
             str(Path(share('nav2_bringup')) / 'launch/bringup_launch.py')), launch_arguments={
                 'map': map_yaml, 'use_sim_time': arg('use_sim_time'), 'params_file': params,
