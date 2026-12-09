@@ -38,6 +38,7 @@ ROBOT_PASS = [('opencr_port', 'opencr_port'), ('lidar_port', 'lidar_port'), ('ca
 PERCEPTION_PASS = [('detector', 'detector'), ('region_params', 'region_params'),
                    ('perception_params', 'params_file'), ('target_frame', 'target_frame')]
 NAVIGATION_PASS = [('map', 'map'), ('initial_pose', 'initial_pose'), ('nav_params', 'params_file'),
+                   ('amcl_set_initial_pose', 'amcl_set_initial_pose'), ('publish_initial_pose', 'publish_initial_pose'),
                    ('drive_speed', 'drive_speed')]
 RECORD_PASS = [('record_images', 'images'), ('record_image_hz', 'image_hz'), ('record_depth', 'depth'),
                ('record_output', 'output'), ('record_run_id', 'run_id')]
@@ -166,6 +167,8 @@ def generate_launch_description():
             ('detector', 'perception (기본 region)'), ('region_params', 'perception'),
             ('perception_params', 'perception params_file'), ('target_frame', 'perception'),
             ('map', 'navigation'), ('initial_pose', 'navigation (x y yaw)'), ('nav_params', 'navigation params_file'),
+            ('amcl_set_initial_pose', 'navigation (true = 켤 때 initial_pose 를 AMCL 이 바로 씀)'),
+            ('publish_initial_pose', 'navigation (false = /initialpose 스크립트 끔)'),
             ('record_images', 'record images'), ('record_image_hz', 'record image_hz'),
             ('record_depth', 'record depth'), ('record_output', 'record output'), ('record_run_id', 'record run_id')]:
         args.append(DeclareLaunchArgument(name, default_value='',

@@ -525,9 +525,11 @@ collision_monitor:
     cmd_vel_in_topic: "cmd_vel_smoothed"
     cmd_vel_out_topic: "cmd_vel"
     state_topic: "collision_monitor_state"
-    transform_tolerance: 0.5   # 0.2 → 0.5: Nav2 가 노트북에 있어 Pi TF 가 Wi-Fi 로 늦게 온다 (12-09 실물)
-    source_timeout: 2.5        # 1.0 → 2.5: 노트북에서 /scan 지연 중앙 1.6 s (최대 2.1 s) → 1.0 이면 "invalid source" 로 정지 (12-09 14:12 실물)
-    base_shift_correction: false  # 늦은 스캔을 지금 시각으로 옮기려 odom TF 를 찾다 "extrapolation into the future" 로 정지 → 끔
+    # 원래 값으로 되돌림 (12-09 16:12): 노트북 Nav2 용으로 2.5 s·보정 끔으로 늘렸더니 늦고 어긋난 라이다로 판단해
+    # 방향이 틀어진 채 벽을 미는 동안 멈추지 않았다. Nav2 는 다시 Pi 에서 (라이다·odom 을 지연 없이 받음)
+    transform_tolerance: 0.2
+    source_timeout: 1.0
+    base_shift_correction: true
     stop_pub_timeout: 2.0
     # Polygons represent zone around the robot for "stop", "slowdown" and "limit" action types,
     # and robot footprint for "approach" action type.
