@@ -51,7 +51,7 @@ def speed_lines():
             '    nav_linear_accel_mps2: %.3f  # drive_speed.max_linear_accel (운반 뒤 Nav2 ax_max 복원)' % s['max_linear_accel']]
 
 
-def project3(sc, use_vlm, path, act=False):
+def project3(sc, use_vlm, path, act=False, bin_tags=False):
     """발제 경기장 (12-03 닫힌 미로, 바닥 물품): search 모드 (스캔 → VLM 대상 선택 → 집기 → 수거함).
     클래스 파지 설정은 회차 JSON 의 그 종류 자세 (세움·누움) 로 고른다 — 미션은 자세를 인식하지 않으므로
     (클래스당 설정 하나) 시뮬레이션 설정 단계에서 맞춘다. 한 회차에 같은 종류가 두 자세로 있으면 누움을 쓴다."""
@@ -72,6 +72,18 @@ def project3(sc, use_vlm, path, act=False):
         # ACT 가 집으므로 팔 IK 로 집는 자리 검사는 끈다 (실물 ACT·수동 집기와 같음, mission_real_manual.yaml).
         # 정면 cell 은 위에서 집는 IK 로는 닿지 않는다 (수직은 joint1 에서 0.22 m 까지, demo_core.py)
         lines += ['    check_grasp_ik: false   # --act: ACT 가 집음 (mission_real_manual.yaml 과 같음)']
+    if bin_tags:
+        # --bin-tags: 실물 (mission_real_papimon.yaml) 처럼 수거함 위치를 손목 카메라 AprilTag 관측 (bin_tags) 으로만.
+        # 아래 bin_pose 값은 쓰지 않는다 (bin_yaml_fallback false). 둘러보기에서 못 보면 bin_locate.viewpoint 로 가서 다시
+        lines += ['    bin_source: live   # --bin-tags: 수거함은 태그 관측으로만 (실물과 같음)',
+                  '    bin_yaml_fallback: false',
+                  '    bin_live_max_age_s: 1800.0']
+        # 태그 위치는 그때그때 정해지므로 수거함 둘레에서 유리한 자리 (실물과 같음). 위 nav2_approach 줄을 바꾼다 (같은 키 두 번 금지)
+        lines = [l if not l.startswith('    bin_path_method:') else '    bin_path_method: around   # --bin-tags (실물과 같음)'
+                 for l in lines]
+        vp = sc.get('viewpoint')
+        if vp:
+            lines += ['    bin_locate:', '      viewpoint: [%.3f, %.3f, %.3f]   # 시나리오 viewpoint' % tuple(vp)]
     for b in a['bins']:
         cls = b['class']
         pose = poses.get(cls, 'lying')
@@ -115,13 +127,21 @@ def project3(sc, use_vlm, path, act=False):
               '    vlm_select:', '      enabled: %s' % ('true' if use_vlm else 'false'),
               '      arena:', '        polygon: [%.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f]   # 외벽 선 %.3f × %.3f m'
               % (x0, y0, x1, y0, x1, y1, x0, y1, x1 - x0, y1 - y0)]
+    if bin_tags:
+        # Isaac 카메라는 원본 영상만 낸다. 시뮬레이션 영상은 잡음·흐림이 없어 실물보다 멀리서 읽히므로 거리를 실물
+        # 인식 한계 (48 mm 태그 약 1.5 m, 12-09 합성 시험) 로 자른다. 시나리오 tag_max_dist_m 로 바꿈
+        lines += ['bin_tags:', '  ros__parameters:', '    image_compressed: false',
+                  '    arena_polygon: [%.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f]   # 외벽 선 (벽 쪽 태그 입구 방향)'
+                  % (x0, y0, x1, y0, x1, y1, x0, y1),
+                  '    max_dist_m: %.2f' % float(sc.get('tag_max_dist_m', 1.5)),
+                  "    state_file: ''   # 이전 실행 관측을 이어 쓰지 않음"]
     print('\n'.join(lines))
 
 
-def main(path, use_vlm=True, act=False):
+def main(path, use_vlm=True, act=False, bin_tags=False):
     sc = json.load(open(path))
     if sc.get('world') == 'project3':
-        return project3(sc, use_vlm, path, act)
+        return project3(sc, use_vlm, path, act, bin_tags)
     if act:
         sys.exit('--act 는 발제 경기장 시나리오 (world project3) 만')
     sx, sy, syaw = sc['robot_start']
@@ -144,4 +164,5 @@ def main(path, use_vlm=True, act=False):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], use_vlm='--no-vlm' not in sys.argv[2:], act='--act' in sys.argv[2:])
+    main(sys.argv[1], use_vlm='--no-vlm' not in sys.argv[2:], act='--act' in sys.argv[2:],
+         bin_tags='--bin-tags' in sys.argv[2:])

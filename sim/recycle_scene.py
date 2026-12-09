@@ -208,6 +208,147 @@ def add_bin(stage, b):
         static_box(stage, f'{base}/{name}', (x + dx, y + dy, h / 2), (sx, sy, h), spec['color'])
 
 
+# 실물 경기장 모습 (12-09 실물 손목 카메라 사진에서 잰 색·모양, tools/panorama). 시나리오 "real_look": true 로 켬.
+# 에셋 파일은 그대로 두고 이 장면에서만 보이는 모습을 덮어쓴다 (충돌·물리는 그대로). 색은 sRGB → 선형으로 바꿔 넣는다.
+# 색은 같은 자리 시뮬레이션 사진과 비교해 보정 (dome 1200): 위에서 오는 조명이라 세로면(벽·수거함)이 어둡게 나와 밝힘
+REAL_LOOK = {
+    # 벽 패널: 반투명 청회색 폴리카보네이트 (사진 0.23 0.34 0.39). 살짝 비치고 매끈해 빛이 반사된다
+    'wall': {'rgb': (0.36, 0.52, 0.60), 'opacity': 0.72, 'roughness': 0.12},
+    # 기둥: 얇은 파란 판 + 위아래 파란 원형 클램프 (사진 0.02 0.28 0.62)
+    'post': {'rgb': (0.03, 0.36, 0.80), 'roughness': 0.45},
+    # 안쪽 벽 끝 기둥: 알루미늄 프로파일 (30 mm 각)
+    'alu': {'rgb': (0.78, 0.79, 0.81), 'roughness': 0.35, 'metallic': 0.8},
+    'bin': {'rgb': (1.0, 1.0, 0.98), 'roughness': 0.6},                        # 흰 수거함 (사진 0.97)
+    # 그리퍼·손목 프레임: 실물은 검은 출력물 (사진에 0.28 로 찍힘, 시뮬레이션 기본은 밝은 회색 0.62)
+    'gripper': {'rgb': (0.09, 0.09, 0.10), 'roughness': 0.6},
+}
+REAL_FLOOR_TEX = ASSETS / 'real_look' / 'carpet.png'   # tools/panorama/make_carpet.py (0.5 m 한 장)
+# 기둥 크기 (사진 환산: 패널 높이 0.38 m = 239 px → 1.59 mm/px)
+POST_PLATE = (0.032, 0.012)     # 얇은 판 폭(벽 방향)·두께 [m] (패널 3 mm 를 양쪽에서 잡음)
+POST_CAP = (0.030, 0.030)       # 원형 클램프 반지름·높이 [m] (지름 약 6 cm)
+ALU_SIDE = 0.030
+# 안쪽 벽 (I1, I2) 의 경기장 안쪽 끝: 알루미늄 프로파일 (발제 에셋 좌표, m)
+ALU_POSTS = [(1.575, 0.455), (0.825, 1.545)]
+
+
+def look_material(stage, name, rgb, opacity=1.0, roughness=0.6, metallic=0.0, texture=None, tile_m=0.5):
+    mat = UsdShade.Material.Define(stage, f'/World/RealLook/Looks/{name}')
+    sh = UsdShade.Shader.Define(stage, f'/World/RealLook/Looks/{name}/Surface')
+    sh.CreateIdAttr('UsdPreviewSurface')
+    lin = Gf.Vec3f(*[(c / 12.92) if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb])
+    if texture:
+        tex = UsdShade.Shader.Define(stage, f'/World/RealLook/Looks/{name}/Tex')
+        tex.CreateIdAttr('UsdUVTexture')
+        tex.CreateInput('file', Sdf.ValueTypeNames.Asset).Set(str(texture))
+        tex.CreateInput('sourceColorSpace', Sdf.ValueTypeNames.Token).Set('sRGB')
+        tex.CreateInput('wrapS', Sdf.ValueTypeNames.Token).Set('repeat')
+        tex.CreateInput('wrapT', Sdf.ValueTypeNames.Token).Set('repeat')
+        reader = UsdShade.Shader.Define(stage, f'/World/RealLook/Looks/{name}/St')
+        reader.CreateIdAttr('UsdPrimvarReader_float2')
+        reader.CreateInput('varname', Sdf.ValueTypeNames.Token).Set('st')
+        tex.CreateInput('st', Sdf.ValueTypeNames.Float2).ConnectToSource(reader.ConnectableAPI(), 'result')
+        sh.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).ConnectToSource(tex.ConnectableAPI(), 'rgb')
+    else:
+        sh.CreateInput('diffuseColor', Sdf.ValueTypeNames.Color3f).Set(lin)
+    sh.CreateInput('roughness', Sdf.ValueTypeNames.Float).Set(float(roughness))
+    sh.CreateInput('metallic', Sdf.ValueTypeNames.Float).Set(float(metallic))
+    if opacity < 1.0:
+        sh.CreateInput('opacity', Sdf.ValueTypeNames.Float).Set(float(opacity))
+    mat.CreateSurfaceOutput().ConnectToSource(sh.ConnectableAPI(), 'surface')
+    return mat
+
+
+def look_geom(stage, path, kind, center, size=None, radius=None, height=None, mat=None):
+    """보이기만 하는 상자·원기둥 (충돌 없음)."""
+    if radius is not None:
+        g = UsdGeom.Cylinder.Define(stage, path)
+        g.CreateRadiusAttr(radius)
+        g.CreateHeightAttr(height)
+        g.CreateAxisAttr('Z')
+        g.AddTranslateOp().Set(Gf.Vec3d(*center))
+    else:
+        g = UsdGeom.Cube.Define(stage, path)
+        g.CreateSizeAttr(1)
+        g.AddTranslateOp().Set(Gf.Vec3d(*center))
+        g.AddScaleOp().Set(Gf.Vec3f(*size))
+    UsdShade.MaterialBindingAPI.Apply(g.GetPrim()).Bind(mat)
+    return g
+
+
+def apply_real_look(stage):
+    """발제 경기장을 실물처럼: 벽 패널(반투명), 기둥(판 + 원형 클램프 / 안쪽 끝은 알루미늄 프로파일), 카펫 바닥,
+    흰 수거함, 검은 그리퍼. 원래 기둥·바닥은 안 보이게만 하고 충돌은 그대로 둔다."""
+    import carb
+    carb.settings.get_settings().set('/rtx/translucency/enabled', True)   # 패널이 살짝 비치게
+    mats = {k: look_material(stage, k, **v) for k, v in REAL_LOOK.items()}
+    mats['floor'] = look_material(stage, 'floor', (0.49, 0.48, 0.49), roughness=0.95, texture=REAL_FLOOR_TEX)
+    base = '/World/Project3'
+    cache = UsdGeom.XformCache()
+    counts = {}
+
+    def bind(prim, kind):
+        UsdShade.MaterialBindingAPI.Apply(prim).Bind(mats[kind], UsdShade.Tokens.strongerThanDescendants)
+        counts[kind] = counts.get(kind, 0) + 1
+
+    # 벽 패널
+    for prim in Usd.PrimRange(stage.GetPrimAtPath(base + '/CommonMap/Walls')):
+        if prim.IsA(UsdGeom.Gprim):
+            bind(prim, 'wall')
+    # 기둥: 원래 사각 기둥은 숨기고 (충돌 유지) 그 자리에 판 + 원형 클램프 / 알루미늄 프로파일
+    posts = [p for p in Usd.PrimRange(stage.GetPrimAtPath(base + '/CommonMap/Posts')) if p.IsA(UsdGeom.Gprim)]
+    hi = 0.38
+    for i, prim in enumerate(posts):
+        UsdGeom.Imageable(prim).MakeInvisible()
+        t = cache.GetLocalToWorldTransform(prim).ExtractTranslation()
+        x, y = t[0], t[1]
+        root = f'/World/RealLook/Posts/P{i}'
+        if any(abs(x - ax) < 0.01 and abs(y - ay) < 0.01 for ax, ay in ALU_POSTS):
+            look_geom(stage, root + '/Profile', 'alu', (x, y, hi / 2), size=(ALU_SIDE, ALU_SIDE, hi), mat=mats['alu'])
+            look_geom(stage, root + '/CapTop', 'post', (x, y, hi - 0.006), size=(0.036, 0.036, 0.012), mat=mats['post'])
+            counts['alu'] = counts.get('alu', 0) + 1
+            continue
+        # 벽 방향: 서·동쪽 바깥 벽과 안쪽 세로 벽(I1·I2) 은 y 방향, 그 밖은 x 방향
+        along_y = abs(x - 0.075) < 0.01 or abs(x - 2.325) < 0.01 or (abs(x - 1.575) < 0.01 and y < 0.46) \
+            or (abs(x - 0.825) < 0.01 and y > 1.54)
+        w, th = POST_PLATE
+        size = (th, w, hi - 2 * POST_CAP[1]) if along_y else (w, th, hi - 2 * POST_CAP[1])
+        look_geom(stage, root + '/Plate', 'post', (x, y, hi / 2), size=size, mat=mats['post'])
+        r, h = POST_CAP
+        look_geom(stage, root + '/CapBottom', 'post', (x, y, h / 2), radius=r, height=h, mat=mats['post'])
+        look_geom(stage, root + '/CapTop', 'post', (x, y, hi - h / 2), radius=r, height=h, mat=mats['post'])
+        counts['post'] = counts.get('post', 0) + 1
+    # 바닥: 카펫 무늬 판 (원래 바닥 위 0.3 mm, 충돌 없음). 테이프·시작 구역은 그 위라 그대로 보임
+    floor = stage.GetPrimAtPath(base + '/CommonMap/Floor')
+    if floor:
+        bb = UsdGeom.Imageable(floor).ComputeWorldBound(Usd.TimeCode.Default(), UsdGeom.Tokens.default_).ComputeAlignedRange()
+        (x0, y0, _), (x1, y1, z1) = bb.GetMin(), bb.GetMax()
+        mesh = UsdGeom.Mesh.Define(stage, '/World/RealLook/Floor')
+        z = z1 + 0.0003
+        mesh.CreatePointsAttr([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)])
+        mesh.CreateFaceVertexCountsAttr([4])
+        mesh.CreateFaceVertexIndicesAttr([0, 1, 2, 3])
+        mesh.CreateNormalsAttr([(0, 0, 1)] * 4)
+        st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar('st', Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex)
+        u, v = (x1 - x0) / 0.5, (y1 - y0) / 0.5
+        st.Set([(0, 0), (u, 0), (u, v), (0, v)])
+        UsdShade.MaterialBindingAPI.Apply(mesh.GetPrim()).Bind(mats['floor'])
+        UsdGeom.Imageable(floor).MakeInvisible()
+        counts['floor'] = 1
+    # 수거함 (태그는 그대로)
+    for prim in Usd.PrimRange(stage.GetPrimAtPath(base + '/Bins')):
+        if prim.GetName() in ('Floor', 'Back', 'Left', 'Right', 'FrontLip'):
+            bind(prim, 'bin')
+    # 그리퍼·손목 프레임 (link5 아래와 손가락). 노란 링크 막대·주황 브라켓·카메라는 그대로
+    robot = stage.GetPrimAtPath('/World/Robot')
+    if robot:
+        for prim in Usd.PrimRange(robot):
+            path = str(prim.GetPath())
+            if prim.IsA(UsdGeom.Mesh) and any(f'/{l}/' in path for l in ('link5', 'gripper_left_link', 'gripper_right_link')) \
+                    and 'linkage_rods' not in path:
+                bind(prim, 'gripper')
+    print(f'[recycle_scene] 실물 모습: {counts}', flush=True)
+
+
 def add_project3(stage):
     """발제 레이아웃(맵·수거함) 참조 + 회차 물품 배치 + 장애물 변형. 에셋 파일은 고치지 않는다."""
     assets = (args.assets or p3_assets.root()).resolve()
@@ -235,6 +376,8 @@ def add_project3(stage):
         UsdShade.MaterialBindingAPI.Apply(prim).Bind(
             contact_material(stage, 'item', physics.get('grip_friction', 1.0), 'max'),
             UsdShade.Tokens.strongerThanDescendants, 'physics')
+    if SCENARIO.get('real_look'):
+        apply_real_look(stage)
     print(f'[recycle_scene] 발제 경기장: 물품 {len(ITEMS)}, 장애물 {SCENARIO.get("obstacle", "none")}', flush=True)
 
 
@@ -383,7 +526,7 @@ class GroundTruth:
         from std_msgs.msg import String
         self.PoseStamped, self.String, self.body, self.names = PoseStamped, String, body, names
         base = '/World/Project3/Items/' if PROJECT3 else '/World/Objects/'  # ACT_DATA 도 /World/Objects
-        self.objects = XformPrim([base + n for n in names])
+        self.objects = XformPrim([base + n for n in names]) if names else None  # 물품 없는 장면 (배경 확인 등)
         self.base_pub = node.create_publisher(PoseStamped, '/sim/ground_truth/base', 10)
         self.obj_pub = node.create_publisher(String, '/sim/ground_truth/objects', 10)
         self.pose_pub = node.create_publisher(String, '/sim/ground_truth/object_poses', 10)  # [x,y,z,qw,qx,qy,qz]
@@ -398,6 +541,8 @@ class GroundTruth:
         msg.pose.position.x, msg.pose.position.y, msg.pose.position.z = x, y, z
         msg.pose.orientation.w, msg.pose.orientation.x, msg.pose.orientation.y, msg.pose.orientation.z = w, qx, qy, qz
         self.base_pub.publish(msg)
+        if self.objects is None:
+            return
         opos, oquat = self.objects.get_world_poses()
         objs = {n: [round(float(v), 4) for v in p] for n, p in zip(self.names, opos.numpy())}
         self.obj_pub.publish(self.String(data=json.dumps(objs)))
@@ -471,7 +616,16 @@ def build():
         if prim.GetName() in ('gripper_left_link', 'gripper_right_link'):
             UsdShade.MaterialBindingAPI.Apply(prim).Bind(finger, UsdShade.Tokens.strongerThanDescendants, 'physics')
             print(f'[recycle_scene] {prim.GetPath()} 마찰 {SHAPES.get("physics", {}).get("grip_friction", 1.0)}', flush=True)
-    UsdLux.DomeLight.Define(stage, '/World/Light').CreateIntensityAttr(800)
+    dome = UsdLux.DomeLight.Define(stage, '/World/Light')
+    dome.CreateIntensityAttr(SCENARIO.get('dome_intensity', 800))
+    if SCENARIO.get('dome_texture'):
+        # 실물 파노라마 배경 (tools/panorama/stitch.py --fill, equirect). 경기장 안은 USD 가 가리므로 벽 위 방 배경만 보인다.
+        # dome_yaw_deg: 파노라마 가운데 열(촬영 때 차체 정면)이 시뮬레이션 지도에서 향하는 방향 + latlong 규약 보정
+        tex = (Path(__file__).resolve().parent / SCENARIO['dome_texture']).resolve()
+        dome.CreateTextureFileAttr(str(tex))
+        dome.CreateTextureFormatAttr(UsdLux.Tokens.latlong)
+        UsdGeom.Xformable(dome).AddRotateZOp().Set(float(SCENARIO.get('dome_yaw_deg', 0.0)))
+        print(f"[recycle_scene] Dome 배경 {tex.name} (yaw {SCENARIO.get('dome_yaw_deg', 0.0)}°)", flush=True)
     act_data = None
     if PROJECT3:
         add_project3(stage)

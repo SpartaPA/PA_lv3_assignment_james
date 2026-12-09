@@ -1,0 +1,14 @@
+{
+  "description": "실물 모습 확인: 물품 없이 경기장 가운데, 12-09 20:17 실물 파노라마 촬영 때와 같은 자리·방향 (수거함이 오른쪽 85°). 벽·기둥·바닥·수거함을 실물 색으로 (real_look). 같은 방법(overview_scan capture 13 장)으로 찍어 실물과 비교",
+  "world": "project3",
+  "obstacle": "none",
+  "robot_start": [
+    1.2,
+    1.0,
+    1.4766
+  ],
+  "start_known": true,
+  "real_look": true,
+  "dome_intensity": 1200,
+  "color_fx": 607.1
+}

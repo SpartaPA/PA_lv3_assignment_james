@@ -18,6 +18,8 @@
 #   --keep            끝나도 컨테이너·프로세스를 남겨 둠
 #   --pick-test       팔 단독 파지 시험: 인식·이동 없이 실제 물체 위치로 PICK (sim/pick_test.py)
 #                     예) sim/run.sh --pick-test --scenario pick_pet --trials 5 --offsets 0,0.005,-0.005
+#   --bin-tags        수거함 위치를 AprilTag 관측(bin_tags)으로만 (실물과 같음). 시나리오 viewpoint·tag_max_dist_m
+#                     예) sim/run.sh --scenario p3_pa3 --bin-tags --no-vlm --gui  (pa3 실물 재현: 시작 자리에서 태그 못 봄 → 관측 지점)
 #   --act             미션 PICK 을 ACT 로 (발제 경기장만, 기본 꺼짐): 차체 정렬 뒤 Lens-0 조준 + ACT 로 집고 미션이 이어서 수거함에.
 #                     act_pick_server(시뮬레이션 래퍼)·act_handover 를 같이 띄우고 끔. sim/act_data/README.md "미션에서 ACT 집기"
 #                     환경 변수 ACT_ENV (기본 ~/act_pick_env/env.bash: ACT_PY·LENS_PY·ACT_CKPT), SIM_ACT_CKPT (체크포인트 바꾸기),
@@ -55,6 +57,7 @@ while [ $# -gt 0 ]; do
     --trials) TRIALS="$2"; shift ;;
     --offsets) OFFSETS="$2"; shift ;;
     --act) ACT=1 ;;
+    --bin-tags) BINTAGS=1 ;;
     -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     *) echo "알 수 없는 옵션: $1" >&2; exit 2 ;;
   esac
@@ -64,7 +67,9 @@ SCENARIO_FILE="$HERE/scenarios/$SCENARIO.json"
 [ -f "$SCENARIO_FILE" ] || { echo "시나리오 없음: $SCENARIO_FILE" >&2; exit 2; }
 # 발제 경기장은 AMCL 이 시작 구역(0.55, 0.55)에서 출발한다고 가정한다. 다른 곳에 놓으면 위치 추정이 틀려
 # Nav2 가 어디로도 경로를 못 만든다 (2026-12-01: 페트병 앞에서 시작 → 모든 구역 code 6). 팔 단독 시험만 예외
-if [ "$PICKTEST" = 0 ] && grep -q '"robot_start"' "$SCENARIO_FILE" && grep -q '"world": *"project3"' "$SCENARIO_FILE"; then
+# "start_known": true 인 시나리오는 그 시작 자세를 AMCL 초기 자세로 알려 주므로 예외 (실물 pa3 시작 자리 고정과 같음)
+START_KNOWN=0; grep -q '"start_known": *true' "$SCENARIO_FILE" && START_KNOWN=1
+if [ "$PICKTEST" = 0 ] && [ "$START_KNOWN" = 0 ] && grep -q '"robot_start"' "$SCENARIO_FILE" && grep -q '"world": *"project3"' "$SCENARIO_FILE"; then
   echo "시나리오 $SCENARIO 는 로봇을 시작 구역이 아닌 곳에 놓습니다 (robot_start). 주행이 있는 실행에서는 쓰지 마세요" >&2
   echo "(위치 추정이 시작 구역을 가정해 Nav2 가 실패함). 팔 단독 시험이면 --pick-test 를 붙이세요." >&2
   exit 2
@@ -297,7 +302,7 @@ if grep -q '"world": *"project3"' "$SCENARIO_FILE"; then
 fi
 if [ "$PICKTEST" = 0 ]; then
   python3 "$HERE/make_mission_params.py" "$SCENARIO_FILE" $([ "$VLM" = 1 ] || echo --no-vlm) $([ "$ACT" = 1 ] && echo --act) \
-    | ros_put mission_sim.yaml
+    $([ "${BINTAGS:-0}" = 1 ] && echo --bin-tags) | ros_put mission_sim.yaml
 fi
 tar -C "$HERE" -c pick_test.py p3_assets.py truth_log.py "scenarios/$SCENARIO.json" | ros_untar .
 if [ "$SIM_MODE" = docker ] && [ -d "$P3_ASSETS/tools" ]; then  # p3_assets.py 가 읽는 에셋 상수·회차 (ROS 쪽)
@@ -413,7 +418,12 @@ if [ "$PICKTEST" = 1 ]; then
 fi
 PROJECT3=0; grep -q '"world": *"project3"' "$SCENARIO_FILE" && PROJECT3=1
 if [ "$PROJECT3" = 1 ]; then  # 발제 경기장: Nav2 (지도 = 에셋 좌표, 시작 0.55 0.55)
-  ros_bg nav "ros2 launch recycle_bringup navigation.launch.py use_sim_time:=true"
+  # 시작 자세: 발제 시작 구역 (0.55 0.55 0) 또는 시나리오 robot_start (start_known)
+  START_POSE="0.55 0.55 0.0"
+  [ "$START_KNOWN" = 1 ] && START_POSE="$(python3 -c "import json,sys;print(' '.join(str(v) for v in json.load(open(sys.argv[1]))['robot_start']))" "$SCENARIO_FILE")"
+  read -r SX SY SYAW <<< "$START_POSE"
+  SQZ="$(python3 -c "import math;print(round(math.sin($SYAW/2),6), round(math.cos($SYAW/2),6))")"
+  ros_bg nav "ros2 launch recycle_bringup navigation.launch.py use_sim_time:=true initial_pose:='$START_POSE'"
   for _ in $(seq 1 60); do ros_has 'Managed nodes are active' nav.log && break; sleep 2; done
   ros_has 'Managed nodes are active' nav.log || die "Nav2 가 뜨지 않음 (nav.log)"
   sleep 10  # AMCL 초기 자세 (navigation.launch.py 가 8 s 뒤 발행)
@@ -421,12 +431,12 @@ if [ "$PROJECT3" = 1 ]; then  # 발제 경기장: Nav2 (지도 = 에셋 좌표, 
   # Nav2 가 출발하지 못했다 → 안 나오면 초기 자세를 다시 보낸다
   amcl_ok=0
   for _ in $(seq 1 6); do
-    if ros_sh "timeout 6 ros2 topic echo /amcl_pose --once --qos-durability transient_local --qos-reliability reliable" >/dev/null 2>&1; then
+    if ros_sh "timeout 6 ros2 topic echo /amcl_pose geometry_msgs/msg/PoseWithCovarianceStamped --once --qos-durability transient_local --qos-reliability reliable" >/dev/null 2>&1; then
       amcl_ok=1; break
     fi
     log "AMCL 위치 없음 — 초기 자세 다시 보냄"
-    ros_sh "ros2 topic pub --once -w 1 /initialpose geometry_msgs/msg/PoseWithCovarianceStamped \
-      '{header: {frame_id: map}, pose: {pose: {position: {x: 0.55, y: 0.55}, orientation: {w: 1.0}}, \
+    ros_sh "timeout 10 ros2 topic pub --once -w 1 /initialpose geometry_msgs/msg/PoseWithCovarianceStamped \
+      '{header: {frame_id: map}, pose: {pose: {position: {x: $SX, y: $SY}, orientation: {z: ${SQZ% *}, w: ${SQZ#* }}}, \
       covariance: [0.04,0,0,0,0,0, 0,0.04,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0.03]}}'" >/dev/null 2>&1 || true
     sleep 3
   done
@@ -450,6 +460,9 @@ ros_bg control_master "ros2 run recycle_control_master control_master --ros-args
   -p use_vla_approach:=$([ "${VLA_APPROACH:-0}" = 1 ] && echo true || echo false)"
 ros_bg perception_master "ros2 run recycle_perception_master perception_master --ros-args \
   --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \
+  --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true"
+# --bin-tags: 수거함 AprilTag 관측 (실물은 mission.launch.py 가 bin_source live 면 같이 띄움). 설정은 mission_sim.yaml 의 bin_tags 구역
+[ "${BINTAGS:-0}" = 1 ] && ros_bg bin_tags "ros2 run recycle_perception_py bin_tags --ros-args \
   --params-file $ROS_WORK/mission_sim.yaml -p use_sim_time:=true"
 ros_bg mission "ros2 run recycle_mission mission_master --ros-args \
   --params-file $ROS_WS/install/recycle_mission/share/recycle_mission/config/mission.yaml \

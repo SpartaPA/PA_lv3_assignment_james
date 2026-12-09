@@ -80,6 +80,18 @@ sim/vla.sh --serve               # 2) 다른 터미널, "준비됨" 이 뜬 뒤.
 - 창이 닫히면 팔이 멈춘 것을 확인한 뒤(Gate `arm_busy`·관절 속도) 다음 팔 명령을 보낸다. timeout 이면 팔을 관측 자세로 되돌린 뒤 한 번 더.
 - GPU 8 GB: vla.sh 가 Ollama 모델을 내리지만 VLM 질문(명령 해석·대상 확인) 때 다시 올라와 VLA 와 겹칠 수 있다 (시험 안 해 봄).
 
+### 수거함을 AprilTag 로 찾기 (`--bin-tags`)
+
+실물처럼 수거함 위치를 미리 주지 않고 손목 카메라로 수거함 뒷벽 태그(30 캔 · 31 페트 · 32 종이팩)를 읽어 찾습니다
+(`bin_source: live`, `bin_tags` 노드). 둘러보기에서 못 보면 시나리오 `viewpoint` 로 가서 다시 둘러봅니다.
+시뮬레이션 영상은 잡음이 없어 실물보다 멀리서 읽히므로 `tag_max_dist_m`(기본 1.5 m) 보다 먼 태그는 버립니다.
+
+```bash
+sim/run.sh --scenario p3_pa3 --bin-tags --no-vlm --gui   # pa3 실물 재현: 수거함 반대쪽을 보고 출발 → 태그 0 개 → 관측 지점
+```
+태그 관측 기록: `sim/runs/<시각>/bin_tags.log` (30 s 마다 "사진 · 태그 · 수거함별 위치").
+시나리오 `"start_known": true` 이면 `robot_start` 를 AMCL 초기 자세로 알려 주어 시작 구역 밖에서도 출발할 수 있습니다.
+
 ### 미션에서 ACT 집기 (`--act`)
 
 `sim/console.sh --headless --act` (또는 `sim/run.sh --act ...`): 명령 → VLM 해석 → 탐지 → VLM 선택 → 이동 → 차체 정렬

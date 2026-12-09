@@ -29,7 +29,7 @@ from rclpy.duration import Duration
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rclpy.time import Time
-from sensor_msgs.msg import CameraInfo, CompressedImage
+from sensor_msgs.msg import CameraInfo, CompressedImage, Image
 from std_srvs.srv import Trigger
 from tf2_ros import Buffer, TransformException, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
@@ -47,6 +47,20 @@ def quat_to_matrix(q):
                      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
+
+
+def to_gray(m):
+    """CompressedImage 또는 원본 Image (rgb8·bgr8·mono8) → 회색 영상. 못 읽으면 None"""
+    if isinstance(m, CompressedImage):
+        return cv2.imdecode(np.frombuffer(bytes(m.data), np.uint8), cv2.IMREAD_GRAYSCALE)
+    ch = {'rgb8': 3, 'bgr8': 3, 'mono8': 1}.get(m.encoding)
+    if ch is None:
+        return None
+    a = np.frombuffer(bytes(m.data), np.uint8).reshape(m.height, m.step)[:, :m.width * ch]
+    if ch == 1:
+        return a.copy()
+    a = a.reshape(m.height, m.width, 3)
+    return cv2.cvtColor(a, cv2.COLOR_RGB2GRAY if m.encoding == 'rgb8' else cv2.COLOR_BGR2GRAY)
 
 class BinTagNode(Node):
 
@@ -88,8 +102,13 @@ class BinTagNode(Node):
         self.last_proc = 0.0
         self.tf = Buffer(cache_time=Duration(seconds=30.0))
         self.tf_listener = TransformListener(self.tf, self)
-        self.create_subscription(CompressedImage, '/camera/color/image_raw/compressed', self.on_img,
-                                 qos_profile_sensor_data)
+        # image_compressed: false 면 원본 영상 (/camera/color/image_raw) — Isaac 시뮬레이션은 압축 영상을 내지 않는다.
+        # 기본 true (실물 Pi 카메라 압축 영상, 기존 동작)
+        if bool(d('image_compressed', True).value):
+            self.create_subscription(CompressedImage, '/camera/color/image_raw/compressed', self.on_img,
+                                     qos_profile_sensor_data)
+        else:
+            self.create_subscription(Image, '/camera/color/image_raw', self.on_img, qos_profile_sensor_data)
         self.create_subscription(CameraInfo, '/camera/color/camera_info', self.on_info, qos_profile_sensor_data)
         if self.only_still:
             self.create_subscription(Odometry, '/odom', self.on_odom, qos_profile_sensor_data)
@@ -193,7 +212,7 @@ class BinTagNode(Node):
         if self.only_still and time.monotonic() - self.last_moving < self.still_hold:
             self.stats['moving_skip'] += 1
             return
-        gray = cv2.imdecode(np.frombuffer(bytes(m.data), np.uint8), cv2.IMREAD_GRAYSCALE)
+        gray = to_gray(m)
         if gray is None:
             return
         self.stats['frames'] += 1

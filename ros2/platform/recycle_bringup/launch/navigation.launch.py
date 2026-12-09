@@ -104,12 +104,12 @@ INITIAL_POSE_SH = r"""
 # "Node not found" 라 120 s 를 다 기다리고 초기 자세를 늦게 보내 Nav2 시작이 실패했다 (12-09 컨테이너 재현)
 for i in $(seq 40); do timeout 15 ros2 service call /amcl/get_state lifecycle_msgs/srv/GetState 2>/dev/null | grep -q "label=.active" && break; sleep 1; done
 # 이미 위치가 있으면 (다른 노드가 알림) 보내지 않는다. /amcl_pose 는 transient_local 이라 그 QoS 로 받아야 마지막 값이 온다
-if timeout 5 ros2 topic echo --once --qos-durability transient_local --qos-reliability reliable /amcl_pose > /dev/null 2>&1; then
+if timeout 5 ros2 topic echo --once --qos-durability transient_local --qos-reliability reliable /amcl_pose geometry_msgs/msg/PoseWithCovarianceStamped > /dev/null 2>&1; then
   echo "[initial_pose] AMCL 에 이미 위치가 있음 — 보내지 않음"; exit 0
 fi
 for k in 1 2 3; do
-  ros2 topic pub --once -w 1 /initialpose geometry_msgs/msg/PoseWithCovarianceStamped "$INITIAL_POSE" > /dev/null
-  if timeout 5 ros2 topic echo --once --qos-durability transient_local --qos-reliability reliable /amcl_pose > /dev/null 2>&1; then echo "[initial_pose] AMCL 초기 자세 적용됨 ($k 번째)"; exit 0; fi
+  timeout 10 ros2 topic pub --once -w 1 /initialpose geometry_msgs/msg/PoseWithCovarianceStamped "$INITIAL_POSE" > /dev/null
+  if timeout 5 ros2 topic echo --once --qos-durability transient_local --qos-reliability reliable /amcl_pose geometry_msgs/msg/PoseWithCovarianceStamped > /dev/null 2>&1; then echo "[initial_pose] AMCL 초기 자세 적용됨 ($k 번째)"; exit 0; fi
 done
 echo "[initial_pose] AMCL 이 /amcl_pose 를 내지 않음 — RViz 2D Pose Estimate 로 직접 지정"
 """

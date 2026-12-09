@@ -1,0 +1,21 @@
+{
+  "description": "pa3 실물 재현 (12-09): 시작 자리에서 수거함 반대쪽(서쪽)을 보고 출발 → 둘러보기에서 태그 0 개 → 관측 지점으로 가서 다시 둘러보기. 수거함은 AprilTag 관측으로만 (--bin-tags 와 같이 쓸 것)",
+  "world": "project3",
+  "round": "usd/rounds/round_001.json",
+  "obstacle": "none",
+  "robot_start": [
+    0.55,
+    0.55,
+    3.14159
+  ],
+  "start_known": true,
+  "viewpoint": [
+    1.55,
+    1.15,
+    0.0
+  ],
+  "tag_max_dist_m": 1.5,
+  "real_look": true,
+  "color_fx": 607.1,
+  "dome_intensity": 1200
+}
