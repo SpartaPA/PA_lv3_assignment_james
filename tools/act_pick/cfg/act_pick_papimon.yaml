@@ -8,12 +8,13 @@ act_pick_server:
     gripper_dir: -1                  # papimon 은 열수록 값이 커진다 (표준 OMX, 학습 로봇과 반대, 12-04 실측)
     gripper_limits: [-0.015, 0.020]  # URDF 한계. 닫힘 기준값은 집을 때마다 상한 − 0.001 로 끝까지 닫아 읽는다
     open_span: 0.024                 # papimon 12-05 실물 집기 성공 값 (act_runner --open-span 0.024)
+    ik_finish: true                  # 마지막은 깊이로 잰 자리로 IK 이동 + 수직 들기 (12-08, ACT 단독은 종이팩을 앞으로 밂)
     detect:
       enabled: true
       # 기본 수거 요청과 같은 세 종류를 번갈아 탐지한다. 관측 시간은 mission_real_papimon.yaml 에서 맞춘다.
       classes: [carton, pet, can]
       same_frame: true               # 정지 탐색에서 같은 사진으로 세 종류를 각각 조회
-      verify_carton: true            # 잘리거나 크기·거리 한계에 가까운 종이팩 후보는 주변 영상으로 확인
+      verify_carton: false           # 12-08 발제 변경: 벽 상자는 주행 중 장애물로만 나옴 → 종이팩/골판지 재확인 생략
       period_s: 0.5
       mask_axis: true                # 탐색 때 Lens 마스크 축을 한 번 계산해 map 기준 물체 장축으로 전달
       moving: true                   # 이동 중 사진도 씀 (팔만 멈춰 있으면, 차체는 사진 받은 순간 /odom 으로 보정)
