@@ -103,6 +103,7 @@ struct Channel
   bool busy = false;
   // 연속 스트림 모드
   double stream_max_step = 0.0;     // rad (그리퍼는 m)
+  bool bypass = false;              // 시험용: E-stop·heartbeat 외 검사 없이 넘김 (실행 중이면 새 궤적이 교체)
   bool streaming = false;           // 실행 중인 goal 이 스트림 걸음인가
   std::chrono::steady_clock::time_point stream_time{};  // 마지막 스트림 걸음을 받은 시각 (sim 시간이 멈춰도 잼)
   bool cancel_requested = false;    // 응답 전 goal 을 취소해야 함 (스트림 끊김)
@@ -164,6 +165,13 @@ public:
     stream_max_points_ = static_cast<size_t>(std::max<int64_t>(1, declare_parameter("stream.max_points", 1)));
     arm_.stream_max_step = declare_parameter("arm.stream_max_step", 0.1);
     gripper_.stream_max_step = declare_parameter("gripper.stream_max_step", 0.006);
+    // 12-09 실물 시험: 팔·그리퍼 검사 끄기 (관절 한계·속도·충돌 상자·실행 중 거부 모두 안 함). 기본 꺼짐
+    arm_.bypass = declare_parameter("arm.bypass", false);
+    gripper_.bypass = declare_parameter("gripper.bypass", false);
+    if (arm_.bypass || gripper_.bypass) {
+      RCLCPP_WARN(get_logger(), "검사 끔 (bypass): arm %s, gripper %s — 시험 프로필", arm_.bypass ? "예" : "아니오",
+        gripper_.bypass ? "예" : "아니오");
+    }
 
     events_ = create_publisher<recycle_interfaces::msg::SafetyEvent>("/safety/events", 50);
     status_ = create_publisher<recycle_interfaces::msg::SafetyStatus>("/safety/status", 10);
@@ -454,7 +462,7 @@ private:
     ch.topic = create_subscription<trajectory_msgs::msg::JointTrajectory>(
       input_topic, 10, [this, &ch](trajectory_msgs::msg::JointTrajectory::ConstSharedPtr msg) {
         std::lock_guard<std::mutex> lock(mutex_);
-        const bool stream = stream_enabled_ && ch.checker &&
+        const bool stream = !ch.bypass && stream_enabled_ && ch.checker &&
         ch.checker->is_small_step(to_plain(*msg), joints_now_, ch.stream_max_step, stream_max_points_);
         RequestTag tag = make_tag(*msg, stream ? "stream" : "topic");
         std::string why = validate(ch, *msg, stream, &tag.note);
@@ -496,6 +504,9 @@ private:
     }
     if (!ch.checker) {
       return "robot_description 미수신";
+    }
+    if (ch.bypass) {
+      return ch.downstream->action_server_is_ready() ? std::string() : std::string("컨트롤러 액션 서버 없음");
     }
     if ((now() - joint_state_time_).seconds() > joint_state_timeout_) {
       return "joint_states 가 오래됨";
