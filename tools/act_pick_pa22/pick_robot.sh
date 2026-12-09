@@ -13,7 +13,23 @@ export PI_IP_FILE="$HOME/.${ROBOT}_ip"
 [ -n "$ROBOT_DOMAIN_ID" ] || unset ROBOT_DOMAIN_ID
 # pick.sh 는 act_pick_server 가 떠 있으면 거부한다. 우리 서버는 인식·Lens 만 맡고 팔은 안 움직이므로 허용
 export PICK_ALLOW_WITH_SERVER=1
+# real_v7c 를 다 받았으면 (safetensors 헤더 + 데이터 길이 = 파일 크기) 자동으로 v7c + env3d + 카메라 pitch 보정.
+# 학습 URDF pitch 0.4851, 지금 0.5501 (12-09 줄자) → 모델 입력만 -0.065 rad 로 학습 조건 맞춤. PICK_CKPT 를 주면 그것을 쓴다
+V7C="$HOME/models/real_v7c_050000/pretrained_model"
+if [ -z "${PICK_CKPT:-}" ] && [ -s "$V7C/config.json" ] && python3 - "$V7C/model.safetensors" <<PY
+import json, os, struct, sys
+p = sys.argv[1]
+with open(p, "rb") as f:
+    n = struct.unpack("<Q", f.read(8))[0]
+    h = json.loads(f.read(n))
+end = max(v["data_offsets"][1] for k, v in h.items() if k != "__metadata__")
+sys.exit(0 if 8 + n + end == os.path.getsize(p) else 1)
+PY
+then
+  export PICK_CKPT="$V7C" PICK_ENV=env3d ENV3D_PITCH_FIX="${ENV3D_PITCH_FIX:--0.065}"
+fi
 export PICK_CKPT="${PICK_CKPT:-$HOME/models/real_v6_050000/pretrained_model}"
+echo "집기 모델: $PICK_CKPT (입력 ${PICK_ENV:-mask_axis}, pitch 보정 ${ENV3D_PITCH_FIX:-0})" >&2
 export RECYCLE_WS="${RECYCLE_WS:-$HOME/lv3_ws}"
 # 이 PC 에서 act_pick_server 가 Lens 를 띄워 두었으면 그것 하나만 쓴다
 [ -S /tmp/lv3_lens.sock ] && export LENS_PY="$HERE/lens_proxy.py"
@@ -30,8 +46,8 @@ export ROS_DOMAIN_ID="${ROBOT_DOMAIN_ID:-$ROS_DOMAIN_ID}" ROS_STATIC_PEERS="$(ca
 [ "$CMD" = daemon ] && exec bash "$HERE/pick.sh" --daemon   # ACT 를 올려 둔 채 집기 요청만 받음 (같은 로봇 환경값)
 [ "$CMD" = check ] && exec python3 -B "$HERE/pick_preflight.py"   # 집기 거부 조건 일괄 점검
 if [ "$1" = "--dry" ]; then
-  exec python3 -B "$HERE/act_runner.py" --command "$CMD" --ckpt "$PICK_CKPT" --gripper-mode model --env-mask-axis \
-    --open-span 0.033 --floor-z 0.03 --max-cycles 2 "${ARGS[@]}"
+  exec python3 -B "$HERE/act_runner.py" --command "$CMD" --ckpt "$PICK_CKPT" --gripper-mode model $([ "${PICK_ENV:-}" = env3d ] && echo --env-3d || echo --env-mask-axis) \
+    --open-span 0.033 --floor-z $([ "${PICK_ENV:-}" = env3d ] && echo 0.022 || echo 0.03) --max-cycles 2 "${ARGS[@]}"
 fi
 # 그리퍼 보정 동작은 뺀다: 열린 상태(0.019)에서 +0.02 는 한계를 넘어 Safety Gate 가 거부. 값은 robots/<이름>.env
 python3 -B "$HERE/rest.py" --no-gripper || exit 1
