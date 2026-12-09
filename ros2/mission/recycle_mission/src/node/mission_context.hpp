@@ -140,6 +140,7 @@ struct MissionContext
 
   // 회차 집계
   unsigned cycle = 0, succeeded = 0, failed = 0;
+  int fails_in_row = 0;  // 수거 성공 없이 이어진 실패 수 (max_fails_in_row 면 멈추고 보고)
   unsigned remaining = 0;    // 재시도 한도·갈 수 없음으로 남긴 목표 수 (회차 결과 판정)
   unsigned unconfirmed = 0;  // CONFIRM_IN_BIN 에서 관측을 못 해 실패한 사이클 수
 

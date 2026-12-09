@@ -50,6 +50,8 @@ private:
   void start_local_select();
   void plan_scan();
   void seed_memory();
+  void plan_view();        // VIEWPOINT
+  void note_seen(const rclcpp::Time & stamp);
   ObservationMerger & merger() { return goal_->local ? local_merger_ : merger_; }
   void finish(const std::shared_ptr<Action::Result> & r, bool ok, uint16_t code, const std::string & reason);
 
@@ -62,6 +64,9 @@ private:
   ObservationMerger merger_;        // 전체 스캔 관측 (회차 안에서 기억, reset 으로만 비움)
   ObservationMerger local_merger_;  // 근처 다시 보기 관측
   bool selecting_ = false;
+  std::vector<SeenView> seen_;   // 이번 회차에 관측한 카메라 시야 (map). VIEWPOINT 가 안 본 곳을 고를 때 뺀다
+  std::string seen_run_;
+  bool seen_noted_ = false;      // 이 OBSERVE goal 의 시야를 이미 기록함
   unsigned observe_frames_ = 0;
   unsigned completed_frames_ = 0;
 };

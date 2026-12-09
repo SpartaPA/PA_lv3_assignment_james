@@ -55,6 +55,9 @@ public:
   TargetSelectStep & select_step() { return *select_step_; }
   // 차체 pose (frame 이 비면 odom, TF 최신). 못 구하면 nullopt 와 why
   std::optional<Pose2d> robot_pose(std::string & why, const std::string & frame = "") const;
+  // target ← source 2D 변환 (stamp 시각, 안 되면 최신). 못 구하면 nullopt 와 why
+  std::optional<Pose2d> lookup2d(const std::string & target, const std::string & source, const rclcpp::Time & stamp,
+    std::string & why) const;
   // frame 의 점들을 odom 으로 (TF 최신). 못 구하면 nullopt 와 why
   std::optional<std::vector<Vec2>> to_odom(const std::string & frame, const std::vector<Vec2> & pts,
     std::string & why) const;
@@ -83,9 +86,8 @@ private:
   void tick();
   void publish_status();
   // target ← source 2D 변환 (stamp 시각, 안 되면 최신). 못 구하면 nullopt 와 why
-  std::optional<Pose2d> lookup2d(const std::string & target, const std::string & source, const rclcpp::Time & stamp,
-    std::string & why) const;
-  void feed_object_map(const rclcpp::Time & stamp, const std::vector<Observation> & frame_odom);
+  // allow_forget: 이 프레임으로 비어 있는 자리를 지워도 되나 (깊이 없는 탐지가 있으면 아니오)
+  void feed_object_map(const rclcpp::Time & stamp, const std::vector<Observation> & frame_odom, bool allow_forget);
   void announce_confirmed(uint32_t id);
   void publish_object_map();
   void play_beeps();

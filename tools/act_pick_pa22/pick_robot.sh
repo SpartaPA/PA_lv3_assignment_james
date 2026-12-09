@@ -38,7 +38,10 @@ export FASTDDS_DEFAULT_PROFILES_FILE="$HERE/../../sim/fastdds/wide_peers.xml" RO
 ARGS=(--stream --ens-k 0.01 --ik-finish --ik-switch 0.14
       --aim-geom --lock-j1 --virtual-j1 -2.36 --sweep-angle 0.7
       --no-probe-gripper --vmax 1.2 --finish-vmax 1.2 --finish-speed 0.25
-      --lens-tries 1 --lens-agree 1 --urdf "$HERE/../../models/robot/recycle_bot.urdf")
+      --lens-tries 1 --lens-agree 1 --urdf "$HERE/../../models/robot/recycle_bot.urdf"
+      --min-mask-cy 0.0 --near-retry)
+# 12-09 실물: 보류 규칙 최소화. 화면 높이로 "멂" 판정 (min-mask-cy 0.45) 끔 → 실제로 닿는지는 IK 측정이 본다.
+# 상자가 여럿이면 가까운 것으로 다시 물음 (near-retry). 종류 확인 (verify-class) 은 남김: 끄면 화면 아래 자기 그리퍼를 물체로 잡는다 (12-09 18:00 사진)
 [ -n "$GRIPPER_CLOSED" ] && [ -n "$GRIPPER_OPEN_SIGN" ] && ARGS+=(--gripper-closed "$GRIPPER_CLOSED" --gripper-open-sign "$GRIPPER_OPEN_SIGN")
 [ -n "$OPEN_SPAN" ] && USER_SPAN=(--open-span "$OPEN_SPAN") || USER_SPAN=()
 source /opt/ros/lyrical/setup.bash; source "$RECYCLE_WS/install/setup.bash"

@@ -43,7 +43,8 @@ bool ObjectMap::try_confirm(MapItem & it) const
   return false;
 }
 
-std::vector<uint32_t> ObjectMap::add_frame(const std::vector<Observation> & frame, const Vec2 & camera, double now_s)
+std::vector<uint32_t> ObjectMap::add_frame(const std::vector<Observation> & frame, const Vec2 & camera, double now_s,
+  const std::function<bool(const MapItem &)> & visible)
 {
   // 쓸 관측 (깊이 있고 너무 멀지 않은 것)
   std::vector<std::pair<const Observation *, double>> obs;
@@ -82,6 +83,39 @@ std::vector<uint32_t> ObjectMap::add_frame(const std::vector<Observation> & fram
     obs_to_item[i] = static_cast<int>(j);
     item_used[j] = true;
   }
+  // 비어 있는 자리: 짝 없는 항목이 시야 안이고 가려지지 않았으면 놓침 +1
+  forgotten_.clear();
+  if (visible) {
+    for (std::size_t j = 0; j < items_.size(); ++j) {
+      auto & it = items_[j];
+      if (item_used[j] || !visible(it)) {
+        continue;
+      }
+      const Vec2 q = it.position();
+      const double dq = distance(camera, q);
+      const double ux = (q.x - camera.x) / std::max(dq, 1e-6), uy = (q.y - camera.y) / std::max(dq, 1e-6);
+      const bool occluded = std::any_of(obs.begin(), obs.end(), [&](const auto & ow) {
+          const double ax = ow.first->x - camera.x, ay = ow.first->y - camera.y;
+          const double along = ax * ux + ay * uy;
+          return along > 0.0 && along < dq - 0.05 && std::abs(ax * uy - ay * ux) < p_.occlude_lateral_m;});
+      if (occluded) {
+        continue;
+      }
+      if (it.misses++ == 0) {
+        it.miss_since = now_s;
+      }
+    }
+    for (std::size_t j = items_.size(); j-- > 0;) {
+      const auto & it = items_[j];
+      if (!item_used[j] && it.misses >= p_.forget_misses && now_s - it.miss_since >= p_.forget_after_s) {
+        forgotten_.push_back(it);
+        items_.erase(items_.begin() + static_cast<std::ptrdiff_t>(j));
+        for (auto & k : obs_to_item) {  // 지운 항목 뒤 번호 당기기
+          if (k > static_cast<int>(j)) {--k; }
+        }
+      }
+    }
+  }
   std::vector<uint32_t> newly;
   for (std::size_t i = 0; i < obs.size(); ++i) {
     const auto & o = *obs[i].first;
@@ -110,6 +144,7 @@ std::vector<uint32_t> ObjectMap::add_frame(const std::vector<Observation> & fram
       it->axis_length = o.length;
     }
     it->last_seen = now_s;
+    it->misses = 0;
     if (try_confirm(*it)) {
       newly.push_back(it->id);
     }
@@ -117,13 +152,13 @@ std::vector<uint32_t> ObjectMap::add_frame(const std::vector<Observation> & fram
   return newly;
 }
 
-std::optional<uint32_t> ObjectMap::seed(const std::string & cls, const Vec2 & xy, int seen, double now_s)
+std::optional<uint32_t> ObjectMap::seed(const std::string & cls, const Vec2 & xy, int seen, double now_s, bool merge)
 {
   // 이미 같은 물체가 있으면 그 항목에 더한다 (스캔 결과를 무게 1 관측 seen 번으로)
   MapItem * it = nullptr;
   double best = p_.gate_m;
   for (auto & c : items_) {
-    if (c.cls != cls) {
+    if (!merge || c.cls != cls) {
       continue;
     }
     const double d = distance(c.position(), xy);
@@ -158,11 +193,21 @@ std::optional<uint32_t> ObjectMap::seed(const std::string & cls, const Vec2 & xy
 
 std::size_t ObjectMap::remove_near(const std::string & cls, const Vec2 & xy)
 {
-  const auto before = items_.size();
-  items_.erase(std::remove_if(items_.begin(), items_.end(), [&](const MapItem & it) {
-      return (cls.empty() || it.cls == cls) && distance(it.position(), xy) <= p_.remove_radius_m;
-    }), items_.end());
-  return before - items_.size();
+  // 가장 가까운 하나만 (12-09: 반경 안 전부 지우면 붙어 있던 옆 물체까지 사라졌다)
+  auto best = items_.end();
+  double best_d = p_.remove_radius_m;
+  for (auto i = items_.begin(); i != items_.end(); ++i) {
+    const double d = distance(i->position(), xy);
+    if ((cls.empty() || i->cls == cls) && d <= best_d) {
+      best_d = d;
+      best = i;
+    }
+  }
+  if (best == items_.end()) {
+    return 0;
+  }
+  items_.erase(best);
+  return 1;
 }
 
 void ObjectMap::prune(double now_s)

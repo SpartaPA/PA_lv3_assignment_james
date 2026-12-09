@@ -926,4 +926,155 @@ bool can_start(Mission m, bool config_error)
   return false;
 }
 
+
+namespace
+{
+double seg_distance(const Vec2 & p, const Vec2 & a, const Vec2 & b)
+{
+  const double dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+  const double u = l2 > 1e-12 ? std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / l2, 0.0, 1.0) : 0.0;
+  return std::hypot(p.x - (a.x + u * dx), p.y - (a.y + u * dy));
+}
+double wall_distance(const std::vector<Vec2> & poly, const Vec2 & p)
+{
+  double d = 1e9;
+  for (std::size_t i = 0, j = poly.size() - 1; i < poly.size(); j = i++) {
+    d = std::min(d, seg_distance(p, poly[j], poly[i]));
+  }
+  return d;
+}
+}  // namespace
+
+bool covers(const SeenView & v, const Vec2 & p, const std::vector<Vec2> & poly, const ViewpointParams & q)
+{
+  const double d = distance(v.cam, p);
+  if (d < q.min_dist || d > q.max_dist) {
+    return false;
+  }
+  if (std::abs(wrap_angle(std::atan2(p.y - v.cam.y, p.x - v.cam.x) - v.yaw)) > q.hfov / 2.0) {
+    return false;
+  }
+  return visible_in_polygon(poly, v.cam, p);
+}
+
+ViewpointPlan plan_viewpoint(const Pose2d & robot, const std::vector<Vec2> & poly, const std::vector<SeenView> & seen,
+  const std::vector<Vec2> & objects, const std::vector<Vec2> & bins_unseen, const ViewpointParams & q)
+{
+  ViewpointPlan out;
+  if (poly.size() < 3) {
+    out.why = "경기장 다각형 없음";
+    return out;
+  }
+  double x0 = poly[0].x, x1 = x0, y0 = poly[0].y, y1 = y0;
+  for (const auto & v : poly) {
+    x0 = std::min(x0, v.x); x1 = std::max(x1, v.x); y0 = std::min(y0, v.y); y1 = std::max(y1, v.y);
+  }
+  // 안 본 바닥 칸 (벽에 붙은 칸은 물체가 놓일 수 없어 뺀다)
+  std::vector<Vec2> unseen;
+  for (double y = y0 + q.grid / 2.0; y < y1; y += q.grid) {
+    for (double x = x0 + q.grid / 2.0; x < x1; x += q.grid) {
+      const Vec2 p{x, y};
+      if (!inside_polygon(poly, x, y) || wall_distance(poly, p) < 0.05) {
+        continue;
+      }
+      ++out.total;
+      if (std::none_of(seen.begin(), seen.end(), [&](const SeenView & v) {return covers(v, p, poly, q);})) {
+        unseen.push_back(p);
+      }
+    }
+  }
+  out.unseen = static_cast<int>(unseen.size());
+  const double share = out.total > 0 ? static_cast<double>(out.unseen) / out.total : 0.0;
+  if (share < q.min_unseen_share && bins_unseen.empty()) {
+    char buf[96];
+    std::snprintf(buf, sizeof(buf), "안 본 바닥 %.0f%% (%d/%d 칸), 못 본 수거함 없음 → 옮기지 않음", share * 100.0, out.unseen,
+      out.total);
+    out.why = buf;
+    return out;
+  }
+  // 한 자리에서 360° (팔 joint1) 로 보이는가: 거리·경기장 가림만
+  auto seeable = [&](const Vec2 & c, const Vec2 & p, double far) {
+      const double d = distance(c, p);
+      return d >= q.min_dist && d <= far && visible_in_polygon(poly, c, p);
+    };
+  double best = -1e9;
+  Vec2 best_c{robot.x, robot.y};
+  int best_gain = 0, best_bins = 0;
+  for (double y = y0 + q.cand_grid / 2.0; y < y1; y += q.cand_grid) {
+    if (q.center_band_y > 0.0 && std::abs(y - 0.5 * (y0 + y1)) > q.center_band_y) {
+      continue;
+    }
+    for (double x = x0 + q.cand_grid / 2.0; x < x1; x += q.cand_grid) {
+      const Vec2 c{x, y};
+      if (!inside_polygon(poly, x, y) || wall_distance(poly, c) < q.wall_clear) {
+        continue;
+      }
+      if (std::any_of(objects.begin(), objects.end(), [&](const Vec2 & o) {return distance(o, c) < q.obj_clear;}) ||
+        std::any_of(bins_unseen.begin(), bins_unseen.end(), [&](const Vec2 & b) {return distance(b, c) < q.wall_clear;}))
+      {
+        continue;
+      }
+      int gain = 0, bins = 0;
+      for (const auto & p : unseen) {
+        gain += seeable(c, p, q.max_dist) ? 1 : 0;
+      }
+      for (const auto & b : bins_unseen) {
+        bins += seeable(c, b, q.max_dist - 0.2) ? 1 : 0;  // 태그는 조금 더 가까이서
+      }
+      const double score = gain + q.bin_weight * bins - q.dist_cost * distance(c, {robot.x, robot.y});
+      if (score > best) {
+        best = score; best_c = c; best_gain = gain; best_bins = bins;
+      }
+    }
+  }
+  if (best_gain + best_bins == 0) {
+    out.why = "새로 보일 곳이 있는 자리가 없음 (안 본 바닥 " + std::to_string(out.unseen) + " 칸)";
+    return out;
+  }
+  // 그 자리에서 볼 것: 새로 보일 바닥 칸 (무게 1) + 수거함 (무게 bin_weight). 차체 방향 = 무게 중심 쪽
+  struct T { Vec2 p; double w; bool done = false; };
+  std::vector<T> targets;
+  double sx = 0.0, sy = 0.0, sw = 0.0;
+  for (const auto & p : unseen) {
+    if (seeable(best_c, p, q.max_dist)) {targets.push_back({p, 1.0}); }
+  }
+  for (const auto & b : bins_unseen) {
+    if (seeable(best_c, b, q.max_dist - 0.2)) {targets.push_back({b, q.bin_weight}); }
+  }
+  for (const auto & t : targets) {sx += t.w * (t.p.x - best_c.x); sy += t.w * (t.p.y - best_c.y); sw += t.w; }
+  const double yaw = std::atan2(sy, sx);
+  const double half = q.hfov / 2.0 * (1.0 - q.overlap);
+  const double min_w = std::max(static_cast<double>(q.min_gain), q.min_angle_share * sw);
+  while (static_cast<int>(out.angles.size()) < q.max_angles) {
+    double best_a = 0.0, best_w = 0.0;
+    for (double a = -q.limit; a <= q.limit + 1e-9; a += 5.0 * M_PI / 180.0) {
+      if (std::any_of(out.angles.begin(), out.angles.end(), [&](double u) {return std::abs(u - a) < half;})) {
+        continue;
+      }
+      double w = 0.0;
+      for (const auto & t : targets) {
+        if (!t.done && std::abs(wrap_angle(std::atan2(t.p.y - best_c.y, t.p.x - best_c.x) - yaw - a)) <= half) {w += t.w; }
+      }
+      if (w > best_w) {best_w = w; best_a = a; }
+    }
+    if (best_w < min_w) {
+      break;
+    }
+    out.angles.push_back(best_a);
+    for (auto & t : targets) {
+      if (std::abs(wrap_angle(std::atan2(t.p.y - best_c.y, t.p.x - best_c.x) - yaw - best_a)) <= half) {t.done = true; }
+    }
+  }
+  std::sort(out.angles.begin(), out.angles.end());
+  out.move = !out.angles.empty();
+  out.pose = Pose2d{best_c.x, best_c.y, yaw};
+  out.gain = best_gain;
+  out.bins = best_bins;
+  char buf[200];
+  std::snprintf(buf, sizeof(buf), "관측 자리 (%.2f, %.2f, %.0f°): 안 본 바닥 %d/%d 칸 중 %d 칸 + 수거함 %d 개, 각도 %zu 개", best_c.x,
+    best_c.y, yaw * 180.0 / M_PI, out.unseen, out.total, best_gain, best_bins, out.angles.size());
+  out.why = buf;
+  return out;
+}
+
 }  // namespace recycle_mission

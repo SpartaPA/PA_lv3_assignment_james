@@ -5,17 +5,22 @@
 # 집기는 사람 대신 ACT (tools/act_pick/act_handover.py 가 arm_task_server 의 "쥐여 주기" 기다림에 /act_pick 으로 답함)
 mission_master:
   ros__parameters:
-    # 12-08 실물: 차체가 너무 붙어 3 cm 뒤에서 집는다 (0.23 → 0.26)
-    can: {grasp_cell: [0.26, 0.0]}
-    pet: {grasp_cell: [0.26, 0.0]}
-    carton: {grasp_cell: [0.26, 0.0]}
+    # 12-09: ACT real_v7c 학습 범위 (grasp x 0.15~0.22 m, 평균 0.18) 에 맞춤. 12-08 의 0.26 은 v6 기준
+    can: {grasp_cell: [0.19, 0.0]}
+    pet: {grasp_cell: [0.19, 0.0]}
+    carton: {grasp_cell: [0.19, 0.0]}
+    # 물체 앞에 멈추는 거리: Nav2 가 갈 수 있는 가장 가까운 곳 (물체 0.04 + 로봇 inflation 0.16 + 여유) 에서 ALIGN 이 0.19 까지
+    standoff_m: 0.30
     # 한 방향에서 세 종류 조회를 끝낸 새 프레임 2장을 기다린다. 14 s는 방향별 대기 상한이다.
     search_dwell_s: 14.0
     search_require_plan: true
+    search_arm_only: true  # 물체·수거함 탐색은 현재 위치에서 팔만 사용
     # 집기 직전 재관측: 17:51 에는 도착 때 팔이 운반 자세라 카메라가 차체만 봐서 늘 0/3 → 껐었다.
     # #98 부터 물체로 갈 때 팔이 바닥 보는 자세 (control_master drive_look_q) 로 도착해 앞 바닥이 보인다 → 다시 켬.
     # 끄면 집기 위치가 전체 스캔 기억 그대로라 ACT 실패 뒤 재시도도 같은 자리만 되풀이했다 (12-07 22:02)
-    pick_confirm_target: true
+    # 12-09: 끔. 0.40 m 에 멈춰 다시 보는 단계를 빼고 곧장 집는 자리로. 가까운 확인은 집기 모듈 (Lens 탐지 + 깊이 측정) 이 한다.
+    # 위치는 관측 자리·다음 대상 쪽 보기에서 보정한 값을 쓴다
+    pick_confirm_target: false
     # 근처 다시 보기: 기억 위치를 바라보는 거리로 와서 정면만 한 번 (±25° 세 각도 → 약 45 s 줄임).
     # 집기 직전 CONFIRM_TARGET 이 다시 재관측하므로 옆 각도까지 볼 필요 없음 (12-07 15:50)
     local_search:

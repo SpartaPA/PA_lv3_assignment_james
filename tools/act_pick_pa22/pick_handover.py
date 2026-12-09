@@ -44,7 +44,10 @@ class SubprocessHandle:
     """Manage one running pick.sh subprocess and notify completion on exit."""
 
     def __init__(self, cmd, on_complete):
-        self._proc = subprocess.Popen(cmd, text=True)
+        # 12-09: 집기 출력 (보류 이유 등) 을 파일로도 남긴다 (탭 화면에만 있어 원인을 못 봤다)
+        log = os.path.expanduser(time.strftime("~/lv3_runs/pick_handover/pick_%H%M%S.log"))
+        self._log_f = open(log, "w")
+        self._proc = subprocess.Popen(cmd, text=True, stdout=self._log_f, stderr=subprocess.STDOUT)
         self._cancelled = False
 
         def wait_loop():

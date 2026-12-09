@@ -253,7 +253,9 @@ local_costmap:
       resolution: 0.05
       # 실측 (tools/measure/measurements.yaml 12-03: 뒤 0.19, 반폭 0.15). 앞은 주행·운반 자세 팔 끝 0.08 + 손가락·든 물건
       footprint: "[[-0.19,-0.15],[0.15,-0.15],[0.15,0.15],[-0.19,0.15]]"
-      plugins: ["voxel_layer", "scan_items_layer", "inflation_layer"]
+      # 12-09: 로봇 몸 여유 (inflation 0.16) 는 벽·라이다 장애물에만. 물체 (scan_items) 는 그 뒤에 넣어 0.16 에 안 부풀고
+      # items_inflation (0.05) 만 받는다 (InflationLayer 는 큰 값을 남기므로 벽은 0.16 그대로)
+      plugins: ["voxel_layer", "inflation_layer", "scan_items_layer", "items_inflation"]
       filters: ["keepout_filter"]
       keepout_filter:
         plugin: "nav2_costmap_2d::KeepoutFilter"
@@ -279,7 +281,12 @@ local_costmap:
         plugin: "nav2_costmap_2d::InflationLayer"
         enabled: true
         cost_scaling_factor: 10.0
-        inflation_radius: 0.16
+        inflation_radius: 0.16  # 로봇 몸 여유 (벽·라이다 장애물)
+      items_inflation:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        enabled: true
+        cost_scaling_factor: 10.0
+        inflation_radius: 0.05  # 물체만 최소 (12-09)
       voxel_layer:
         plugin: "nav2_costmap_2d::VoxelLayer"
         enabled: true
@@ -325,7 +332,7 @@ global_costmap:
       footprint: "[[-0.19,-0.15],[0.15,-0.15],[0.15,0.15],[-0.19,0.15]]"
       resolution: 0.05
       track_unknown_space: true
-      plugins: ["static_layer", "obstacle_layer", "scan_items_layer", "inflation_layer"]
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer", "scan_items_layer", "items_inflation"]  # 12-09: 위 local 설명과 같음
       filters: ["keepout_filter", "speed_filter"]
       keepout_filter:
         plugin: "nav2_costmap_2d::KeepoutFilter"
@@ -379,7 +386,12 @@ global_costmap:
         plugin: "nav2_costmap_2d::InflationLayer"
         enabled: true
         cost_scaling_factor: 10.0
-        inflation_radius: 0.16
+        inflation_radius: 0.16  # 로봇 몸 여유 (벽·라이다 장애물)
+      items_inflation:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        enabled: true
+        cost_scaling_factor: 10.0
+        inflation_radius: 0.05  # 물체만 최소 (12-09)
       always_send_full_costmap: true
       introspection_mode: "disabled"
 

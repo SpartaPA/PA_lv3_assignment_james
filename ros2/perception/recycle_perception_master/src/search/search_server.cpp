@@ -27,7 +27,7 @@ rclcpp_action::GoalResponse SearchServer::on_goal(const Action::Goal & g)
   const bool arrays_ok = g.retry_classes.size() == g.retry_positions.size() &&
     g.retry_classes.size() == g.retry_excluded.size();
   const bool local_ok = !(g.mode == Action::Goal::SELECT && g.local) || g.near_radius_m > 0.0;
-  if (g.mode > Action::Goal::SEED || g.seed_classes.size() != g.seed_points.size() || !(g.lease_s > 0.0) || !arrays_ok || !local_ok ||
+  if (g.mode > Action::Goal::VIEWPOINT || g.seed_classes.size() != g.seed_points.size() || !(g.lease_s > 0.0) || !arrays_ok || !local_ok ||
     (g.mode == Action::Goal::OBSERVE && !(g.observe_s >= 0.0)))
   {
     RCLCPP_WARN(m_.get_logger(), "SearchObject goal 거부 (INVALID_GOAL): mode %u, lease_s %.2f, retry 배열 %s", g.mode,
@@ -54,6 +54,7 @@ void SearchServer::on_accepted(const std::shared_ptr<GoalHandle> & gh)
   auto fb = std::make_shared<Action::Feedback>();
   if (goal_->mode == Action::Goal::OBSERVE) {
     observe_frames_ = 0;
+    seen_noted_ = false;
     if (goal_->reset && goal_->local) {  // 근처 다시 보기 첫 방향: 근처 묶음만 비운다
       local_merger_.clear();
     } else if (goal_->reset) {  // 전체 스캔 첫 방향: 앞 관측 묶음·VLM 선택 관측 기록을 비운다
@@ -71,6 +72,10 @@ void SearchServer::on_accepted(const std::shared_ptr<GoalHandle> & gh)
   }
   if (goal_->mode == Action::Goal::PLAN) {
     plan_scan();
+    return;
+  }
+  if (goal_->mode == Action::Goal::VIEWPOINT) {
+    plan_view();
     return;
   }
   if (goal_->mode == Action::Goal::SEED) {
@@ -100,6 +105,7 @@ void SearchServer::on_frame(const rclcpp::Time & stamp, const std::vector<Observ
     return;
   }
   ++observe_frames_;
+  note_seen(stamp);
   if (!goal_->local) {
     m_.select_step().note_frame(stamp, std::move(boxes), no_depth);  // VLM 대상 선택용 관측 프레임
   }
@@ -308,6 +314,81 @@ void SearchServer::plan_scan()
   finish(r, true, FailureCode::NONE, "전체 스캔 " + std::to_string(r->look_angles.size()) + " 각도");
 }
 
+// 관측한 카메라 시야를 한 OBSERVE 에 한 번 기록 (camera_link 의 map 위치·방향)
+void SearchServer::note_seen(const rclcpp::Time & stamp)
+{
+  if (seen_noted_) {
+    return;
+  }
+  if (goal_->run_id != seen_run_) {  // 새 회차
+    seen_.clear();
+    seen_run_ = goal_->run_id;
+  }
+  std::string why;
+  const auto cam = m_.lookup2d(m_.params().map_frame, "camera_link", stamp, why);
+  if (!cam) {
+    return;
+  }
+  seen_.push_back({{cam->x, cam->y}, cam->yaw});
+  seen_noted_ = true;
+}
+
+// VIEWPOINT: 안 본 바닥·못 본 수거함이 가장 많이 보이는 관측 자리 (map) 와 그 자리에서 볼 joint1 각도
+void SearchServer::plan_view()
+{
+  auto r = std::make_shared<Action::Result>();
+  const auto & p = m_.params();
+  const auto & poly = m_.select_step().arena_polygon();
+  std::string why;
+  const auto pose = m_.robot_pose(why, p.map_frame);
+  if (poly.size() < 3 || !pose) {
+    finish(r, false, poly.size() < 3 ? FailureCode::INVALID_GOAL : FailureCode::TF_FAIL,
+      poly.size() < 3 ? "관측 자리: 경기장 다각형 없음" : "관측 자리: 차체 지도 위치 모름 (" + why + ")");
+    return;
+  }
+  std::vector<Vec2> objects;  // 아는 물체 (odom → map)
+  if (const auto mo = m_.lookup2d(p.map_frame, p.odom_frame, m_.now(), why)) {
+    for (const auto & c : merger_.clusters()) {
+      objects.push_back(to_world(*mo, c.mean()));
+    }
+  }
+  std::vector<Vec2> bins;
+  for (const auto & b : goal_->bin_points) {
+    bins.push_back({b.x, b.y});
+  }
+  // 12-09: 요청한 종류가 다 보였고 못 본 수거함도 없으면 옮기지 않는다 (빈 바닥을 다 확인하려 돌던 낭비)
+  if (bins.empty() && !goal_->requested.empty()) {
+    std::string cm_why;
+    const auto cs = m_.params().select_from_object_map ? m_.object_map_clusters(cm_why) : std::nullopt;
+    const auto & have = cs ? *cs : merger_.clusters();
+    const bool all = std::all_of(goal_->requested.begin(), goal_->requested.end(), [&](const std::string & c) {
+        return std::any_of(have.begin(), have.end(), [&](const Cluster & k) {return k.cls == c;});});
+    if (all) {
+      r->move = false;
+      finish(r, true, FailureCode::NONE, "요청한 종류를 다 봤고 수거함도 다 봄 → 관측 자리 건너뜀");
+      return;
+    }
+  }
+  ViewpointParams q;
+  q.hfov = p.scan_hfov_deg * M_PI / 180.0;
+  q.overlap = p.scan_overlap;
+  q.min_dist = std::max(p.scan_min_dist_m, 0.45);
+  if (p.scan_max_dist_m > 0.0) {
+    q.max_dist = p.scan_max_dist_m;
+  }
+  q.limit = p.scan_joint1_limit_rad;
+  const auto v = plan_viewpoint(*pose, poly, seen_, objects, bins, q);
+  r->move = v.move;
+  r->view_x = v.pose.x;
+  r->view_y = v.pose.y;
+  r->view_yaw = v.pose.yaw;
+  r->look_angles = v.angles;
+  r->clusters = static_cast<uint32_t>(merger_.clusters().size());
+  RCLCPP_INFO(m_.get_logger(), "관측 자리 (본 시야 %zu 개, 물체 %zu, 못 본 수거함 %zu): %s", seen_.size(), objects.size(), bins.size(),
+    v.why.c_str());
+  finish(r, true, FailureCode::NONE, v.why);
+}
+
 void SearchServer::tick()
 {
   if (!active_) {
@@ -386,6 +467,8 @@ void SearchServer::finish(const std::shared_ptr<Action::Result> & r, bool ok, ui
     step = "PLAN";
   } else if (goal_->mode == Action::Goal::SEED) {
     step = "SEED";
+  } else if (goal_->mode == Action::Goal::VIEWPOINT) {
+    step = "VIEWPOINT";
   }
   r->success = ok;
   r->code = code;
