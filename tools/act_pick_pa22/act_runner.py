@@ -31,6 +31,8 @@ import re
 import subprocess
 import sys
 import time
+
+import joint_zero
 from concurrent.futures import Future
 from pathlib import Path
 from threading import Thread
@@ -947,7 +949,7 @@ def main(argv=None, servers=None):
         st["n_img"] = st.get("n_img", 0) + 1
         st["img_stamp"] = source_stamp(m)
     def on_js(m):
-        st["js"], st["js_t"] = dict(zip(m.name, m.position)), time.monotonic()
+        st["js"], st["js_t"] = joint_zero.from_robot(m.name, m.position), time.monotonic()
         st["n_js"] = st.get("n_js", 0) + 1
         st["js_stamp"] = source_stamp(m)
 
@@ -1067,7 +1069,7 @@ def main(argv=None, servers=None):
         for q, dt in zip(points, dts):
             t += dt
             pt = JointTrajectoryPoint()
-            pt.positions = [float(v) for v in q]
+            pt.positions = joint_zero.to_robot(JOINTS, q)
             pt.time_from_start.sec, pt.time_from_start.nanosec = divmod(round(t * 1e9), 10**9)
             msg.points.append(pt)
         n0 = len(st["events"])
@@ -1304,13 +1306,17 @@ def main(argv=None, servers=None):
         from rclpy.parameter_client import AsyncParameterClient
 
         client = AsyncParameterClient(node, "/safety_gate")
-        if not client.wait_for_services(timeout_sec=2.0):
-            return False
-        reply = client.get_parameters(["stream.enabled", "stream.allow_hardware", "use_sim_time"])
-        deadline = time.monotonic() + 2.0
-        while not reply.done() and time.monotonic() < deadline:
-            spin_once(0.02)
-        if not reply.done() or reply.exception() is not None:
+        # Wi-Fi 너머 조회가 2 s 를 넘겨 꺼짐으로 오판했다 (12-08): 5 s 씩 3 번까지 묻는다
+        for _ in range(3):
+            if not client.wait_for_services(timeout_sec=5.0):
+                continue
+            reply = client.get_parameters(["stream.enabled", "stream.allow_hardware", "use_sim_time"])
+            deadline = time.monotonic() + 5.0
+            while not reply.done() and time.monotonic() < deadline:
+                spin_once(0.02)
+            if reply.done() and reply.exception() is None:
+                break
+        else:
             return False
         requested, hardware, sim = reply.result().values
         return requested.bool_value and (hardware.bool_value or sim.bool_value)

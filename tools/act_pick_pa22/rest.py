@@ -12,6 +12,8 @@ from pathlib import Path
 import sys
 import time
 
+import joint_zero
+
 JOINTS = ["joint1", "joint2", "joint3", "joint4"]
 GRIPPER_JOINT = "gripper_left_joint"
 REST = [-2.36, -2.85, 0.73, 0.65]          # startup_home_lens.yaml home_pose
@@ -83,7 +85,7 @@ def run_rest(rclpy, node, qos_profile_sensor_data, JointState,
     gripper_samples = []
 
     def on_joint_state(msg):
-        positions = dict(zip(msg.name, msg.position))
+        positions = joint_zero.from_robot(msg.name, msg.position)
         js.update(positions)
         raw = positions.get(GRIPPER_JOINT)
         if not no_gripper and raw is not None and math.isfinite(raw):
@@ -128,7 +130,7 @@ def run_rest(rclpy, node, qos_profile_sensor_data, JointState,
         for p, dt in zip(poses, dts):
             t += dt
             pt = JointTrajectoryPoint()
-            pt.positions = [float(v) for v in p]
+            pt.positions = joint_zero.to_robot(JOINTS, p)
             pt.time_from_start.sec, pt.time_from_start.nanosec = int(t), int(round((t - int(t)) * 1e9))
             msg.points.append(pt)
         js.clear()

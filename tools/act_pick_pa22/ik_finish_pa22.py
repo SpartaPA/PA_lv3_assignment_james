@@ -26,9 +26,7 @@ PA22_LIMITS = {
     "joint3": (-1.75, 1.3823),
     "joint4": (-1.30, 2.0420),
 }
-DEFAULT_URDF = Path(
-    "/home/pa22/waffle_ex/PA_james_test/PA_lv3_assignment_james/models/robot/recycle_bot.urdf"
-)
+DEFAULT_URDF = HERE.parents[1] / "models/robot/recycle_bot.urdf"  # 이 저장소의 URDF (pa22 절대 경로 대신)
 LENGTH = {"can": 0.146, "pet": 0.182, "carton": 0.137}
 # LiDAR dome center in base_footprint and minimum safe clearance for wrist/camera/tip links.
 LIDAR_CENTER = np.array([-0.064, 0.0, 0.15], dtype=float)
