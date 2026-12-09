@@ -56,7 +56,13 @@ def start(context):
     # 위치가 20 cm 넘게 어긋난 채 남았다 (Isaac) → 더 자주 갱신.
     # MPPI·복구 동작 속도·가속 한계는 config/drive_speed.yaml (Safety Gate 상한과 같은 파일) 에서.
     # upstream 은 1.9 rad/s, 3.5 rad/s² 를 계획해 Gate 가 잘라내며 덜컹였고, 옆에 든 물품이 회전 중 빠졌다 (Isaac).
-    params = RewrittenYaml(source_file=arg('params_file'), param_rewrites={
+    # amcl_set_initial_pose:=true — AMCL 이 active 되는 순간 initial_pose 를 스스로 쓴다 (스크립트·CLI 없이). 시작 자리가 고정인
+    # 로봇용. /initialpose 스크립트는 ros2 CLI 로 AMCL 상태를 묻다 실물 Wi-Fi 에서 60 s 넘게 응답을 못 받아 초기 자세를 못 보냈고
+    # Nav2 시작이 실패했다 (12-09 15:31 실물)
+    amcl_init = {}
+    if arg('amcl_set_initial_pose').lower() == 'true':
+        amcl_init = {'set_initial_pose': 'true', 'x': str(x), 'y': str(y), 'yaw': str(yaw)}
+    params = RewrittenYaml(source_file=arg('params_file'), param_rewrites={**amcl_init,
         'footprint': arg('footprint'), 'update_min_d': arg('amcl_update_min_d'),
         'update_min_a': arg('amcl_update_min_a'), 'vx_max': vx_max, 'wz_max': wz_max,
         'ax_max': ax_max, 'ax_min': '-' + ax_max, 'az_max': az_max,
@@ -133,6 +139,8 @@ def generate_launch_description():
         DeclareLaunchArgument('ax_max', default_value='', description='MPPI 최대 가속·감속 [m/s²] (비우면 drive_speed.max_linear_accel)'),
         DeclareLaunchArgument('az_max', default_value='', description='MPPI 최대 각가속 [rad/s²] (비우면 drive_speed.nav_angular_accel)'),
         DeclareLaunchArgument('initial_pose_delay', default_value='8.0'),
+        DeclareLaunchArgument('amcl_set_initial_pose', default_value='false', choices=['true', 'false'],
+                              description='true 면 AMCL 파라미터(set_initial_pose)로 initial_pose 를 켤 때 바로 씀 (고정 시작 자리)'),
         DeclareLaunchArgument('publish_initial_pose', default_value='true', choices=['true', 'false'],
                               description='false 면 초기 자세를 보내지 않음 (auto_localize 등이 따로 알릴 때)'),
         OpaqueFunction(function=start),
