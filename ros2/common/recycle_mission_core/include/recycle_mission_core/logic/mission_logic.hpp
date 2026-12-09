@@ -167,6 +167,50 @@ std::vector<Vec2> detour_waypoints(const Vec2 & a, const Vec2 & b, const std::ve
 std::vector<double> sweep_angles(const Pose2d & robot, const std::vector<Vec2> & polygon, double hfov,
   double overlap, double min_dist, double limit, double min_share, double max_dist = 0.0);
 
+// ---------- 관측 자리 (12-09 실물: 가운데로만 가던 것을 대체) ----------
+// 이미 본 시야 (카메라 위치·방향) 를 빼고, 아직 안 본 경기장 바닥과 아직 태그를 못 본 수거함이 가장 많이 보이는 자리.
+// 후보 = 경기장 안 grid 점 (벽 wall_clear, 아는 물체 obj_clear 밖). 점수 = 새로 보일 바닥 칸 + bin_weight × 수거함 − dist_cost × 거리.
+// 안 본 바닥이 min_unseen_share 미만이고 못 본 수거함이 없으면 move = false (옮기지 않음).
+// angles = 그 자리에서 볼 joint1 각도 (안 본 곳·수거함 쪽만, 작은 각부터). 가림은 경기장 다각형만 본다
+// ponytail: 물체·수거함에 가려지는 바닥은 계산 안 함. 놓치는 일이 잦으면 occupancy 격자로 ray 검사
+struct SeenView
+{
+  Vec2 cam;
+  double yaw = 0.0;  // 카메라가 보는 map 방향
+};
+struct ViewpointParams
+{
+  double hfov = 1.2;           // rad
+  double overlap = 0.15;
+  double min_dist = 0.45;      // 둘러보기 자세에서 보이는 바닥 시작
+  double max_dist = 1.9;
+  double limit = 2.6;          // joint1 ±
+  double grid = 0.10;
+  double cand_grid = 0.15;
+  // 12-09 실물: 관측 자리는 경기장 세로 (map y) 가운데 줄에서 고른다 (가운데서 양쪽이 다 보여 효율적). 0 = 제한 없음
+  double center_band_y = 0.15;
+  // 12-09: 방향마다 이득·비용 — 새로 보이는 몫이 전체의 min_angle_share 미만이면 버리고, 최대 max_angles 개 (팔 회전 3~4 s 씩)
+  int max_angles = 3;
+  double min_angle_share = 0.10;
+  double wall_clear = 0.32;    // 회전 반경 0.26 + 여유
+  double obj_clear = 0.35;
+  double bin_weight = 60.0;    // 수거함 하나 = 바닥 칸 몇 개
+  double dist_cost = 10.0;     // 1 m 이동 = 바닥 칸 몇 개
+  double min_unseen_share = 0.08;
+  int min_gain = 4;            // 한 각도가 이 칸 수보다 적게 새로 보면 안 본다
+};
+struct ViewpointPlan
+{
+  bool move = false;
+  Pose2d pose;
+  std::vector<double> angles;
+  int unseen = 0, total = 0, gain = 0, bins = 0;
+  std::string why;
+};
+bool covers(const SeenView & v, const Vec2 & p, const std::vector<Vec2> & poly, const ViewpointParams & q);
+ViewpointPlan plan_viewpoint(const Pose2d & robot, const std::vector<Vec2> & poly, const std::vector<SeenView> & seen,
+  const std::vector<Vec2> & objects, const std::vector<Vec2> & bins_unseen, const ViewpointParams & q);
+
 // 조건을 통과한 묶음 중 차체에서 가장 가까운 것의 index
 std::optional<std::size_t> select_target(
   const std::vector<Cluster> & clusters, const Pose2d & robot, const SelectParams & p, const RetryBook & retries);

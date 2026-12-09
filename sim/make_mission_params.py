@@ -78,6 +78,7 @@ def project3(sc, use_vlm, path, act=False):
         # 탐지가 Lens-0 (act_pick_server detect, 종류 셋을 번갈아) 라 느리다 → 실물 ACT 값 (mission_real_papimon.yaml)
         lines += ['    search_dwell_s: %.1f   # --act: Lens-0 탐지 종류마다 2 장 (Isaac 실측, 실물 papimon 10.0)'
                   % ACT_SEARCH_DWELL,
+                  '    search_arm_only: true   # --act: 탐색 중 차체 이동 없이 손목 카메라로 관측',
                   '    local_search:',
                   '      enabled: false   # --act: 물체 앞에서 ACT 집기가 Lens-0 로 다시 찾는다 (mission_real_papimon.yaml)']
     for b in a['bins']:

@@ -47,6 +47,7 @@ struct MissionParams
   // 전체 스캔 각도는 perception_master (SearchObject PLAN, 경기장 모양) 가 계산. 못 하면 위 고정 간격 (search_max·step)
   // search_reuse: 전체 스캔 결과를 회차 안에서 기억해 다음 사이클은 스캔 없이 고른다 (다 쓰면 그 자리에서 다시 스캔)
   bool search_reuse = true;
+  bool search_arm_only = false;  // 탐색 중에는 현재 위치에서 팔만 사용
   // 근처 다시 보기: 고른 대상을 [local_view_min_m, local_view_max_m] 거리에서 바라보고, 팔 자세는 그대로 joint1 만
   // ±local_look_deg (0 이면 정면만) 로 관측 → 기억 위치 local_match_radius_m 안의 같은 종류로 위치를 고친다
   bool local_search = true;
@@ -118,6 +119,9 @@ struct MissionParams
   // (빈손 집기 → PICK, 놓기 팔 실패 → PLACE 한 번, 안전 정지·lease·설정 오류 → ERROR, 그 밖 → SEARCH).
   // false 면 예전처럼 항상 SEARCH
   bool retry_policy_enabled = true;
+  // 12-09: 수거 성공 없이 실패가 이만큼 이어지면 ERROR (멈추고 사유 보고). 물체별 한도 (max_retries) 만으로는 밀린 물체가
+  // 새 물체로 다시 잡히면 끝없이 돈다. 0 = 끔
+  int max_fails_in_row = 4;
   int max_cycles = 0;  // 0 = 무제한
   // 회차 기록 뿌리 폴더 (<log_dir>/<run_id>/mission.jsonl). "" = $LV3_RUN_DIR, 없으면 ~/lv3_runs
   std::string log_dir = "";

@@ -31,3 +31,16 @@ def test_env_3d_vector_unknown_class_zero_onehot():
     v = aps.env_3d_vector("any", [0.20, 0.02, 0.03], [-0.08, 0.0], True)
     assert v[:3] == [0.0, 0.0, 0.0]
     assert len(v) == 9
+
+
+def test_train_frame_point_pitch_fix():
+    import numpy as np
+    T = np.eye(4); T[:3, 3] = [0.1, 0.0, 0.3]          # 부모 (wrist_bracket) 위치
+    t_j = [0.0325, 0.0, 0.0581]                        # camera_joint 원점
+    p = [0.6, 0.05, 0.03]
+    assert aps.train_frame_point(T, t_j, p, 0.0) == pytest.approx(p)
+    q = aps.train_frame_point(T, t_j, p, -0.065)
+    o = np.array([0.1325, 0.0, 0.3581])                 # base 에서 본 joint 원점: 거리 보존
+    assert np.linalg.norm(np.array(q) - o) == pytest.approx(np.linalg.norm(np.array(p) - o))
+    assert q != pytest.approx(p)
+    assert aps.train_frame_point(T, t_j, q, 0.065) == pytest.approx(p)  # 되돌리면 원래 점

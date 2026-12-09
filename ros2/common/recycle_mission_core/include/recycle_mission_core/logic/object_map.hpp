@@ -9,6 +9,8 @@
 // 좌표 변환·발행은 노드(perception_master)가 한다. 이 클래스는 ROS 를 모른다 (단위 테스트).
 #pragma once
 
+#include <functional>
+
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -28,7 +30,14 @@ struct ObjectMapParams
   double max_range_m = 2.5;        // 카메라에서 이보다 먼 관측은 버림 (먼 관측은 무게가 작아 확정에 거의 안 쓰임)
   double full_weight_range_m = 0.6;  // 이보다 가까우면 무게 1, 멀면 (이 값/거리)^2
   double tentative_timeout_s = 20.0; // 확정 못 한 항목을 이 시간 동안 다시 못 보면 버림
-  double remove_radius_m = 0.10;   // 집은 자리에서 이 안의 같은 종류 항목을 지움
+  double remove_radius_m = 0.10;   // 집은 자리에서 이 안의 가장 가까운 항목 하나를 지움 (붙어 있는 옆 물체는 남김)
+  // 12-09 비어 있는 자리 지우기 (negative evidence): 보여야 할 자리 (visible) 인데 가려지지 않았는데도 안 보인 프레임이
+  // forget_misses 번 이상, forget_after_s 초 이상 이어지면 지운다 (밀려난 물체의 옛 자리). 한 번이라도 보이면 0 으로
+  int forget_misses = 6;
+  double forget_after_s = 2.0;
+  double forget_max_range_m = 1.3;  // 노드: 카메라에서 이 안 (탐지가 믿을 만한 거리) 일 때만 "보여야 함"
+  double forget_view_margin = 0.85; // 노드: 영상 가장자리 15 % 는 빼고
+  double occlude_lateral_m = 0.08;  // 카메라→항목 선 옆 이 안에 더 가까운 탐지가 있으면 가려진 것 (놓친 것으로 안 침)
 };
 
 struct MapItem
@@ -44,6 +53,8 @@ struct MapItem
   double first_seen = 0.0, last_seen = 0.0;  // [s] (노드 시계)
   bool confirmed = false;
   bool seeded = false;             // 전체 스캔(overview) 결과로 들어옴
+  int misses = 0;                  // 보여야 하는데 안 보인 연속 프레임 수
+  double miss_since = 0.0;
 
   Vec2 position() const { return {wx / w, wy / w}; }
   double z() const { return wz / w; }
@@ -57,9 +68,13 @@ public:
   explicit ObjectMap(const ObjectMapParams & p = ObjectMapParams{}) : p_(p) {}
 
   // 한 프레임의 관측 (이 지도 좌표계) 과 그때 카메라 위치. 새로 확정된 항목 id 를 돌려준다
-  std::vector<uint32_t> add_frame(const std::vector<Observation> & frame, const Vec2 & camera, double now_s);
+  // visible(항목) = 이 프레임 카메라 시야 안 (노드가 TF 로 판단). 비어 있으면 지우기 안 함
+  std::vector<uint32_t> add_frame(const std::vector<Observation> & frame, const Vec2 & camera, double now_s,
+    const std::function<bool(const MapItem &)> & visible = {});
+  const std::vector<MapItem> & forgotten() const { return forgotten_; }  // 마지막 add_frame 에서 지운 항목
   // 전체 스캔 결과 하나 (seen = 본 장 수). seen 이 confirm_observations 이상이면 바로 확정. 새로 확정되면 id
-  std::optional<uint32_t> seed(const std::string & cls, const Vec2 & xy, int seen, double now_s);
+  // merge=false: 기존 항목에 합치지 않고 늘 새 항목 (전체 스캔 결과는 이미 물체별로 나뉘어 있다 — 붙은 두 물체가 합쳐지지 않게)
+  std::optional<uint32_t> seed(const std::string & cls, const Vec2 & xy, int seen, double now_s, bool merge = true);
   // 집은 자리 근처 같은 종류 항목 지우기 (cls 가 비면 종류 무관). 지운 수
   std::size_t remove_near(const std::string & cls, const Vec2 & xy);
   // 확정 못 한 오래된 항목 버리기
@@ -108,6 +123,7 @@ private:
 
   ObjectMapParams p_;
   std::vector<MapItem> items_;
+  std::vector<MapItem> forgotten_;
   uint32_t next_id_ = 1;
 };
 

@@ -152,3 +152,68 @@ TEST(BeepPacer, GroupsAreSpacedSoCountsCanBeHeard)
   }
   EXPECT_FALSE(b.push(0, 1));  // 가득
 }
+
+// ---------- 12-09: 붙어 있는 물체 · 밀려난 물체 ----------
+namespace
+{
+const auto kAll = [](const recycle_mission::MapItem &) {return true;};
+}
+
+// 밀려난 물체: 옛 자리가 보이는데 계속 비면 지워지고, 새 자리는 하나만 남는다
+TEST(ObjectMap, ForgetsPushedObjectOldSpot)
+{
+  ObjectMapParams p;
+  p.confirm_observations = 1;
+  ObjectMap m(p);
+  m.add_frame({obs("pet", 0.80, 0.00)}, kCam, 0.0, kAll);
+  double t = 0.0;
+  for (int k = 0; k < 10; ++k) {  // 밀려서 0.30 m 옆으로
+    t += 0.3;
+    m.add_frame({obs("pet", 0.80, 0.30)}, kCam, t, kAll);
+  }
+  ASSERT_EQ(m.items().size(), 1u);
+  EXPECT_NEAR(m.items()[0].position().y, 0.30, 1e-6);
+  EXPECT_EQ(m.forgotten().size(), 0u);  // 지운 건 앞 프레임에서
+}
+
+// 붙어 있는 두 물체 (중심 7 cm): 둘 다 보이는 동안 둘 다 남고, 하나를 집으면 하나만 지워진다
+TEST(ObjectMap, AdjacentObjectsStaySeparate)
+{
+  ObjectMapParams p;
+  p.confirm_observations = 1;
+  p.remove_radius_m = 0.15;
+  ObjectMap m(p);
+  for (int k = 0; k < 10; ++k) {
+    m.add_frame({obs("can", 0.80, 0.00), obs("can", 0.80, 0.07)}, kCam, 0.3 * k, kAll);
+  }
+  ASSERT_EQ(m.items().size(), 2u);
+  EXPECT_EQ(m.remove_near("", {0.80, 0.00}), 1u);
+  ASSERT_EQ(m.items().size(), 1u);
+  EXPECT_NEAR(m.items()[0].position().y, 0.07, 1e-6);
+}
+
+// 앞 물체에 가려진 뒤 물체는 안 보여도 지우지 않는다. 시야 밖도 지우지 않는다
+TEST(ObjectMap, OccludedOrOutOfViewIsNotForgotten)
+{
+  ObjectMapParams p;
+  p.confirm_observations = 1;
+  ObjectMap m(p);
+  m.add_frame({obs("can", 1.00, 0.00), obs("pet", 0.60, 0.01)}, kCam, 0.0, kAll);
+  for (int k = 1; k <= 10; ++k) {
+    m.add_frame({obs("pet", 0.60, 0.01)}, kCam, 0.3 * k, kAll);   // can 은 pet 뒤
+  }
+  EXPECT_EQ(m.items().size(), 2u);
+  for (int k = 11; k <= 20; ++k) {
+    m.add_frame({}, kCam, 0.3 * k, {});                         // 시야 판단 없음 = 안 지움
+  }
+  EXPECT_EQ(m.items().size(), 2u);
+}
+
+// 전체 스캔 결과로 채울 때 붙은 두 물체를 합치지 않는다
+TEST(ObjectMap, SeedWithoutMergeKeepsAdjacent)
+{
+  ObjectMap m;
+  m.seed("can", {0.80, 0.00}, 3, 0.0, false);
+  m.seed("can", {0.80, 0.07}, 3, 0.0, false);
+  EXPECT_EQ(m.items().size(), 2u);
+}

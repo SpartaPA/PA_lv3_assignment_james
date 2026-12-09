@@ -35,6 +35,12 @@ void FailTask::enter()
   in.place_retries = c_.place_retries;
   in.arm_unreachable = unreachable;
   c_.retry_target = retry_policy(in);
+  ++c_.fails_in_row;
+  if (c_.p.max_fails_in_row > 0 && c_.fails_in_row >= c_.p.max_fails_in_row && c_.retry_target != RetryTarget::ERROR) {
+    RCLCPP_WARN(c_.node.get_logger(), "수거 성공 없이 %d 번 연속 실패 → 멈춤 (마지막: %s)", c_.fails_in_row, f.reason.c_str());
+    c_.ops.set_message("연속 실패 " + std::to_string(c_.fails_in_row) + " 번 → 멈춤: " + f.reason);
+    c_.retry_target = RetryTarget::ERROR;
+  }
   // ERROR 로 가기 전 팔 안전 자세 (Recover CARRY_IF_HOLDING, 물러나기 없음) — E-stop 아님 + control 이 살아 있을 때 한 번
   const auto control_lost = c_.ops.control_lost();
   c_.recover_before_error = c_.retry_target == RetryTarget::ERROR &&

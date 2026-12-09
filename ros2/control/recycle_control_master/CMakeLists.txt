@@ -63,6 +63,8 @@ ament_export_dependencies(recycle_mission_core rclcpp rclcpp_action rclcpp_compo
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_interlock test/test_interlock.cpp)
+  ament_add_gtest(test_bin_scan test/test_bin_scan.cpp)
+  target_link_libraries(test_bin_scan control_master_component)
   target_link_libraries(test_interlock control_master_component)
   # VLA 접근 클라이언트 (control_master) + 가짜 /vla/enable·/vla/result·/safety/status·arm_task_server 파라미터 (한 프로세스)
   ament_add_gtest(test_vla_approach_node test/test_vla_approach_node.cpp TIMEOUT 120)

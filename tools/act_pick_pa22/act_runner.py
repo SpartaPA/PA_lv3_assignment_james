@@ -354,6 +354,21 @@ def env3d_vector(cls, grasp_xyz, j1_xy, is_lying):
     return v + [x, y, z, math.hypot(dx, dy), math.atan2(dy, dx), 1.0 if is_lying else 0.0]
 
 
+def train_frame_point(T_base_parent, t_joint, xyz, dpitch):
+    """카메라 pitch 를 dpitch (rad) 바꾼 URDF 로 계산했을 위치 (env_3d 학습 조건 맞춤).
+
+    camera_joint rpy = Rz·Ry(pitch)·Rx 라 pitch 만 바꾸면 부모 (wrist_bracket) 좌표에서 joint 원점 둘레 Ry(dpitch).
+    깊이로 잰 점 = 같은 카메라 좌표 점 → 부모 좌표에서 joint 원점을 중심으로 돌린 점.
+    """
+    if dpitch == 0.0:
+        return [float(v) for v in xyz]
+    p = (np.linalg.inv(T_base_parent) @ np.r_[np.asarray(xyz, float), 1.0])[:3]
+    c, s = math.cos(dpitch), math.sin(dpitch)
+    Ry = np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
+    t = np.asarray(t_joint, float)
+    return (T_base_parent @ np.r_[Ry @ (p - t) + t, 1.0])[:3].tolist()
+
+
 class Server:
     """JSON-lines subprocess client (same idea as aim_node.LensClient)."""
 
@@ -793,6 +808,8 @@ def main(argv=None, servers=None):
     axis_modes.add_argument("--env-axis", action="store_true", help="include the Lens-0 axis in the ACT env vector")
     axis_modes.add_argument("--env-mask-axis", action="store_true",
                             help="include the Lens-0 mask axis in the 9-value ACT env vector")
+    ap.add_argument("--env3d-pitch-fix", type=float, default=float(os.environ.get("ENV3D_PITCH_FIX", "0")),
+                    help="rad: env_3d 학습 데이터 URDF 카메라 pitch - 지금 URDF pitch (12-09 papimon: -0.065)")
     ap.add_argument("--env-3d", action="store_true",
                     help="measure 3D target (x,y,z,r_j1,bearing,is_lying) via Depth+Lens-0 for 9D ACT env_state (real_v7)")
     ap.add_argument("--exec-steps", type=int, default=10, help="chunk points executed per cycle (10 Hz)")
@@ -2337,7 +2354,12 @@ def main(argv=None, servers=None):
                     status = "HOLD(measure)"
                     return stop_act(path)
                 if a.env_3d:
-                    env = env3d_vector(cls, measured_plan["grasp"], get_ik_planner().j1, measured_plan.get("lying", a.lying))
+                    g = measured_plan["grasp"]
+                    if a.env3d_pitch_fix:  # 모델 입력만 학습 URDF 카메라 pitch 로 (IK 는 실제 위치)
+                        P_, q_ = get_ik_planner(), q_now()
+                        g = train_frame_point(P_.fk(q_, tip="wrist_bracket"),
+                                              P_.fk(q_, tip="camera_link", base="wrist_bracket")[:3, 3], g, a.env3d_pitch_fix)
+                    env = env3d_vector(cls, g, get_ik_planner().j1, measured_plan.get("lying", a.lying))
                     print(f"ENV 3D: {[round(x, 4) for x in env]}")
                     log(event="env_3d", env=env)
                 if a.ik_finish:

@@ -9,6 +9,7 @@ uint8 OBSERVE = 0
 uint8 SELECT = 1
 uint8 PLAN = 2
 uint8 SEED = 3                 # 전체 스캔 기억을 seed_* (도구 전체 스캔 물품) 로 채운다 (앞 기억은 비움, seed_frame → odom)
+uint8 VIEWPOINT = 4            # 이미 본 시야를 빼고 안 본 바닥·못 본 수거함이 가장 많이 보이는 관측 자리 (12-09)
 string run_id                  # 회차 ID (VLM 영상 기록 폴더)
 uint32 cycle
 uint32 seq                     # 클라이언트 증가 번호 (늦게 수락된 goal 을 클라이언트가 걸러 취소)
@@ -34,6 +35,7 @@ string near_class
 float64 near_radius_m
 string[] seed_classes          # SEED
 geometry_msgs/Point[] seed_points
+geometry_msgs/Point[] bin_points   # VIEWPOINT: 태그를 아직 못 본 수거함 위치 (map)
 string seed_frame              # SEED 좌표계 (보통 map)
 ---
 bool success                   # OBSERVE: 관측 끝. SELECT: 대상을 골랐거나 대상 없음 (보류는 false, code HOLD)
@@ -45,6 +47,10 @@ bool found                     # SELECT: 대상을 골랐다 (code NONE)
 ObjectTarget target            # SELECT found 일 때
 uint32 clusters                # 관측 묶음 수
 string hold_reason             # code HOLD: ambiguous | absent | vlm_error | filter_conflict | arena_map_mismatch ...
+bool move                      # VIEWPOINT: 옮길 가치가 있음 (false 면 그 자리 그대로)
+float64 view_x                 # VIEWPOINT: 관측 자리 (map)
+float64 view_y
+float64 view_yaw
 float64[] look_angles          # PLAN: joint1 각도 [rad] (작은 각부터)
 string select_record           # VLM 대상 선택 기록 줄 ({"type":"vlm_select",...}). mission 이 회차 기록에 그대로. 규칙 선택이면 ""
 ---

@@ -1,5 +1,7 @@
 #include "tasks/search/search_task.hpp"
 
+#include <std_srvs/srv/empty.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -23,6 +25,7 @@ void SearchTask::enter()
   bin_located_ = false;
   reused_ = false;
   looking_next_ = false;
+  view_mode_ = false;
   c_.ops.set_action(Action::DETECT_ITEMS);
   if (!c_.seeded && start_seed()) {  // 도구 전체 스캔 물품으로 기억 시작 (결과는 tick)
     return;
@@ -123,6 +126,14 @@ void SearchTask::send_look(double joint1, bool keep_pose, bool restore)
 // 지금 방향에서 search_dwell_s 동안 관측 (perception_master SearchObject OBSERVE). local = 근처 묶음에
 void SearchTask::send_observe(bool reset, bool local)
 {
+  // 12-09: 관측 직전 AMCL 재보정 (제자리 관측·팔만 돌리기는 AMCL 갱신 조건 (5 cm·0.1 rad) 에 안 걸려 틀어진 위치로 물체를 잰다).
+  // 응답은 기다리지 않는다 (다음 스캔에서 바로 갱신, 관측은 수 초)
+  if (!reloc_) {
+    reloc_ = c_.node.create_client<std_srvs::srv::Empty>("/request_nomotion_update");
+  }
+  if (reloc_->service_is_ready()) {
+    reloc_->async_send_request(std::make_shared<std_srvs::srv::Empty::Request>());
+  }
   SearchObjectA::Goal g;
   c_.fill(g);
   g.mode = SearchObjectA::Goal::OBSERVE;
@@ -175,6 +186,26 @@ std::optional<TaskResult> SearchTask::tick()
     case Phase::BIN_LOOK:
     case Phase::BIN_DWELL:
       return step_bin_locate();
+    case Phase::VIEW_PLAN:
+      if (const auto r = c_.search->poll()) {
+        if (!r->success || !r->move) {
+          RCLCPP_INFO(c_.node.get_logger(), "관측 자리로 옮기지 않음: %s", r->reason.c_str());
+          return after_viewpoint();
+        }
+        c_.ops.set_action(Action::DETECT_ITEMS, r->reason);
+        RCLCPP_INFO(c_.node.get_logger(), "%s", r->reason.c_str());
+        angles_.assign(r->look_angles.begin(), r->look_angles.end());
+        view_mode_ = true;
+        phase_ = Phase::BIN_DRIVE;
+        DriveA::Goal g;
+        c_.fill(g);
+        g.drive_target = DriveA::Goal::BIN;  // final_pose 없음 → Nav2 로 그 자세까지
+        g.target = c_.stamped(c_.p.map_frame, Pose2d{r->view_x, r->view_y, r->view_yaw});
+        g.carrying = c_.picked;
+        c_.drive->send(g, c_.p.master_lease_s, c_.p.control_goal_timeout_s,
+          [this](const DriveA::Feedback & fb) {c_.ops.on_control_feedback(fb.step, fb.detail, false);});
+      }
+      return std::nullopt;
   }
   return std::nullopt;
 }
@@ -280,15 +311,23 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
   if (r.found) {
     const auto & p = r.target.pose.pose.position;
     mem_ = Target{r.target.class_name, Vec2{p.x, p.y}, p.z};
-    if (start_look_next()) {  // 선 자리에서 팔만 돌려 다시 본다 (근처 다시 보기 대신)
-      return std::nullopt;
+    // 첫 대상인데 관측 자리를 아직 안 갔으면 먼저 거기로 (거기서 다시 고른 뒤 아래 정밀 관측)
+    const bool viewpoint_first = !c_.p.search_arm_only && c_.cycle == 0 &&
+      !bin_located_ && c_.p.bin_source == "live";
+    // 12-09: 고른 대상은 늘 다시 봐서 정밀 위치로 접근한다 (멀리서 한 번 본 위치는 10~20 cm 틀려 ACT 가 HOLD).
+    // 가까우면 팔만 돌려 보고 (다음 대상 쪽 보기), 멀면 0.55~0.75 m 로 다가가 정면을 본다 (근처 다시 보기)
+    if (!viewpoint_first && !c_.picked) {
+      if (start_look_next()) {
+        return std::nullopt;
+      }
+      if (!c_.p.search_arm_only && !refine_skip_) {
+        start_view();
+        return std::nullopt;
+      }
     }
-    if (!c_.p.local_search) {
-      c_.target_memory = mem_.p;
-      return select_and_finish(r.target, r.clusters, r.reason);
-    }
-    start_view();
-    return std::nullopt;
+    refine_skip_ = false;
+    c_.target_memory = mem_.p;
+    return select_and_finish(r.target, r.clusters, r.reason);
   }
   if (r.code == fc::HOLD) {
     // VLM 보류 (모호·부재·VLM 오류): 이동·팔 명령 없이 멈추고 새 지시 또는 /mission/stop 을 기다린다.
@@ -305,7 +344,9 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
     // 이 자리에서 안 보임 → 수거함 보는 곳 (가운데) 으로 옮겨 한 번 더 찾는다 (벽에 가린 물체)
     std::string why;
     pending_t_ = recycle_interfaces::msg::ObjectTarget();
-    if (!bin_located_ && c_.p.bin_source == "live" && start_bin_locate("", why)) {
+    if (!c_.p.search_arm_only && !bin_located_) {  // 이 자리에서 안 보임 → 안 본 곳이 보이는 자리로 옮겨 다시
+      bin_located_ = true;
+      start_viewpoint();
       return std::nullopt;
     }
     return TaskResult::ok(r.reason, false);
@@ -318,7 +359,7 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
 // 관측·선택은 근처 다시 보기와 같은 근처 묶음 (LOCAL_LOOK → LOCAL_OBSERVE → 팔 원래 자세 → LOCAL_SELECT)
 bool SearchTask::start_look_next()
 {
-  if (!c_.p.look_next || !reused_ || scanned_ || c_.picked) {
+  if (!c_.p.look_next || c_.picked) {
     return false;
   }
   // 12-09: 같은 물체를 통신·주행 문제 (odom 늦음·막힘 등) 로 다시 시도할 때는 물체가 그대로이니 다시 보지 않는다 (10 s, 반복 관측)
@@ -327,6 +368,7 @@ bool SearchTask::start_look_next()
   {
     RCLCPP_INFO(c_.node.get_logger(), "다음 대상 쪽 보기 건너뜀: 같은 %s 를 다시 시도 (앞 실패 %s 는 물체 위치와 무관)", mem_.cls.c_str(),
       failure_code_name(c_.failure.code).c_str());
+    refine_skip_ = true;
     return false;
   }
   const auto robot = c_.robot_pose(c_.p.odom_frame);
@@ -335,7 +377,9 @@ bool SearchTask::start_look_next()
       c_.p.base_frame.c_str());
     return false;
   }
-  const ArmLookAt a = arm_look_at(*robot, mem_.p, c_.j1x, c_.p.look_next_min_m, c_.p.look_next_max_m,
+  // ponytail: 0.9 m 고정 — 이보다 멀면 깊이 오차가 커서 다가가 본다 (start_view). 필요하면 파라미터로
+  constexpr double kNearLookM = 0.9;
+  const ArmLookAt a = arm_look_at(*robot, mem_.p, c_.j1x, c_.p.look_next_min_m, std::min(c_.p.look_next_max_m, kNearLookM),
       c_.p.look_next_max_joint1_deg * kDeg);
   char buf[200];
   if (!a.ok) {
@@ -440,10 +484,18 @@ std::optional<TaskResult> SearchTask::select_and_finish(const recycle_interfaces
   // 고른 대상의 수거함을 아직 못 봤으면 (bin_source live) 사이클을 열기 전에 수거함부터 찾으러 간다
   // 회차 첫 대상이면 (물체를 본 다음) 수거함이 다 보이는 곳에서 태그를 본다
   if (const ClassParams * cp0 = c_.p.find(t.class_name);
-    cp0 != nullptr && (cp0->bin_pose.empty() || c_.cycle == 0) && c_.p.bin_source == "live" && !bin_located_)
+    !c_.p.search_arm_only && cp0 != nullptr && (cp0->bin_pose.empty() || c_.cycle == 0) && c_.p.bin_source == "live" && !bin_located_)
   {
     std::string why;
-    if (start_bin_locate(c_.cycle == 0 ? std::string() : t.class_name, why)) {
+    if (c_.cycle == 0) {  // 첫 대상: 관측 자리로 옮겨 안 본 곳·수거함을 보고 다시 고른다
+      bin_located_ = true;
+      pending_t_ = t;
+      pending_clusters_ = clusters;
+      pending_how_ = how;
+      start_viewpoint();
+      return std::nullopt;
+    }
+    if (start_bin_locate(t.class_name, why)) {
       pending_t_ = t;
       pending_clusters_ = clusters;
       pending_how_ = how;
@@ -470,11 +522,48 @@ std::optional<TaskResult> SearchTask::select_and_finish(const recycle_interfaces
   if (cp->bin_pose.empty()) {
     // 집은 뒤 놓을 곳이 없으면 위험하므로 움직이기 전에 실패시킨다
     return TaskResult::fail(t.class_name + (c_.p.bin_source == "live" ?
-             " 수거함 위치 없음 — 태그를 못 봄 (수거함 찾으러 가기도 실패)" :
+             " 수거함 위치 없음 — 태그 또는 사용 가능한 저장 좌표 없음" :
              ".bin_pose 가 비어 있음 — config/mission.yaml 에 수거함 위치 [x, y, yaw] 를 측정해 넣을 것"), fc::INVALID_GOAL);
   }
   RCLCPP_INFO(c_.node.get_logger(), "%s", o.str().c_str());
   return TaskResult::ok(o.str());
+}
+
+// ---------------- 관측 자리 (12-09) ----------------
+// 첫 스캔 뒤 (또는 이 자리에서 안 보일 때) 이미 본 시야를 빼고 안 본 바닥·태그를 못 본 수거함이 가장 많이 보이는 자리를
+// perception 이 고른다 (VIEWPOINT). 옮길 가치가 없으면 그대로. 옮기면 안 본 방향만 관측하고 새 정보로 다시 고른다
+void SearchTask::start_viewpoint()
+{
+  phase_ = Phase::VIEW_PLAN;
+  c_.ops.set_action(Action::DETECT_ITEMS, "관측 자리 계산");
+  SearchObjectA::Goal g;
+  c_.fill(g);
+  g.mode = SearchObjectA::Goal::VIEWPOINT;
+  g.requested = c_.only;  // 요청한 종류 (비면 전부) — 다 보였으면 perception 이 건너뜀
+  if (g.requested.empty()) {
+    for (const auto & cp : c_.p.classes) {g.requested.push_back(cp.name);}
+  }
+  for (const auto & cp : c_.p.classes) {  // 태그를 아직 못 본 수거함 (yaml 대략 위치)
+    if (cp.bin_pose.size() != 3 && cp.bin_center.size() == 3) {
+      geometry_msgs::msg::Point b;
+      b.x = cp.bin_center[0];
+      b.y = cp.bin_center[1];
+      g.bin_points.push_back(b);
+    }
+  }
+  c_.search->send(g, c_.p.master_lease_s, c_.p.perception_goal_timeout_s);
+}
+
+std::optional<TaskResult> SearchTask::after_viewpoint()
+{
+  const bool moved = view_mode_;
+  view_mode_ = false;
+  scanned_ = true;  // 방금 둘러봤다 → 안 보이면 제자리 전체 스캔을 또 하지 않는다
+  if (moved || pending_t_.class_name.empty()) {
+    begin_select();  // 새로 본 물체·수거함까지 넣어 다시 고른다
+    return std::nullopt;
+  }
+  return select_and_finish(pending_t_, pending_clusters_, pending_how_);
 }
 
 // ---------------- 수거함 찾으러 가기 ----------------
@@ -527,7 +616,15 @@ bool SearchTask::start_bin_locate(const std::string & cls, std::string & why)
 std::optional<TaskResult> SearchTask::step_bin_locate()
 {
   if (phase_ == Phase::BIN_DWELL) {
-    if (std::chrono::steady_clock::now() < dwell_until_) {
+    if (view_mode_) {
+      const auto o = c_.search->poll();
+      if (!o) {
+        return std::nullopt;
+      }
+      if (!o->success) {
+        RCLCPP_WARN(c_.node.get_logger(), "관측 자리 관측 실패 (%s) → 다음 각도", o->reason.c_str());
+      }
+    } else if (std::chrono::steady_clock::now() < dwell_until_) {
       return std::nullopt;
     }
     if (index_ + 1 >= angles_.size()) {
@@ -551,9 +648,11 @@ std::optional<TaskResult> SearchTask::step_bin_locate()
     return finish_bin_locate();
   }
   if (phase_ == Phase::BIN_DRIVE) {
-    angles_.clear();
-    for (const double a : c_.p.bin_locate_angles_deg) {
-      angles_.push_back(a * kDeg);
+    if (!view_mode_) {
+      angles_.clear();
+      for (const double a : c_.p.bin_locate_angles_deg) {
+        angles_.push_back(a * kDeg);
+      }
     }
     index_ = 0;
     restoring_ = false;
@@ -569,11 +668,17 @@ std::optional<TaskResult> SearchTask::step_bin_locate()
   dwell_until_ = std::chrono::steady_clock::now() +
     std::chrono::milliseconds(static_cast<int>(c_.p.bin_locate_dwell_s * 1000.0));
   phase_ = Phase::BIN_DWELL;
+  if (view_mode_) {
+    send_observe(false, false);
+  }
   return std::nullopt;
 }
 
 std::optional<TaskResult> SearchTask::finish_bin_locate()
 {
+  if (view_mode_) {
+    return after_viewpoint();
+  }
   if (pending_t_.class_name.empty()) {  // 안 보여서 옮겨 온 것 → 여기서 다시 전체 스캔
     c_.ops.set_action(Action::DETECT_ITEMS, "옮긴 자리에서 다시 찾기");
     start_scan();

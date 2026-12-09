@@ -16,6 +16,7 @@ act_pick_server:
     ik_finish: true
     ik_switch: 0.14                  # m: pre-grasp 인계 거리 (pa22 실물 찌그러진 캔·페트 검증값)
     floor_z: 0.022                   # m: 납작하게 찌그러진 페트·캔(top ~2.1 cm) 바닥 컷 방지
+    env3d_train_cam_pitch_offset: -0.065   # rad: 학습 URDF 카메라 pitch 0.4851 − 지금 0.5501 (12-09 줄자 검증). 모델 입력만 학습 조건으로
     gripper_dir: -1
     gripper_limits: [-0.015, 0.020]
     open_span: 0.024

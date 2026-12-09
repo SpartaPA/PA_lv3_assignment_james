@@ -662,9 +662,16 @@ void DriveServer::send_arm(const std::vector<double> & q, const std::string & no
   trajectory_msgs::msg::JointTrajectory msg;
   msg.joint_names = kArmJoints;
   trajectory_msgs::msg::JointTrajectoryPoint pt;
+  // 12-09: 점 2개로 보낸다. 점 1개짜리 작은 이동은 Safety Gate 스트림 모드 (ACT 용, stream.enabled) 에서 연속 걸음 으로 분류돼
+  // 0.5 s 안에 다음 명령이 없으면 취소된다 (팔 둘러보기 6 s 안에 도착 못 함). 가운데 점을 넣으면 일반 토픽 궤적
+  trajectory_msgs::msg::JointTrajectoryPoint mid;
+  for (std::size_t i = 0; i < look_target_.size(); ++i) {
+    mid.positions.push_back(0.5 * ((*q_)[i] + look_target_[i]));
+  }
+  mid.time_from_start = rclcpp::Duration::from_seconds(0.5 * look_dur_);
   pt.positions = look_target_;
   pt.time_from_start = rclcpp::Duration::from_seconds(look_dur_);
-  msg.points = {pt};
+  msg.points = {mid, pt};
   feedback("PLAN_PATH", note);
   plan_note_ = note;
   feedback("FOLLOW_PATH", note);
@@ -676,7 +683,9 @@ void DriveServer::send_arm(const std::vector<double> & q, const std::string & no
     trajectory_msgs::msg::JointTrajectoryPoint gp;
     gp.positions = {look_gripper_};
     gp.time_from_start = rclcpp::Duration::from_seconds(1.0);
-    g.points = {gp};
+    trajectory_msgs::msg::JointTrajectoryPoint gm = gp;  // 같은 이유로 점 2개
+    gm.time_from_start = rclcpp::Duration::from_seconds(0.5);
+    g.points = {gm, gp};
     look_grip_pub_->publish(g);
   }
 }

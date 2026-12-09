@@ -84,6 +84,9 @@ def env_3d_vector(cls, grasp_xyz, j1_xy, is_lying):
     return v + [x, y, z, math.hypot(dx, dy), math.atan2(dy, dx), 1.0 if is_lying else 0.0]
 
 
+train_frame_point = ar.train_frame_point  # env_3d 학습 조건 맞춤 (act_runner 와 같은 식)
+
+
 def projected_axis_feature(K, R, t, center, yaw, length, box, image_size):
     """저장한 바닥 장축을 현재 카메라로 투영해 real_v5 입력 형식으로 변환한다.
 
@@ -289,7 +292,10 @@ class ActPickServer(Node):
         # 마지막 몇 cm 는 Lens 상자 + 손목 깊이로 잰 자리로 IK 이동 → 수직 들기 (act_runner --ik-finish, 12-05 성공 방식)
         self.ik_finish = d("ik_finish", False).value
         self.ik_switch = d("ik_switch", 0.08).value      # m: 손끝이 잰 pre-grasp 에 이만큼 오면 ACT 에서 넘겨받음
-        self.floor_z = float(d("floor_z", 0.03).value)   # m: 눕힌 물체 최소 파지 높이 (납작한 페트·캔은 0.022 권장)
+        self.floor_z = float(d("floor_z", 0.03).value)
+        # rad: env_3d 학습 데이터 URDF 의 카메라 pitch − 지금 URDF pitch (12-09: 학습 0.4851, 실물 0.5501 → -0.065).
+        # 모델 입력만 학습 조건으로 바꾸고 IK 는 실제 위치를 쓴다
+        self.env3d_pitch_fix = float(d("env3d_train_cam_pitch_offset", 0.0).value)   # m: 눕힌 물체 최소 파지 높이 (납작한 페트·캔은 0.022 권장)
         self.lift_z = d("lift_z", 0.05).value
         self.finish_lateral = d("finish_lateral", 0.015).value  # m, + = 로봇 왼쪽 (act_runner 기본)
         self.planner = None
@@ -636,8 +642,15 @@ class ActPickServer(Node):
             if measured_plan is None:
                 return False, False, f"파지 위치 측정 실패: {why}", math.nan
             if self.env_mode == "env_3d":
-                env = env_3d_vector(cls, measured_plan["grasp"], self.planner.j1, measured_plan.get("lying", False))
-                self.log(event="env_3d", env=env)
+                g = measured_plan["grasp"]
+                if self.env3d_pitch_fix != 0.0:
+                    qj = dict(zip(ar.JOINTS, self.q_robot()))
+                    T_bp = self.planner.robot.fk("base_footprint", "wrist_bracket", qj)
+                    t_j = self.planner.robot.fk("wrist_bracket", "camera_link", qj)[:3, 3]
+                    g = train_frame_point(T_bp, t_j, g, self.env3d_pitch_fix)
+                env = env_3d_vector(cls, g, self.planner.j1, measured_plan.get("lying", False))
+                self.log(event="env_3d", env=env, grasp_true=list(map(float, measured_plan["grasp"])),
+                         pitch_fix=self.env3d_pitch_fix)
             if self.ik_finish:
                 plan = measured_plan
             if self.get_parameter("measure_only").value:  # 위치 보정용: 재기만 하고 끝

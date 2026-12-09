@@ -127,8 +127,10 @@ for arg in "$@"; do
     USER_ARGS+=("$arg")
   fi
 done
+# 모델 입력: mask_axis (real_v5·v6) 또는 env3d (real_v7c, 9D 3D 위치). pick_robot.sh 가 v7c 파일을 찾으면 env3d
+if [ "${PICK_ENV:-mask_axis}" = env3d ]; then ENV_ARGS=(--env-3d); FLOOR_Z=0.022; else ENV_ARGS=(--env-mask-axis); FLOOR_Z=0.03; fi
 set -- --command "$CMD" --ckpt "$CKPT" \
-  --gripper-mode model --env-mask-axis --near-retry "${AIM_ARGS[@]}" --open-span 0.033 --floor-z 0.03 --probe-gripper \
+  --gripper-mode model "${ENV_ARGS[@]}" --near-retry "${AIM_ARGS[@]}" --open-span 0.033 --floor-z "$FLOOR_Z" --probe-gripper \
   --speed 1.0 --vmax 0.4 --exec-steps 15 --max-cycles 15 --return-to carry --execute "${CALIB_ARGS[@]}" "${USER_ARGS[@]}"
 if [ -S "/tmp/pickd-$UID.sock" ]; then
   exec python3 -B "$HERE/pickd.py" --client "$RUNNER" "$@"

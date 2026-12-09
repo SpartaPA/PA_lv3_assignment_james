@@ -19,6 +19,8 @@
 // 아직 못 봤으면 4) 수거함 찾으러 가기: 이미 본 수거함 앞에서 물러나 서서 (Nav2) 팔 둘러보기 → 다시 확인.
 #pragma once
 
+#include <std_srvs/srv/empty.hpp>
+
 #include <chrono>
 #include <vector>
 
@@ -40,10 +42,15 @@ protected:
 
 private:
   // 지금 기다리는 하위 Master 응답
+  rclcpp::Client<std_srvs::srv::Empty>::SharedPtr reloc_;  // AMCL 재보정 (관측 직전)
+  bool refine_skip_ = false;  // 이번 선택은 다시 보지 않음 (같은 물체 통신·주행 실패 재시도)
+  bool view_mode_ = false;  // 관측 자리로 옮겨 안 본 방향을 관측 중 (끝나면 새 정보로 다시 고름)
   enum class Phase { SEED, PLAN, SCAN_LOOK, SCAN_OBSERVE, SELECT, VIEW, LOCAL_LOOK, LOCAL_OBSERVE, LOCAL_SELECT,
-    BIN_DRIVE, BIN_LOOK, BIN_DWELL };
+    BIN_DRIVE, BIN_LOOK, BIN_DWELL, VIEW_PLAN };
 
   bool start_seed();
+  void start_viewpoint();  // 안 본 바닥·못 본 수거함 쪽 관측 자리 (perception VIEWPOINT)
+  std::optional<TaskResult> after_viewpoint();
   void start_scan();
   void on_plan(const SearchObjectA::Result & r);
   void send_look(double joint1, bool keep_pose, bool restore);

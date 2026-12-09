@@ -23,6 +23,7 @@ def test_act_sets_front_cell_and_tolerances():
     p = params('p3_round001', '--act')
     mm, cm = p['mission_master']['ros__parameters'], p['control_master']['ros__parameters']
     assert mm['check_grasp_ik'] is False
+    assert mm['search_arm_only'] is True
     for cls in ('can', 'pet', 'carton'):
         assert mm[cls]['grasp_cell'] == [0.181, 0.0]
     assert cm['position_tolerance_m'] == 0.01 and cm['final_tolerance_m'] == 0.01
@@ -43,6 +44,7 @@ def test_without_act_keeps_side_cells():
     p = params('p3_round001')
     mm, cm = p['mission_master']['ros__parameters'], p['control_master']['ros__parameters']
     assert 'check_grasp_ik' not in mm
+    assert 'search_arm_only' not in mm
     assert mm['pet']['grasp_cell'] == [-0.06, 0.27]
     assert not {'position_tolerance_m', 'final_tolerance_m', 'arm_task_timeout_s'} & set(cm)
     pm = p['perception_master']['ros__parameters']
