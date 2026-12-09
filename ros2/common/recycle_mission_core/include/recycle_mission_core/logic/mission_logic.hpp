@@ -323,6 +323,12 @@ constexpr uint16_t NONE = 0, CANCELED = 1, BUSY = 2, INVALID_GOAL = 3, STALE_INP
   RELEASE_FAILED = 21, NOT_IN_BIN = 22, UNOBSERVED = 23, SAFETY_STOP = 24, INTERLOCK = 25, LEASE_EXPIRED = 26,
   CONFIG_ERROR = 27, MASTER_LOST = 28;
 }  // namespace fc
+// 물체 위치와 무관한 실패 (통신·주행·막힘): 같은 물체를 다시 시도할 때 재관측이 필요 없다
+inline bool is_transient_failure(uint16_t code)
+{
+  return code == fc::ODOM_LOST || code == fc::SCAN_LOST || code == fc::TIMEOUT || code == fc::STALE_INPUT ||
+         code == fc::NAV_FAILED || code == fc::BLOCKED || code == fc::STALLED;
+}
 // 상수 이름 그대로 (예: "VLA_FAILED"). 0 = "" (실패 아님), 모르는 값 = "CODE_<n>"
 std::string failure_code_name(uint16_t code);
 

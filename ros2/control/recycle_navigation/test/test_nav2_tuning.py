@@ -72,3 +72,32 @@ def test_turn_accel_and_delay_none_keep_yaml():
     mppi = params['controller_server']['ros__parameters']['FollowPath']
     assert (mppi['az_max'], mppi['model_delay_vx']) == (3.5, 0.0)
     assert params['behavior_server']['ros__parameters']['rotational_acc_lim'] == 3.2
+
+
+def test_goal_tolerance_and_one_body_size():
+    # 2026-12-09: 허용 오차 0.06 → 옆 10 cm 목표에서 속도 0. 몸통은 Nav2 와 control_master 가 같아야 한다
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    p = yaml.safe_load((root / 'recycle_navigation/config/nav2_params.yaml').read_text())
+    tol = p['controller_server']['ros__parameters']['general_goal_checker']['xy_goal_tolerance']
+    drive = (root / 'recycle_control_master/src/drive/drive_server.cpp').read_text()
+    assert 0.10 <= tol < float(re.search(r'kNavMinM = ([0-9.]+)', drive).group(1))
+    h = (root / 'recycle_control_master/src/shared/footprint.hpp').read_text()
+    front, rear, half = (float(re.search(k + r' = ([0-9.]+)', h).group(1))
+                         for k in ('kFront', 'kRear', 'kHalf'))
+    for name in ('local_costmap', 'global_costmap'):
+        pts = yaml.safe_load(p[name][name]['ros__parameters']['footprint'])
+        assert (max(x for x, _ in pts), -min(x for x, _ in pts), max(y for _, y in pts)) == (front, rear, half)
+
+
+def test_robot_padding_only_objects_true_size():
+    """로봇 몸은 inflation (consider_footprint 는 Lyrical 에서 종료), 물체는 실제 반폭 — 12-09 페트병 밀기"""
+    import yaml, pathlib, re
+    p = pathlib.Path(__file__).resolve().parents[1] / "config" / "nav2_params.yaml"
+    cfg = yaml.safe_load(p.read_text())
+    for name in ("local_costmap", "global_costmap"):
+        infl = cfg[name][name]["ros__parameters"]["inflation_layer"]
+        assert infl.get("enabled", True) and 0.15 <= infl["inflation_radius"] <= 0.25
+    src = (pathlib.Path(__file__).resolve().parents[1] / "recycle_navigation" / "scan_items.py").read_text()
+    assert float(re.search(r"item_radius_m., ([0-9.]+)", src).group(1)) <= 0.05

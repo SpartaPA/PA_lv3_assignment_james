@@ -25,7 +25,7 @@ include 는 `src/` 기준 (`"search/search_server.hpp"`). 설치 헤더 `include
 - 발행:
   - `/perception/object_map`: DetectedObjectArray, 확정 항목만, transient_local
   - `/perception/object_map/markers`: RViz용. 흐린 것은 후보, 진한 것은 확정입니다.
-- 부저(`/recycle/buzzer`): 새로 확정되면 울립니다. 캔은 0×2, 페트는 0×3, 종이팩은 0×4이고, 묶음 사이는 1 s 쉽니다. 수거함 등록은 mission_master가 1×2로 울립니다.
+- 부저(`/recycle/buzzer`): 새로 확정되면 울립니다. 물체 확정과 수거함 등록은 1 (올라감) ×1, 미션 성공은 1×3, 실패는 3 (오류음)×2 입니다. 액션 결과 부저(`action_buzzer`)는 기본 끔입니다.
 
 | 파라미터 | 기본 | 뜻 |
 | --- | --- | --- |

@@ -1069,3 +1069,15 @@ TEST(Motion, NearGoalDrivesWithinHeadingTolerance)
   p.near_goal_drive = 0.0;
   EXPECT_EQ(goto_step(GoToPhase::ROTATE_TO_PATH, cur, near, p).phase, GoToPhase::ROTATE_TO_PATH);
 }
+
+// 12-09: 통신·주행 실패는 물체 위치와 무관 → 같은 물체 재시도 때 재관측 생략. 집기·인식 실패는 다시 본다
+TEST(MissionLogic, TransientFailureSkipsReobserve)
+{
+  EXPECT_TRUE(is_transient_failure(fc::ODOM_LOST));
+  EXPECT_TRUE(is_transient_failure(fc::NAV_FAILED));
+  EXPECT_TRUE(is_transient_failure(fc::BLOCKED));
+  EXPECT_FALSE(is_transient_failure(fc::UNOBSERVED));
+  EXPECT_FALSE(is_transient_failure(fc::GRASP_EMPTY));
+  EXPECT_FALSE(is_transient_failure(fc::TARGET_MOVED));
+  EXPECT_FALSE(is_transient_failure(fc::ARM_FAILED));
+}

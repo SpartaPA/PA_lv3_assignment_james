@@ -1026,6 +1026,11 @@ void MissionMaster::write_mission_end(const std::string & why, RunEnd how, const
   const Outcome out = decide_outcome(how, tally);
   run_.end(out, stage, why, now().seconds(), std::time(nullptr), ctx_.cycle, ctx_.succeeded, ctx_.failed);
   write_log(run_.end_json(), nullptr);
+  if (out == Outcome::SUCCESS) {
+    beeps_.push(1, 3);
+  } else if (how != RunEnd::ABORTED) {
+    beeps_.push(3, 2);
+  }
   RCLCPP_INFO(get_logger(), "회차 %s 끝: %s%s (사이클 %u, 성공 %u, 실패 %u, 포기 %u, 개입 %zu) %s", run_.run_id().c_str(),
     to_string(out), run_.autonomous() ? "" : " (개입 있음 → 자율 성공 아님)", ctx_.cycle, ctx_.succeeded, ctx_.failed,
     ctx_.remaining, run_.interventions().size(), why.c_str());
@@ -1120,8 +1125,8 @@ void MissionMaster::announce_bins()
     }
     announced_bins_[c.name] = c.bin_pose;
     RCLCPP_INFO(get_logger(), "수거함 등록: %s bin_pose (%.3f, %.3f, %.0f°) %s%s", c.name.c_str(), c.bin_pose[0],
-      c.bin_pose[1], c.bin_pose[2] * 180.0 / M_PI, p_.bin_frame.c_str(), bin_beep_ ? " [부저 올라감 ×2]" : "");
-    if (bin_beep_ && !beeps_.push(1, 2)) {
+      c.bin_pose[1], c.bin_pose[2] * 180.0 / M_PI, p_.bin_frame.c_str(), bin_beep_ ? " [부저 올라감 ×1]" : "");
+    if (bin_beep_ && !beeps_.push(1, 1)) {
       RCLCPP_WARN(get_logger(), "수거함 등록 부저 대기가 가득 — %s 소리 생략", c.name.c_str());
     }
   }

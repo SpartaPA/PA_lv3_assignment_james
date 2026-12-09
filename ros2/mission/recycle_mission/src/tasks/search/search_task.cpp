@@ -302,6 +302,12 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
       start_scan();
       return std::nullopt;
     }
+    // 이 자리에서 안 보임 → 수거함 보는 곳 (가운데) 으로 옮겨 한 번 더 찾는다 (벽에 가린 물체)
+    std::string why;
+    pending_t_ = recycle_interfaces::msg::ObjectTarget();
+    if (!bin_located_ && c_.p.bin_source == "live" && start_bin_locate("", why)) {
+      return std::nullopt;
+    }
     return TaskResult::ok(r.reason, false);
   }
   return TaskResult::fail("대상 선택 실패: " + r.reason, r.code);
@@ -313,6 +319,14 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
 bool SearchTask::start_look_next()
 {
   if (!c_.p.look_next || !reused_ || scanned_ || c_.picked) {
+    return false;
+  }
+  // 12-09: 같은 물체를 통신·주행 문제 (odom 늦음·막힘 등) 로 다시 시도할 때는 물체가 그대로이니 다시 보지 않는다 (10 s, 반복 관측)
+  if (is_transient_failure(c_.failure.code) &&
+    std::hypot(mem_.p.x - c_.target.p.x, mem_.p.y - c_.target.p.y) < c_.retries.radius())
+  {
+    RCLCPP_INFO(c_.node.get_logger(), "다음 대상 쪽 보기 건너뜀: 같은 %s 를 다시 시도 (앞 실패 %s 는 물체 위치와 무관)", mem_.cls.c_str(),
+      failure_code_name(c_.failure.code).c_str());
     return false;
   }
   const auto robot = c_.robot_pose(c_.p.odom_frame);
@@ -424,11 +438,12 @@ std::optional<TaskResult> SearchTask::select_and_finish(const recycle_interfaces
   unsigned clusters, const std::string & how)
 {
   // 고른 대상의 수거함을 아직 못 봤으면 (bin_source live) 사이클을 열기 전에 수거함부터 찾으러 간다
+  // 회차 첫 대상이면 (물체를 본 다음) 수거함이 다 보이는 곳에서 태그를 본다
   if (const ClassParams * cp0 = c_.p.find(t.class_name);
-    cp0 != nullptr && cp0->bin_pose.empty() && c_.p.bin_source == "live" && !bin_located_)
+    cp0 != nullptr && (cp0->bin_pose.empty() || c_.cycle == 0) && c_.p.bin_source == "live" && !bin_located_)
   {
     std::string why;
-    if (start_bin_locate(t.class_name, why)) {
+    if (start_bin_locate(c_.cycle == 0 ? std::string() : t.class_name, why)) {
       pending_t_ = t;
       pending_clusters_ = clusters;
       pending_how_ = how;
@@ -484,7 +499,14 @@ bool SearchTask::start_bin_locate(const std::string & cls, std::string & why)
     why = "본 수거함이 하나도 없음 (시작 둘러보기에서 태그 0 개)";
     return false;
   }
-  const auto & b = known->bin_pose;
+  std::vector<double> b = known->bin_pose;
+  if (cls.empty()) {  // 먼저 보기: 수거함들의 가운데를 바라보고 물러선 자리 (한 줄이라 다 보인다)
+    double x = 0.0, y = 0.0, n = 0.0;
+    for (const auto & cp : c_.p.classes) {
+      if (cp.bin_pose.size() == 3) {x += cp.bin_pose[0]; y += cp.bin_pose[1]; n += 1.0;}
+    }
+    b = {x / n, y / n, known->bin_pose[2]};
+  }
   const Pose2d v{b[0] - c_.p.bin_locate_back_m * std::cos(b[2]), b[1] - c_.p.bin_locate_back_m * std::sin(b[2]), b[2]};
   char buf[200];
   std::snprintf(buf, sizeof(buf), "%s 수거함 찾으러: %s 수거함 앞 (%.2f, %.2f) 에서 둘러보기", cls.c_str(),
@@ -552,6 +574,11 @@ std::optional<TaskResult> SearchTask::step_bin_locate()
 
 std::optional<TaskResult> SearchTask::finish_bin_locate()
 {
+  if (pending_t_.class_name.empty()) {  // 안 보여서 옮겨 온 것 → 여기서 다시 전체 스캔
+    c_.ops.set_action(Action::DETECT_ITEMS, "옮긴 자리에서 다시 찾기");
+    start_scan();
+    return std::nullopt;
+  }
   const ClassParams * cp = c_.p.find(pending_t_.class_name);
   RCLCPP_INFO(c_.node.get_logger(), "수거함 찾기 끝: %s 수거함 %s", pending_t_.class_name.c_str(),
     cp != nullptr && cp->bin_pose.size() == 3 ? "찾음" : "못 찾음");

@@ -74,7 +74,7 @@ void RecoverServer::step()
         uint16_t code = Code::NONE;
         switch (m_.motion().tick(why, code)) {
           case BaseMotion::Result::DONE: finish(true, Code::NONE, "HOME 후 목표에서 물러남"); break;
-          case BaseMotion::Result::FAILED: finish(false, code, "물러나기 실패: " + why); break;
+          case BaseMotion::Result::FAILED: finish(true, Code::NONE, "물러나기 못 함 (" + why + ") — 그 자리에서 계속"); break;
           default: break;
         }
         return;
@@ -122,15 +122,30 @@ void RecoverServer::after_arm(const std::string & msg)
     t = *o;
   }
   const Pose2d here = *m_.pose();
-  const Vec2 target = position(t);
-  if (distance(position(here), target) >= goal_->standoff_m - p.go.position_tolerance) {
-    finish(true, Code::NONE, msg);
-    return;
+  // 새 경로를 짜지 않고 지나온 길을 그대로 후진한다 (돌지 않는다). 최대 0.25 m, 기록이 없으면 곧게 0.15 m
+  std::vector<BaseMotion::Segment> segs;
+  Pose2d last = here;
+  double length = 0.0;
+  for (auto it = m_.trail().rbegin(); it != m_.trail().rend() && length < 0.25; ++it) {
+    const double dx = it->x - last.x, dy = it->y - last.y, d = std::hypot(dx, dy);
+    if (d < 0.05) {continue;}
+    if (dx * std::cos(last.yaw) + dy * std::sin(last.yaw) >= 0.0 || d > 0.15) {break;}  // 뒤쪽에 이어진 길만
+    BaseMotion::Segment seg{*it, false, p.front_half_angle_deg * kDeg};
+    seg.reverse = true;
+    segs.push_back(seg);
+    length += d;
+    last = *it;
   }
-  const Pose2d g = verify_pose(here, target, goal_->standoff_m, 1e9);
+  if (segs.empty()) {
+    BaseMotion::Segment seg{Pose2d{here.x - 0.15 * std::cos(here.yaw), here.y - 0.15 * std::sin(here.yaw), here.yaw},
+      false, p.front_half_angle_deg * kDeg};
+    seg.reverse = true;
+    segs.push_back(seg);
+  }
+  RCLCPP_INFO(m_.get_logger(), "물러나기: 지나온 길 후진 %zu 구간, %.2f m", segs.size(), length);
   const auto h = m_.holding();
   phase_ = Phase::BACKOFF;
-  m_.motion().start({BaseMotion::Segment{g, false, p.front_half_angle_deg * kDeg}}, h && *h);
+  m_.motion().start(segs, h && *h);
 }
 
 void RecoverServer::on_finish(bool)

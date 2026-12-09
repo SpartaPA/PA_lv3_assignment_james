@@ -7,7 +7,7 @@
 // 생존 신호: /perception/status (PerceptionStatus, 4 Hz) — mission 이 회차 시작 검사·진행 중 goal 동안 신선도로 본다.
 // 물체 지도 (2026-12-07): 관측 중인 프레임을 ObjectMap (object_map.frame, 보통 map) 에 넣는다. 확정 항목은
 //   /perception/object_map (DetectedObjectArray, 확정만) · /perception/object_map/markers (RViz) 로 내고,
-//   새로 확정되면 /recycle/buzzer 로 종류별 횟수 (캔 0×2 · 페트 0×3 · 종이팩 0×4) 를 울린다.
+//   새로 확정되면 /recycle/buzzer 로 1×1 을 울린다.
 // 한 노드의 기본 callback group (상호 배제) 안에서만 돈다 → 멀티스레드 executor 여도 콜백이 겹치지 않는다.
 #pragma once
 

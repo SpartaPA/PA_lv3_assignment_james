@@ -17,14 +17,6 @@ namespace
 {
 constexpr double kTickHz = 20.0;  // goal 진행 판단 주기 (나누기 전 mission control_rate_hz 기본값과 같음)
 // 부저 (OpenCR 펌웨어 멜로디 0 = 내려감). 물체 종류마다 횟수 (수거함 등록은 mission_master 가 1 = 올라감 ×2)
-constexpr uint8_t kBeepSound = 0;
-int beep_count(const std::string & cls)
-{
-  if (cls == "can") {return 2;}
-  if (cls == "pet") {return 3;}
-  if (cls == "carton") {return 4;}
-  return 1;
-}
 }
 
 recycle_interfaces::msg::ObjectTarget to_object_target(const Cluster & c, const std::string & frame,
@@ -326,12 +318,11 @@ void PerceptionMaster::announce_confirmed(uint32_t id)
     if (it.id != id) {
       continue;
     }
-    const int k = beep_count(it.cls);
     RCLCPP_INFO(get_logger(), "물체 지도: %s #%u 확정 %s (%.3f, %.3f) 관측 %d 퍼짐 %.1f cm%s", it.cls.c_str(), it.id,
       p_.object_map_frame.c_str(), it.position().x, it.position().y, it.observations, it.std_xy() * 100.0,
       it.seeded ? " (전체 스캔 물품)" : "");
     if (p_.object_map_beep) {
-      if (!beeps_.push(kBeepSound, k)) {
+      if (!beeps_.push(1, 1)) {
         RCLCPP_WARN(get_logger(), "물체 지도: 부저 대기 %zu 묶음이 가득 — %s #%u 소리 생략", beeps_.pending(),
           it.cls.c_str(), it.id);
       }

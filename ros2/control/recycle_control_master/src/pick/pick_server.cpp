@@ -41,7 +41,7 @@ void PickServer::start()
   vla_outcome_.clear();
   align_note_.clear();
   feedback("ALIGN_BASE");
-  if (!m_.odom_fresh()) {
+  if (!m_.odom_fresh(1.5)) {
     fail_later(Code::ODOM_LOST, m_.odom_lost());
     return;
   }

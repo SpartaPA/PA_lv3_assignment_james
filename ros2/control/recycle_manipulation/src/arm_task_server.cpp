@@ -444,7 +444,7 @@ private:
     }
     finish_request();
     if (handover_answer_ == 2) {
-      return done(false, "수동 집기 포기 (사람이 거부)");
+      return done(false, "집기 포기 (집기 쪽이 실패로 답함)");
     }
     feedback(handle, "close");
     if (!(err = gripper(close_position_, handle)).empty()) {
