@@ -368,10 +368,11 @@ class ActPickServer(Node):
         self.det_marker_pub = self.create_publisher(MarkerArray, "/recycle/detect_markers", 5)
         self.det_img_pub = self.create_publisher(CompressedImage, "/recycle/detect_image/compressed", 2)
         self.det_save = d("detect.save_images", True).value
-        # 결과를 그리기 전 원본 사진 (Lens 전후 비교용). 기본 끔, 회차(server_*)마다 최대 장수까지만
-        self.raw_save = d("detect.save_raw_frames", False).value
+        # 결과를 그리기 전 원본 사진 (Lens 전후 비교용). 회차(server_*)마다 최대 장수까지, 최근 keep_raw_runs 회차만 남김
+        self.raw_save = d("detect.save_raw_frames", True).value
         self.raw_max = d("detect.max_raw_frames", 100).value
         self.raw_count = 0
+        self.prune_raw(d("detect.keep_raw_runs", 20).value)
         self.det_marker_life = d("detect.marker_life_s", 8.0).value
         # 집기 결과 부저 (2026-12-07): 실물 하드웨어 플러그인이 OpenCR 소리로 울림 (control_master 액션과 같은 값)
         from std_msgs.msg import UInt8
@@ -931,6 +932,22 @@ class ActPickServer(Node):
                 self.detect_frame(classes, img, frame, info, ref, searching or self.det_only, img_t)
             except Exception as e:
                 self.get_logger().warning(f"탐지 실패 ({','.join(classes)}): {e}", throttle_duration_sec=5.0)
+
+    def prune_raw(self, keep):
+        """오래된 회차의 원본 사진(detect/*_raw.jpg)만 지운다. 결과 사진·로그는 그대로. keep ≤ 0 이면 지우지 않음."""
+        if keep <= 0:
+            return
+        runs = sorted(p for p in self.run.parent.glob("server_*") if p.is_dir() and p != self.run)
+        removed = 0
+        for old in runs[:max(0, len(runs) - (keep - 1))]:  # 이번 회차 포함 keep 개
+            for f in old.glob("detect/*_raw.jpg"):
+                try:
+                    f.unlink()
+                    removed += 1
+                except OSError:
+                    pass
+        if removed:
+            self.log(event="raw_pruned", removed=removed, keep_runs=keep)
 
     def verify_carton(self, path, box):
         with self.lens_lock:
