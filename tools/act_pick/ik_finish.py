@@ -24,12 +24,28 @@ def decode_depth(raw):
 LENGTH = {"can": 0.146, "pet": 0.182, "carton": 0.137}
 
 
-def lying_mid(along, length):
+def axis_cos(rel, ray, min_ratio=1.5):
+    """|cos| of the angle between a lying object's long axis (main direction of its visible points on the floor
+    plane) and the view ray. 1.0 (= along the ray, the old assumption) when the points are not clearly elongated."""
+    c = rel - rel.mean(axis=0)
+    evals, evecs = np.linalg.eigh(c.T @ c)
+    if evals[0] <= 0.0 or math.sqrt(evals[1] / evals[0]) < min_ratio:
+        return 1.0
+    return float(abs(evecs[:, 1] @ ray))
+
+
+def lying_mid(along, length, cos_t=1.0, radius=0.033):
     """centre along the view ray of a lying object: the middle of the visible extent, unless its near end is
-    hidden (by the fingers in view) - then half the known length in front of the far end."""
+    hidden (by the fingers in view) - then half the expected extent in front of the far end.
+    expected extent along the ray = length·|cos θ| + diameter·|sin θ| (θ = long axis vs ray). The near end can only
+    be hidden when the object is not across the ray (|cos θ| > 0.25, θ < 75°); across it the visible extent is about the
+    diameter and its middle is the axis. 2026-12-10: with θ = 0 always assumed, a bottle lying across the ray was
+    taken as hidden and its centre pulled 9 cm toward the robot → ik_finish 'too close'."""
     near, far = np.percentile(along, 3), np.percentile(along, 97)
-    if length and far - near < 0.8 * length:
-        return far - 0.5 * length
+    if length and abs(cos_t) > 0.25:
+        expect = length * abs(cos_t) + 2.0 * radius * math.sqrt(max(0.0, 1.0 - cos_t * cos_t))
+        if far - near < 0.8 * expect:
+            return far - 0.5 * expect
     return 0.5 * (near + far)
 
 
@@ -63,7 +79,7 @@ def localize(d, K, T_base_opt, box, radius=0.033, lying=False, length=None):
         rel = W[:, :2] - cam[:2]
         side = np.array([-ray[1], ray[0]])
         along = rel @ ray
-        mid = lying_mid(along, length)
+        mid = lying_mid(along, length, axis_cos(rel, ray), radius)
         axis_xy = cam[:2] + ray * mid + side * float(np.median(rel @ side))
     return axis_xy, float(np.percentile(W[:, 2], 95)), len(W)
 
