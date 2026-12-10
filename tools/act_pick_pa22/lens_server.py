@@ -88,6 +88,9 @@ def load_detector():
                 crop = source.convert("RGB")
         prompt = ("What is the main object in this image? Answer with exactly one word "
                   "from: can, bottle, carton, paper, other. "
+                  "A can is a metal cylinder with a flat metal end and no neck or cap. "
+                  "A bottle has a neck or cap, often with a printed wrap label; a bottle lying down "
+                  "and seen from one end can look short like a can. "
                   "Use bottle for glass or any plastic bottle, carton for drink cartons, "
                   "and paper for other paper items such as paper cups or crumpled paper.")
         processor.apply_chat_template = lambda *a, **kw: template(*a, **kw, enable_thinking=False)
