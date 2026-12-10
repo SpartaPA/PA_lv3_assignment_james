@@ -26,7 +26,7 @@ safety_gate:
     arm:
       joints: [joint1, joint2, joint3, joint4]
       limit_margin: 0.05       # rad, URDF(9fbf0c1) 한계 안쪽으로
-      max_velocity: 0.6        # rad/s, 구간 평균
+      max_velocity: 1.2        # rad/s, 구간 평균 (12-10: 0.6 → 1.2, papimon 12-08 실물 max_speed 1.0 을 이 상한으로 운용 — 9839805 safety_gate_nocollision.yaml. 모터 프로파일 약 1.9 rad/s)
       min_first_point_time: 0.5
       max_duration: 60.0
       check_collision: true
