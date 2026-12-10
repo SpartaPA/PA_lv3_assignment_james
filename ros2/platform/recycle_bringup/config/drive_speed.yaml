@@ -18,8 +18,8 @@ drive_speed:
                             #   캔이 수거함으로 출발하는 제자리 회전 중 빠졌다 (todo.md 15-2). nav_angular_accel 이하
   carry_linear_accel: 0.5   # m/s²  물품을 든 동안 직진 가속 (미션 odom 직진 가속 + Nav2 MPPI ax_max/ax_min 을 이 값으로 바꿈)
                             #   이전 max_linear_accel 0.5 가 "물품이 빠지지 않게" 정한 값 → 운반 중에만 유지. max_linear_accel 이하
-  real:                     # 실물에서만 위 값을 덮어씀 (미확인 실물 속도 — 첫 시험용)
+  real:                     # 실물에서만 위 값을 덮어씀 (12-10: 정밀 이동을 sim 값으로 올림)
     max_linear: 0.26        # m/s   (sim 0.26)
-    precise_linear: 0.10    # m/s   (sim 0.20)
+    precise_linear: 0.20    # m/s   (sim 0.20, 이전 0.10. 감속 1.5 m/s² 에서 정지 거리 약 13 mm)
     max_angular: 1.0        # rad/s (sim 1.0)
-    precise_angular: 0.5    # rad/s (sim 1.0)
+    precise_angular: 1.0    # rad/s (sim 1.0, 이전 0.5)

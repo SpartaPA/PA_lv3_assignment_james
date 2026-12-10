@@ -143,6 +143,9 @@ def start(context):
                         'enable_infra1': 'false', 'enable_infra2': 'false',
                         'depth_module.depth_profile': arg('camera_profile'),
                         'rgb_camera.color_profile': arg('camera_profile'),
+                        # true 면 켤 때 D435 를 하드웨어 리셋한 뒤 연다. 앞 실행이 USB 를 멈춘 채 남기면 노드는 뜨는데
+                        # 영상이 0 장 (camera_info 발행자 0) 인 일이 있었다 (12-08·12-09·12-10 실물)
+                        'initial_reset': arg('camera_initial_reset'),
                     }.items())]))
     nodes.append(Node(package='controller_manager', executable='spawner',
                       arguments=[*controllers, '--param-file', controller_config, '--activate-as-group',
@@ -167,6 +170,8 @@ def generate_launch_description():
                               description='D435 해상도·fps. Wi-Fi 대역폭 때문에 기본 15 fps'),
         DeclareLaunchArgument('camera_jpeg_quality', default_value='60',
                               description='컬러 압축 영상 JPEG 품질 (Wi-Fi 대역폭)'),
+        DeclareLaunchArgument('camera_initial_reset', default_value='false', choices=['true', 'false'],
+                              description='true = 켤 때 D435 하드웨어 리셋 (영상 0 장으로 멈춘 USB 복구, 시작이 수 초 늦어짐)'),
         DeclareLaunchArgument('camera_mount_xyz', default_value='0.1061547 0 0.065'),
         DeclareLaunchArgument('camera_mount_rpy', default_value='0 0 0'),
         # 로봇마다 다른 하드웨어 값이라 Pi 의 ~/.bashrc 에 RECYCLE_SCAN_YAW 로 적어 두면 매번 안 줘도 된다
