@@ -796,7 +796,10 @@ RetryTarget retry_policy(const RetryInput & in)
     if (in.arm_unreachable) {
       return RetryTarget::SEARCH;
     }
-    return in.target_valid && in.target_failures <= in.max_retries ? RetryTarget::PICK : RetryTarget::SEARCH;
+    if (!(in.target_valid && in.target_failures <= in.max_retries)) {
+      return RetryTarget::SEARCH;
+    }
+    return in.pick_retry_via_search ? RetryTarget::SEARCH : RetryTarget::PICK;
   }
   // 놓기 팔 실패인데 아직 들고 있으면 한 번 더 놓기, 그래도 안 되면 사람 확인 (든 채 다시 찾으러 다니지 않음)
   if (in.task == Task::PLACE && in.action != Action::CONFIRM_IN_BIN && holding &&

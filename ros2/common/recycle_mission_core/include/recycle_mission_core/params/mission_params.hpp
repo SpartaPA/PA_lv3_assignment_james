@@ -57,6 +57,7 @@ struct MissionParams
   // 집기 직전 재관측 (Pick/CONFIRM_TARGET). false 면 건너뛰고 근처 다시 보기 위치로 바로 집는다:
   // 운반 자세 카메라가 차체만 보는 로봇은 여기서 늘 0/3 (12-07 papimon), 집기(ACT)가 Lens 로 다시 찾는다
   bool pick_confirm_target = true;
+  bool pick_retry_via_search = true;  // pick_confirm_target false 일 때만: 집기 실패 재시도를 Search(근처 다시 보기) 로 (12-10)
   double local_view_min_m = 0.45;
   double local_view_max_m = 0.65;
   double local_match_radius_m = 0.25;

@@ -406,6 +406,9 @@ struct RetryInput
   int max_retries = 2;           // 같은 목표 실패가 이 값을 넘으면 제외
   int place_retries = 0;         // 이 물체로 이미 한 PLACE 다시 하기 수
   bool arm_unreachable = false;  // Pick 팔 실패 사유가 IK 해 없음·도달 불가 (arm_unreachable(사유))
+  // Pick 이 집기 전에 다시 보지 않으면 (pick_confirm_target false) 같은 물체 재시도를 Search 로 보낸다 → 물러난 자리에서
+  // 기억 위치 근처를 팔로 다시 보고 (다음 대상 쪽 보기) 고친 위치로 집음. 밀려났거나 없으면 다시 찾기 (12-10 시뮬: 밀린 캔)
+  bool pick_retry_via_search = false;
 };
 RetryTarget retry_policy(const RetryInput & in);
 // Recover 뒤 실제 든 상태로 다시 맞춤:

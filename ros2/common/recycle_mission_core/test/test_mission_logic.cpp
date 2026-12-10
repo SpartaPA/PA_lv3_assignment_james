@@ -1142,3 +1142,19 @@ TEST(MissionLogic, ViewpointStaysOnCenterLineY)
   ASSERT_TRUE(v.move) << v.why;
   EXPECT_LE(std::abs(v.pose.y - 0.265), 0.15 + 1e-9);
 }
+
+// 12-10: 집기 전 재관측을 안 하면 (pick_confirm_target false) 집기 실패 재시도는 Search 로 (근처 다시 보기로 위치 고침)
+TEST(RetryPolicy, PickRetryViaSearchWhenNoReobserve)
+{
+  RetryInput in;
+  in.task = Task::PICK;
+  in.code = fc::ARM_FAILED;
+  in.target_valid = true;
+  in.target_failures = 1;
+  in.max_retries = 2;
+  EXPECT_EQ(retry_policy(in), RetryTarget::PICK);  // 예전 그대로 (켜지 않으면)
+  in.pick_retry_via_search = true;
+  EXPECT_EQ(retry_policy(in), RetryTarget::SEARCH);
+  in.holding = true;  // 들고 있으면 이 규칙과 무관 (수거함으로)
+  EXPECT_EQ(retry_policy(in), RetryTarget::DRIVE_BIN);
+}
