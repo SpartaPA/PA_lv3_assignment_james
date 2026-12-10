@@ -957,6 +957,15 @@ bool covers(const SeenView & v, const Vec2 & p, const std::vector<Vec2> & poly, 
   return visible_in_polygon(poly, v.cam, p);
 }
 
+std::vector<double> sweep_order(std::vector<double> angles, double start)
+{
+  std::sort(angles.begin(), angles.end());
+  if (angles.size() > 1 && std::abs(angles.back() - start) < std::abs(angles.front() - start)) {
+    std::reverse(angles.begin(), angles.end());
+  }
+  return angles;
+}
+
 ViewpointPlan plan_viewpoint(const Pose2d & robot, const std::vector<Vec2> & poly, const std::vector<SeenView> & seen,
   const std::vector<Vec2> & objects, const std::vector<Vec2> & bins_unseen, const ViewpointParams & q)
 {
