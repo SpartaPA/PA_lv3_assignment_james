@@ -116,7 +116,46 @@ venv를 둘로 나눈 이유: ACT venv에서 rclpy를 불러올 수 없어서 �
 - 받은 가중치는 **bf16 원본(8.7 GB)** → 8 GB GPU에 그대로는 안 올라감.
 - `lens_server.py`가 **불러오는 순간 bitsandbytes NF4 4bit로 양자화**(double quant, 계산 bf16). 비전 인코더·마스크 디코더·lm_head는 양자화하지 않음. **별도 변환 단계나 변환된 파일은 없음** — bitsandbytes(0.50.2)와 CUDA GPU만 있으면 됨.
 - 결과: Lens VRAM 약 3.9 GB, 검출 1회 약 3~3.5 s (RTX 5060 Laptop). ACT는 양자화 안 함(0.3 GB).
-- NF4 대신 NVFP4 양자화는 시도했으나 실패(I-016), CUDA Graph 가속은 이 패키지에 넣지 않음.
+- NF4 대신 NVFP4 양자화는 시도했으나 실패(I-016).
+
+### Lens-0 가속 설치와 실행
+
+**처음 설치하는 경우**: 저장소 루트에서 `bash tools/act_pick/install.sh` (가중치를 이미 받았으면 `SKIP_WEIGHTS=1`). 끝나면 `~/act_pick_env/env.bash`에 `export LENS_CUDA_GRAPH=1`이 들어 있다.
+
+**이미 `~/act_pick_env`가 있는 경우 (권장 절차)**: `install.sh`를 다시 돌리면 `env.bash`를 새로 써서 손으로 고친 내용이 지워진다. 아래 3단계만 실행한다(저장소 루트에서, `git pull` 후).
+
+```bash
+LENS_PY=~/act_pick_env/lens/.venv/bin/python        # 미션이 쓰는 Lens 파이썬 (env.bash 의 LENS_PY 값과 같아야 함)
+uv pip install --python "$LENS_PY" fla-core==0.6.0
+(cd tools/act_pick/wheels && sha256sum -c SHA256SUMS) && \
+  uv pip install --python "$LENS_PY" tools/act_pick/wheels/causal_conv1d-1.7.0-cp312-cp312-linux_x86_64.whl
+grep -q LENS_CUDA_GRAPH ~/act_pick_env/env.bash || echo 'export LENS_CUDA_GRAPH=1  # 끄려면 unset LENS_CUDA_GRAPH' >> ~/act_pick_env/env.bash
+```
+
+확인: `"$LENS_PY" -c "import causal_conv1d, fla; print('ok')"` 가 ok, `nvidia-smi` 의 CUDA Version 12.8 이상.
+
+**미션에 적용되는 방식**: `sim/real_manual.sh` 의 detect 탭과 `sim/act_bridge/start_servers.sh` 는 `~/act_pick_env/env.bash`(또는 `ACT_ENV`)를 source 한 뒤 Lens 서버를 띄운다. 따라서 위 설치 후 미션을 평소처럼 다시 시작하면 자동으로 켜진다. 이미 떠 있는 Lens 서버에는 재시작해야 적용된다. detect 탭 로그에 `LENS_FAST kernels_available={… 네 개 모두 True} graph=on` 이 보이면 적용된 것이다. 문제가 있으면 `env.bash` 의 `LENS_CUDA_GRAPH` 줄을 지우거나 주석 처리하고 미션을 다시 시작하면 기존 동작으로 돌아간다(퓨전 패키지는 남아 있어도 결과 종류·판단은 같음).
+
+저장소 루트에서 설치한다. `LENS_FAST=0`은 해당 설치 실행의 퓨전 패키지 추가를 생략한다. CUDA Graph는 서버 실행 셸에서 별도로 제어한다.
+
+```bash
+bash tools/act_pick/install.sh
+# 퓨전 패키지 추가 생략
+LENS_FAST=0 bash tools/act_pick/install.sh
+```
+
+- Lens venv에 `fla-core==0.6.0`과 저장소의 causal-conv1d 1.7.0 휠을 설치한다. `flash-linear-attention==0.6.0`은 transformers 5.6.2 이상을 요구하므로 이 환경의 transformers 5.4.0과 함께 설치하지 않는다.
+- 휠은 Linux x86_64, Python 3.12, torch 2.11.0+cu128, sm_120(RTX 50 계열, 팀 RTX 5060 Laptop)용이다. SHA-256은 `84a0683168d0ff553b73f3f23328be49dfc2b260f8fcc56abc4f7eced3e42de5`이다. 빌드 메모는 [공유 휠 README](wheels/README.md)에 있다.
+- 설치 뒤 `source ~/act_pick_env/env.bash`를 실행한다(`PREFIX`를 지정했다면 해당 경로 사용). 미션 Lens 서버 시작 전 `export LENS_CUDA_GRAPH=1`로 켜고 `unset LENS_CUDA_GRAPH`로 끈다. 실행 중인 서버에는 재시작 후 적용된다.
+- 서버 stderr에서 `LENS_FAST kernels_available=… graph=on`과 네 심볼의 `True`를 확인한다. 이는 심볼 가용성을 뜻한다. `LENS_GRAPH_STATS`에서 `graph_steps`가 증가하면 Graph 재실행을 확인할 수 있다.
+- 드라이버의 `nvidia-smi` 표시가 CUDA 12.8 미만이면 퓨전 설치를 건너뛴다. 드라이버를 갱신한 뒤 다시 설치한다. 체크섬이 맞지 않으면 causal-conv1d 휠 설치를 건너뛴다. 저장소에서 올바른 휠을 확보하고 `sha256sum -c SHA256SUMS`로 확인한다. `LENS_GRAPH_FALLBACK`은 해당 서버가 eager로 전환해 요청을 한 번 다시 처리했음을 뜻한다. 로그 사유를 확인하고 필요하면 Graph를 끈 뒤 다시 시작한다.
+- 2026-12-10 검증 (RTX 5060 Laptop, 드라이버 595.99.02, 사진 10장 × 미션 요청 4종, 원본은 pa22 노트북 `~/waffle_ex/lens0_test/results/mission_fastpath_20261210_r2/`):
+  - 새 위치에 `install.sh` 설치 재현 성공: fla-core만 설치(강제 설치 없음)로 커널 심볼 4개 True, transformers 5.4.0 유지.
+  - Graph 미설정 시 수정 전 서버와 응답·마스크 완전 동일. Graph만 켬: 응답 완전 동일.
+  - 퓨전(causal-conv1d): 종류·판단 32개 상자 모두 동일, 상자 2개가 y 좌표 약 1.4 px 차이(IoU 0.965).
+  - 요청 1회 평균 (현재 / Graph / 퓨전+Graph): 전체 탐지 1.053 / 0.986 / 0.960 s, 마스크+종류 확인 1.397 / 1.341 / 1.295 s, 일반 탐지 0.925 / 0.844 / 0.837 s. VRAM 최대 4411 → 4597 MiB(Graph).
+  - Graph 고장 복구는 CPU 시험 3건 통과, 실제 실행 중 복구 발생 0회. 다른 GPU·드라이버는 미검증.
+  - develop 분류 프롬프트 반영 버전에서도 재확인: 기본 대비 퓨전+Graph 종류·판단 동일, 요청 1회 약 7~10% 단축.
 
 ## 4. 실행 순서 (실물)
 
