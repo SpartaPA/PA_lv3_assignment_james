@@ -1,0 +1,75 @@
+"""
+Nav2: 미리 만든 지도에서 위치 추정(AMCL) + 경로 계획 + 주행. 노트북에서 띄운다.
+
+  source ~/recycle_solo_ws/scripts/env.bash
+  ros2 launch recycle_solo nav.launch.py x:=0 y:=0 yaw:=0 rviz:=true
+
+Wi-Fi 중계(wifi_relay_node)만 로봇 도메인에서 Pi 와 통신하고, Nav2·RViz 는 노트북 안 도메인(local_domain)에서 돈다.
+Nav2 노드들이 Pi 토픽을 각자 Wi-Fi 로 받으면 Wi-Fi 가 막힌다 (팀 실측 2026-12-03).
+지도·Nav2 설정은 팀 recycle_navigation 의 실물 값(12-07 기준)을 복사해 둔 것 (config/nav).
+출발 위치 x y yaw 는 지도 기준. 지도 원점 (0, 0, 0) = SLAM 을 시작한 자리.
+"""
+import os
+from pathlib import Path
+import tempfile
+
+from ament_index_python.packages import get_package_share_directory as share
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, SetEnvironmentVariable
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+import yaml
+
+
+def start(context):
+    def arg(name):
+        return LaunchConfiguration(name).perform(context)
+
+    nav = Path(share('recycle_solo')) / 'config/nav'
+    # AMCL 출발 위치를 넣은 설정 파일을 임시로 만든다
+    params = yaml.safe_load((nav / 'nav2_params.yaml').read_text())
+    params['amcl']['ros__parameters']['initial_pose'] = {
+        'x': float(arg('x')), 'y': float(arg('y')), 'z': 0.0, 'yaw': float(arg('yaw'))}
+    params_file = Path(tempfile.gettempdir()) / f'solo_nav2_{os.getpid()}.yaml'
+    params_file.write_text(yaml.safe_dump(params))
+
+    robot_ip = os.environ.get('ROS_STATIC_PEERS', '')
+    actions = [
+        # UDP 만 쓰고 노트북 안은 localhost 로 찾는다 (SHM 에서 Nav2 노드끼리 못 찾는 일, 팀 2026-12-01~02)
+        SetEnvironmentVariable('FASTDDS_DEFAULT_PROFILES_FILE', str(nav / 'fastdds_udp_only.xml')),
+        SetEnvironmentVariable('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST'),
+        SetEnvironmentVariable('ROS_DOMAIN_ID', arg('local_domain')),
+        SetEnvironmentVariable('ROS_STATIC_PEERS', ''),
+        Node(package='recycle_solo', executable='wifi_relay_node', output='screen',
+             arguments=[arg('robot_domain'), arg('local_domain')],
+             additional_env={'ROS_STATIC_PEERS': robot_ip}),
+        Node(package='recycle_solo', executable='scan_filter_node', output='screen'),
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(str(Path(share('nav2_bringup')) / 'launch/bringup_launch.py')),
+            launch_arguments={'map': str(nav / 'arena_slam.yaml'), 'use_sim_time': 'false',
+                              'params_file': str(params_file), 'use_composition': 'True',
+                              'autostart': 'True', 'use_keepout_zones': 'False',
+                              'use_speed_zones': 'False'}.items()),
+    ]
+    if arg('rviz').lower() == 'true':
+        # 이 노트북은 기본 GL 이 Intel Mesa 라 RViz 가 깨지고, 글자 배율 1.5 면 깜박인다 (팀 확인) → NVIDIA, 배율 내림
+        actions.append(Node(
+            package='rviz2', executable='rviz2', output='screen',
+            arguments=['-d', str(nav / 'navigation.rviz')],
+            additional_env={'__NV_PRIME_RENDER_OFFLOAD': '1', '__GLX_VENDOR_LIBRARY_NAME': 'nvidia',
+                            'QT_SCALE_FACTOR_ROUNDING_POLICY': 'Floor'}))
+    return actions
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument('x', default_value='-1.86', description='출발 위치 x (m, 지도 기준). 기본 = 미션 시작 모서리 (12-07 RViz 로 맞춘 값)'),
+        DeclareLaunchArgument('y', default_value='0.82'),
+        DeclareLaunchArgument('yaw', default_value='-1.55', description='출발 방향 (rad)'),
+        DeclareLaunchArgument('robot_domain', default_value=os.environ.get('ROS_DOMAIN_ID', '55')),
+        DeclareLaunchArgument('local_domain', default_value='56',
+                              description='노트북 안 Nav2·RViz 도메인 (22 는 다른 로봇이라 쓰지 않는다)'),
+        DeclareLaunchArgument('rviz', default_value='true'),
+        OpaqueFunction(function=start),
+    ])

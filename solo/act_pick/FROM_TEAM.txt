@@ -1,0 +1,1 @@
+팀 develop f198229 의 tools/act_pick_pa22 + tools/act_pick/act_server.py 사본 (2026-12-09). 고친 곳: act_runner.py 'BUSY' 주석
