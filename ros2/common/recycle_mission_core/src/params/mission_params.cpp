@@ -436,6 +436,7 @@ PerceptionParams declare_perception_params(rclcpp::Node & n)
   om.forget_misses = static_cast<int>(d("object_map.forget_misses", static_cast<int64_t>(om.forget_misses)));  // 0 = 끔
   om.forget_after_s = d("object_map.forget_after_s", om.forget_after_s);
   om.forget_max_range_m = d("object_map.forget_max_range_m", om.forget_max_range_m);
+  om.arena_margin_m = d("object_map.arena_margin_m", om.arena_margin_m);  // 음수 = 경기장 밖 거르기 끔
 
   require(p.observe_settle_s >= 0.0, "observe_settle_s >= 0");
   require(p.merge_radius_m > 0.0, "merge_radius_m > 0");
