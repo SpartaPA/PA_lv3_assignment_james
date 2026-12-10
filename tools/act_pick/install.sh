@@ -42,6 +42,26 @@ mkdir -p "$PREFIX/lens"
 uv pip install --python "$PREFIX/lens/.venv/bin/python" -r "$HERE/requirements_lens.txt" \
   --extra-index-url "$TORCH_INDEX" --index-strategy unsafe-best-match
 
+step "2a. Lens-0 퓨전 커널"
+if [ "${LENS_FAST:-1}" = 0 ]; then
+  echo "건너뜀 (LENS_FAST=0)"
+else
+  cuda_version="$(LC_ALL=C nvidia-smi | sed -nE 's/.*CUDA Version: ([0-9]+\.[0-9]+).*/\1/p')" || cuda_version=""
+  if [[ "$cuda_version" =~ ^([0-9]+)\.([0-9]+)$ ]] &&
+      (( 10#${BASH_REMATCH[1]} > 12 ||
+         (10#${BASH_REMATCH[1]} == 12 && 10#${BASH_REMATCH[2]} >= 8) )); then
+    uv pip install --python "$PREFIX/lens/.venv/bin/python" fla-core==0.6.0
+    if (cd "$HERE/wheels" && sha256sum -c SHA256SUMS); then
+      uv pip install --python "$PREFIX/lens/.venv/bin/python" \
+        "$HERE/wheels/causal_conv1d-1.7.0-cp312-cp312-linux_x86_64.whl"
+    else
+      echo "WARN causal-conv1d 휠 체크섬 확인 실패. 휠 설치를 건너뜀." >&2
+    fi
+  else
+    echo "WARN 드라이버 CUDA Version 12.8 이상 필요 (현재: ${cuda_version:-unknown}). 퓨전 커널 설치를 건너뜀." >&2
+  fi
+fi
+
 step "3. Lens-0 코드 ($LENS_GIT @ $LENS_COMMIT)"
 [ -d "$PREFIX/lens/xiaomi-lens-0/.git" ] || git clone "$LENS_GIT" "$PREFIX/lens/xiaomi-lens-0"
 git -C "$PREFIX/lens/xiaomi-lens-0" checkout -q "$LENS_COMMIT"
@@ -70,6 +90,18 @@ step "6. 설치 확인"
 "$PREFIX/act/.venv/bin/python" -c "import torch, lerobot; print('ACT ', torch.__version__, 'cuda', torch.cuda.is_available(), 'lerobot', lerobot.__version__)"
 "$PREFIX/lens/.venv/bin/python" -c "import torch, transformers, bitsandbytes, xiaomi_lens; print('LENS', torch.__version__, 'cuda', torch.cuda.is_available(), 'transformers', transformers.__version__, 'bnb', bitsandbytes.__version__)"
 
+"$PREFIX/lens/.venv/bin/python" -B -c '
+try:
+    from transformers.models.qwen3_5 import modeling_qwen3_5 as m
+    symbols = {name: getattr(m, name, None) is not None for name in (
+        "chunk_gated_delta_rule", "fused_recurrent_gated_delta_rule",
+        "causal_conv1d_fn", "causal_conv1d_update",
+    )}
+except Exception:
+    symbols = "unknown"
+print(f"LENS_FAST kernels_available={symbols}")
+'
+
 cat > "$PREFIX/env.bash" <<EOF
 # source $PREFIX/env.bash  -> act_runner.py 가 이 환경을 사용
 export ACT_PY=$PREFIX/act/.venv/bin/python
@@ -77,6 +109,7 @@ export LENS_ROOT=$PREFIX/lens
 export LENS_PY=$PREFIX/lens/.venv/bin/python
 export LENS_REPO=$PREFIX/lens/xiaomi-lens-0
 export LENS_WEIGHTS=$PREFIX/lens/weights
+export LENS_CUDA_GRAPH=1  # 끄려면 unset LENS_CUDA_GRAPH
 export ACT_CKPT=$PREFIX/act/pretrained_model
 EOF
 step "완료. 다음: source $PREFIX/env.bash  (ACT_CKPT 지정됨 → act_runner.py 에서 --ckpt 생략 가능)"

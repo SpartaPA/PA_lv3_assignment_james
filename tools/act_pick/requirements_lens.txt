@@ -1,5 +1,5 @@
 # Lens-0 venv 고정 버전 (uv pip freeze, 2026-12-04, Python 3.12.15). xiaomi-lens-0은 install.sh가 clone 후 -e --no-deps 설치
-# 제외: flash-linear-attention/fla-core 0.6.0 (transformers 5.4.0과 의존성 충돌, causal-conv1d가 없어 원래 환경에서도 미사용 — 실행 로그 "Falling back to torch implementation")
+# flash-linear-attention 0.6.0은 transformers>=5.6.2를 요구해 제외. install.sh 가속 단계에서 fla-core==0.6.0 설치.
 accelerate==1.16.0
 annotated-doc==0.0.7
 annotated-types==0.8.0
