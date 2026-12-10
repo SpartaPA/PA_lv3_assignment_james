@@ -1,5 +1,6 @@
 #include "shared/footprint.hpp"
 #include "shared/base_motion.hpp"
+#include "shared/turn_direction.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -45,6 +46,7 @@ void BaseMotion::begin_segment()
   const Segment & seg = segs_[i_];
   phase_ = seg.rotate_only ? GoToPhase::ROTATE_FINAL : GoToPhase::ROTATE_TO_PATH;
   turn_dir_ = 0.0;
+  turn_near_ = false;
   seg_since_ = m_.now();
   blocked_since_.reset();
   stall_ref_.reset();
@@ -114,7 +116,8 @@ BaseMotion::Result BaseMotion::tick(std::string & why, uint16_t & code)
         RCLCPP_INFO(m_.get_logger(), "회전 방향 바꿈: 짧은 쪽에 벽");
       }
     }
-    double dir = turn_dir_;
+    if (std::abs(err) < recycle_control::kTurnNearRad) {turn_near_ = true;}
+    double dir = recycle_control::turn_direction(turn_dir_, turn_near_, st.cmd.w);
     if (hits(dir, 0.2)) {
       if (hits(-dir, 0.2)) {
         request_stop();
@@ -127,6 +130,7 @@ BaseMotion::Result BaseMotion::tick(std::string & why, uint16_t & code)
     st.cmd.w = dir * std::abs(st.cmd.w);
   } else if (st.driving()) {
     turn_dir_ = 0.0;
+    turn_near_ = false;
   }
   if (st.driving()) {
     double front = std::numeric_limits<double>::infinity();
