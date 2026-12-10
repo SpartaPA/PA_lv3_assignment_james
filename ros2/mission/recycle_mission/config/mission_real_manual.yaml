@@ -44,6 +44,8 @@ control_master:
     scan_yaw_offset_rad: 1.5708
     use_nav2: true
     use_vla_approach: false
+    # 12-10 스캔 시간 단축: 둘러보기 팔 속도 0.5 → 0.55 rad/s (기본 Safety Gate 상한 1.2 보다 낮음)
+    arm_look_speed: 0.55
 
 perception_master:
   ros__parameters:
@@ -55,5 +57,7 @@ perception_master:
     verify_frames: 3
     verify_timeout_s: 20.0
     use_vlm: false
+    scan:
+      overlap: 0.08   # 12-10 스캔 시간 단축: 옆 장 겹침 0.15 → 0.08 (방향 수 줄임, 이음매 물체 놓치면 되돌릴 것)
     vlm_select:
       enabled: false
