@@ -227,6 +227,12 @@ std::optional<TaskResult> SearchTask::step_look(Phase observe_phase, bool local)
       return std::nullopt;
     }
     // 둘러보기 자세는 멀리를 본다 → 가까운 바닥(원래 자세 시야)도 한 번 더 관측 (12-05 실물: 0.6 m 앞 캔을 놓침)
+    if (!c_.p.search_rest_observe) {  // 원래 자세 관측 생략 → 바로 기억에서 고르기
+      c_.memory_valid = true;
+      c_.ops.set_action(Action::ESTIMATE_POSE, "전체 스캔 끝 (원래 자세 관측 생략)");
+      begin_select();
+      return std::nullopt;
+    }
     rest_observed_ = true;
     phase_ = observe_phase;
     send_observe(false, false);

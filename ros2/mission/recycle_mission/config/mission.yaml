@@ -10,6 +10,7 @@ mission_master:
     # 관측 병합·대상 선택 키는 아래 perception_master 구역
     search_step_deg: 30.0
     search_max_deg: 300.0          # 고정 간격일 때: 팔 joint1 을 앞쪽 중심 ±절반으로 (URDF ±162°)
+    search_rest_observe: true      # 전체 스캔 끝에 원래 자세로 한 번 더 관측 (가까운 바닥, 12-05 0.6 m 앞 캔)
     search_reuse: true             # 전체 스캔 결과를 회차 안에서 기억 (다음 사이클은 스캔 없이, 다 쓰면 그 자리에서 다시 스캔)
     local_search:                  # 근처 다시 보기: 대상을 view_min~max 거리에서 바라보고, 팔 자세 그대로 joint1 만 ±look_deg
       enabled: true

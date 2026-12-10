@@ -44,6 +44,8 @@ struct MissionParams
   double search_max_deg = 300.0;  // 팔 joint1 을 앞쪽 중심 ±절반으로 (차체는 돌지 않음)
   double search_dwell_s = 1.5;
   bool search_require_plan = false;  // 계획이 없을 때 고정 각도 대신 탐색 중단
+  // 전체 스캔 끝에 팔을 원래 자세로 돌린 뒤 한 번 더 관측 (가까운 바닥). 원래 자세 카메라가 차체만 보면 끈다
+  bool search_rest_observe = true;
   // 전체 스캔 각도는 perception_master (SearchObject PLAN, 경기장 모양) 가 계산. 못 하면 위 고정 간격 (search_max·step)
   // search_reuse: 전체 스캔 결과를 회차 안에서 기억해 다음 사이클은 스캔 없이 고른다 (다 쓰면 그 자리에서 다시 스캔)
   bool search_reuse = true;
