@@ -496,7 +496,7 @@ class ActPickServer(Node):
     def gripper(self, target):
         target = min(max(target, self.grip_lo), self.grip_hi)  # 한계 밖 목표는 Gate 가 거부하므로 안쪽으로
         now = self.get("js").get("gripper_left_joint")
-        dur = max(1.5, abs(target - now) / 0.025)
+        dur = max(1.0, abs(target - now) / 0.025)  # 0.025 m/s < Gate 상한 0.03. 최소 시간 1.5 → 1.0 s (12-10)
         g = JointTrajectory()
         g.joint_names = ["gripper_left_joint"]
         pt = JointTrajectoryPoint()
