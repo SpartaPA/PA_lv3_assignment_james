@@ -171,6 +171,8 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.max_cycles = static_cast<int>(d("max_cycles", static_cast<int64_t>(p.max_cycles)));
   p.one_cycle_per_command = d("one_cycle_per_command", p.one_cycle_per_command);
   p.keep_memory_across_commands = d("keep_memory_across_commands", p.keep_memory_across_commands);
+  p.center_view_once = d("center_view_once", p.center_view_once);
+  p.center_view_pose = d("center_view_pose", p.center_view_pose);
   p.log_dir = d("log_dir", p.log_dir);
   p.success_allowed_retries = static_cast<int>(d("success_allowed_retries", static_cast<int64_t>(p.success_allowed_retries)));
   // 회차 조건 (기본은 연습·전체 공정. 평가 회차는 시작 전에 run_kind:=eval 로 정한다)

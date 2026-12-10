@@ -128,6 +128,11 @@ struct MissionParams
   bool one_cycle_per_command = false;
   // 12-09 pa3: 다음 지시에서도 앞 회차의 전체 스캔 기억·관측 자리 방문을 그대로 쓴다 (다시 둘러보지 않고 기억에서 고름)
   bool keep_memory_across_commands = false;
+  // presearch (시작 자리 팔 둘러보기) 뒤 대상이 보였든 아니든 중앙 관측 자리로 한 번 옮겨 거기서 팔로 다시 둘러보고 고른다
+  // (12-10 사용자 흐름). 회차(기억)마다 한 번 — keep_memory_across_commands 면 다음 지시는 다시 안 감.
+  // 자리 = center_view_pose [x, y, yaw] (map). 비우면 perception 이 계산한 관측 자리
+  bool center_view_once = false;
+  std::vector<double> center_view_pose;
   // 회차 기록 뿌리 폴더 (<log_dir>/<run_id>/mission.jsonl). "" = $LV3_RUN_DIR, 없으면 ~/lv3_runs
   std::string log_dir = "";
   // 성공으로 인정하는 실패 사이클 수 (미션 명세서의 허용 재시도). 0 = 실패가 한 번이라도 있으면 성공 아님

@@ -36,6 +36,7 @@ mission_master:
     max_cycles: 0                  # 0 = 무제한
     one_cycle_per_command: false   # true: 종류를 정한 지시는 하나 넣으면 끝 (전부 수거는 끝까지)
     keep_memory_across_commands: false  # true: 다음 지시도 앞 지시의 스캔 기억에서 고름 (다시 둘러보지 않음)
+    center_view_once: false  # true: presearch 뒤 중앙 관측 자리로 한 번 (center_view_pose 또는 perception 계산 자리)
 
     # 접근 (D435 는 차체 x ≥ 약 0.40 m 부터 봄). 재관측 키는 perception_master 구역
     standoff_m: 0.55               # Drive(OBJECT) 대기 거리 · Recover 물러나기 거리
