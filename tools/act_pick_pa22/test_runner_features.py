@@ -471,21 +471,18 @@ def run_log(tmp_path):
      "cy=nan u=nan"),
 ])
 def test_far_triggers_sweep_and_final_hold(simulate_pick, tmp_path, capsys, last_reply, coordinates):
-    rc, act, arm, gripper = simulate_pick(lens_replies=[FAR, FAR, last_reply])
-    assert rc == 4
-    assert len(arm) == 3
-    assert arm[-1] == pytest.approx(REST)
-    assert not gripper
-    act.ask.assert_not_called()
+    # 12-11 22:45: far 판정으로 멈추지 않는다 — 옆을 둘러본 뒤에도 far 면 그 상자로 그대로 집기
+    rc, act, arm, gripper = simulate_pick(lens_replies=[FAR, FAR, last_reply, FOUND, FOUND, FOUND])
+    assert rc == 0  # 가짜 로봇: 집기까지 가서 쥠 → DONE(holding)
+    act.ask.assert_called()
+    assert gripper
     lines = capsys.readouterr().out.splitlines()
-    assert [line for line in lines if line.startswith("REAPPROACH ")] == [
-        f"REAPPROACH target_far cls=carton {coordinates}",
-    ]
+    assert "LENS 판정 far 무시 → 그대로 집기" in lines
+    assert not [line for line in lines if line.startswith("REAPPROACH ")]
     checks = [row for row in run_log(tmp_path) if row["event"] == "target_check"]
     assert [(row["phase"], row["outcome"]) for row in checks] == [
         ("initial", "far"), ("plus", "far"), ("minus", "far"),
     ]
-    assert run_log(tmp_path)[-1]["status"] == "HOLD(target_far)"
     assert runner.classify_lens_try("carton", FAR, 100, 100, min_mask_cy=0.45)[0] == "far"
     assert runner.classify_lens_try("carton", FAR, 100, 100, min_mask_cy=0.41)[0] == "ok"
 
@@ -549,8 +546,8 @@ def test_retry_rest_splits_recording_and_shares_budget(simulate_pick, tmp_path, 
     replies = [FOUND, ABSENT, ABSENT, FAR, UPDATED if found_at_rest else FAR]
     rc, act, arm, gripper = simulate_pick("--retry-empty", "1", "--retry-mode", "in_place",
                                           lens_replies=replies, hold_on_close=None)
-    assert rc == (2 if found_at_rest else 4)
-    assert act.ask.call_count == (2 if found_at_rest else 1)
+    assert rc == 2  # 12-11 22:45: far 도 그대로 집기 → 둘 다 두 번째 집기까지 감
+    assert act.ask.call_count == 2
     assert gripper == pytest.approx([0.126, 0.096] * act.ask.call_count)
     assert arm[-1] == pytest.approx(FRONT_REST)
     events = run_log(tmp_path)
@@ -563,7 +560,7 @@ def test_retry_rest_splits_recording_and_shares_budget(simulate_pick, tmp_path, 
     assert len(episodes) == 2
     old, new = [json.loads((episode / "meta.json").read_text()) for episode in episodes]
     assert old["status"] == "DONE(empty)"
-    assert new["status"] == ("DONE(empty)" if found_at_rest else "HOLD(target_far)")
+    assert new["status"] == "DONE(empty)"
     assert old["retry_path"] == new["retry_path"] == ["rest"]
     with np.load(episodes[1] / "data_raw_gripper.npz") as data:
         assert data["state"][0] == pytest.approx([*FRONT_REST, 0.096])

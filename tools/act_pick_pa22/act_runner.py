@@ -2028,8 +2028,11 @@ def main(argv=None, servers=None):
                     path.append(q_now())
             if detection is None:
                 return outcome, None
-            if outcome != "ok":
-                return f"HOLD(target_{outcome})", None
+            if outcome == "absent":  # 지금 사진에 물체가 없음 (앞 사진의 상자뿐) → 잡을 것이 없다
+                return "HOLD(target_absent)", None
+            if outcome != "ok":  # 12-11 22:45 사용자: 시도 전에 막지 말 것 → 상자가 있으면 판정 (far·wrong_class·ambiguous) 무시하고 집기
+                print(f"LENS 판정 {outcome} 무시 → 그대로 집기")
+                log(event="target_check_ignored", outcome=outcome)
             return None, detection
 
         def use_detection(detection):
@@ -2095,6 +2098,7 @@ def main(argv=None, servers=None):
                         print(f"AIM geom: pixel {math.degrees(dj1):+.1f} deg -> arm-plane "
                               f"{math.degrees(j1_geom - q0[0]):+.1f} deg, target xy {np.round(target[:2], 3).tolist()}")
                         log(event="aim_geom", pixel_dj1=dj1, geom_dj1=j1_geom - q0[0], target=target.tolist())
+                        st["aim_xy"] = [float(target[0]), float(target[1])]
                         dj1 = j1_geom - q0[0]
                 tgt, _ = clamp_check([q0[0] + dj1, q0[1], q0[2], q0[3]])
                 dur = max(1.0, abs(tgt[0] - q0[0]) / a.vmax)
@@ -2240,11 +2244,10 @@ def main(argv=None, servers=None):
                 return None
             axis_xy, top, npts = loc
             bad = ik_finish_pa22.sane(axis_xy, top, npts, is_lying, used_mask=(obj_mask is not None))
-            if bad:
-                print(f"MEASURE rejected: {bad}")
-                log(event="ik_measure_fail", reason=bad, axis_xy=axis_xy.tolist(), top=top, npts=npts,
+            if bad:  # 12-11 22:45: 막지 않고 경고만 (시도 전에 멈추지 말 것)
+                print(f"MEASURE warning (무시하고 계속): {bad}")
+                log(event="ik_measure_warn", reason=bad, axis_xy=axis_xy.tolist(), top=top, npts=npts,
                     lying=is_lying, used_mask=(obj_mask is not None))
-                return None
             shape_info = ik_finish_pa22.analyze_mask_grasp(
                 depth_m, st["info"].k, T_base_opt, obj_mask, axis_xy,
                 j1_xy=P.j1[:2], z_plane=(0.035 if is_lying else 0.055), max_jaw_m=a.max_jaw_m,
@@ -2278,7 +2281,7 @@ def main(argv=None, servers=None):
                 j1xy = np.asarray(P.j1[:2], dtype=float)
                 far = np.asarray(axis_xy, dtype=float) - j1xy
                 dist0 = float(np.linalg.norm(far))
-                for pull in np.arange(0.01, 0.151, 0.01):
+                for pull in np.arange(0.01, max(0.02, dist0 - 0.05), 0.01):
                     if dist0 - pull <= 0.05:
                         break
                     xy_try = j1xy + far * (dist0 - pull) / dist0
@@ -2313,6 +2316,32 @@ def main(argv=None, servers=None):
                 lying=is_lying, used_mask=(obj_mask is not None), shape=shape_info,
                 grasp=pl["grasp"].tolist(), pre=pl["pre"].tolist(), pitch=pl["pitch"])
             return pl
+
+        def aim_fallback_plan():
+            """12-11 22:45 사용자: 측정 실패로 멈추지 말 것 → AIM 이 바닥에서 찾은 위치를 누운 물체로 보고 닿는 곳까지 당겨 집기."""
+            import ik_finish_pa22
+
+            xy = st.get("aim_xy")
+            if xy is None:
+                return None
+            P = get_ik_planner()
+            q = np.array(q_now(), dtype=float)
+            near_demo = np.array([q[0], 0.18, -1.20, 0.76], dtype=float)
+            j1xy = np.asarray(P.j1[:2], dtype=float)
+            far = np.asarray(xy, dtype=float) - j1xy
+            dist0 = float(np.linalg.norm(far))
+            for pull in np.arange(0.0, max(0.01, dist0 - 0.05), 0.01):
+                pl = ik_finish_pa22.plan_grasp(
+                    P, j1xy + far * (dist0 - pull) / dist0, 0.06, near_demo,
+                    grasp_height=a.finish_height, pitch_pref=a.finish_pitch, pregrasp=a.finish_pregrasp,
+                    lying=True, lateral_shift=a.finish_lateral, floor_z=max(0.0, a.floor_z),
+                )
+                if pl is not None:
+                    pl["lying"] = True
+                    print(f"MEASURE 실패 → AIM 위치 {np.round(xy, 3).tolist()} 로 대신 집기 ({pull * 100:.0f} cm 당김)")
+                    log(event="ik_measure_aim_fallback", aim_xy=list(xy), pull=float(pull), grasp=pl["grasp"].tolist())
+                    return pl
+            return None
 
         def estop_latched():
             gate = st["gate_status"][0]
@@ -2429,6 +2458,8 @@ def main(argv=None, servers=None):
             ik_plan = None
             if a.ik_finish or a.env_3d:
                 measured_plan = measure_object_ik(detection if not a.no_lens else None, aimed_this_round)
+                if measured_plan is None:
+                    measured_plan = aim_fallback_plan()
                 if measured_plan is None:
                     status = "HOLD(measure)"
                     return stop_act(path)
