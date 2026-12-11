@@ -16,6 +16,8 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <iomanip>
+#include <fstream>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -199,6 +201,29 @@ public:
     scan_wall_clearance_ = robot.declare_parameter<double>("scan_wall_clearance", 0.40);
     center_y_ = robot.declare_parameter<double>("center_y", 0.27);
     max_failures_ = robot.declare_parameter<int>("max_failures", 2);
+    // 로봇 가운데에서 이 거리 안의 기억한 쓰레기는 costmap 장애물로 넣지 않는다 (m).
+    // 12-11 미션: 기억한 쓰레기 (-0.91, 0.25) 가 로봇 10 cm 옆이라 Nav2 가 "Start occupied" 로 출발도 못 하고,
+    // 수거함 가는 길을 막아 넣을 자리 다섯 곳 모두 실패. 멀리 있는 쓰레기는 그대로 넣어 밀고 지나가지 않게 한다 (12-08)
+    items_ignore_radius_ = robot.declare_parameter<double>("items_ignore_radius", 0.35);
+    // 쓰레기 고르기: 접근 자리 점수 100 (어느 방향도 못 들어감) 당 이 거리(m)만큼 먼 것으로 친다
+    // 12-11 미션: 1.0 이면 로봇 바로 옆 벽 옆 쓰레기(1 m 넘게 가까움)가 트인 쓰레기보다 먼저 골라졌다 → 2.0
+    crowded_penalty_ = robot.declare_parameter<double>("crowded_penalty", 2.0);
+    // 쓰레기 고르기: 실패 한 번마다 이 거리(m)만큼 먼 것으로 친다
+    failed_penalty_ = robot.declare_parameter<double>("failed_penalty", 1.5);
+    // 이 횟수만큼 연달아 스캔해도 하나도 못 넣으면 미션을 끝낸다 (남은 게 못 집는 쓰레기·오탐뿐일 때).
+    // 12-11 미션: 벽 옆 쓰레기 하나가 남자 오탐을 쫓아다니며 스캔만 되풀이해 사람이 껐다
+    max_idle_scans_ = robot.declare_parameter<int>("max_idle_scans", 6);
+    // 넣을 자리 costmap 비용 상한 (이보다 높은 자리는 다른 자리가 없을 때만)
+    max_drop_cost_ = robot.declare_parameter<double>("max_drop_cost", 70.0);
+    // 넣은 뒤 후진 못 한 자리 둘레 이 반경(m) 안 후보는 넣을 자리로 쓰지 않는다
+    bad_drop_radius_ = robot.declare_parameter<double>("bad_drop_radius", 0.10);
+    loadBadDropSpots();
+    // 스캔 때 팔 관절 속도 (rad/s). 기본 0.3 이면 30° 한 칸에 1.7 초, 한 자세에 1 분이 넘었다 (12-11 사용자: 너무 느림).
+    // 일반 Safety Gate 상한 0.6, 스트림 게이트 1.35 → 둘 다 넘지 않게 0.55
+    scan_arm_speed_ = robot.declare_parameter<double>("scan_arm_speed", 0.55);
+    // 같은 쓰레기로 보는 실패 자리 반경 (m). 스캔마다 위치가 10~17 cm 흔들려서 0.10 이면 같은 쓰레기를 세 번 넘게 골랐다
+    // (12-11 미션: 벽 옆 누운 쓰레기 (-1.25, 0.77) → (-1.18, 0.93) → (-1.19, 0.90) 로 세 번 맞춤 실패)
+    failure_radius_ = robot.declare_parameter<double>("failure_radius", 0.20);
     // 이보다 낮은 장애물은 그 자리 쓰레기를 빼지 않는다 (캔·종이팩은 서도 15 cm 안팎, 상자는 20 cm 넘음)
     obstacle_min_height_ = robot.declare_parameter<double>("obstacle_min_height", 0.18);
     obstacle_item_margin_ = robot.declare_parameter<double>("obstacle_item_margin", 0.05);  // updateKnown     // 같은 자리에서 이만큼 실패하면 건너뜀
@@ -294,6 +319,7 @@ public:
     bool center_scanned = false;  // 쓰레기를 못 찾아 가운데에서 다시 스캔했는지
     bool rear_scanned = false;    // 쓰레기를 못 찾아 180° 돌아 뒤쪽을 다시 스캔했는지
     bool after_failure = false;   // 방금 집기에 실패했거나 쓰레기가 아니라서 건너뛰었는지
+    int idle_scans = 0;           // 마지막으로 넣은 뒤 스캔한 횟수
     while (rclcpp::ok() && picked < max_items_ && !lost_) {
       if (!armAlive()) {
         ok = false;
@@ -312,7 +338,7 @@ public:
         scanned = runCommand(
           "ros2 run recycle_solo arena_scan_node --ros-args -p show:=false -p scan_pose:=" + pose +
           " -p objects_file:=" + objectsFile(pose) + " -p sweep_reverse:=" + (i % 2 ? "true" : "false") +
-          " -p return_to_base:=false");
+          " -p return_to_base:=false -p arm_speed:=" + std::to_string(scan_arm_speed_));
       }
       if (!scanned) {
         RCLCPP_ERROR(logger(), "스캔 실패");
@@ -320,6 +346,11 @@ public:
         break;
       }
       updateKnown();
+      if (++idle_scans > max_idle_scans_) {
+        RCLCPP_WARN(logger(), "%d 번 스캔하는 동안 하나도 못 넣음 — 남은 건 못 집는 쓰레기로 보고 미션 끝 (%d 개 넣음)",
+          max_idle_scans_, picked);
+        break;
+      }
       auto item = nearestItem();
       if (!item && !center_scanned) {
         // scan_high 카메라는 로봇 앞 약 0.5 m 안 바닥을 못 보고, 먼 물체는 놓치기도 한다 (12-07: 0.4 m 앞 캔을
@@ -366,6 +397,8 @@ public:
       }
       center_scanned = false;
       rear_scanned = false;
+      not_item_ = false;
+      not_seen_ = false;
       const auto result = refineItem(*item) ? pickAt(*item) : std::nullopt;
       if (!result) {
         if (!armAlive()) {  // 팔이 멈춰 집기에 실패했으면 이 자리를 실패로 세지 않고 미션을 멈춘다
@@ -373,7 +406,7 @@ public:
           break;
         }
         failures_.push_back(*item);
-        if (not_item_) {  // 쓰레기가 아니면 다시 가지 않게 실패 한도만큼 세고 기억에서 뺀다
+        if (not_item_ || not_seen_) {  // 쓰레기가 아니거나 그 자리에 없으면 다시 가지 않게 실패 한도만큼 세고 기억에서 뺀다
           for (int i = 1; i < max_failures_; ++i) {
             failures_.push_back(*item);
           }
@@ -388,6 +421,7 @@ public:
         break;
       }
       ++picked;
+      idle_scans = 0;
     }
     if (armAlive()) {
       moveArm(carry_pose_);
@@ -583,12 +617,35 @@ private:
   // 기억한 쓰레기(집으러 가는 대상 빼고)를 지도 좌표 점구름으로. 쓰레기마다 반지름 4 cm 원판
   void publishItems()
   {
+    const auto robot = robotPose();
     std::vector<Item> items;
+    size_t ignored = 0;  // 로봇 가까이 있어 뺀 쓰레기 수
     {
       std::lock_guard<std::mutex> lock(items_mutex_);
       for (const auto & k : known_) {
-        if (!target_ || std::hypot(k.x - target_->x, k.y - target_->y) > 0.15) {
-          items.push_back(k);
+        if (target_ && std::hypot(k.x - target_->x, k.y - target_->y) <= 0.15) {
+          continue;
+        }
+        if (robot && std::hypot(k.x - robot->x, k.y - robot->y) < items_ignore_radius_) {
+          ++ignored;
+          continue;
+        }
+        items.push_back(k);
+      }
+    }
+    // scan_items_layer 는 지우지 않으므로, 뺀 쓰레기가 생기거나 달라지면 그 층을 비운다 (이 발행으로 남은 것만 다시 찍힘).
+    // 타이머 안이라 응답을 기다리지 않는다
+    if (ignored != last_ignored_items_) {
+      last_ignored_items_ = ignored;
+      if (ignored > 0) {
+        RCLCPP_INFO(logger(), "  로봇 %.2f m 안의 기억한 쓰레기 %zu 개는 costmap 에서 뺌", items_ignore_radius_, ignored);
+      }
+      for (const auto & client : {clear_global_, clear_local_}) {
+        if (client->service_is_ready()) {
+          auto request = std::make_shared<nav2_msgs::srv::ClearCostmapExceptRegion::Request>();
+          request->reset_distance = 0.0;
+          request->plugins = {"scan_items_layer"};
+          client->async_send_request(request);
         }
       }
     }
@@ -657,13 +714,20 @@ private:
     for (const auto & item : known_) {
       int failed = 0;
       for (const auto & f : failures_) {
-        failed += std::hypot(f.x - item.x, f.y - item.y) < 0.10;
+        failed += std::hypot(f.x - item.x, f.y - item.y) < failure_radius_;
       }
       if (failed >= max_failures_) {
         RCLCPP_WARN(logger(), "(%.2f, %.2f) 는 %d 번 실패해서 건너뜀", item.x, item.y, failed);
         continue;
       }
-      const double distance = std::hypot(item.x - robot->x, item.y - robot->y);
+      // 가까운 것부터 고르되, 둘레가 막힌 쓰레기(벽 옆·다른 물체와 붙음)는 뒤로 미룬다.
+      // 트인 것을 먼저 집으면 붙어 있던 것도 떨어지고, 벽 옆 것은 마지막에 한 번만 시도한다 (12-11 사용자 요청)
+      const auto spots = approachSpots(item, std::atan2(item.y - robot->y, item.x - robot->x));
+      const double crowd = spots.empty() ? 100.0 : spots.front().score;
+      // 한 번 실패한 쓰레기도 뒤로 미룬다: 같은 자리·방향으로 곧바로 다시 가서 같은 이유로 또 실패했다
+      // (12-11 미션: 벽 옆 누운 쓰레기에 연달아 두 번, 1 분). 다른 걸 다 집은 뒤에 마지막으로 다시 해 본다
+      const double distance = std::hypot(item.x - robot->x, item.y - robot->y) + crowded_penalty_ * crowd / 100.0 +
+        failed_penalty_ * failed;
       if (!best || distance < best_distance) {
         best = item;
         best_distance = distance;
@@ -714,7 +778,8 @@ private:
     std::remove(file.c_str());
     if (!runCommand(
         "ros2 run recycle_solo arena_scan_node --ros-args -p show:=false -p scan_pose:=" + refine_scan_pose_ +
-        " -p objects_file:=" + file + " -p sweep_min_deg:=-30.0 -p sweep_max_deg:=30.0 -p return_to_base:=false"))
+        " -p objects_file:=" + file + " -p sweep_min_deg:=-30.0 -p sweep_max_deg:=30.0 -p return_to_base:=false" +
+        " -p arm_speed:=" + std::to_string(scan_arm_speed_)))
     {
       RCLCPP_WARN(logger(), "  다시 재는 스캔 실패 — 스캔 위치 그대로 집으러 감");
       return true;
@@ -789,20 +854,18 @@ private:
         if (!from) {
           return false;
         }
-        // 지금 로봇 쪽에서 물체를 바라보는 방향부터, 막히면 옆·뒤 방향으로 다시 시도
+        // 물체 둘레 12 방향 자리 중 차체가 들어갈 수 있는 곳을 트인 순서(costmap 비용 낮은 순)로 시도한다.
+        // 12-11 미션: 로봇 쪽 방향부터 고르니 벽 옆 물체에 벽과 나란히 다가가 차체 앞 모서리가 벽에 걸렸고,
+        // 맞춤 회전이 막히거나 팔을 멀리 뻗다 물체를 놓쳤다. 비용이 비슷하면 지금 로봇 쪽 방향을 먼저 (덜 돌아감)
         const double base = std::atan2(item.y - from->y, item.x - from->x);
         int tries = 0;
-        for (const double offset_deg : {0.0, 30.0, -30.0, 60.0, -60.0, 90.0, -90.0, 120.0, -120.0, 150.0, -150.0, 180.0}) {
+        for (const auto & spot : approachSpots(item, base)) {
           if (tries >= 3) {
             break;
           }
-          const double heading = base + offset_deg * M_PI / 180.0;
-          const double gx = item.x - approach_distance_ * std::cos(heading);
-          const double gy = item.y - approach_distance_ * std::sin(heading);
+          const double heading = spot.heading;
+          const double gx = spot.x, gy = spot.y;
           if (avoid && std::hypot(gx - avoid->x, gy - avoid->y) < 0.10) {
-            continue;
-          }
-          if (!footprintCost(gx, gy, heading) || spotBlocked(gx, gy, heading)) {
             continue;
           }
           ++tries;
@@ -834,8 +897,18 @@ private:
       };
     std::remove((data_ + "/last_pick.yaml").c_str());
     const auto align_spot = robotPose();
+    const auto pick_space = spaceNow();
     bool held = runCommand(align_command);
     std::string material = load_material();
+    logSpace("집기", pick_space, -1.0,
+      material == "not_seen" ? "안보임" : (held || !material.empty()) ? "맞춤성공" : "맞춤실패");
+    // 물체 앞에 바로 섰는데 첫 측정부터 안 보이면 쓰레기가 그 자리에 없다 (밀려났거나 치워짐) → 기억에서 뺀다.
+    // 벽에서 떼고 다시 맞출 때의 "안 보임"은 돌다가 화면 밖으로 나간 것일 수 있어 여기서만 본다
+    not_seen_ = material == "not_seen";
+    if (not_seen_) {
+      RCLCPP_WARN(logger(), "물체 앞에 왔는데 안 보임 — 이 자리는 기억에서 뺌");
+      return std::nullopt;
+    }
     // 맞춤이 종류도 못 정하고 끝나면 (대개 "돌면 차체가 닿을 장애물" 로 회전 중단) 벽에서 떼고 한 번 더 맞춘다.
     // 12-09 미션: 벽·수거함 옆 4~5 cm 에서 시작한 맞춤이 7~11° 회전을 못 해 네 번 실패
     // 맞춤의 회전 검사는 차체 모서리(가운데에서 0.26 m) + 여유 4.5 cm 라 turn_clearance(0.30) 보다 넓게 본다.
@@ -851,6 +924,9 @@ private:
         std::remove((data_ + "/last_pick.yaml").c_str());
         held = runCommand(align_command);
         material = load_material();
+        if (material == "not_seen") {  // 돌다가 화면 밖으로 나갔을 수 있어 기억에서 빼지 않고 실패로만 센다
+          material.clear();
+        }
       } else {
         RCLCPP_WARN(logger(), "  벽에서 뗀 뒤 물체 앞에 다시 못 섬 — 맞춤 포기");
       }
@@ -959,12 +1035,25 @@ private:
     for (int attempt = 0; attempt < max_drop_tries_ && rclcpp::ok() && !driverStopped(); ++attempt) {
       if (reachable()) {
         RCLCPP_INFO(logger(), "  지금 자리에서 팔이 닿음");
+        const auto drop_space = spaceNow();
+        const auto drop_pose = robotPose();
         if (dropFromHere(bx, by)) {
-          backUp(back_after_drop_);  // 수거함 바로 옆이라 Nav2 가 돌아 나가지 못한 적이 있어 먼저 물러난다
+          // 수거함 바로 옆이라 Nav2 가 돌아 나가지 못한 적이 있어 먼저 물러난다
+          const bool backed = backUp(back_after_drop_);
+          logSpace("넣기", drop_space, -1.0, backed ? "후진성공" : "후진실패");
+          rememberBadDropSpot(drop_pose, drop_space, backed);
           return true;
         }
       }
-      const auto spot = bestDropSpot(bx, by, tried);
+      // 비용이 높은 자리(벽 모서리·기둥 바로 옆)는 넣고 나서 돌 공간이 없어 갇힌다 → 낮은 자리가 없을 때만 쓴다.
+      // 12-11 6·8 회차: carton 넣을 자리 (-0.33, -0.25) 비용 79~84 에서 넣은 뒤 앞은 수거함, 뒤는 기둥에 막혀 4 분 갇힘
+      auto spot = bestDropSpot(bx, by, tried, max_drop_cost_);
+      if (!spot) {
+        spot = bestDropSpot(bx, by, tried, 1e9);
+        if (spot) {
+          RCLCPP_WARN(logger(), "  비용 %.0f 이하 넣을 자리가 없어 비용 %.0f 자리를 씀", max_drop_cost_, spot->cost);
+        }
+      }
       if (!spot) {
         break;
       }
@@ -981,8 +1070,12 @@ private:
         navigate(sx, sy, spot->yaw, drop_nav_timeout_, reachable);
       }
       if (reachable() || navigate(spot->x, spot->y, spot->yaw, drop_nav_timeout_, reachable) || reachable()) {
+        const auto drop_space = spaceNow();
+        const auto drop_pose = robotPose();
         if (dropFromHere(bx, by)) {
-          backUp(back_after_drop_);
+          const bool backed = backUp(back_after_drop_);
+          logSpace("넣기", drop_space, spot->cost, backed ? "후진성공" : "후진실패");
+          rememberBadDropSpot(drop_pose, drop_space, backed);
           return true;
         }
       } else {
@@ -1004,7 +1097,8 @@ private:
   };
 
   // 팔이 닿는 수거함 둘레 자리 중 비어 있고 (라이다·Nav2 비용) 가까운 곳. 이미 시도한 자리 근처는 뺀다
-  std::optional<DropSpot> bestDropSpot(double bx, double by, const std::vector<DropSpot> & tried)
+  // max_cost: costmap 비용이 이보다 큰 자리는 고르지 않는다
+  std::optional<DropSpot> bestDropSpot(double bx, double by, const std::vector<DropSpot> & tried, double max_cost)
   {
     const auto robot = robotPose();
     if (!robot) {
@@ -1024,6 +1118,13 @@ private:
         {
           continue;
         }
+        // 넣은 뒤 갇혔던 자리 근처는 쓰지 않는다
+        if (std::any_of(bad_drop_spots_.begin(), bad_drop_spots_.end(), [&](const std::pair<double, double> & b) {
+            return std::hypot(b.first - gx, b.second - gy) < bad_drop_radius_;
+          }))
+        {
+          continue;
+        }
         // 수거함을 정면·왼쪽·오른쪽에 두는 방향 중 차체가 들어가는 것
         for (const double turn_deg : {0.0, 40.0, -40.0}) {
           const double turn = turn_deg * M_PI / 180.0;
@@ -1032,7 +1133,7 @@ private:
             continue;
           }
           const auto cost = footprintCost(gx, gy, yaw);
-          if (!cost) {
+          if (!cost || *cost > max_cost) {
             continue;
           }
           // 가까울수록, 비용이 낮을수록, 팔을 덜 돌릴수록, 수거함에 가까이 서서 drop_near 로 넣을수록 좋다
@@ -1082,6 +1183,32 @@ private:
       return std::nullopt;
     }
     return static_cast<double>(center);
+  }
+
+  // 쓰레기 앞 자리 (물체에서 approach_distance 뒤, 물체를 바라봄)
+  struct ApproachSpot
+  {
+    double x, y, heading, score;
+  };
+
+  // 물체 둘레 30° 마다의 자리 중 차체가 들어갈 수 있는 곳(costmap·라이다)을 트인 순서로.
+  // 점수 = costmap 비용 (0~98, 벽·장애물에 가까울수록 큼) + base 방향에서 돌아간 만큼 조금 (180° 에 약 31)
+  std::vector<ApproachSpot> approachSpots(const Item & item, double base)
+  {
+    std::vector<ApproachSpot> spots;
+    for (int i = 0; i < 12; ++i) {
+      const double offset = (i - 6) * 30.0 * M_PI / 180.0;  // -180° ~ +150°
+      const double heading = base + offset;
+      const double x = item.x - approach_distance_ * std::cos(heading);
+      const double y = item.y - approach_distance_ * std::sin(heading);
+      const auto cost = footprintCost(x, y, heading);
+      if (!cost || spotBlocked(x, y, heading)) {
+        continue;
+      }
+      spots.push_back({x, y, heading, *cost + 10.0 * std::abs(offset)});
+    }
+    std::sort(spots.begin(), spots.end(), [](const ApproachSpot & a, const ApproachSpot & b) {return a.score < b.score;});
+    return spots;
   }
 
   // 이 자리에서 팔이 수거함(bx, by)에 닿는가: 거리와 joint1 로 돌릴 각도
@@ -1528,6 +1655,67 @@ private:
     return {rect, center};
   }
 
+  // 넣은 뒤 후진하지 못한 자리를 기억해 다음부터 쓰지 않는다.
+  // data/bad_drop_spots.csv 에 남겨 다음 미션에도 쓴다. 지우려면 그 파일을 지운다.
+  // 12-11 6·8·9 회차: carton 넣을 자리 (-0.33, -0.25) 에서 세 번 모두 넣은 뒤 차체→점 3 cm 로 갇혔다
+  // 차체→점 거리로는 못 가린다: 3 cm 에서 갇혔지만 캔 수거함에서는 2.7 cm 에서도 후진했다 (12-11 10 회차)
+  void rememberBadDropSpot(
+    const std::optional<RobotPose> & pose, const std::pair<double, double> & space, bool backed)
+  {
+    if (!pose || backed) {
+      return;
+    }
+    bad_drop_spots_.emplace_back(pose->x, pose->y);
+    std::ofstream(data_ + "/bad_drop_spots.csv", std::ios::app) << pose->x << ',' << pose->y << '\n';
+    RCLCPP_WARN(
+      logger(), "  넣을 자리 (%.2f, %.2f) 는 넣은 뒤 갇힘 (차체→점 %.3f m) — 다음부터 쓰지 않음", pose->x, pose->y,
+      space.second);
+  }
+
+  void loadBadDropSpots()
+  {
+    std::ifstream in(data_ + "/bad_drop_spots.csv");
+    double x = 0.0, y = 0.0;
+    char comma = 0;
+    while (in >> x >> comma >> y) {
+      bad_drop_spots_.emplace_back(x, y);
+    }
+    if (!bad_drop_spots_.empty()) {
+      RCLCPP_INFO(logger(), "넣은 뒤 갇혔던 자리 %zu 곳은 넣을 자리로 쓰지 않음 (data/bad_drop_spots.csv)", bad_drop_spots_.size());
+    }
+  }
+
+  // 지금 자리의 여유 공간: {가운데에서 가장 가까운 라이다 점, 차체 사각형에서 가장 가까운 점} (m). 라이다가 없으면 NaN
+  std::pair<double, double> spaceNow()
+  {
+    const auto points = freshBodyPoints();
+    if (points.empty()) {
+      return {std::nan(""), std::nan("")};
+    }
+    const auto [rect, center] = clearanceAt(points, 0.0, 0.0, 0.0);
+    return {center, rect};
+  }
+
+  // 도착한 자리의 여유 공간과 그 자리에서 한 다음 동작의 결과를 data/debug/space_log.csv 에 한 줄씩 남긴다.
+  // 몇 cm 이하면 갇히는지 숫자로 정하려는 기록 (12-11 사용자 요청: "빠져나갈 수 있는 자리" 근거 모으기)
+  // cost: 그 자리의 costmap 비용 (모르면 -1)
+  void logSpace(const std::string & place, const std::pair<double, double> & space, double cost, const std::string & result)
+  {
+    const auto robot = robotPose();
+    RCLCPP_INFO(
+      logger(), "  [공간] %s: 가운데→점 %.3f m, 차체→점 %.3f m → %s", place.c_str(), space.first, space.second,
+      result.c_str());
+    const std::string file = data_ + "/debug/space_log.csv";
+    const bool is_new = !std::ifstream(file).good();
+    std::ofstream out(file, std::ios::app);
+    if (is_new) {
+      out << "time,place,x,y,yaw_deg,center_m,rect_m,cost,result\n";
+    }
+    out << std::fixed << std::setprecision(3) << robot_.now().seconds() << ',' << place << ',' << (robot ? robot->x : NAN) <<
+      ',' << (robot ? robot->y : NAN) << ',' << (robot ? robot->yaw * 180 / M_PI : NAN) << ',' << space.first << ',' <<
+      space.second << ',' << cost << ',' << result << '\n';
+  }
+
   std::optional<RobotPose> odomPose()
   {
     try {
@@ -1919,6 +2107,13 @@ private:
   double bin_center_offset_, drop_tip_tolerance_, drop_tip_target_;
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
   int max_items_, max_failures_;
+  double failure_radius_;
+  double items_ignore_radius_;
+  double crowded_penalty_, failed_penalty_, max_drop_cost_, bad_drop_radius_;
+  std::vector<std::pair<double, double>> bad_drop_spots_;  // 넣은 뒤 갇혔던 자리 (지도 좌표)
+  int max_idle_scans_;
+  double scan_arm_speed_;
+  size_t last_ignored_items_ = 0;  // publishItems 타이머에서만 씀
   double obstacle_item_margin_;
   double obstacle_min_height_;
   double align_retry_clearance_;
@@ -1932,6 +2127,7 @@ private:
   std::vector<Item> known_;  // items_mutex_ 로 보호 (1 초 발행 타이머가 읽음)
   std::optional<Item> target_;
   bool not_item_ = false;  // 마지막 pickAt 에서 align_node 가 쓰레기 크기가 아니라고 함
+  bool not_seen_ = false;  // 마지막 pickAt 에서 물체 앞에 섰는데 첫 측정부터 물체가 안 보임
   std::mutex items_mutex_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr items_cloud_pub_;
   rclcpp::Client<nav2_msgs::srv::ClearCostmapExceptRegion>::SharedPtr clear_global_, clear_local_;

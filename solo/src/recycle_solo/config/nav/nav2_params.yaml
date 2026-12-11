@@ -354,8 +354,10 @@ global_costmap:
       footprint_padding: 0.03
       global_frame: map
       inflation_layer:
-        cost_scaling_factor: 3.0
-        inflation_radius: 0.7
+        # 12-11: 팀 값 0.7 / 3.0 은 2.3 × 2.1 m 경기장 거의 전체를 비싼 영역으로 만들어 수거함 앞(0.28 m)에서 망설였다.
+        # 외접 반지름 0.30 + 여유 0.15 = 0.45, 기울기를 가파르게 해 벽 바로 옆만 비싸게
+        cost_scaling_factor: 5.0
+        inflation_radius: 0.45
         plugin: nav2_costmap_2d::InflationLayer
       introspection_mode: disabled
       keepout_filter:
@@ -434,8 +436,10 @@ local_costmap:
       global_frame: odom
       height: 3
       inflation_layer:
-        cost_scaling_factor: 3.0
-        inflation_radius: 0.7
+        # 12-11: 팀 값 0.7 / 3.0 은 2.3 × 2.1 m 경기장 거의 전체를 비싼 영역으로 만들어 수거함 앞(0.28 m)에서 망설였다.
+        # 외접 반지름 0.30 + 여유 0.15 = 0.45, 기울기를 가파르게 해 벽 바로 옆만 비싸게
+        cost_scaling_factor: 5.0
+        inflation_radius: 0.45
         plugin: nav2_costmap_2d::InflationLayer
       introspection_mode: disabled
       keepout_filter:
