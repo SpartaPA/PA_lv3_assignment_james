@@ -339,6 +339,7 @@ public:
     std::string outcome, outcome_reason;
     int cycle = 0;
     bool vlm_done = false;
+    bool vlm_rescanned = false;  // 첫 판단이 부재였을 때 재스캔 자리(center_x/y)에서 한 번 더 봤는지
     if (instructed) {
       if (log_.open(runs_dir_)) {
         setenv("SOLO_RUN_DIR", log_.dir().c_str(), 1);  // 집기 스크립트 (act_pick_action.py) 가 같은 회차 기록에 덧붙인다
@@ -400,6 +401,21 @@ public:
       if (instructed && vlm_check_ && !vlm_done) {
         vlm_done = true;
         const auto v = vlmGate();
+        // 12-11 사용자: 못 찾으면 재스캔 자리(center_x/y)로 가서 한 번 더 둘러본 뒤 판단 (그래도 없으면 부재 보류).
+        // 모호는 바로 보류 (더 봐도 후보가 줄지 않음)
+        if (v == recycle_solo::Verdict::ABSENT && !vlm_rescanned) {
+          vlm_rescanned = true;
+          vlm_done = false;
+          center_scanned = true;
+          const auto robot = robotPose();
+          const double yaw = robot ? std::atan2(center_y_ - robot->y, center_x_ - robot->x) : 0.0;
+          RCLCPP_INFO(logger(), "VLM: 요청 대상이 안 보임 → 재스캔 자리 (%.2f, %.2f) 로 가서 다시 봄", center_x_, center_y_);
+          log_.write("vlm_rescan", "\"to\":[" + std::to_string(center_x_) + "," + std::to_string(center_y_) + "]");
+          if (!(moveArm(carry_pose_) && navigate(center_x_, center_y_, yaw))) {
+            RCLCPP_WARN(logger(), "재스캔 자리로 못 감 → 지금 자리에서 다시 봄");
+          }
+          continue;
+        }
         if (v != recycle_solo::Verdict::GO) {
           outcome = "hold";
           outcome_reason = std::string("VLM 보류: ") + recycle_solo::to_string(v);
