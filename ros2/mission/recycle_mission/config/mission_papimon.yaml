@@ -29,7 +29,7 @@ mission_master:
       enabled: true
       max_fails_in_row: 0
     max_cycles: 0
-    standoff_m: 0.3
+    standoff_m: 0.4             # 12-11 22:15: pick_confirm_target true 의 조건 (D435 는 x >= 0.40 m 부터 봄). 재관측 뒤 ALIGN_BASE 가 0.21 m 로 당김
     final_pre_m: 0.3
     bin_frame: map
     bin_path_method: around
@@ -136,7 +136,7 @@ mission_master:
     look_pose_count: 2
     search_require_plan: true
     search_arm_only: true
-    pick_confirm_target: false
+    pick_confirm_target: true   # 12-11 22:15: 지도 위치가 틀려 (정면 0.21 m vs 실제 옆 0.5 m) 같은 자리 집기 실패 반복 → 근처 재관측으로 목표 갱신 뒤 ALIGN_BASE
     bin_source: live
     bin_yaml_fallback: false
     bin_live_max_age_s: 1800.0
