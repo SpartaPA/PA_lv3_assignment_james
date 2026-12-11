@@ -31,6 +31,12 @@ def start(context):
     params = yaml.safe_load((nav / 'nav2_params.yaml').read_text())
     params['amcl']['ros__parameters']['initial_pose'] = {
         'x': float(arg('x')), 'y': float(arg('y')), 'z': 0.0, 'yaw': float(arg('yaw'))}
+    # 12-11 bt_xml: Nav2 행동 트리 파일 이름 (nav2_bt_navigator/behavior_trees). 비우면 nav2_params 그대로 (복구 동작 있음).
+    # 복구(회전·대기·후진) 없는 트리를 주면 경로가 없을 때 제자리에서 돌지 않고 바로 실패를 알린다
+    bt = LaunchConfiguration('bt_xml').perform(context)
+    if bt:
+        bt_path = str(Path(share('nav2_bt_navigator')) / 'behavior_trees' / bt)
+        params['bt_navigator']['ros__parameters']['default_nav_to_pose_bt_xml'] = bt_path
     params_file = Path(tempfile.gettempdir()) / f'solo_nav2_{os.getpid()}.yaml'
     params_file.write_text(yaml.safe_dump(params))
 
@@ -71,5 +77,7 @@ def generate_launch_description():
         DeclareLaunchArgument('local_domain', default_value='56',
                               description='노트북 안 Nav2·RViz 도메인 (22 는 다른 로봇이라 쓰지 않는다)'),
         DeclareLaunchArgument('rviz', default_value='true'),
+        DeclareLaunchArgument('bt_xml', default_value='',
+                              description='Nav2 행동 트리 파일 이름 (예: navigate_w_replanning_only_if_path_becomes_invalid.xml). 비우면 기본'),
         OpaqueFunction(function=start),
     ])

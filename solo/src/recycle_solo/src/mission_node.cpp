@@ -1932,6 +1932,11 @@ private:
       // 막히거나 실패하는 건 위치가 틀려 Nav2 가 벽·상자를 엉뚱한 데서 보는 탓일 때가 많다 (12-08: 37 cm 어긋난 채
       // 뒤로 빠지기도 "Collision Ahead" 로 실패). 먼저 벽에 맞춰 위치를 고친 뒤 빠져나온다
       relocalize("막힘");
+      if (lost_) {  // 12-11: 위치를 잃었는데 탈출 후진을 계속하다 다른 로봇을 쳤다 → 그 자리에서 멈춘다
+        RCLCPP_ERROR(logger(), "  위치를 잃어 빠져나오기도 하지 않고 멈춤");
+        stopNow();
+        return false;
+      }
       if (attempt >= escape_tries_ ||
         std::chrono::duration<double>(deadline - std::chrono::steady_clock::now()).count() < 10.0)
       {
