@@ -472,6 +472,38 @@ ros2 bag play <bag> --clock
 (근거: `mission_master.cpp:315, 566-587, 644`, `recycle_vla/README.md:21-27`, `metrics.py:488-500`, `replay_check.py:530-538`,
 `recompute_vlm.py:324-329`, `vla_recompute_main.cpp:3-4`, `tools/metrics/README.md`)
 
+### 11) 다른 노트북에서 `sim/real_manual.sh` 쓰기 — 준비 체크리스트
+
+`sim/real_manual.sh` 는 작성자 노트북 기준 기본값을 쓴다. 다른 노트북에서는 아래를 먼저 맞춘다.
+스크립트는 고치지 말고 `sim/sim.local.env` (git 에 안 올라감) 나 환경변수로 덮어쓴다.
+
+- [ ] **같은 커밋으로 빌드**: `git pull` → 빌드 → `source install/setup.bash`. Pi 도 같은 커밋인지 확인
+- [ ] **`sim/sim.local.env` 만들기**: 없으면 첫 줄에서 `REAL_DOMAIN_ID` 가 없다고 멈춘다
+
+  ```bash
+  # sim/sim.local.env 예시 (값은 팀 공지 기준으로)
+  REAL_DOMAIN_ID=11          # 로봇 도메인. 다른 사람 로봇 도메인과 겹치지 않게
+  REAL_HOST=pa05.local       # Pi 이름 또는 IP
+  REAL_NAV_DOMAIN=31         # 노트북 안 Nav2·RViz 도메인
+  VLM_MODEL=qwen3.5:4b       # 이 노트북에 설치된 Ollama 모델
+  ```
+- [ ] **SSH**: `~/.ssh/config` 에 `pa05` 항목 + 키 로그인 (`ssh pa05` 가 비밀번호 없이 되어야 함). 이름이 다르면 `PI_SSH=<이름>`
+- [ ] **경로가 다르면 덮어쓰기** (`sim.local.env` 에 한 줄씩)
+
+  | 변수 | 기본값 (작성자 노트북) | 뜻 |
+  | --- | --- | --- |
+  | `ROS_SETUP` | `~/waffle_mpx/src/tools/lyrical_env.bash` | ROS Lyrical 환경 |
+  | `ACT_ENV` | `~/act_pick_env/env.bash` | 탐지기 파이썬 환경 |
+  | `REAL_WS` | 이 저장소 | `install/` 이 있는 작업 공간 |
+  | `PI_REPO` | `git/PA_lv3_assignment_james` (Pi 홈 기준) | Pi 저장소 위치 |
+  | `BINS_YAML`, `MISSION_YAML` | `~/lv3_runs/...` | `go` 가 만든다. 그대로 둬도 된다 |
+- [ ] **GPU·Ollama**: `ollama list` 에 `VLM_MODEL` 이 있어야 전체 스캔이 끝난다. 탐지(Lens-0)도 GPU 를 쓴다
+- [ ] **Pi 쪽 파일** (같은 pa05 면 이미 있음): `~/recycle_cfg/safety_gate_nocollision.yaml`, `~/.cache/lv3_fastdds_wide_peers.xml`
+- [ ] **터미널**: 기본은 `gnome-terminal`. Terminator 를 쓰면 `TERM_APP=terminator`
+
+> ⚠️ **한 로봇에는 한 노트북만.** 두 노트북이 같은 `REAL_DOMAIN_ID` 로 같은 Pi 에 bringup 하면 둘 다 로봇에 명령을 보낸다.
+> 다른 사람이 쓰고 있으면 그 사람이 `sim/real_manual.sh down` 한 뒤에 켠다.
+
 ---
 
 ## 4. 미션 ↔ VLM ↔ VLA 연동
