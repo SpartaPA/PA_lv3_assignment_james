@@ -17,12 +17,13 @@ touch $S/scan_done
 # 12-11 통합: 미션 설정은 ros2/mission/recycle_mission/config/mission_papimon.yaml 하나 (재생성 안 함)
 export DISPLAY=:1 XAUTHORITY=/run/user/1000/gdm/Xauthority DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
 nohup terminator -u -g $S/core.conf -l core >$S/core.log 2>&1 </dev/null &
-sleep 40
+# 12-11: 고정 40 s 대신 아래 ready_check 가 모든 항목이 정상일 때까지 기다린다 (최대 120 s)
+sleep 3
 echo "위치는 RViz 의 2D Pose Estimate 로 직접 지정 (저장된 옛 위치를 보내지 않음)"
 source /opt/ros/lyrical/setup.bash; source ~/lv3_ws/install/setup.bash
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_DOMAIN_ID=27 ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET ROS_STATIC_PEERS=$(cat ~/.papimon_ip) FASTDDS_DEFAULT_PROFILES_FILE=$PWD/sim/fastdds/wide_peers.xml
 set -o pipefail
-timeout 80 python3 tools/real/ready_check.py --require-act --timeout 60 --hold 5 2>&1 | tail -1 | cut -c1-300 || { echo "기동 실패: 준비 검사 미통과. /arm_task home 및 후속 검사를 실행하지 않음"; exit 1; }
+timeout 140 python3 tools/real/ready_check.py --require-act --timeout 120 --hold 5 2>&1 | tail -1 | cut -c1-300 || { echo "기동 실패: 준비 검사 미통과. /arm_task home 및 후속 검사를 실행하지 않음"; exit 1; }
 if [ "${NOARM:-1}" = 0 ]; then timeout 60 ros2 action send_goal /arm_task recycle_interfaces/action/ArmTask "{task: home}" </dev/null 2>&1 | grep -E "success|status" | tail -2; fi
 PICK_ROBOT=papimon timeout 90 bash tools/act_pick_pa22/pick_robot.sh check 2>&1 | grep -E "XX|집기 "
 echo "창: $(pgrep -fc '[t]erminator -u -g') · $(tail -1 $S/core.log | cut -c1-80)"
