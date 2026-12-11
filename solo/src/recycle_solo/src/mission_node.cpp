@@ -17,7 +17,9 @@
 
 #include <algorithm>
 #include <iomanip>
+#include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -52,6 +54,7 @@
 #include "recycle_solo/pose_store.hpp"
 #include "recycle_solo/amcl_tracker.hpp"
 #include "recycle_solo/scan_matcher.hpp"
+#include "recycle_solo/instruction.hpp"
 
 using namespace std::chrono_literals;
 using NavigateToPose = nav2_msgs::action::NavigateToPose;
@@ -248,6 +251,15 @@ public:
     act_fallback_ = robot.declare_parameter<bool>("act_fallback", true);
     act_pick_script_ = robot.declare_parameter<std::string>(
       "act_pick_script", recycle_solo::solo_ws() + "/scripts/act_pick.sh");
+    // 12-11 지시·VLM·회차 기록 (팀 미션에서 옮김). command 를 비우면 예전 solo 동작 그대로 (기록도 안 함)
+    //   command: "페트병 수거해줘" → 페트만, 하나 넣으면 끝 / "전부 수거해줘" → 남은 것 전부
+    command_ = robot.declare_parameter<std::string>("command", "");
+    requested_ = recycle_solo::requested_class(command_);
+    // 첫 스캔 사진을 Lens-0 에 물어 요청 종류가 없으면(부재)·종류 지정인데 한 사진에 2 개 이상이면(모호) 보류 → 이동·집기 안 함
+    vlm_check_ = robot.declare_parameter<bool>("vlm_check", false);
+    vlm_hold_ambiguous_ = robot.declare_parameter<bool>("vlm_hold_ambiguous", true);
+    lens_script_ = robot.declare_parameter<std::string>("lens_script", recycle_solo::solo_ws() + "/scripts/lens_ask.sh");
+    runs_dir_ = robot.declare_parameter<std::string>("runs_dir", data_ + "/runs");
 
     nav_ = rclcpp_action::create_client<NavigateToPose>(&local, "navigate_to_pose");
     backup_ = rclcpp_action::create_client<BackUp>(&local, "backup");
@@ -316,6 +328,21 @@ public:
     }
     int picked = 0;
     bool ok = true;
+    // 12-11 지시가 있으면 회차 기록을 남긴다 (팀 지표: 자율 성공률·사이클 타임·처리량)
+    const bool instructed = !command_.empty();
+    const double run_t0 = recycle_solo::wall_now();
+    std::string outcome, outcome_reason;
+    int cycle = 0;
+    bool vlm_done = false;
+    if (instructed) {
+      if (log_.open(runs_dir_)) {
+        RCLCPP_INFO(logger(), "지시: \"%s\" → 요청 %s, 회차 기록 %s", command_.c_str(),
+          requested_.empty() ? "전부" : requested_.c_str(), log_.dir().c_str());
+      }
+      log_.write("run_start", "\"instruction\":\"" + recycle_solo::json_escape(command_) + "\",\"classes\":\"" +
+        (requested_.empty() ? std::string("all") : requested_) + "\",\"pick_method\":\"" + pick_method_ +
+        "\",\"vlm_check\":" + (vlm_check_ ? "true" : "false"));
+    }
     bool center_scanned = false;  // 쓰레기를 못 찾아 가운데에서 다시 스캔했는지
     bool rear_scanned = false;    // 쓰레기를 못 찾아 180° 돌아 뒤쪽을 다시 스캔했는지
     bool after_failure = false;   // 방금 집기에 실패했거나 쓰레기가 아니라서 건너뛰었는지
@@ -346,6 +373,17 @@ public:
         break;
       }
       updateKnown();
+      // 첫 스캔 뒤 한 번: VLM(Lens-0) 으로 요청 종류가 보이는지 판단. 부재·모호면 보류 (이동·집기 안 함)
+      if (instructed && vlm_check_ && !vlm_done) {
+        vlm_done = true;
+        const auto v = vlmGate();
+        if (v != recycle_solo::Verdict::GO) {
+          outcome = "hold";
+          outcome_reason = std::string("VLM 보류: ") + recycle_solo::to_string(v);
+          RCLCPP_WARN(logger(), "%s — 이동·집기 하지 않고 끝 (새 지시를 기다림)", outcome_reason.c_str());
+          break;
+        }
+      }
       if (++idle_scans > max_idle_scans_) {
         RCLCPP_WARN(logger(), "%d 번 스캔하는 동안 하나도 못 넣음 — 남은 건 못 집는 쓰레기로 보고 미션 끝 (%d 개 넣음)",
           max_idle_scans_, picked);
@@ -399,6 +437,19 @@ public:
       rear_scanned = false;
       not_item_ = false;
       not_seen_ = false;
+      wrong_class_ = false;
+      const double cycle_t0 = recycle_solo::wall_now();
+      ++cycle;
+      const auto log_cycle = [&](const std::string & result, const std::string & cls, const std::string & why) {
+          if (instructed) {
+            std::ostringstream f;
+            f.precision(6);
+            f << "\"cycle\":" << cycle << ",\"class\":\"" << cls << "\",\"result\":\"" << result << "\",\"reason\":\"" <<
+              recycle_solo::json_escape(why) << "\",\"item\":[" << item->x << "," << item->y << "],\"cycle_time_s\":" <<
+              recycle_solo::wall_now() - cycle_t0;
+            log_.write("cycle", f.str());
+          }
+        };
       const auto result = refineItem(*item) ? pickAt(*item) : std::nullopt;
       if (!result) {
         if (!armAlive()) {  // 팔이 멈춰 집기에 실패했으면 이 자리를 실패로 세지 않고 미션을 멈춘다
@@ -406,7 +457,8 @@ public:
           break;
         }
         failures_.push_back(*item);
-        if (not_item_ || not_seen_) {  // 쓰레기가 아니거나 그 자리에 없으면 다시 가지 않게 실패 한도만큼 세고 기억에서 뺀다
+        log_cycle("fail", "", not_item_ ? "not_item" : not_seen_ ? "not_seen" : wrong_class_ ? "wrong_class" : "pick_failed");
+        if (not_item_ || not_seen_ || wrong_class_) {  // 쓰레기가 아니거나 그 자리에 없으면 다시 가지 않게 실패 한도만큼 세고 기억에서 뺀다
           for (int i = 1; i < max_failures_; ++i) {
             failures_.push_back(*item);
           }
@@ -417,11 +469,28 @@ public:
       }
       forget(*item);
       if (!dropWithRetry(*result)) {
+        log_cycle("fail", *result, "drop_failed");
         ok = false;
         break;
       }
       ++picked;
       idle_scans = 0;
+      log_cycle("success", *result, "");
+      if (instructed && !requested_.empty()) {  // 종류를 정한 지시는 하나 넣으면 끝 (다음 지시를 기다림)
+        RCLCPP_INFO(logger(), "요청한 %s 하나를 넣음 — 지시 끝", requested_.c_str());
+        break;
+      }
+    }
+    if (instructed) {
+      if (outcome.empty()) {
+        outcome = !ok ? "fail" : picked > 0 ? "success" : "no_target";
+      }
+      std::ostringstream f;
+      f.precision(6);
+      f << "\"outcome\":\"" << outcome << "\",\"reason\":\"" << recycle_solo::json_escape(outcome_reason) << "\",\"picked\":" <<
+        picked << ",\"cycles\":" << cycle << ",\"run_time_s\":" << recycle_solo::wall_now() - run_t0;
+      log_.write("run_end", f.str());
+      RCLCPP_INFO(logger(), "회차 %s 끝: %s (%d 개 넣음)", log_.id().c_str(), outcome.c_str(), picked);
     }
     if (armAlive()) {
       moveArm(carry_pose_);
@@ -885,8 +954,10 @@ private:
     // act 여도 누운 물체의 긴 축은 꼭 맞춘다 (bearing_only 안 씀): 손목 회전이 없어 ACT 는 joint1 을 몇 도만 돌리므로
     // 가로로 누운 물체를 세로로 못 바꾼다. 그리퍼는 긴 축이 정면과 나란해야 짧은 폭을 쥔다 (12-10 사용자 지적)
     const bool use_act = pick_method_ == "act";
+    // 종류를 정한 지시면 집기 전에 종류부터 본다 (맞춤만 → 종류가 맞으면 그때 집기). 지시가 없으면 예전 그대로
+    const bool check_class = !command_.empty() && !requested_.empty();
     const std::string align_command =
-      std::string("ros2 run recycle_solo align_node --ros-args -p pick:=") + (use_act ? "false" : "true") +
+      std::string("ros2 run recycle_solo align_node --ros-args -p pick:=") + (use_act || check_class ? "false" : "true") +
       " -p max_offset:=0.25";
     const auto load_material = [this]() {
         try {
@@ -931,8 +1002,19 @@ private:
         RCLCPP_WARN(logger(), "  벽에서 뗀 뒤 물체 앞에 다시 못 섬 — 맞춤 포기");
       }
     }
+    if (check_class && held && !material.empty() && material != "not_item" && material != requested_) {
+      wrong_class_ = true;
+      RCLCPP_WARN(logger(), "가까이 보니 %s — 요청한 %s 가 아님, 이 자리는 건너뜀", material.c_str(), requested_.c_str());
+      return std::nullopt;
+    }
     if (use_act && held && !material.empty() && material != "not_item") {
       held = actPick(material);
+    } else if (check_class && held && !material.empty() && material != "not_item") {
+      // 맞춤은 끝났다 → 저장한 자세로 집기 (맞춤을 한 번 더 하고 바로 집음)
+      std::remove((data_ + "/last_pick.yaml").c_str());
+      held = runCommand("ros2 run recycle_solo align_node --ros-args -p pick:=true -p max_offset:=0.25");
+      const auto again = load_material();
+      if (!again.empty()) {material = again;}
     }
     not_item_ = material == "not_item";
     if (not_item_) {
@@ -948,6 +1030,59 @@ private:
     }
     RCLCPP_INFO(logger(), "집음: %s", material.c_str());
     return material;
+  }
+
+  // 12-11 VLM(Lens-0) 판단: 방금 스캔한 자세별 사진 (data/debug/objects_<자세>_<시각>.jpg, 각도별 사진을 묶은 것) 을
+  // Lens-0 에 "요청 종류" 로 묻는다. 한 장이라도 찾으면 진행, 다 못 찾으면 부재, 종류 지정인데 2 개 이상이면 모호.
+  // 원출력은 회차 기록 vlm_select 줄에 그대로 남긴다 (재계산용)
+  recycle_solo::Verdict vlmGate()
+  {
+    bool found = false;
+    int boxes = 0;
+    const std::string sentence = recycle_solo::lens_command(requested_);
+    for (const auto & pose : arena_scan_poses_) {
+      std::filesystem::path newest;
+      std::filesystem::file_time_type newest_t{};
+      const std::string prefix = "objects_" + pose + "_";
+      std::error_code ec;
+      for (const auto & e : std::filesystem::directory_iterator(data_ + "/debug", ec)) {
+        const auto name = e.path().filename().string();
+        if (name.rfind(prefix, 0) == 0 && e.path().extension() == ".jpg" && e.last_write_time() > newest_t) {
+          newest = e.path();
+          newest_t = e.last_write_time();
+        }
+      }
+      if (newest.empty()) {
+        RCLCPP_WARN(logger(), "VLM: %s 스캔 사진 없음", pose.c_str());
+        continue;
+      }
+      const std::string out = log_.dir().empty() ? data_ + "/debug/lens_" + pose + ".json" :
+        log_.dir() + "/lens_" + pose + ".json";
+      runCommand(lens_script_ + " '" + newest.string() + "' '" + sentence + "' '" + out + "'");
+      std::string raw;
+      {
+        std::ifstream in(out);
+        std::getline(in, raw);
+      }
+      bool f = false;
+      int n = 0;
+      try {
+        const auto j = YAML::Load(raw);
+        f = j["decision"] && j["decision"].as<std::string>() == "found";
+        n = j["multi_boxes"] ? j["multi_boxes"].as<int>() : (f ? 1 : 0);
+      } catch (const YAML::Exception &) {
+        RCLCPP_WARN(logger(), "VLM: Lens-0 결과를 못 읽음 (%s)", out.c_str());
+      }
+      found = found || f;
+      boxes = std::max(boxes, n);
+      RCLCPP_INFO(logger(), "VLM: %s 사진 → %s (상자 %d)", pose.c_str(), f ? "찾음" : "없음", n);
+      log_.write("vlm_select", "\"image\":\"" + recycle_solo::json_escape(newest.string()) + "\",\"prompt\":\"" +
+        recycle_solo::json_escape(sentence) + "\",\"found\":" + (f ? "true" : "false") + ",\"boxes\":" + std::to_string(n) +
+        ",\"raw\":" + (raw.empty() ? std::string("null") : raw));
+    }
+    const auto v = recycle_solo::judge(found, boxes, !requested_.empty(), vlm_hold_ambiguous_);
+    log_.write("vlm_verdict", std::string("\"vlm_verdict\":\"") + recycle_solo::to_string(v) + "\"");
+    return v;
   }
 
   // Lens-0 + ACT 로 그 종류를 집는다 (scripts/act_pick.sh). 못 집으면 그리퍼를 열고,
@@ -2141,6 +2276,10 @@ private:
   std::string drop_test_;
   std::string pick_method_, act_pick_script_;  // 집기 방법 (align | act), ACT 집기 스크립트
   bool act_fallback_ = true;
+  std::string command_, requested_, lens_script_, runs_dir_;  // 지시문, 요청 종류 ("" = 전부)
+  bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
+  bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
+  recycle_solo::RunLog log_;
   double spot_margin_, drop_nav_timeout_, back_after_drop_, bin_approach_;
   rclcpp_action::Client<BackUp>::SharedPtr backup_;
   rclcpp_action::Client<Spin>::SharedPtr spin_;
