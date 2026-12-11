@@ -413,19 +413,10 @@ public:
         break;
       }
       auto item = nearestItem();
-      if (item && vlm_target_) {  // VLM 이 고른 물체가 있으면 그 자리의 스캔 덩어리를 먼저 (0.4 m 안)
-        std::optional<Item> near;
-        for (const auto & k : known_) {
-          const double d = std::hypot(k.x - vlm_target_->x, k.y - vlm_target_->y);
-          if (d < 0.4 && (!near || d < std::hypot(near->x - vlm_target_->x, near->y - vlm_target_->y))) {
-            near = k;
-          }
-        }
-        if (near) {
-          RCLCPP_INFO(logger(), "VLM 이 고른 %s (%.2f, %.2f) → 스캔 덩어리 (%.2f, %.2f)", requested_.c_str(),
-            vlm_target_->x, vlm_target_->y, near->x, near->y);
-          item = near;
-        }
+      // 12-11 Lens-0 우선: 지시가 있고 VLM 이 대상을 골랐으면 그 대상으로 간다 (발제: VLM 선택 → 3D 위치 → 이동·조작).
+      // 깊이 스캔 덩어리가 0.4 m 안에 있으면 그 위치로 보정하고, 없으면 Lens-0 위치 그대로
+      if (const auto v = nextVlmItem()) {
+        item = v;
       }
       if (!item && !center_scanned) {
         // scan_high 카메라는 로봇 앞 약 0.5 m 안 바닥을 못 보고, 먼 물체는 놓치기도 한다 (12-07: 0.4 m 앞 캔을
@@ -487,7 +478,8 @@ public:
             log_.write("cycle", f.str());
           }
         };
-      const auto result = refineItem(*item) ? pickAt(*item) : std::nullopt;
+      // Lens-0 위치 그대로인 대상은 깊이로 다시 재지 않는다 (pa3 는 손가락이 가까운 바닥을 가려 깊이 재측정이 실패했다, 12-11)
+      const auto result = (!lens_class_.empty() || refineItem(*item)) ? pickAt(*item) : std::nullopt;
       if (!result) {
         if (!armAlive()) {  // 팔이 멈춰 집기에 실패했으면 이 자리를 실패로 세지 않고 미션을 멈춘다
           ok = false;
@@ -513,7 +505,7 @@ public:
       ++picked;
       idle_scans = 0;
       log_cycle("success", *result, "");
-      vlm_target_.reset();
+      dropVlmItem(*item);
       if (instructed && !requested_.empty()) {  // 종류를 정한 지시는 하나 넣으면 끝 (다음 지시를 기다림)
         RCLCPP_INFO(logger(), "요청한 %s 하나를 넣음 — 지시 끝", requested_.c_str());
         break;
@@ -1007,6 +999,17 @@ private:
     std::remove((data_ + "/last_pick.yaml").c_str());
     const auto align_spot = robotPose();
     const auto pick_space = spaceNow();
+    if (!lens_class_.empty() && use_act) {
+      // Lens-0 이 고른 대상: 종류는 Lens-0 이 정했고, ACT 가 Lens-0 으로 다시 찾아 조준한다 → 깊이 맞춤(align_node) 생략
+      RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 없이 ACT 로 집기", lens_class_.c_str());
+      const bool got = actPick(lens_class_);
+      logSpace("집기", pick_space, -1.0, got ? "ACT성공" : "ACT실패");
+      if (!got) {
+        if (armAlive()) {arm_.moveGripper(gripper_open_);}
+        return std::nullopt;
+      }
+      return lens_class_;
+    }
     bool held = runCommand(align_command);
     std::string material = load_material();
     logSpace("집기", pick_space, -1.0,
@@ -1126,11 +1129,62 @@ private:
     return v;
   }
 
+  // Lens-0 대상 중 다음 것 (로봇에서 가까운 순, 실패 한도 넘은 것은 뺌). 깊이 덩어리가 0.4 m 안이면 그 위치로 보정
+  std::optional<Item> nextVlmItem()
+  {
+    const auto robot = robotPose();
+    std::optional<Item> best;
+    std::string best_cls;
+    lens_class_.clear();
+    for (size_t i = 0; i < vlm_items_.size(); ++i) {
+      const auto & v = vlm_items_[i];
+      int failed = 0;
+      for (const auto & f : failures_) {
+        failed += std::hypot(f.x - v.x, f.y - v.y) < failure_radius_;
+      }
+      if (failed >= max_failures_) {
+        continue;
+      }
+      if (!best || (robot && std::hypot(v.x - robot->x, v.y - robot->y) < std::hypot(best->x - robot->x, best->y - robot->y))) {
+        best = v;
+        best_cls = i < vlm_classes_.size() ? vlm_classes_[i] : requested_;
+      }
+    }
+    if (!best) {
+      return std::nullopt;
+    }
+    std::optional<Item> near;
+    for (const auto & k : known_) {
+      const double d = std::hypot(k.x - best->x, k.y - best->y);
+      if (d < 0.4 && (!near || d < std::hypot(near->x - best->x, near->y - best->y))) {
+        near = k;
+      }
+    }
+    RCLCPP_INFO(logger(), "Lens-0 대상 (%.2f, %.2f) → %s", best->x, best->y,
+      near ? "깊이 덩어리 위치로 보정" : "깊이 덩어리 없음, Lens-0 위치 그대로");
+    if (near) {
+      return near;
+    }
+    lens_class_ = best_cls;
+    return best;
+  }
+
+  void dropVlmItem(const Item & done)
+  {
+    for (size_t i = vlm_items_.size(); i-- > 0;) {
+      if (std::hypot(vlm_items_[i].x - done.x, vlm_items_[i].y - done.y) < 0.4) {
+        vlm_items_.erase(vlm_items_.begin() + i);
+        if (i < vlm_classes_.size()) {vlm_classes_.erase(vlm_classes_.begin() + i);}
+      }
+    }
+  }
+
   // VLM 판단 (server): 스캔 동안 모은 Lens-0 탐지 (vlm_watch.json, odom) 에서 요청 종류 물체 수로 판단.
   // 0 개 = 부재, 종류 지정인데 2 개 이상 = 모호, 1 개 (또는 전부 수거) = 진행. 진행이면 그 물체를 지도 좌표로 vlm_target_
   recycle_solo::Verdict vlmGateServer()
   {
     std::vector<std::pair<double, double>> hits;
+    std::vector<std::string> hit_classes;
     int frames = 0;
     std::string objects_json = "[]";
     try {
@@ -1146,6 +1200,7 @@ private:
         first = false;
         if (requested_.empty() || cls == requested_) {
           hits.emplace_back(ob["x"].as<double>(), ob["y"].as<double>());
+          hit_classes.push_back(cls);
         }
       }
       o << "]";
@@ -1161,13 +1216,20 @@ private:
       recycle_solo::json_escape(vlm_watch_out_) + "\",\"frames\":" + std::to_string(frames) + ",\"objects_odom\":" +
       objects_json + ",\"requested\":\"" + (requested_.empty() ? std::string("all") : requested_) + "\"");
     log_.write("vlm_verdict", std::string("\"vlm_verdict\":\"") + recycle_solo::to_string(v) + "\"");
-    if (v == recycle_solo::Verdict::GO && !requested_.empty() && hits.size() == 1) {
+    vlm_items_.clear();
+    vlm_classes_.clear();
+    if (v == recycle_solo::Verdict::GO) {
       const auto m = robotPose();
       const auto o = odomPose();
       if (m && o) {  // odom → 지도: 지금 차체의 두 좌표로 옮긴다 (스캔 동안 차체는 안 움직임)
         const double dyaw = m->yaw - o->yaw;
-        const double dx = hits[0].first - o->x, dy = hits[0].second - o->y;
-        vlm_target_ = Item{m->x + std::cos(dyaw) * dx - std::sin(dyaw) * dy, m->y + std::sin(dyaw) * dx + std::cos(dyaw) * dy};
+        for (const auto & h : hits) {
+          const double dx = h.first - o->x, dy = h.second - o->y;
+          vlm_items_.push_back(Item{m->x + std::cos(dyaw) * dx - std::sin(dyaw) * dy,
+              m->y + std::sin(dyaw) * dx + std::cos(dyaw) * dy});
+        }
+        vlm_classes_ = hit_classes;
+        RCLCPP_INFO(logger(), "VLM 대상 %zu 개 (지도 좌표로) — 이 대상부터 집음", vlm_items_.size());
       }
     }
     return v;
@@ -2366,7 +2428,9 @@ private:
   bool act_fallback_ = true;
   std::string command_, requested_, lens_script_, runs_dir_;  // 지시문, 요청 종류 ("" = 전부)
   std::string vlm_source_, vlm_watch_script_, vlm_watch_out_;
-  std::optional<Item> vlm_target_;  // VLM 이 고른 요청 종류 물체 (지도) — 스캔 덩어리 중 이 근처를 먼저 집는다
+  std::vector<Item> vlm_items_;  // Lens-0(VLM) 이 고른 대상 (지도). 지시가 있으면 이 목록이 우선 (깊이 덩어리는 위치 보정용)
+  std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
+  std::string lens_class_;  // 이번 대상이 Lens-0 위치 그대로면 그 종류 (깊이 맞춤·재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
   recycle_solo::RunLog log_;
