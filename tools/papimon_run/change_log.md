@@ -57,3 +57,7 @@
 - 수거함 5 자리 즉시 실패 (Nav2 Start occupied): pick_confirm_target false 로 재관측 (note_target) 을 건너뛰어 집은 PET 이 물체 지도에 남음 → scan_items 가 든 로봇 자리를 장애물로. 수거함으로 떠날 때 표시가 없으면 mission 목표 좌표 (odom) 로 지움 (perception_master)
 - 수거함 최소 2 개: 아는 수거함이 2 개 미만이면 (search_arm_only) 대상 수거함을 알아도 먼저 수거함 쪽에서 둘러봄 → 2 개면 나머지는 infer_missing_bin
 - 집기 --close-always: stream 이 어떻게 끝나든 (바닥·물체에 막힘 등)·IK 마무리 실패해도 그리퍼 닫기. 그리퍼가 물체에 막혀 안 닫히면 (4 mm 넘게 열림) 쥠
+
+## 12-11 21시 10분
+- 고정 자세 팔 속도 2 배: 관측 자세 arm_look_speed 0.55→1.1·최소 1.5→0.75 s (arm_look_min_s 새 파라미터), arm_task_server max_speed 1.0→2.0·min_segment_time 1.0→0.5, 집기 --vmax 1.2→2.4 (물체로 가는 ACT·IK 속도는 그대로)
+- bu.sh: bringup 전에 recycle_bringup/config 를 로봇으로 rsync (PC·로봇 설정 하나로)

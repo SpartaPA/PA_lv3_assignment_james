@@ -98,6 +98,7 @@ private:
   std::vector<double> look_target_;
   std::vector<double> look_q234_;
   std::vector<double> look_q234_variants_;
+  double look_min_s_ = 1.5;                         // [s] 관측 자세 한 번 이동 최소 시간
   double look_speed_ = 0.8;                         // [rad/s] ACT 스트림 외 관측·복구 팔 동작
   rclcpp::Time look_t0_;
   double look_dur_ = 0.0;

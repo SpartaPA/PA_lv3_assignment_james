@@ -1,5 +1,8 @@
 # Pi bringup 만 확실히 다시: 이전 것 전부 종료 확인 → 새로 시작 → 새 PID·모터 오류 확인
 python3 -c "import pathlib;s=pathlib.Path.home().joinpath(\".cache/lv3_real_manual/pi.sh\").read_text();a=s.index(\"exec ssh -t papimon '\")+len(\"exec ssh -t papimon '\");print(s[a:s.index(\"' )\",a)])" | timeout 20 ssh -o BatchMode=yes papimon "cat > ~/bringup_bg.sh" || exit 1
+# 12-11: 로봇 설정 (팔 속도 등) 을 PC 저장소 것으로 맞춘다 — PC·로봇 설정이 갈라지지 않게. Pi 는 --symlink-install 이라 복사만으로 반영
+timeout 30 rsync -a ~/PA_lv3_assignment_james/ros2/platform/recycle_bringup/config/ papimon:lv3_ws/PA_lv3_assignment_james/ros2/platform/recycle_bringup/config/ \
+  && echo "[$(date +%T)] 로봇 설정 동기화 (recycle_bringup/config)" || { echo "로봇 설정 동기화 실패"; exit 1; }
 timeout 40 ssh -n -o BatchMode=yes papimon 'P="[r]os2 launch recycle_bringup|[r]os2_control_node|[r]ealsense2_camera_node|lib/[r]ecycle_|[s]ingle_coin_d4|[r]obot_state_publisher"; pkill -INT -f "[r]os2 launch recycle_bringup"; for i in $(seq 8); do pgrep -f "$P" >/dev/null || break; sleep 1; done; pkill -KILL -f "$P"; sleep 2; pgrep -f "$P" >/dev/null && { echo "이전 bringup 이 안 죽음"; exit 1; }; echo "이전 것 정리 완료"' </dev/null || exit 1
 timeout 20 ssh -n -o BatchMode=yes papimon 'setsid nohup bash ~/bringup_bg.sh > ~/bringup_bg.log 2>&1 < /dev/null &' </dev/null
 sleep 30

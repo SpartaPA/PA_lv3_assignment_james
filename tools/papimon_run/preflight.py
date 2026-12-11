@@ -109,6 +109,8 @@ _e27 = ("source /opt/ros/lyrical/setup.bash; source ~/lv3_ws/install/setup.bash;
 for node, key, want in (('/mission_master', 'max_retries', '99'), ('/mission_master', 'retry_policy.max_fails_in_row', '0'),
                         ('/mission_master', 'search_arm_only', 'True'), ('/mission_master', 'look_pose_count', '2'),
                         ("/mission_master", "bin_around.reach_margin_m", "0.1"),
+                        ('/control_master', 'arm_look_speed', '1.1'), ('/control_master', 'arm_look_min_s', '0.75'),
+                        ('/arm_task_server', 'max_speed', '2.0'), ('/arm_task_server', 'min_segment_time', '0.5'),
                         ('/perception_master', 'object_map.forget_misses', '40'), ('/act_pick_server', 'detect.max_width_m', '9.9'),
                         ('/act_pick_server', 'detect.recall_pet', 'True')):
     for _try in range(3):  # 파라미터 서비스 응답이 늦을 때가 있다 (12-11 20:2x)
@@ -133,6 +135,7 @@ for _pkg, _dir, _exe in (('recycle_control_master', 'control/recycle_control_mas
     _pid = subprocess.run(['pgrep', '-f', f'/lib/{_pkg}/{_exe}( |$)'], capture_output=True, text=True).stdout.split()
     check(bool(_pid) and os.stat(f'/proc/{_pid[0]}').st_mtime >= _bt, f'{_exe} 프로세스가 새 빌드로 뜸')
 _pr = (R / 'tools/act_pick_pa22/pick_robot.sh').read_text()
+check('--vmax 2.4' in _pr, '집기 고정 자세 속도 2 배 (--vmax 2.4)')
 check('--close-always' in _pr and '--trust-lens' in _pr, '집기: 팔 이동 끝나면 무조건 그리퍼 닫기 (--close-always)')
 free_pc = os.statvfs(H).f_bavail * os.statvfs(H).f_frsize / 2**30
 check(free_pc >= 10, 'PA27 디스크 여유 10GB 이상', f'({free_pc:.0f} GB)')

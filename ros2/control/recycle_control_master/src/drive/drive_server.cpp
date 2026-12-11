@@ -38,6 +38,7 @@ DriveServer::DriveServer(ControlMaster & m, const std::string & action_name)
   look_q234_variants_ = m_.declare_parameter("arm_look_q234_variants", std::vector<double>{});
   // Safety Gate arm.max_velocity(0.6) 와 같으면 관절값 차이로 경계에서 거부된다 (12-05 실물: 0.600 > 0.600) → 여유를 둔다
   look_speed_ = m_.declare_parameter("arm_look_speed", look_speed_);
+  look_min_s_ = m_.declare_parameter("arm_look_min_s", look_min_s_);
   look_pub_ = m_.create_publisher<trajectory_msgs::msg::JointTrajectory>("/arm_controller/joint_trajectory", 10);
   // 둘러보기 때 그리퍼를 연다 (12-07 papimon: 닫힌 손가락이 손목 카메라 아래쪽을 가려 바로 앞 물체가 안 보임).
   // 값은 로봇마다 (열림 방향·한계가 다름). 비우면(NaN) 그리퍼는 그대로
@@ -811,7 +812,7 @@ void DriveServer::send_arm(const std::vector<double> & q, const std::string & no
   for (std::size_t i = 0; i < look_target_.size(); ++i) {
     gap = std::max(gap, std::fabs(look_target_[i] - (*q_)[i]));
   }
-  look_dur_ = std::max(1.5, gap / look_speed_);
+  look_dur_ = std::max(look_min_s_, gap / look_speed_);
   trajectory_msgs::msg::JointTrajectory msg;
   msg.joint_names = kArmJoints;
   trajectory_msgs::msg::JointTrajectoryPoint pt;

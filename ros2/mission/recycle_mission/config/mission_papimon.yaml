@@ -146,7 +146,8 @@ mission_master:
     - carton
 control_master:
   ros__parameters:
-    arm_look_speed: 0.55   # 12-10 develop #135: 둘러보기 팔 속도 0.5→0.55
+    arm_look_speed: 1.1    # 12-11: 관측 자세 2 배 (0.55 → 1.1)
+    arm_look_min_s: 0.75   # 12-11: 한 번 이동 최소 1.5 → 0.75 s
     control_rate_hz: 20.0
     publish_heartbeat: true
     heartbeat_rate_hz: 10.0
