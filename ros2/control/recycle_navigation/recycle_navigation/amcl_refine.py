@@ -194,6 +194,10 @@ class AmclRefine(Node):
             return False, '일치도 충분'
         s0, s1, newp, (dx, dy, dq) = refine(self.tree, px, py, pose)
         if s1 < max(self.min_result, s0 + self.min_gain):
+            # 12-11 21:41: 일치도 81% 에서 좁은 범위 (±10°, ±18 cm) 로는 못 고쳐 지도가 틀어진 채 남았다
+            # → 넓게 (±25°, ±35 cm) 한 번 더. 넓어도 경기장 반대편 (수 m·180°) 까지는 안 간다
+            s0, s1, newp, (dx, dy, dq) = refine(self.tree, px, py, pose, max_yaw_deg=25.0, max_xy=0.35)
+        if s1 < max(self.min_result, s0 + self.min_gain):
             self.get_logger().warning(
                 '위치 보정 안 함: 일치도 %.0f%% → 최선 %.0f%% (기준 %.0f%%·+%.0f%%p 못 미침)'
                 % (100 * s0, 100 * s1, 100 * self.min_result, 100 * self.min_gain),
