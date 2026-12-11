@@ -16,7 +16,7 @@
             <param name="opencr_baud_rate">1000000</param>
             <param name="dxl_joints_profile_acceleration">$(arg arm_profile_acceleration)</param>  <!-- about 2.6 rad/s2: just above MoveIt (0.5 x 4.0), so the motor follows the stream without stopping between points -->
             <param name="dxl_joints_profile_velocity">$(arg arm_profile_velocity)</param>  <!-- about 1.9 rad/s; low acceleration keeps it smooth like the parking move -->
-            <param name="dxl_gripper_profile_acceleration">20</param>
+            <param name="dxl_gripper_profile_acceleration">40</param><!-- 12-11: 20 → 40, 최고 속도까지 0.64 → 0.32 s (Gate 0.06 m/s 에 맞춰) -->
             <param name="dxl_gripper_profile_velocity">200</param>
             <param name="right_wheel_reversed">$(arg right_wheel_reversed)</param>  <!-- 12-11 pa3: 오른쪽 바퀴 모터 방향 반대 -->
             <!-- 기동 복귀: 토크 OFF 휴식 자세(joint2/joint3 가 URDF 범위 밖)에서 켜면, 범위 밖 관절만 한계+여유까지 저속으로 옮김.

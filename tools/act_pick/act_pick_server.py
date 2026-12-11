@@ -296,7 +296,7 @@ class ActPickServer(Node):
         # 12-11 pa3: 손끝을 물체 중심에 맞추면 패드가 앞쪽에서 닫혀 캔을 밀었다 → 접근 방향으로 이만큼 더 들어감 (m)
         self.tip_advance = float(d("tip_advance", 0.0).value)
         # 그리퍼 속도 (m/s) 와 멈춘 뒤 기다림 (s). Gate gripper.max_velocity 0.03 을 넘으면 거부되므로 그 아래로
-        self.grip_speed = min(float(d("grip_speed", 0.025).value), 0.029)
+        self.grip_speed = min(float(d("grip_speed", 0.025).value), 0.058)  # 12-11 Gate 0.06
         self.grip_settle = float(d("grip_settle", 0.8).value)
         # rad: env_3d 학습 데이터 URDF 의 카메라 pitch − 지금 URDF pitch (12-09: 학습 0.4851, 실물 0.5501 → -0.065).
         # 모델 입력만 학습 조건으로 바꾸고 IK 는 실제 위치를 쓴다

@@ -13,7 +13,7 @@ act_pick_server:
     speed: 0.5                       # ACT 재생 배속. v6 첫 성공 확인 뒤 단계적으로 올릴 것
     ik_finish: true
     tip_advance: 0.03                # 12-11 pa3: IK 끝점=손끝 끝, 패드 가운데는 약 3 cm 뒤 → 수평으로 3 cm 더 들어가 캔 중심을 패드 사이에
-    grip_speed: 0.029                # 12-11 사용자: 그리퍼 빠르게. Gate 상한 0.03 m/s 바로 아래 (기본 0.025)
+    grip_speed: 0.055                # 12-11 사용자: 그리퍼 빠르게. Gate 상한 0.06 m/s 아래 (기본 0.025, Pi Gate 0.03 이면 거부됨)
     grip_settle: 0.5                 # 닫은 뒤 위치 읽기 전 기다림 (기본 0.8)
     gripper_dir: -1
     gripper_limits: [-0.015, 0.020]
