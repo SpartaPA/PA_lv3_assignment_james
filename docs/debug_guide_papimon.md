@@ -87,6 +87,7 @@
 4. 결과는 `tools/papimon_run/change_log.md`에 남긴다.
 
 ## 아직 확인 안 된 것 (다음 회차에서 볼 것)
+- [ ] develop 병합(0ab17e9)으로 바뀐 것: 정밀 이동 0.10→0.20 m/s·회전 0.5→1.0 rad/s (drive_speed.yaml), 스캔 겹침 0.15→0.08, 원래 자세 재관측 생략, 둘러보기 팔 0.55 rad/s, Lens 분류 프롬프트 합침. 접근 정렬이 나빠지면 drive_speed.yaml real.precise_* 부터 되돌린다
 - [ ] `amcl_refine` 실제 동작: 로그와 bag 일치도
 - [ ] `팔만 사용`이 동작해 관측 중 차체가 정지하는지
 - [ ] 근거리 두 자세 관측에서 바로 앞 물체가 보이는지

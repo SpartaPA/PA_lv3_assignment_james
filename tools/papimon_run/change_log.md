@@ -41,3 +41,4 @@
 - 12-11 amcl_refine 노드 추가(recycle_navigation/amcl_refine.py, launch 에 등록, 정지 중 일치도<94% 면 yaw±10° xy±18cm 스캔매칭→/initialpose). bag192 오프라인: 79~90%→95~99%. preflight 에 프로세스+AMCL 파라미터 확인 추가. 실제 노드 구동은 미시험
 - 12-11 20시: 관측 직전 강제 보정(amcl_refine /amcl_refine/force, nav_bridge 중계), refine 기준을 벽 평균거리로(단위테스트 test_amcl_refine.py), 집기 Lens 3회(pick_robot.sh), 세 종류 재질의(act_pick_server). 발견: mission_papimon.yaml 이 12-09 생성본 그대로 → restart.sh 에서 매 up 재생성, approach_map·merge_radius 0.25 overlay 로 이전. 문서 docs/work_summary_20261211.md
 - 12-11 21시 설정 단일화: mission_papimon.yaml 완성본 하나(overlay 삭제, lv3_runs 링크, MISSION_FIXED), 탐지 cfg sim.local.env 정정·ready.sh sed 제거, lv3_runs 스크립트→저장소 링크, preflight 실제 적용값 확인. Pi 파일 4개 PC 와 동일화. docs/debug_guide_papimon.md
+- 12-11 20:10 develop 병합(0ab17e9): 충돌 9 해결, 헤더 중복 제거, test_nav2_tuning 갱신, 전체 18 패키지 빌드·238 테스트 중 lint 2 (develop 에도 있던 것) 외 통과. Pi: platform·safety 6 파일 동기화, recycle_safety_gate·recycle_bringup 빌드 OK. PR #140 clean
