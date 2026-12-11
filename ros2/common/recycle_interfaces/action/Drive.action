@@ -26,6 +26,7 @@ float64 view_min_m                   # VIEW (물체를 바라보는 거리 범�
 float64 view_max_m
 bool look_restore                    # ARM_LOOK: 둘러보기 전 자세로 되돌리기
 bool look_keep_pose                  # ARM_LOOK: joint2~4 는 지금 값 그대로 (가까운 바닥을 보는 자세로 근처 다시 보기)
+uint8 look_pose_index                # ARM_LOOK: arm_look_q234_variants 에서 선택할 관측 자세
 bool carrying                        # 물품을 든 채 이동 (운반 속도 비율·가속·footprint). /manipulation/holding 과 다르면 REJECT
 ---
 bool success

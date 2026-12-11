@@ -42,9 +42,12 @@ ROBOT_TO_LOCAL = [
     ('/tf', TFMessage, qos(50, False), qos(100, True)),
     ('/tf_static', TFMessage, qos(20, True, True), qos(20, True, True)),
     ('/scan', LaserScan, qos(5, False), qos(5, False)),
-    ('/odom', Odometry, qos(20, False), qos(20, True)),
-    ('/imu', Imu, qos(20, False), qos(20, True)),
-    ('/joint_states', JointState, qos(20, False), qos(20, True)),
+    # ros2_control publishes these as reliable transient-local streams on Pi.
+    # Matching that profile avoids the relay silently having zero subscribers
+    # while /scan (best effort) continues to appear in RViz.
+    ('/odom', Odometry, qos(20, True, True), qos(20, True)),
+    ('/imu', Imu, qos(20, True), qos(20, True)),
+    ('/joint_states', JointState, qos(20, True, True), qos(20, True)),
     ('/robot_description', String, qos(1, True, True), qos(1, True, True)),
     ('/safety/cmd_vel_out', TwistStamped, qos(20, False), qos(20, True)),
     # perception_master 물체 지도 (확정 항목 → scan_items Nav2 장애물, 마커 → RViz). 바뀔 때만 와서 가볍다

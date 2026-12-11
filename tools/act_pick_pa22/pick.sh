@@ -26,7 +26,9 @@ fi
 # rosbot 과 같은 환경 (.bashrc 함수는 비대화형 셸에서 안 읽히므로 여기서 직접 설정)
 IP=$(cat "$PI_IP_FILE" 2>/dev/null || true)
 PI_OK=0
-if [ -n "$IP" ]; then
+if [ "${PICK_ALLOW_WITH_SERVER:-0}" = 1 ] && [ -S "/tmp/pickd-$UID.sock" ]; then
+  PI_OK=1  # Mission preflight verified ROS and pickd; SSH is not needed per pick.
+elif [ -n "$IP" ]; then
   for _ in 1 2 3; do
     if timeout 8 ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=5 "$PI_USER@$IP" hostname 2>/dev/null | grep -qx "$PI_HOSTNAME"; then
       PI_OK=1; break
@@ -35,7 +37,7 @@ if [ -n "$IP" ]; then
   done
 fi
 if [ "$PI_OK" -ne 1 ]; then
-  echo "Pi IP 확인 실패: 터미널에서 'pa22ip' 를 한 번 실행해 ~/.pa22_ip 를 갱신하세요"; exit 1
+  echo "Pi IP 확인 실패: $PI_USER@$IP (expected hostname=$PI_HOSTNAME, IP file=$PI_IP_FILE)"; exit 1
 fi
 set +u
 source /opt/ros/lyrical/setup.bash
@@ -55,7 +57,10 @@ read_pi_calib() {
 }
 
 # rest 를 Pi 에서 실행하면 보정 파일이 Pi 에 생김 -> 노트북 것보다 새로우면 가져와서 씀
-PI_REST=$(timeout 8 ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes "$PI_USER@$IP" cat .ros/gripper_calib_rest.json 2>/dev/null || true)
+PI_REST=
+if [ "${PICK_ALLOW_WITH_SERVER:-0}" != 1 ]; then
+  PI_REST=$(timeout 8 ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes "$PI_USER@$IP" cat .ros/gripper_calib_rest.json 2>/dev/null || true)
+fi
 if [ -n "$PI_REST" ]; then
   python3 - "$REST_CALIB" "$PI_REST" <<'PY' || true
 import json, sys
@@ -71,7 +76,7 @@ if pi.get("stamp", -1) > old.get("stamp", -1):
 PY
 fi
 
-if [ -f "$REST_CALIB" ]; then
+if [ -f "$REST_CALIB" ] && [ "${PICK_ALLOW_WITH_SERVER:-0}" != 1 ]; then
   read_pi_calib
   if read -r CR OS < <(python3 - "$REST_CALIB" "$J" <<'PY'
 import json
@@ -95,7 +100,7 @@ PY
   fi
 fi
 
-if [ "${#CALIB_ARGS[@]}" -eq 0 ]; then
+if [ "${#CALIB_ARGS[@]}" -eq 0 ] && [ "${PICK_ALLOW_WITH_SERVER:-0}" != 1 ]; then
   # 토픽은 startup_home 노드가 살아 있을 때만 나옴. 없으면 Pi 파일 사용.
   OS=
   if TOPIC=$(timeout 6 ros2 topic echo --once /gripper_calib 2>/dev/null); then

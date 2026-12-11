@@ -107,6 +107,17 @@ case "${1:-up}" in
     exit ;;
   down)
     # 이 스크립트가 띄운 프로세스만 (PID 파일). 이름으로 찾아 끄지 않는다 — 다른 사람·다른 작업 프로세스 보호
+    # Pi 를 끄기 전에 미션 제어를 먼저 멈추고 팔을 시작(휴식) 자세로 접는다 (SKIP_REST=1 로 생략 가능)
+    if [ -f "$STATE/mission.pid" ]; then
+      mpid="$(cat "$STATE/mission.pid")"
+      kill -INT "$mpid" 2>/dev/null && echo "mission 끔 (PID $mpid)"
+      rm -f "$STATE/mission.pid"
+      sleep 1
+    fi
+    if [ "${SKIP_REST:-0}" != 1 ]; then
+      echo "▶ 팔을 시작 자세(REST)로 접음 (최대 12 s)"
+      bash -c "$ENV_RW && timeout 12 python3 $REPO/tools/overview_scan/overview_scan.py rest" || echo "팔 접기 생략 (로봇 응답 없음)"
+    fi
     # Pi 먼저: ssh 를 먼저 끊으면 bringup 이 정리 없이 죽을 수 있다
     ssh -o ConnectTimeout=3 "$PI_SSH" 'f=~/.cache/lv3_real_manual_bringup.pid; [ -f $f ] && kill -INT $(cat $f) 2>/dev/null && echo "Pi bringup 끔"; rm -f $f' || true
     sleep 3
@@ -179,7 +190,12 @@ T_MIS=$(tab mission "$ENV_RW" "전체 스캔 끝 + 팔 작업 서버 + 탐지 (/
   "ros2 launch recycle_mission mission.launch.py tf_topic:=/tf_mission params_file:=$MISSION_YAML")
 T_HAND=$(tab handover "$ENV_RW" "" "" "python3 tools/manual_grasp/handover.py")
 # ACT 집기 (ACT_GRASP=1): /act_pick 성공·실패를 바로 미션에 돌려준다.
-T_ACT=$(tab act_handover "$ENV_RW" "" "" "python3 tools/act_pick/act_handover.py")
+# SOLO_PICK=1: 집기를 solo 방식 (~/recycle_solo_ws, real_v6 hybrid) 으로. 같은 요청에 응답기가 둘이면 안 되므로 act_handover 를 대신한다
+if [ "${SOLO_PICK:-0}" = 1 ]; then
+  T_ACT=$(tab act_handover "$ENV_RW" "" "" "SOLO_ROBOT=papimon bash $HOME/recycle_solo_ws/scripts/act_handover.sh")
+else
+  T_ACT=$(tab act_handover "$ENV_RW" "" "" "python3 tools/act_pick/act_handover.py")
+fi
 # 감시 (WATCH=1 기본): 지연 (토픽 나이·끊김·ping, ~/lv3_runs/latency) · 미션 흐름 한 줄 기록 (~/lv3_runs/watch)
 T_LAT=$(tab latency "$ENV_RW" "" "" "python3 tools/real/latency_watch.py --pi $PI_SSH")
 T_WATCH=$(tab watch "$ENV_RW" "" "" "python3 tools/real/mission_watch.py")

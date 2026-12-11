@@ -39,6 +39,18 @@ public:
 
 private:
   enum class Route { ODOM, NAV2, NAV2_APPROACH };
+  bool use_global_path_ = true;     // 12-11: Nav2 는 전역 경로만 구하고 추종은 odom 웨이포인트 (MPPI 안 씀). false = 기존 Nav2 주행
+  bool path_pending_ = false;
+  rclcpp::Time path_since_{0, 0, RCL_ROS_TIME};
+  void tick_path();
+  bool approach_gp_ = false;    // 수거함 앞 Nav2 구간도 전역 경로로 (끝나면 재보정 → odom 직선)
+  bool gp_active_ = false;       // 전역 경로 웨이포인트를 따라가는 중
+  bool blk_on_ = false;
+  rclcpp::Time blk_since_{0, 0, RCL_ROS_TIME};
+  int replans_ = 0;
+  double st_x_ = 0.0, st_y_ = 0.0;
+  rclcpp::Time st_t_{0, 0, RCL_ROS_TIME};
+  bool st_on_ = false;
   enum class Phase { MOVE, RELOCALIZE, FINAL, LOOK };
 
   std::pair<uint16_t, std::string> check_goal(const Goal & g) override;
@@ -72,6 +84,9 @@ private:
   double look_gripper_max_ = std::numeric_limits<double>::quiet_NaN();
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joints_sub_;
   rclcpp::Subscription<geometry_msgs::msg::PoseArray>::SharedPtr known_sub_;
+  struct Body { double x, y, yaw, half; };            // 물체 몸통 (map): 중심·장축 방향·반길이
+  rclcpp::Subscription<recycle_interfaces::msg::DetectedObjectArray>::SharedPtr map_sub_;
+  std::vector<Body> bodies_map_;                   // /perception/object_map 의 장축·길이 (몸통 회피용)
   std::vector<Vec2> known_items_;                  // 탐색에서 확정된 바닥 물체 (odom, 마지막 값)
   double avoid_clearance_m_ = 0.24;                // 경로 선분 ↔ 물체 중심 최소 거리 (차체 반폭 0.17 + 물체 반 0.05 + 여유)
   double avoid_target_radius_m_ = 0.20;            // 대상 물체 이만큼 안의 점은 대상 자신으로 보고 피하지 않음
@@ -80,7 +95,8 @@ private:
   bool look_restore_pending_ = false;              // 복원 도착을 확인한 뒤에만 look_home_ 을 지운다
   std::vector<double> look_target_;
   std::vector<double> look_q234_;
-  double look_speed_ = 0.5;                         // [rad/s] 가장 많이 움직이는 관절 기준 (Gate 0.6 보다 낮게)
+  std::vector<double> look_q234_variants_;
+  double look_speed_ = 0.8;                         // [rad/s] ACT 스트림 외 관측·복구 팔 동작
   rclcpp::Time look_t0_;
   double look_dur_ = 0.0;
 

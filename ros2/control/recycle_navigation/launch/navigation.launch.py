@@ -38,6 +38,10 @@ from recycle_navigation.nav2_tuning import tune_driving
 import yaml
 
 
+# 실제 차체 (라이다 자기 부품 제거용). costmap·경로 계획은 nav2_params.yaml 의 더 좁은 footprint 를 쓴다 (12-11)
+BODY_FOOTPRINT = '[[-0.19,-0.15],[0.15,-0.15],[0.15,0.15],[-0.19,0.15]]'
+
+
 def navigation_params(source, speed, turn, x, y, yaw, clearance_weight, padding, accel=None,
                       turn_accel=None, model_delay=None):
     """
@@ -141,7 +145,7 @@ def start(context):
     # Nav2 costmap·collision_monitor·AMCL은 자기 부품을 지운 /scan_nav를 쓴다 (scan_filter.py)
     # 차체 footprint 안에 찍힌 자기 부품도 지운다 (pa05 뒤쪽 0.15~0.22 m, 2026-12-04)
     actions.append(Node(package='recycle_navigation', executable='scan_filter', output='screen',
-                        parameters=[{'use_sim_time': sim, 'footprint': footprint}]))
+                        parameters=[{'use_sim_time': sim, 'footprint': BODY_FOOTPRINT}]))  # 자기 부품 제거는 실제 차체 기준 (계획용 footprint 와 분리)
 
     # 브링업 때 스캔을 지도 전체에 맞춰 위치를 찾아 AMCL에 알린다 (auto_localize.py).
     # 경기장이 대칭이라 후보가 둘이면 x/y/yaw 를 줬을 때 그쪽, 안 줬으면 지도별로 저장한 마지막 위치에 가까운 쪽

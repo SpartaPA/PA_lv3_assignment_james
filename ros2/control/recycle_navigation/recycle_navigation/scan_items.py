@@ -45,6 +45,7 @@ class ScanItems(Node):
             raise ValueError(f'source 는 auto | topic | file (받은 값 {self.source})')
         self.started = time.time()  # 이 노드가 뜬 시각 (이보다 새 summary.json 만 씀)
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.axes = {}
         self.pub = self.create_publisher(PointCloud2, '/scan_items_cloud', qos)
         from nav2_msgs.srv import ClearEntireCostmap
         self.clear_srv = ClearEntireCostmap
@@ -65,6 +66,8 @@ class ScanItems(Node):
                                    throttle_duration_sec=10.0)
             return
         self.map_items = [(o.position.x, o.position.y) for o in msg.objects]
+        # 장축 방향·길이 (누운 페트병 등): 중심 원만 막으면 몸통이 비어 경로가 치고 지나간다
+        self.axes = {(round(o.position.x, 3), round(o.position.y, 3)): (o.axis_yaw_rad, min(o.length_m, 0.35)) for o in msg.objects}
         self.set_items(self.map_items, '물체 지도')
         self.pub.publish(self.cloud())
 
@@ -106,6 +109,14 @@ class ScanItems(Node):
         n = max(8, int(2 * math.pi * self.radius / 0.05))
         for x, y in self.items:
             pts.append((x, y, 0.05))
+            yaw, ln = self.axes.get((x, y), (0.0, 0.0))
+            for d in range(1, int(ln / 2 / 0.04) + 1):  # 장축 양쪽으로 4 cm 간격 중심점 (각각 원 둘레 포함)
+                for sg in (-1, 1):
+                    cx, cy = x + sg * d * 0.04 * math.cos(yaw), y + sg * d * 0.04 * math.sin(yaw)
+                    pts.append((cx, cy, 0.05))
+                    for k in range(n):
+                        a = 2 * math.pi * k / n
+                        pts.append((cx + self.radius * math.cos(a), cy + self.radius * math.sin(a), 0.05))
             for k in range(n):  # 원 둘레를 n 등분한 점
                 a = 2 * math.pi * k / n
                 pts.append((x + self.radius * math.cos(a), y + self.radius * math.sin(a), 0.05))

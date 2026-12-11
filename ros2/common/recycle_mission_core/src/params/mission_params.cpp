@@ -119,8 +119,10 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.search_step_deg = d("search_step_deg", p.search_step_deg);
   p.search_max_deg = d("search_max_deg", p.search_max_deg);
   p.search_dwell_s = d("search_dwell_s", p.search_dwell_s);
+  p.look_pose_count = d("look_pose_count", p.look_pose_count);
   p.search_require_plan = d("search_require_plan", p.search_require_plan);
   p.search_reuse = d("search_reuse", p.search_reuse);
+  p.search_arm_only = d("search_arm_only", p.search_arm_only);
   p.local_search = d("local_search.enabled", p.local_search);
   p.local_look_deg = d("local_search.look_deg", p.local_look_deg);
   p.local_look_far = d("local_search.look_far", p.local_look_far);
@@ -166,6 +168,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
 
   p.retry_match_radius_m = d("retry_match_radius_m", p.retry_match_radius_m);
   p.retry_policy_enabled = d("retry_policy.enabled", p.retry_policy_enabled);
+  p.max_fails_in_row = d("retry_policy.max_fails_in_row", p.max_fails_in_row);
   p.max_cycles = static_cast<int>(d("max_cycles", static_cast<int64_t>(p.max_cycles)));
   p.log_dir = d("log_dir", p.log_dir);
   p.success_allowed_retries = static_cast<int>(d("success_allowed_retries", static_cast<int64_t>(p.success_allowed_retries)));
@@ -237,6 +240,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(p.search_step_deg > 0.0 && p.search_step_deg <= 90.0, "search_step_deg 는 (0, 90]");
   require(p.search_max_deg >= 0.0 && p.search_max_deg <= 360.0, "search_max_deg 는 [0, 360]");
   require(p.search_dwell_s > 0.0, "search_dwell_s > 0");
+  require(p.look_pose_count >= 1 && p.look_pose_count <= 4, "look_pose_count 는 1~4");
   require(p.local_look_deg >= 0.0 && p.local_look_deg <= 90.0, "local_search.look_deg 는 [0, 90]");
   require(p.local_view_min_m > 0.0 && p.local_view_max_m > p.local_view_min_m,
     "local_search.view_max_m > view_min_m > 0");
@@ -246,7 +250,9 @@ MissionParams declare_and_load(rclcpp::Node & n)
   require(p.look_next_min_m >= 0.0 && p.look_next_max_m > p.look_next_min_m, "look_next.max_dist_m > min_dist_m >= 0");
   require(p.look_next_observe_s >= 0.0, "look_next.observe_s >= 0 (0 = search_dwell_s)");
   require(p.look_next_match_radius_m > 0.0, "look_next.match_radius_m > 0");
-  require(p.standoff_m >= 0.40, "standoff_m >= 0.40 (D435 는 x >= 0.40 m 부터 봄)");
+  // 접근 뒤 재관측 (pick_confirm_target) 을 할 때만: 카메라가 x >= 0.40 m 부터 본다. 끄면 집기 모듈이 가까이서 확인 (12-09)
+  require(!p.pick_confirm_target || p.standoff_m >= 0.40, "pick_confirm_target 이면 standoff_m >= 0.40 (D435 는 x >= 0.40 m 부터 봄)");
+  require(p.standoff_m >= 0.25, "standoff_m >= 0.25 (물체 0.04 + 로봇 inflation 0.16 + 여유: Nav2 가 갈 수 있는 거리)");
   require(p.verify_min_distance_m >= 0.40, "verify_min_distance_m >= 0.40");
   require(p.verify_max_distance_m > p.verify_min_distance_m, "verify_max_distance_m > verify_min_distance_m");
   require(p.final_pre_m >= 0.0, "final_pre_m >= 0");
@@ -429,6 +435,9 @@ PerceptionParams declare_perception_params(rclcpp::Node & n)
   om.full_weight_range_m = d("object_map.full_weight_range_m", om.full_weight_range_m);
   om.tentative_timeout_s = d("object_map.tentative_timeout_s", om.tentative_timeout_s);
   om.remove_radius_m = d("object_map.remove_radius_m", om.remove_radius_m);
+  om.forget_misses = static_cast<int>(d("object_map.forget_misses", static_cast<int64_t>(om.forget_misses)));  // 0 = 끔
+  om.forget_after_s = d("object_map.forget_after_s", om.forget_after_s);
+  om.forget_max_range_m = d("object_map.forget_max_range_m", om.forget_max_range_m);
 
   require(p.observe_settle_s >= 0.0, "observe_settle_s >= 0");
   require(p.merge_radius_m > 0.0, "merge_radius_m > 0");

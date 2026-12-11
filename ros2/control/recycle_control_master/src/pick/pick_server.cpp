@@ -15,7 +15,24 @@ constexpr double kDeg = M_PI / 180.0;
 }
 
 PickServer::PickServer(ControlMaster & m, const std::string & action_name)
-: GoalServer(m, action_name, Interlock::Kind::PICK) {}
+: GoalServer(m, action_name, Interlock::Kind::PICK)
+{
+  measure_s_ = m_.declare_parameter("pick_measure_s", measure_s_);  // 0 = 재측정 끔
+  obj_sub_ = m_.create_subscription<recycle_interfaces::msg::DetectedObjectArray>("/recycle/objects", 10,
+    [this](const recycle_interfaces::msg::DetectedObjectArray & a) {
+      if (phase_ != Phase::MEASURE || (!a.header.frame_id.empty() && a.header.frame_id != m_.params().odom_frame)) {
+        return;
+      }
+      for (const auto & o : a.objects) {
+        if (o.class_name == measure_class_ && std::hypot(o.position.x - target_.x, o.position.y - target_.y) < 0.15) {
+          samples_.push_back({m_.now(), o.position.x, o.position.y, o.axis_yaw_rad, o.length_m});
+        }
+      }
+      while (samples_.size() > 12) {
+        samples_.pop_front();
+      }
+    });
+}
 
 std::pair<uint16_t, std::string> PickServer::check_goal(const Goal & g)
 {
@@ -57,19 +74,94 @@ void PickServer::start()
   }
   target_ = position(obj);
   cell_ = Vec2{goal_->grasp_cell.x, goal_->grasp_cell.y};
+  if (measure_s_ > 0.0) {  // 도착 직후 멈춰서 새 탐지를 모은다 (위치 평균 + 장축). 시간이 다 되거나 5 건이면 접근 시작
+    phase_ = Phase::MEASURE;
+    samples_.clear();
+    measure_class_ = goal_->target.class_name;
+    measure_since_ = m_.now();
+    feedback("ALIGN_BASE", "도착 직후 재측정");
+    return;
+  }
+  begin_align(std::nullopt);
+}
+
+void PickServer::tick_measure()
+{
+  if (samples_.size() < 5 && (m_.now() - measure_since_).seconds() < measure_s_) {
+    return;
+  }
+  std::optional<double> heading;
+  char note[160] = "재측정: 새 탐지 없음 (기존 위치로)";
+  if (samples_.size() >= 2) {
+    double sx = 0.0, sy = 0.0, c2 = 0.0, s2 = 0.0, len = 0.0;
+    for (const auto & s : samples_) {
+      sx += s.x;
+      sy += s.y;
+      c2 += std::cos(2.0 * s.axis);
+      s2 += std::sin(2.0 * s.axis);
+      len += s.len;
+    }
+    const double n = static_cast<double>(samples_.size());
+    const Vec2 mean{sx / n, sy / n};
+    const double shift = std::hypot(mean.x - target_.x, mean.y - target_.y);
+    target_ = mean;
+    len /= n;
+    const Pose2d here = *m_.pose();
+    const double bearing_to = std::atan2(mean.y - here.y, mean.x - here.x);
+    const double axis = 0.5 * std::atan2(s2, c2);
+    // 누운 물체 (길이 10 cm 이상, 방향 일관): 장축 양끝 중 지금 방향에 가까운 쪽으로 정렬, 단 60° 넘게 돌아야 하면 그대로
+    const double consistency = std::hypot(c2, s2) / n;
+    if (len >= 0.10 && consistency >= 0.8) {
+      const double a1 = wrap_angle(axis), a2 = wrap_angle(axis + M_PI);
+      const double h = std::abs(wrap_angle(a1 - bearing_to)) <= std::abs(wrap_angle(a2 - bearing_to)) ? a1 : a2;
+      if (std::abs(wrap_angle(h - bearing_to)) <= 60.0 * kDeg) {
+        heading = h;
+      }
+    }
+    std::snprintf(note, sizeof(note), "재측정 %zu 건: 위치 %.1f cm 이동, 길이 %.0f cm, 장축 정렬 %s", samples_.size(), shift * 100.0,
+      len * 100.0, heading ? "함" : "안 함");
+  }
+  RCLCPP_INFO(m_.get_logger(), "%s", note);
+  feedback("ALIGN_BASE", note);
+  begin_align(heading);
+}
+
+void PickServer::begin_align(std::optional<double> heading)
+{
+  const auto & p = m_.params();
+  phase_ = Phase::ALIGN;
   // Re-center from the side reached by Drive, keeping any obstacle-driven approach offset.
-  const Pose2d g = grasp_pose(*m_.pose(), target_, cell_);
+  const Pose2d here = *m_.pose();
+  Pose2d g = grasp_pose(here, target_, cell_);
+  if (heading) {  // 장축 방향으로 들어가는 자세 (손가락이 짧은 폭을 쥔다)
+    const double c = std::cos(*heading), s = std::sin(*heading);
+    g = Pose2d{target_.x - (c * cell_.x - s * cell_.y), target_.y - (s * cell_.x + c * cell_.y), *heading};
+  }
+  const Pose2d pre = pre_pose(g, goal_->align_pre_m);
+  const double heading_err = std::abs(wrap_angle(g.yaw - here.yaw));
+  const double gx = g.x - here.x, gy = g.y - here.y;
+  const double lateral_err = std::abs(-std::sin(g.yaw) * gx + std::cos(g.yaw) * gy);
+  const double forward_to_pre = std::cos(here.yaw) * (pre.x - here.x) + std::sin(here.yaw) * (pre.y - here.y);
   // 물체 옆을 지나가므로 마지막 구간은 진행 방향으로 직진만 (전방 섹터 좁게)
   // 집을 물체 자체는 전방 장애물이 아니다 (grasp_cell 이 정면이면 서 있는 물체가 stop_distance 안에 들어온다)
-  m_.motion().start({
-      BaseMotion::Segment{pre_pose(g, goal_->align_pre_m), false, p.front_half_angle_deg * kDeg,
-        target_, p.pick_target_ignore_m},
-      BaseMotion::Segment{g, false, p.final_front_half_angle_deg * kDeg, target_, p.pick_target_ignore_m}}, false);
+  const BaseMotion::Segment final_seg{
+      g, false, p.final_front_half_angle_deg * kDeg, target_, p.pick_target_ignore_m};
+  if (goal_->align_pre_m <= 0.0 || (heading_err <= 20.0 * kDeg && lateral_err <= 0.04)) {
+    // 이미 물체 정면 정렬선 위에 있으면 뒤쪽 pre_pose 로 180° 왕복 회전하지 않고 바로 접근
+    m_.motion().start({final_seg}, false);
+  } else {
+    const bool reverse_to_pre = forward_to_pre < -0.02;
+    m_.motion().start({
+        BaseMotion::Segment{pre, reverse_to_pre, p.front_half_angle_deg * kDeg,
+          target_, p.pick_target_ignore_m},
+        final_seg}, false);
+  }
 }
 
 void PickServer::step()
 {
   switch (phase_) {
+    case Phase::MEASURE: tick_measure(); break;
     case Phase::ALIGN: tick_align(); break;
     case Phase::WAIT_STILL:
       if (m_.arm_motion_allowed()) {

@@ -5,17 +5,23 @@
 # 집기는 사람 대신 ACT (tools/act_pick/act_handover.py 가 arm_task_server 의 "쥐여 주기" 기다림에 /act_pick 으로 답함)
 mission_master:
   ros__parameters:
-    # 12-08 실물: 차체가 너무 붙어 3 cm 뒤에서 집는다 (0.23 → 0.26)
-    can: {grasp_cell: [0.26, 0.0]}
-    pet: {grasp_cell: [0.26, 0.0]}
-    carton: {grasp_cell: [0.26, 0.0]}
+    # 12-09: ACT real_v7c 학습 범위 (grasp x 0.15~0.22 m, 평균 0.18) 에 맞춤. 12-08 의 0.26 은 v6 기준
+    can: {grasp_cell: [0.19, 0.0]}
+    pet: {grasp_cell: [0.19, 0.0]}
+    carton: {grasp_cell: [0.19, 0.0]}
+    # 물체 앞에 멈추는 거리: Nav2 가 갈 수 있는 가장 가까운 곳 (물체 0.04 + 로봇 inflation 0.16 + 여유) 에서 ALIGN 이 0.19 까지
+    standoff_m: 0.30
     # 한 방향에서 세 종류 조회를 끝낸 새 프레임 2장을 기다린다. 14 s는 방향별 대기 상한이다.
     search_dwell_s: 14.0
+    look_pose_count: 2
     search_require_plan: true
+    search_arm_only: true  # 물체·수거함 탐색은 현재 위치에서 팔만 사용
     # 집기 직전 재관측: 17:51 에는 도착 때 팔이 운반 자세라 카메라가 차체만 봐서 늘 0/3 → 껐었다.
     # #98 부터 물체로 갈 때 팔이 바닥 보는 자세 (control_master drive_look_q) 로 도착해 앞 바닥이 보인다 → 다시 켬.
     # 끄면 집기 위치가 전체 스캔 기억 그대로라 ACT 실패 뒤 재시도도 같은 자리만 되풀이했다 (12-07 22:02)
-    pick_confirm_target: true
+    # 접근 전 정밀 관측은 look_next에서 수행한다. 현재 후보 방향으로 팔을 먼저 보고, 먼 후보만 유효 관측 거리로 한 번 이동한다.
+    # 집기 직전 CONFIRM_TARGET을 다시 켜면 같은 대상을 두 번 관측하므로 끈다.
+    pick_confirm_target: false
     # 근처 다시 보기: 기억 위치를 바라보는 거리로 와서 정면만 한 번 (±25° 세 각도 → 약 45 s 줄임).
     # 집기 직전 CONFIRM_TARGET 이 다시 재관측하므로 옆 각도까지 볼 필요 없음 (12-07 15:50)
     local_search:
@@ -38,7 +44,7 @@ mission_master:
     # 수거함 위치는 이번 실행의 AprilTag 관측으로만 (bin_tags 가 미션과 같이 뜸). yaml(전체 스캔) 값으로 대체하지 않는다:
     # 12-07 13:27 스캔 값을 오후 내내 써서 옮겨진 수거함 대신 빈 벽으로 감. 못 본 종류는 "수거함 위치 없음" 으로 실패
     bin_source: live
-    bin_yaml_fallback: true    # 12-08: 태그를 못 읽는 수거함(벽에 가림)은 마지막 스캔 좌표 사용
+    bin_yaml_fallback: false    # 12-08: 태그를 못 읽는 수거함(벽에 가림)은 마지막 스캔 좌표 사용
     bin_live_max_age_s: 1800.0   # 수거함은 사람이 옮기지 않는 한 그대로 (옮기면 bin_tags 가 연속 관측으로 따라감)
     # 수거함 넣기: 수거함 둘레 여러 방향 중 유리한 자리부터 (Nav2 → AMCL 재보정 → odom 직선 bin_front_m), 정면이 막혀도
     # 비스듬히 서서 joint1 을 돌려 넣는다 (12-07 PR #95 + live 위치). 수거함 3 개가 나란히 붙어 있어 옆 방향은 대개 빠진다
@@ -55,6 +61,9 @@ control_master:
     # 12-09 줄자 검증 (카메라 pitch 31.5°): 높이 0.38 m 에서 바닥 0.5~1.9 m, 수납함 AprilTag 3 개까지 한 장에 본다. 높이 든 옛 자세 (-0.35,-0.85,1.40) 는 불필요.
     # 전체 탐색은 이 q2~4를 유지하고 joint1만 바꾸며, 종료 시 DriveServer가 시작 자세로 복원한다.
     arm_look_q234: [-1.05, 0.65, 0.25]
+    # 같은 joint1 방향에서 먼 시야와 바닥 근거리 시야를 차례로 확인한다.
+    # 두 자세 모두 기존 papimon에서 사용한 자세이며, 새 관절 범위를 넓히지 않는다.
+    arm_look_q234_variants: [-1.05, 0.65, 0.25, -0.35, -0.85, 1.40]
     # 물체로 갈 때 팔 자세 (12-07 20:20 실측): joint1 정면, 손목을 숙여 앞 바닥 약 0.4~1.5 m 를 본다 (둘러보기 자세에서 joint4 1.04→1.40).
     # 가는 동안 탐지(act_pick_server detect.moving)로 물체 위치를 고친다. 라이다보다 낮은 캔·종이팩을 이동 중에 계속 본다
     drive_look_q: [0.0, -0.35, -0.85, 1.40]

@@ -135,6 +135,11 @@ class PickDaemon:
                 with conn.makefile("rb") as request:
                     line = request.readline(1024 * 1024)
                 data = json.loads(line)
+                if isinstance(data, dict) and data.get("health") is True:
+                    ready = all(self.servers[k] is not None and self.servers[k].alive
+                                for k in ("act", "lens"))
+                    send(conn, json.dumps({"pickd_ready": ready}) + "\n")
+                    return 0 if ready else 1
                 argv = data.get("argv") if isinstance(data, dict) else None
                 if not line.endswith(b"\n") or not isinstance(argv, list) or not all(
                     isinstance(arg, str) for arg in argv
@@ -227,6 +232,20 @@ def client(path, runner_path, argv):
 
 
 def main():
+    # A terminal may be reopened while its daemon is still running. Reuse
+    # only a server which answers the health protocol, not a stale socket.
+    if len(sys.argv) == 1:
+        try:
+            with socket.socket(socket.AF_UNIX) as probe:
+                probe.settimeout(2)
+                probe.connect(str(SOCKET_PATH))
+                probe.sendall(b'{"health":true}\n')
+                reply = json.loads(probe.makefile("rb").readline(4096))
+                if reply.get("pickd_ready") is True:
+                    print(f"pickd already ready; reusing {SOCKET_PATH}", flush=True)
+                    return 0
+        except (OSError, ValueError, AttributeError):
+            pass
     if len(sys.argv) > 1 and sys.argv[1] == "--client":
         return client(SOCKET_PATH, sys.argv[2], sys.argv[3:])
     signal.signal(signal.SIGTERM, stop_on_signal)

@@ -211,7 +211,7 @@ void PerceptionMaster::on_objects(const recycle_interfaces::msg::DetectedObjectA
   search_->on_frame(rclcpp::Time(m.header.stamp), frame, std::move(boxes), no_depth);
   check_->on_frame(frame);
   if (for_map) {
-    feed_object_map(rclcpp::Time(m.header.stamp), frame);
+    feed_object_map(rclcpp::Time(m.header.stamp), frame, no_depth.empty());
   }
 }
 
@@ -275,7 +275,8 @@ std::optional<Pose2d> PerceptionMaster::lookup2d(const std::string & target, con
   return Pose2d{t.transform.translation.x, t.transform.translation.y, tf2::getYaw(t.transform.rotation)};
 }
 
-void PerceptionMaster::feed_object_map(const rclcpp::Time & stamp, const std::vector<Observation> & frame_odom)
+void PerceptionMaster::feed_object_map(const rclcpp::Time & stamp, const std::vector<Observation> & frame_odom,
+  bool allow_forget)
 {
   if (!p_.object_map_enabled) {
     return;
@@ -305,8 +306,34 @@ void PerceptionMaster::feed_object_map(const rclcpp::Time & stamp, const std::ve
     o.axis_yaw = 0.5 * std::atan2(std::sin(2.0 * axis), std::cos(2.0 * axis));
     in_map.push_back(o);
   }
-  const auto newly = object_map_.add_frame(in_map, position(*cam), now().seconds());
-  map_dirty_ = map_dirty_ || !in_map.empty();
+  // 12-09 비어 있는 자리: 지도 항목을 카메라 광학 좌표로 옮겨 영상 안 · 믿을 만한 거리면 "보여야 함"
+  std::function<bool(const MapItem &)> visible;
+  const auto & om = p_.object_map;
+  if (allow_forget && om.forget_misses > 0) {
+    std::optional<geometry_msgs::msg::TransformStamped> Tc;
+    try {
+      Tc = tf_buffer_->lookupTransform(p_.camera_frame, p_.object_map_frame, stamp);
+    } catch (const tf2::TransformException &) {
+    }
+    if (Tc) {  // 광학 좌표: z 앞, x 오른쪽, y 아래. 640×480 → 세로 시야 = 가로 × 3/4
+      const double th = std::tan(p_.scan_hfov_deg * M_PI / 360.0) * om.forget_view_margin;
+      const double tv = th * 0.75;
+      visible = [Tc, th, tv, &om](const MapItem & it) {
+          geometry_msgs::msg::Point a, b;
+          a.x = it.position().x;
+          a.y = it.position().y;
+          a.z = it.z();
+          tf2::doTransform(a, b, *Tc);
+          return b.z > 0.25 && b.z < om.forget_max_range_m && std::abs(b.x) < th * b.z && std::abs(b.y) < tv * b.z;
+        };
+    }
+  }
+  const auto newly = object_map_.add_frame(in_map, position(*cam), now().seconds(), visible);
+  map_dirty_ = map_dirty_ || !in_map.empty() || !object_map_.forgotten().empty();
+  for (const auto & f : object_map_.forgotten()) {
+    RCLCPP_INFO(get_logger(), "물체 지도: %s #%u (%.3f, %.3f) 지움 — 보여야 할 자리인데 %d 프레임 %.1f s 동안 안 보임 (밀려남·잘못 탐지)",
+      f.cls.c_str(), f.id, f.position().x, f.position().y, f.misses, now().seconds() - f.miss_since);
+  }
   for (const auto id : newly) {
     announce_confirmed(id);
   }
@@ -380,7 +407,7 @@ bool PerceptionMaster::object_map_seed(const std::vector<std::string> & classes,
   // 전체 스캔 도구가 이미 여러 장에서 거른 물품 → 바로 확정
   const int seen = std::max(p_.object_map.confirm_observations, static_cast<int>(p_.select.min_observations));
   for (std::size_t i = 0; i < pts.size() && i < classes.size(); ++i) {
-    if (const auto id = object_map_.seed(classes[i], to_world(*T, pts[i]), seen, now().seconds())) {
+    if (const auto id = object_map_.seed(classes[i], to_world(*T, pts[i]), seen, now().seconds(), false)) {
       announce_confirmed(*id);
     }
   }

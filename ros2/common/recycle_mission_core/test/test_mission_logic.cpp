@@ -356,6 +356,21 @@ TEST(ScanPlan, CornerOnlyLooksIntoArena)
   }
 }
 
+TEST(ScanPlan, StartViewPrioritizesCenterCorridor)
+{
+  const std::vector<Vec2> arena{{0, 0}, {3, 0}, {3, 3}, {0, 3}};
+  const Pose2d start{0.12, 0.12, 0.0};
+  const auto all = sweep_angles(start, arena, 55.0 * M_PI / 180.0, 0.15, 0.45, 2.677, 0.03, 1.5);
+  const auto corridor = sweep_angles(start, arena, 55.0 * M_PI / 180.0, 0.15, 0.45, 2.677, 0.03, 1.5,
+      Vec2{1.5, 1.5});
+  ASSERT_FALSE(corridor.empty());
+  EXPECT_LE(corridor.size(), all.size());
+  for (double angle : corridor) {
+    EXPECT_GT(angle, 0.0);
+    EXPECT_LT(angle, M_PI / 2.0);
+  }
+}
+
 TEST(ScanPlan, CornerFacingOutStillUsesReachableInterior)
 {
   const std::vector<Vec2> arena{{0, 0}, {3, 0}, {3, 3}, {0, 3}};
@@ -1080,4 +1095,65 @@ TEST(MissionLogic, TransientFailureSkipsReobserve)
   EXPECT_FALSE(is_transient_failure(fc::GRASP_EMPTY));
   EXPECT_FALSE(is_transient_failure(fc::TARGET_MOVED));
   EXPECT_FALSE(is_transient_failure(fc::ARM_FAILED));
+}
+
+// 12-09: 관측 자리 — 이미 본 곳은 빼고 안 본 바닥·못 본 수거함 쪽으로, 다 봤으면 옮기지 않음
+namespace
+{
+std::vector<SeenView> scan_from(const Vec2 & c, double step_deg = 30.0)
+{
+  std::vector<SeenView> v;
+  for (double a = -180.0; a < 180.0; a += step_deg) {v.push_back({c, a * M_PI / 180.0}); }
+  return v;
+}
+}  // namespace
+
+TEST(MissionLogic, ViewpointMovesTowardUnseenFloor)
+{
+  const std::vector<Vec2> poly{{0, 0}, {4.0, 0}, {4.0, 2.0}, {0, 2.0}};
+  ViewpointParams q;
+  const auto seen = scan_from({0.5, 1.0});           // 왼쪽 끝에서 한 바퀴: 오른쪽 1.6 m 너머는 안 봄
+  const auto r = plan_viewpoint({0.5, 1.0, 0.0}, poly, seen, {}, {}, q);
+  ASSERT_TRUE(r.move) << r.why;
+  EXPECT_GT(r.pose.x, 1.5) << r.why;
+  EXPECT_FALSE(r.angles.empty());
+  for (const double a : r.angles) {EXPECT_LE(std::abs(a), q.limit + 1e-6); }
+}
+
+TEST(MissionLogic, ViewpointStaysWhenAllSeen)
+{
+  const std::vector<Vec2> poly{{0, 0}, {2.0, 0}, {2.0, 2.0}, {0, 2.0}};
+  auto seen = scan_from({0.5, 0.5}, 20.0);
+  for (const Vec2 c : {Vec2{1.5, 0.5}, Vec2{0.5, 1.5}, Vec2{1.5, 1.5}, Vec2{1.0, 1.0}}) {
+    const auto s = scan_from(c, 20.0); seen.insert(seen.end(), s.begin(), s.end());
+  }
+  const auto r = plan_viewpoint({1.0, 1.0, 0.0}, poly, seen, {}, {}, ViewpointParams{});
+  EXPECT_FALSE(r.move) << r.why;
+}
+
+TEST(MissionLogic, ViewpointSeesUnseenBinAndAvoidsObjects)
+{
+  const std::vector<Vec2> poly{{0, 0}, {4.0, 0}, {4.0, 2.0}, {0, 2.0}};
+  ViewpointParams q;
+  auto seen = scan_from({0.5, 1.0}, 20.0);
+  const auto s2 = scan_from({2.0, 1.0}, 20.0); seen.insert(seen.end(), s2.begin(), s2.end());
+  const Vec2 bin{3.7, 1.0};
+  const std::vector<Vec2> objects{{2.6, 1.0}};
+  const auto r = plan_viewpoint({0.5, 1.0, 0.0}, poly, seen, objects, {bin}, q);
+  ASSERT_TRUE(r.move) << r.why;
+  EXPECT_EQ(r.bins, 1) << r.why;
+  EXPECT_LE(distance({r.pose.x, r.pose.y}, bin), q.max_dist - 0.2 + 1e-6);
+  EXPECT_GE(distance({r.pose.x, r.pose.y}, objects[0]), q.obj_clear - 1e-6);
+}
+
+// 12-09: 관측 자리는 세로 (y) 가운데 줄
+TEST(MissionLogic, ViewpointStaysOnCenterLineY)
+{
+  using namespace recycle_mission;
+  const std::vector<Vec2> poly{{-2.2, -0.75}, {0.1, -0.75}, {0.1, 1.28}, {-2.2, 1.28}};
+  ViewpointParams q;
+  const std::vector<SeenView> seen{{{-1.85, 0.87}, -0.3}};
+  const auto v = plan_viewpoint(Pose2d{-1.85, 0.87, 0.0}, poly, seen, {}, {}, q);
+  ASSERT_TRUE(v.move) << v.why;
+  EXPECT_LE(std::abs(v.pose.y - 0.265), 0.15 + 1e-9);
 }

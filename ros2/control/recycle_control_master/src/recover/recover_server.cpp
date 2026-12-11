@@ -126,23 +126,26 @@ void RecoverServer::after_arm(const std::string & msg)
   std::vector<BaseMotion::Segment> segs;
   Pose2d last = here;
   double length = 0.0;
+  std::optional<Pose2d> farthest;
   for (auto it = m_.trail().rbegin(); it != m_.trail().rend() && length < 0.25; ++it) {
     const double dx = it->x - last.x, dy = it->y - last.y, d = std::hypot(dx, dy);
     if (d < 0.05) {continue;}
     if (dx * std::cos(last.yaw) + dy * std::sin(last.yaw) >= 0.0 || d > 0.15) {break;}  // 뒤쪽에 이어진 길만
-    BaseMotion::Segment seg{*it, false, p.front_half_angle_deg * kDeg};
-    seg.reverse = true;
-    segs.push_back(seg);
+    farthest = *it;
     length += d;
     last = *it;
   }
-  if (segs.empty()) {
+  if (farthest) {
+    BaseMotion::Segment seg{*farthest, false, p.front_half_angle_deg * kDeg};
+    seg.reverse = true;
+    segs.push_back(seg);
+  } else {
     BaseMotion::Segment seg{Pose2d{here.x - 0.15 * std::cos(here.yaw), here.y - 0.15 * std::sin(here.yaw), here.yaw},
       false, p.front_half_angle_deg * kDeg};
     seg.reverse = true;
     segs.push_back(seg);
   }
-  RCLCPP_INFO(m_.get_logger(), "물러나기: 지나온 길 후진 %zu 구간, %.2f m", segs.size(), length);
+  RCLCPP_INFO(m_.get_logger(), "물러나기: 지나온 길 후진 1회 명령, %.2f m", length);
   const auto h = m_.holding();
   phase_ = Phase::BACKOFF;
   m_.motion().start(segs, h && *h);

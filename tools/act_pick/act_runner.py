@@ -58,6 +58,21 @@ def env_vector(cls):
     return v
 
 
+def train_frame_point(T_base_parent, t_joint, xyz, dpitch):
+    """카메라 pitch 를 dpitch (rad) 바꾼 URDF 로 계산했을 위치 (env_3d 학습 조건 맞춤).
+
+    camera_joint rpy = Rz·Ry(pitch)·Rx 라 pitch 만 바꾸면 부모 (wrist_bracket) 좌표에서 joint 원점 둘레 Ry(dpitch).
+    깊이로 잰 점 = 같은 카메라 좌표 점 → 부모 좌표에서 joint 원점을 중심으로 돌린 점.
+    """
+    if dpitch == 0.0:
+        return [float(v) for v in xyz]
+    p = (np.linalg.inv(T_base_parent) @ np.r_[np.asarray(xyz, float), 1.0])[:3]
+    c, s = math.cos(dpitch), math.sin(dpitch)
+    Ry = np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
+    t = np.asarray(t_joint, float)
+    return (T_base_parent @ np.r_[Ry @ (p - t) + t, 1.0])[:3].tolist()
+
+
 class Server:
     """JSON-lines subprocess client (same idea as aim_node.LensClient)."""
 

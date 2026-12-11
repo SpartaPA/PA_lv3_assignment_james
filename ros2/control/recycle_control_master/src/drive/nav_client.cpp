@@ -10,6 +10,7 @@ NavClient::NavClient(ControlMaster & m)
 : m_(m)
 {
   client_ = rclcpp_action::create_client<NavigateToPose>(&m_, m_.params().nav2_action);
+  path_client_ = rclcpp_action::create_client<nav2_msgs::action::ComputePathToPose>(&m_, "compute_path_to_pose");
   reloc_client_ = m_.create_client<std_srvs::srv::Empty>(m_.params().relocalize_service);
 }
 
@@ -48,6 +49,38 @@ void NavClient::send(const geometry_msgs::msg::PoseStamped & pose)
         "Nav2 code " + std::to_string(static_cast<int>(r.code)));
     };
   client_->async_send_goal(g, o);
+}
+
+void NavClient::request_path(const geometry_msgs::msg::PoseStamped & goal)
+{
+  const unsigned seq = ++path_seq_;
+  path_result_.reset();
+  nav2_msgs::action::ComputePathToPose::Goal g;
+  g.goal = goal;
+  g.use_start = false;  // 지금 로봇 자리에서
+  rclcpp_action::Client<nav2_msgs::action::ComputePathToPose>::SendGoalOptions o;
+  o.goal_response_callback = [this, seq](rclcpp_action::ClientGoalHandle<nav2_msgs::action::ComputePathToPose>::SharedPtr gh) {
+      if (seq == path_seq_ && !gh) {
+        path_result_ = std::make_pair(false, nav_msgs::msg::Path());
+      }
+    };
+  o.result_callback = [this, seq](const rclcpp_action::ClientGoalHandle<nav2_msgs::action::ComputePathToPose>::WrappedResult & r) {
+      if (seq != path_seq_) {
+        return;
+      }
+      path_result_ = std::make_pair(r.code == rclcpp_action::ResultCode::SUCCEEDED, r.result ? r.result->path : nav_msgs::msg::Path());
+    };
+  path_client_->async_send_goal(g, o);
+}
+
+std::optional<std::pair<bool, nav_msgs::msg::Path>> NavClient::take_path()
+{
+  if (!path_result_) {
+    return std::nullopt;
+  }
+  auto r = std::move(path_result_);
+  path_result_.reset();
+  return r;
 }
 
 void NavClient::cancel()

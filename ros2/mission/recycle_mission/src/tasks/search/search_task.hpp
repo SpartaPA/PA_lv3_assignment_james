@@ -2,7 +2,7 @@
 //   0) 회차 첫 Search 이고 클래스 scan_items (도구 전체 스캔 물품, map) 가 있으면 SearchObject SEED 로 기억을 채우고 2) 로
 //   1) 전체 스캔 (회차 첫 Search, 또는 기억한 대상을 다 쓴 뒤 — search_reuse=false 면 매번):
 //      perception SearchObject PLAN 으로 joint1 각도 (경기장 모양, 실패하면 search_max·step 고정 간격) →
-//      각도마다 control Drive(ARM_LOOK) 로 팔 joint1 만 돌리고 SearchObject OBSERVE → 팔을 원래 자세로 → 원래 자세로 한 번
+//      각도마다 control Drive(ARM_LOOK) 로 팔 joint1 방향과 관측 자세(q2~q4)를 바꾸고 SearchObject OBSERVE → 팔을 원래 자세로 → 원래 자세로 한 번
 //      더 관측 (가까운 바닥). 차체는 돌지 않는다.
 //   2) SELECT_TARGET: 기억(전체 스캔 관측 묶음)에서 고름 (규칙 또는 VLM 선택·보류). 수거를 마친 대상은 뺀다.
 //   3) 근처 다시 보기 (local_search): Drive(VIEW) 로 대상을 [local_view_min_m, local_view_max_m] 에서 바라봄 →
@@ -18,6 +18,8 @@
 // 수거함 위치 준비는 IDLE→RUN 시작 처리 안 (MissionMaster::start_mission). bin_source live 에서 고른 대상의 수거함을
 // 아직 못 봤으면 4) 수거함 찾으러 가기: 이미 본 수거함 앞에서 물러나 서서 (Nav2) 팔 둘러보기 → 다시 확인.
 #pragma once
+
+#include <std_srvs/srv/empty.hpp>
 
 #include <chrono>
 #include <vector>
@@ -40,13 +42,18 @@ protected:
 
 private:
   // 지금 기다리는 하위 Master 응답
+  rclcpp::Client<std_srvs::srv::Empty>::SharedPtr reloc_;  // AMCL 재보정 (관측 직전)
+  bool refine_skip_ = false;  // 이번 선택은 다시 보지 않음 (같은 물체 통신·주행 실패 재시도)
+  bool view_mode_ = false;  // 관측 자리로 옮겨 안 본 방향을 관측 중 (끝나면 새 정보로 다시 고름)
   enum class Phase { SEED, PLAN, SCAN_LOOK, SCAN_OBSERVE, SELECT, VIEW, LOCAL_LOOK, LOCAL_OBSERVE, LOCAL_SELECT,
-    BIN_DRIVE, BIN_LOOK, BIN_DWELL };
+    BIN_DRIVE, BIN_LOOK, BIN_DWELL, VIEW_PLAN };
 
   bool start_seed();
+  void start_viewpoint();  // 안 본 바닥·못 본 수거함 쪽 관측 자리 (perception VIEWPOINT)
+  std::optional<TaskResult> after_viewpoint();
   void start_scan();
   void on_plan(const SearchObjectA::Result & r);
-  void send_look(double joint1, bool keep_pose, bool restore);
+  void send_look(double joint1, bool keep_pose, bool restore, std::size_t pose_index = 0);
   void send_observe(bool reset, bool local);
   void begin_select();
   std::optional<TaskResult> on_select_result(const SearchObjectA::Result & r);
@@ -68,9 +75,11 @@ private:
   Phase phase_ = Phase::PLAN;
   std::vector<double> angles_;  // 지금 둘러보기의 joint1 각도 [rad] (전체 스캔 또는 근처)
   std::size_t index_ = 0;
+  std::size_t look_pose_index_ = 0;
   bool restoring_ = false;      // 팔을 둘러보기 전 자세로 되돌리는 중
   bool rest_observed_ = false;  // 전체 스캔: 원래 자세로 돌아와 마지막 관측 중
   bool scanned_ = false;        // 이번 Search 에서 전체 스캔을 했다 (기억이 떨어져도 다시 하지 않음)
+  bool initial_observe_pending_ = false;  // 중앙 이동 전, 현재 위치 정면 1회 관측
   bool reused_ = false;         // 이번 Search 는 앞 사이클 기억으로 시작했다 (다음 대상 쪽 보기 조건)
   bool looking_next_ = false;   // 지금 근처 둘러보기가 다음 대상 쪽 보기 (look_next) 다
   unsigned clusters_ = 0;       // 마지막 SELECT 결과의 관측 묶음 수

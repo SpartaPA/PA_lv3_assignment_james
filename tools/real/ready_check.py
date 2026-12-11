@@ -9,7 +9,7 @@ sim/real_manual.sh 의 go·collect 가 /mission/collect 를 부르기 전에 쓴
   1 제어     /control/status: odom_ok · scan_ok · arm_ready · mission_alive, 비상정지 아님
   2 안전     /safety/status: joint_state_ok · heartbeat_ok, 비상정지 아님
   3 카메라   /camera/color/image_raw/compressed 가 1 s 안의 새 것
-  4 탐지기   /recycle/objects 가 3 s 안에 옴 (act_pick_server 가 사진을 받아 판정 중)
+  4 탐지기   모델 로딩 후 생성되는 /act_pick 액션 서버가 준비됨 (IDLE 추론 불필요)
   5 위치     /tf_mission 에 map→odom 이 3 s 안에 옴 (Nav2 AMCL — RViz 2D Pose Estimate 를 찍어야 생김)
   6 미션     /mission/status 가 회차 진행 중이 아님 (run_active false)
   7 ACT      --require-act 일 때 ACT 서버와 ACT handover 응답 노드가 연결됨
@@ -18,6 +18,9 @@ sim/real_manual.sh 의 go·collect 가 /mission/collect 를 부르기 전에 쓴
 종료 코드 0 = 준비됨, 1 = 시간 안에 못 됨 (빠진 항목을 출력).
 """
 import argparse
+import json
+import os
+import socket
 import sys
 import time
 
@@ -38,6 +41,7 @@ class Ready:
         self.node = node
         self.camera_only = camera_only
         self.act = ActionClient(node, ActPick, "/act_pick") if require_act else None
+        self.detector = self.act or (ActionClient(node, ActPick, "/act_pick") if not camera_only else None)
         self.t = {}        # 이름 → 마지막으로 받은 시각 (monotonic)
         self.msg = {}
         be = qos_profile_sensor_data
@@ -87,8 +91,8 @@ class Ready:
                 bad.append("비상정지 걸림")
             if bad:
                 out.append("2 안전: " + ", ".join(bad) + (f" ({s.last_reason})" if s.last_reason else ""))
-        if self.age("detector") > 3.0:
-            out.append("4 탐지기: /recycle/objects 가 3 s 안에 안 옴 (detect 탭)")
+        if not self.detector.server_is_ready():
+            out.append("4 탐지기: 모델 로딩 후 /act_pick 서버 준비 대기 (detect 탭)")
         if self.age("map") > 3.0:
             out.append("5 위치: map→odom 없음 — RViz 에서 2D Pose Estimate 로 시작 위치를 찍을 것")
         if self.age("mission") > STATUS_MAX_AGE:
@@ -102,6 +106,17 @@ class Ready:
         if dead:
             out.append("8 노드: " + ", ".join(dead) + " 없음 (mission 탭)")
         if self.act is not None:
+            daemon_socket = f"/tmp/pickd-{os.getuid()}.sock"
+            try:
+                with socket.socket(socket.AF_UNIX) as probe:
+                    probe.settimeout(0.2)
+                    probe.connect(daemon_socket)
+                    probe.sendall(b'{"health":true}\n')
+                    reply = json.loads(probe.makefile("rb").readline(4096))
+                    if reply.get("pickd_ready") is not True:
+                        raise OSError("pickd models not ready")
+            except (OSError, ValueError, AttributeError):
+                out.append("7 ACT: pickd 집기 대기 서버 소켓 연결 실패 (pickd 탭)")
             if not self.act.server_is_ready():
                 out.append("7 ACT: /act_pick 서버 없음 (detect 탭)")
             if not any(endpoint.node_name in ("act_handover", "pick_handover") for endpoint in

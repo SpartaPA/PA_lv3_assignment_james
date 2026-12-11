@@ -24,6 +24,7 @@
 #include <geometry_msgs/msg/twist_stamped.hpp>
 #include <nav2_msgs/action/navigate_to_pose.hpp>
 #include <nav_msgs/msg/odometry.hpp>
+#include <sensor_msgs/msg/joint_state.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <action_msgs/msg/goal_status_array.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
@@ -71,7 +72,10 @@ protected:
     mission_ = std::make_shared<recycle_mission::MissionMaster>(opt);
     rclcpp::NodeOptions copt;
     copt.arguments({"--ros-args", "--params-file", MISSION_YAML});
-    copt.parameter_overrides({rclcpp::Parameter("require_scan", false)});
+    copt.parameter_overrides({
+      rclcpp::Parameter("require_scan", false),
+      rclcpp::Parameter("arm_look_q234", std::vector<double>{0.0, 0.0, 0.0}),
+    });
     control_ = std::make_shared<recycle_mission::ControlMaster>(copt);
     rclcpp::NodeOptions popt;
     popt.arguments({"--ros-args", "--params-file", MISSION_YAML});
@@ -87,6 +91,7 @@ protected:
 
     fake_ = std::make_shared<rclcpp::Node>("fake_world_" + std::to_string(n_));
     odom_pub_ = fake_->create_publisher<nav_msgs::msg::Odometry>("/odom", rclcpp::SensorDataQoS());
+    joints_pub_ = fake_->create_publisher<sensor_msgs::msg::JointState>("/joint_states", rclcpp::SensorDataQoS());
     obj_pub_ = fake_->create_publisher<recycle_interfaces::msg::DetectedObjectArray>("/recycle/objects", 10);
     cmd_sub_ = fake_->create_subscription<geometry_msgs::msg::TwistStamped>("/cmd_vel", 10,
         [this](geometry_msgs::msg::TwistStamped::ConstSharedPtr m) {
@@ -181,6 +186,11 @@ protected:
     o.header.frame_id = "odom";
     o.pose.pose.orientation.w = 1.0;
     odom_pub_->publish(o);
+    sensor_msgs::msg::JointState joints;
+    joints.header.stamp = o.header.stamp;
+    joints.name = {"joint1", "joint2", "joint3", "joint4"};
+    joints.position = {0.0, 0.0, 0.0, 0.0};
+    joints_pub_->publish(joints);
     recycle_interfaces::msg::DetectedObjectArray a;
     a.header.stamp = fake_->now();
     a.header.frame_id = "odom";
@@ -230,6 +240,7 @@ protected:
   rclcpp::Node::SharedPtr fake_;
   std::unique_ptr<rclcpp::executors::SingleThreadedExecutor> exec_;
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_pub_;
+  rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joints_pub_;
   rclcpp::Publisher<recycle_interfaces::msg::DetectedObjectArray>::SharedPtr obj_pub_;
   rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr cmd_sub_;
   rclcpp::Subscription<recycle_interfaces::msg::MissionStatus>::SharedPtr status_sub_;

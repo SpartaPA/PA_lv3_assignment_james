@@ -34,7 +34,7 @@ def select_closest_box_index(boxes):
 
 
 def parse_verify_class(answer):
-    match = re.search(r"\b(can|cans|bottles?|pet|cartons?|paper|other)\b", answer, re.IGNORECASE)
+    match = re.search(r"\b(can|cans|bottles?|pet|cartons?|carton|paper)\b", answer, re.IGNORECASE)
     if match is None:
         return None
     label = match.group().lower()
@@ -86,10 +86,11 @@ def load_detector():
             crop_file.seek(0)
             with Image.open(crop_file) as source:
                 crop = source.convert("RGB")
-        prompt = ("What is the main object in this image? Answer with exactly one word "
-                  "from: can, bottle, carton, paper, other. "
-                  "Use bottle for glass or any plastic bottle, carton for drink cartons, "
-                  "and paper for other paper items such as paper cups or crumpled paper.")
+        prompt = ("Choose exactly one label for the object in this crop. "
+                  "Allowed labels are only: can, pet, carton. "
+                  "Use can for a metal drink can, pet for a plastic bottle, carton for a drink carton. "
+                  "Do not answer other or uncertain. If unclear, choose the visually closest of the three. "
+                  "Answer with the label only.")
         processor.apply_chat_template = lambda *a, **kw: template(*a, **kw, enable_thinking=False)
         inputs, _ = build_inputs(processor, crop, prompt, device)
         _, answer, _ = generate_completion(model, processor, inputs, 8, mask_id)
@@ -101,9 +102,10 @@ def load_detector():
         with Image.open(image_path) as source:
             image = source.convert("RGB")
         width, height = image.size
-        prompt = ("Find every drink can, plastic bottle and drink carton on the floor. "
-                  "Report the bbox coordinates of each one. Ignore the robot gripper, other robots, "
-                  "cables and walls. If there is none, do not output any bbox; answer exactly: none.")
+        prompt = ("Find every object whose category is one of can, pet, carton on the floor. "
+                  "For each box, choose exactly one category from can, pet, carton "
+                  "and report its bbox. Ignore the robot gripper, other robots, cables and walls. "
+                  "If there is none, answer exactly: none.")
         processor.apply_chat_template = lambda *a, **kw: template(*a, **kw, enable_thinking=False)
         start = time.perf_counter()
         inputs, _ = build_inputs(processor, image, prompt, device)

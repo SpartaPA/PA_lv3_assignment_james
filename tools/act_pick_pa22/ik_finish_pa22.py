@@ -10,6 +10,7 @@ and validate against pa22 LIMITS (minus SafetyGate margin) and floor_z.
 from __future__ import annotations
 
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -428,7 +429,7 @@ def sane(
         r_j1 = math.hypot(float(axis_xy[0]) + 0.08, float(axis_xy[1]))
         if r_j1 < 0.185 or float(axis_xy[0]) < 0.08:
             return f"object [{axis_xy[0]:.3f}, {axis_xy[1]:.3f}] (r={r_j1:.3f} m): too close (chassis/fingers)"
-        if r_j1 > 0.345:
+        if r_j1 > 0.345 and os.environ.get("ACT_ALLOW_REACH_OVERFLOW", "0").lower() not in ("1", "true", "yes"):
             return f"object [{axis_xy[0]:.3f}, {axis_xy[1]:.3f}] (r={r_j1:.3f} m): out of reach (>0.345 m)"
     if lying and not 0.015 <= top <= 0.15:
         return f"top {top:.3f} m outside lying range (0.015..0.15 m)"

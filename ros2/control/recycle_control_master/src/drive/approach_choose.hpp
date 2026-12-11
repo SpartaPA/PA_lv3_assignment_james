@@ -18,7 +18,8 @@ struct Approach { double x, y, yaw; int turned_deg; };
 
 // walls 는 로봇·물체와 같은 좌표. cell = 집을 때 물체까지 거리 (base 기준), 차체 = 실측 + 0.5 cm
 inline std::optional<Approach> choose_approach(
-  const std::vector<Pt> & walls, Pt here, Pt obj, double standoff, double cell = 0.26)
+  const std::vector<Pt> & walls, Pt here, Pt obj, double standoff, double cell = 0.26,
+  std::optional<double> prefer_yaw = std::nullopt)
 {
   std::vector<Pt> near;
   for (const auto & w : walls) {
@@ -28,8 +29,12 @@ inline std::optional<Approach> choose_approach(
   const double base = std::atan2(obj.y - here.y, obj.x - here.x);
   std::optional<Approach> best;
   double best_cost = 1e9;
-  for (int i = -11; i <= 12; ++i) {
-    const double yaw = base + i * 15.0 * M_PI / 180.0, c = std::cos(yaw), s = std::sin(yaw);
+  // prefer_yaw (누운 물체의 장축 접근 방향): 이 방향 ±45° 안에서 가장 가까운 것을 우선한다 (벽에 걸릴 때만 조금 돌림).
+  // 방향을 아예 안 정하면(없음) 로봇→물체 직선 기준 전체 둘레
+  const double ref = prefer_yaw ? *prefer_yaw : base;
+  const int lo = prefer_yaw ? -3 : -11, hi = prefer_yaw ? 3 : 12;
+  for (int i = lo; i <= hi; ++i) {
+    const double yaw = ref + i * 15.0 * M_PI / 180.0, c = std::cos(yaw), s = std::sin(yaw);
     bool ok = true;
     for (const auto & w : near) {
       const double along = (obj.x - w.x) * c + (obj.y - w.y) * s;   // 물체에서 뒤로
@@ -41,7 +46,8 @@ inline std::optional<Approach> choose_approach(
     }
     if (!ok) {continue;}
     const Approach a{obj.x - standoff * c, obj.y - standoff * s, std::atan2(s, c), i * 15};
-    const double cost = std::hypot(a.x - here.x, a.y - here.y) + 0.1 * std::abs(i * 15.0 * M_PI / 180.0);
+    const double turn_w = prefer_yaw ? 2.0 : 0.1;  // 장축 방향이면 거리보다 방향 유지가 우선
+    const double cost = std::hypot(a.x - here.x, a.y - here.y) + turn_w * std::abs(i * 15.0 * M_PI / 180.0);
     if (cost < best_cost) {best_cost = cost; best = a;}
   }
   return best;

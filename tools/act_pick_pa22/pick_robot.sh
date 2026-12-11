@@ -9,10 +9,17 @@ CMD="$1"; shift
 [ -f ~/act_pick_env/env.bash ] && source ~/act_pick_env/env.bash
 set -a; source "$HERE/robots/$ROBOT.env"; set +a
 export PI_IP_FILE="$HOME/.${ROBOT}_ip"
-[ -n "$ROBOT_IP" ] && echo "$ROBOT_IP" > "$PI_IP_FILE"
+if [ "$ROBOT" = papimon ] && [ "$CMD" = check ]; then
+  ROBOT_IP=$(bash "$HERE/../real/resolve_robot_ip.sh" "$PI_HOSTNAME" "$PI_USER") || exit 1
+fi
+if [ "$CMD" = daemon ] && [ -s "$PI_IP_FILE" ]; then
+  ROBOT_IP=$(cat "$PI_IP_FILE")
+fi
+[ -n "$ROBOT_IP" ] && [ ! -s "$PI_IP_FILE" ] && printf '%s\n' "$ROBOT_IP" > "$PI_IP_FILE"
 [ -n "$ROBOT_DOMAIN_ID" ] || unset ROBOT_DOMAIN_ID
 # pick.sh 는 act_pick_server 가 떠 있으면 거부한다. 우리 서버는 인식·Lens 만 맡고 팔은 안 움직이므로 허용
 export PICK_ALLOW_WITH_SERVER=1
+export ACT_ALLOW_REACH_OVERFLOW=1
 # real_v7c 를 다 받았으면 (safetensors 헤더 + 데이터 길이 = 파일 크기) 자동으로 v7c + env3d + 카메라 pitch 보정.
 # 학습 URDF pitch 0.4851, 지금 0.5501 (12-09 줄자) → 모델 입력만 -0.065 rad 로 학습 조건 맞춤. PICK_CKPT 를 주면 그것을 쓴다
 V7C="$HOME/models/real_v7c_050000/pretrained_model"
@@ -35,20 +42,29 @@ export RECYCLE_WS="${RECYCLE_WS:-$HOME/lv3_ws}"
 [ -S /tmp/lv3_lens.sock ] && export LENS_PY="$HERE/lens_proxy.py"
 export FASTDDS_DEFAULT_PROFILES_FILE="$HERE/../../sim/fastdds/wide_peers.xml" ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET RMW_IMPLEMENTATION=rmw_fastrtps_cpp
 # PR #107 · 드라이브 README(12-08) 의 실물 권장 설정 그대로. Pi 는 cfg/safety_gate_pa22_stream.yaml 로 띄워야 한다
-ARGS=(--stream --ens-k 0.01 --ik-finish --ik-switch 0.14
+ARGS=(--stream --ens-k 0.01 --ik-finish --ik-switch 0.14 --stream-arrive-tol 0.05 --stream-resume 8 --gate-topic-ok --no-limit-hold
       --aim-geom --lock-j1 --virtual-j1 -2.36 --sweep-angle 0.7
       --no-probe-gripper --vmax 1.2 --finish-vmax 1.2 --finish-speed 0.25
-      --lens-tries 1 --lens-agree 1 --urdf "$HERE/../../models/robot/recycle_bot.urdf")
+      --lens-tries 1 --lens-agree 1 --urdf "$HERE/../../models/robot/recycle_bot.urdf"
+      --min-mask-cy 0.0 --near-retry)
+# 12-09 실물: 보류 규칙 최소화. 화면 높이로 "멂" 판정 (min-mask-cy 0.45) 끔 → 실제로 닿는지는 IK 측정이 본다.
+# 상자가 여럿이면 가까운 것으로 다시 물음 (near-retry). 종류 확인 (verify-class) 은 남김: 끄면 화면 아래 자기 그리퍼를 물체로 잡는다 (12-09 18:00 사진)
 [ -n "$GRIPPER_CLOSED" ] && [ -n "$GRIPPER_OPEN_SIGN" ] && ARGS+=(--gripper-closed "$GRIPPER_CLOSED" --gripper-open-sign "$GRIPPER_OPEN_SIGN")
 [ -n "$OPEN_SPAN" ] && USER_SPAN=(--open-span "$OPEN_SPAN") || USER_SPAN=()
 source /opt/ros/lyrical/setup.bash; source "$RECYCLE_WS/install/setup.bash"
 export ROS_DOMAIN_ID="${ROBOT_DOMAIN_ID:-$ROS_DOMAIN_ID}" ROS_STATIC_PEERS="$(cat "$PI_IP_FILE")"
-[ "$CMD" = daemon ] && exec bash "$HERE/pick.sh" --daemon   # ACT 를 올려 둔 채 집기 요청만 받음 (같은 로봇 환경값)
+# The daemon only loads models and waits on a local socket. Robot SSH and
+# calibration checks belong to a pick request, not passive server startup.
+[ "$CMD" = daemon ] && exec python3 -B "$HERE/pickd.py"
 [ "$CMD" = check ] && exec python3 -B "$HERE/pick_preflight.py"   # 집기 거부 조건 일괄 점검
 if [ "$1" = "--dry" ]; then
   exec python3 -B "$HERE/act_runner.py" --command "$CMD" --ckpt "$PICK_CKPT" --gripper-mode model $([ "${PICK_ENV:-}" = env3d ] && echo --env-3d || echo --env-mask-axis) \
     --open-span 0.033 --floor-z $([ "${PICK_ENV:-}" = env3d ] && echo 0.022 || echo 0.03) --max-cycles 2 "${ARGS[@]}"
 fi
-# 그리퍼 보정 동작은 뺀다: 열린 상태(0.019)에서 +0.02 는 한계를 넘어 Safety Gate 가 거부. 값은 robots/<이름>.env
-python3 -B "$HERE/rest.py" --no-gripper || exit 1
+# mission handover already moved the arm to pre-grasp through control_master.
+# Calling REST here races that /arm_task goal and makes arm_task_server reject
+# the actual pre-grasp as busy. Standalone manual picks still restore REST.
+if [ "${PICK_ALLOW_WITH_SERVER:-0}" != 1 ]; then
+  python3 -B "$HERE/rest.py" --no-gripper || exit 1
+fi
 exec bash "$HERE/pick.sh" "$CMD" "${ARGS[@]}" "${USER_SPAN[@]}" "$@"

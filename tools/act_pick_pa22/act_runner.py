@@ -761,6 +761,14 @@ def main(argv=None, servers=None):
                     help="when Lens-0 picks a far object, mask that box out and re-query once for a nearer one")
     ap.add_argument("--settle-tol", type=float, default=0.08,
                     help="maximum per-joint arrival error in radians")
+    ap.add_argument("--no-limit-hold", action="store_true",
+                    help="관절 한계를 넘는 ACT 출력은 HOLD(limit) 로 멈추지 않고 한계 안으로 잘라 계속한다 (12-11 papimon)")
+    ap.add_argument("--gate-topic-ok", action="store_true",
+                    help="Gate 가 arm.bypass 로 떠 스트림 걸음을 topic 으로 받아도 거부로 보지 않는다 (12-11 papimon: 팔 차단 제거)")
+    ap.add_argument("--busy-pad", type=float, default=0.3,
+                    help="s: extra wait after each ACT chunk before sending the next one (solo BUSY)")
+    ap.add_argument("--stream-arrive-tol", type=float, default=0.03,
+                    help="rad: per-joint error counted as reaching the last stream target (solo BUSY)")
     ap.add_argument("--record", action=argparse.BooleanOptionalAction, default=True,
                     help="record executed picks for review")
     ap.add_argument("--record-dir", type=Path, default=DEFAULT_ROOT,
@@ -859,6 +867,8 @@ def main(argv=None, servers=None):
     ap.add_argument("--zero-gripper-state", action=argparse.BooleanOptionalAction, default=True,
                     help="send 0 as the gripper input (must match training; recycle_v2 = on)")
     a = ap.parse_args(argv)
+    if a.no_limit_hold:
+        a.max_excess = float('inf')  # HOLD(limit) 대신 clamp_check 가 한계 안으로 잘라 계속
     place_table = None
     if a.return_to == "place":
         if (not math.isfinite(a.place_dist_max) or not 0 <= a.place_dist_min <= a.place_dist_max
@@ -1139,6 +1149,16 @@ def main(argv=None, servers=None):
                 return verdict_after, reason_after
         return verdict, reason
 
+    def wait_arm_idle(timeout):
+        """solo BUSY: Gate 가 팔이 쉰다고 알릴 때까지 (최대 timeout 초) 기다린다."""
+        start = time.monotonic()
+        while time.monotonic() - start < timeout:
+            spin_once(0.02)
+            gate, gate_time = st["gate_status"]
+            if gate is not None and gate_time > start and not gate.arm_busy:
+                return True
+        return False
+
     def move_and_settle(target, duration, label, *, busy_retries=0, verdict_wait=1.5, settle_pad=0.5):
         for attempt in range(busy_retries + 1):
             sent_at = time.monotonic()
@@ -1395,6 +1415,7 @@ def main(argv=None, servers=None):
         last_stamp = 0
         waiting_idle = started if a.execute else None
         draining = False
+        ik_handoff_triggered = False
         sent = False
         pending = {}
         issued = set()
@@ -1444,7 +1465,7 @@ def main(argv=None, servers=None):
                         if verdict == "reject" and source == "stream" and reason.startswith("스트림 걸음 간격"):
                             log(event="stream_jitter_skip", channel=channel, reason=reason)
                             continue
-                        if verdict == "reject" or source != "stream":
+                        if verdict == "reject" or (source != "stream" and not a.gate_topic_ok):
                             log(event="stream_gate_reject", channel=channel, reason=reason, source=source)
                             return "HOLD(gate_reject)"
                         if key in latest_goals:
@@ -1453,6 +1474,8 @@ def main(argv=None, servers=None):
                     elif verdict == "stop":
                         if key in timeout_goals and reason.startswith("취소됨"):
                             continue
+                        if a.gate_topic_ok and reason.startswith("취소됨"):
+                            continue  # 새 걸음이 앞 걸음을 대신함 (Gate 가 topic 으로 받을 때)
                         if source != "stream" or not (
                                 reason.startswith("연속 명령이 ") or
                                 (key in latest_goals and reason.startswith("취소됨"))):
@@ -1465,8 +1488,15 @@ def main(argv=None, servers=None):
                         log(event="stream_timeout", channel=channel, reason=reason)
 
                 gate, gate_time = st["gate_status"]
-                if a.execute and gate is not None and (gate.estop_latched or not gate.heartbeat_ok):
+                if a.execute and gate is not None and gate.estop_latched:
                     return "HOLD(gate_reject)"
+                # heartbeat 는 미션 시작·정지 때 1 초 안팎 깜박인다 → 2 초 넘게 끊겨야 멈춤 (E-stop 은 즉시)
+                if a.execute and gate is not None and not gate.heartbeat_ok:
+                    st.setdefault("hb_bad", now)
+                    if now - st["hb_bad"] > 2.0:
+                        return "HOLD(gate_reject)"
+                else:
+                    st.pop("hb_bad", None)
                 if a.execute and now - max(gate_time, started) > 1.5:
                     return "HOLD(gate_status)"
                 if waiting_idle is None and any(now - published >= STREAM_TIMEOUT for published in pending.values()):
@@ -1513,8 +1543,10 @@ def main(argv=None, servers=None):
                     if draining and not timeout_goals and not pending:
                         if future is not None or not all(v == "accepted" for v in latest_goals.values()):
                             continue
+                        if ik_handoff_triggered:
+                            return "ARRIVED"
                         error = np.abs(q - last_arm_target)
-                        if np.all(error <= 0.03):
+                        if np.all(error <= a.stream_arrive_tol):
                             return "ARRIVED"
                         log(event="stream_timeout", reason="last arm target not reached",
                             joint_error=error.tolist())
@@ -1526,6 +1558,7 @@ def main(argv=None, servers=None):
                         print(f"STREAM resume {resumes}/{a.stream_resume} from {q.round(3).tolist()}")
                         log(event="stream_resume", count=resumes, state=q.tolist())
                         draining = False
+                        ik_handoff_triggered = False
                         timeout_goals.clear()
                         issued.clear()
                         latest_goals.clear()
@@ -1579,7 +1612,7 @@ def main(argv=None, servers=None):
                     if held:
                         log(event="stream_floor_hold", z=heights[0])
                 _, excess = clamp_check(list(step))
-                if excess > 0:
+                if excess > 0 and not a.no_limit_hold:
                     return "HOLD(limit)"
 
                 grip_target = None
@@ -1646,6 +1679,7 @@ def main(argv=None, servers=None):
                     if dist_pre <= a.ik_switch:
                         print(f"IK handoff (stream, j2={q[1]:.2f}, within {a.ik_switch:.2f} m of pre-grasp)")
                         log(event="ik_handoff_stream", dist=dist_pre, j2=float(q[1]))
+                        ik_handoff_triggered = True
                         draining = True
                 if draining:
                     waiting_idle = last_send + STREAM_MOVE_TIME
@@ -2054,10 +2088,14 @@ def main(argv=None, servers=None):
                 print(f"AIM: joint1 {q0[0]:.3f} -> {tgt[0]:.3f}  ({math.degrees(dj1):+.1f} deg)")
                 log(event="aim", dj1=dj1, target=tgt)
                 if a.execute:
-                    sent_at = time.monotonic()
-                    tt, n0 = send_arm([tgt], [dur], "aim")
-                    v, why = wait_arm_motion(tt, n0, sent_at)
-                    print(f"  Gate {v}: {why}")
+                    for _try in range(3):  # 12-11: AIM 이 앞 궤적 (팔 둘러보기 복귀 등) 과 겹쳐 취소되면 쉬길 기다려 다시
+                        sent_at = time.monotonic()
+                        tt, n0 = send_arm([tgt], [dur], "aim")
+                        v, why = wait_arm_motion(tt, n0, sent_at)
+                        print(f"  Gate {v}: {why}")
+                        if v not in ("reject", "stop"):
+                            break
+                        wait_arm_idle(3.0)
                     if v in ("reject", "stop"):
                         return "HOLD(gate_reject_aim)"
                     path.append(q_now())
@@ -2512,12 +2550,20 @@ def main(argv=None, servers=None):
                     tt = max(tt, send_gripper(target, tt))
                     g_hist.append(g)
                 v, why = gate_verdict(n0)
+                for _ in range(2):  # solo BUSY: 앞 궤적이 아직 도는 중이면 끝나길 기다려 같은 궤적을 다시 보낸다
+                    if v != "reject" or not (why or "").startswith("이전 arm 궤적 실행 중"):
+                        break
+                    print(f"  Gate busy -> wait and resend ({why})")
+                    wait_arm_idle(3.0)
+                    sent_at = time.monotonic()
+                    tt, n0 = send_arm(pts, dts, f"act{cyc}_resend")
+                    v, why = gate_verdict(n0)
                 if v == "reject":
                     print(f"  Gate reject: {why}")
                     status = "HOLD(gate_reject)"
                     return stop_act(path)
                 # Gate (topic path) rejects a new trajectory while one is running -> wait until this one ends
-                spin(max(0.0, sent_at + tt + 0.3 - time.monotonic()))
+                spin(max(0.0, sent_at + tt + a.busy_pad - time.monotonic()))
                 if model_gripper:
                     arrived, gmax = model_arrival(g_hist, a.open_min, a.close_drop)
                     z_now = ee_z(floor_table, q_now()) if floor_table is not None else None

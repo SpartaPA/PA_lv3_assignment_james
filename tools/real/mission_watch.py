@@ -12,7 +12,11 @@
 
   python3 tools/real/mission_watch.py
 """
+import glob
+import json
 import os
+import re
+import sys
 import time
 
 import rclpy
@@ -23,6 +27,56 @@ from std_msgs.msg import String, UInt8
 from recycle_interfaces.msg import ControlStatus, DetectedObjectArray, MissionStatus, SafetyStatus
 
 BEEP = {0: '내려감', 1: '올라감', 3: 'ERROR'}
+KOREAN = {'can': '캔', 'pet': '페트병', 'carton': '종이팩'}
+HOME = os.path.expanduser('~')
+REPO = os.path.join(HOME, 'PA_lv3_assignment_james')
+PICK_ROBOT = os.path.join(REPO, 'tools/act_pick_pa22/pick_robot.sh')
+ACT_RUN_ROOTS = [os.path.join(REPO, 'tools/act_pick_pa22/act_runs'), os.path.join(REPO, 'tools/act_pick/act_runs')]
+HANDOVER_LOG_DIR = os.path.join(HOME, 'lv3_runs/pick_handover')
+LOG_ROOT = os.path.join(HOME, 'lv3_runs')
+
+# 터미널 색 (파일 기록에는 색 코드를 넣지 않는다). NO_COLOR=1 이면 끔
+USE_COLOR = sys.stdout.isatty() and not os.environ.get('NO_COLOR')
+ANSI = {'red': '\033[1;31m', 'yellow': '\033[33m', 'green': '\033[32m', 'cyan': '\033[36m', 'blue': '\033[34m',
+        'magenta': '\033[35m', 'vlm': '\033[1;95m', 'dim': '\033[2m', 'bold': '\033[1m', 'reset': '\033[0m'}
+
+
+def level_color(text):
+    """한 줄의 색: 오류=빨강, 경고·안전=노랑, 정상=초록, 집기(ACT)=자주, VLM=밝은 자주, 이미지=파랑, 제어=청록, 지도=흐리게"""
+    if '[경고]' in text or 'E-STOP' in text or '거부 #' in text or '끊김' in text:
+        return 'red'
+    if '[알림]' in text:
+        return 'green'
+    if '[VLM' in text:
+        return 'vlm'
+    if '[ACT' in text or '[집기]' in text:
+        return 'magenta'
+    if '[이미지]' in text:
+        return 'blue'
+    if '[안전]' in text:
+        return 'yellow'
+    if '[제어]' in text:
+        return 'cyan'
+    if '[지도]' in text:
+        return 'dim'
+    if '[기록]' in text:
+        return 'dim'
+    if '[미션]' in text:
+        if re.search(r'결과 (fail|aborted|no_target|hold|unconfirmed|cycle_limit|node_shutdown)', text):
+            return 'red'
+        if '결과 success' in text:
+            return 'green'
+        return 'bold'
+    return None
+
+
+def ik_switch_value():
+    """집기 실행기가 쓸 --ik-switch (pick_robot.sh 의 ARGS)"""
+    try:
+        m = re.search(r'--ik-switch\s+([0-9.]+)', open(PICK_ROBOT).read())
+        return m.group(1) if m else '?'
+    except OSError:
+        return '?'
 
 
 class MissionWatch(Node):
@@ -40,11 +94,21 @@ class MissionWatch(Node):
         self.create_subscription(UInt8, '/recycle/buzzer', self.on_beep, 10)
         self.create_subscription(String, '/manipulation/handover_request', self.on_handover, latched)
         self.create_timer(1.0, self.check_alive)
+        self.target, self.run_id = '', ''
+        self.last_instruction = ''
+        self.img_seen = set()
+        self.jl_pos = {}
+        self.create_subscription(String, '/mission/run_log', self.on_run_log, 50)
+        self.scan_images(initial=True)
+        self.tail_handover_log(initial=True)
+        self.create_timer(1.0, self.scan_images)
+        self.create_timer(1.0, self.tail_handover_log)
         self.out(f'기록 {path}')
 
     def out(self, text):
         line = f'{time.strftime("%H:%M:%S")}.{int(time.time() * 10) % 10} {text}'
-        print(line, flush=True)
+        color = level_color(text) if USE_COLOR else None
+        print(f'{ANSI[color]}{line}{ANSI["reset"]}' if color else line, flush=True)
         self.f.write(line + '\n')
         self.f.flush()
 
@@ -55,6 +119,7 @@ class MissionWatch(Node):
             self.out(text)
 
     def on_mission(self, m):
+        self.target, self.run_id = m.target_class, m.run_id
         v = (m.state, m.task, m.action, m.target_class, m.drive_target, m.cycle, m.succeeded, m.failed, m.run_outcome)
         self.changed('mission', v, f'[미션] {m.state} / {m.task or "-"} / {m.action or "-"}'
                      f'{" → " + m.drive_target if m.drive_target else ""}  대상 {m.target_class or "-"}'
@@ -91,6 +156,78 @@ class MissionWatch(Node):
 
     def on_handover(self, m):
         self.changed('handover', m.data, f'[집기] handover_request = {m.data}')
+        if m.data == 'waiting':
+            cls = self.target
+            self.out(f'[ACT 입력] 명령="{KOREAN.get(cls, cls or "?")}을 집어" class={cls or "?"} '
+                     f'(pick_robot.sh, --ik-switch {ik_switch_value()})')
+
+    def on_run_log(self, m):
+        """/mission/run_log 한 줄 (JSON). VLM 입력·출력(자연어 지시문 그대로), 회차·사이클 요약"""
+        try:
+            d = json.loads(m.data)
+        except ValueError:
+            return
+        t = d.get('type')
+        text = d.get('instruction_text') or (d.get('instruction') if isinstance(d.get('instruction'), str) else '')
+        if text and text != self.last_instruction:
+            self.last_instruction = text
+            self.out(f'[기록] 지시문 "{text}"')
+        if t == 'vlm_select':
+            self.out(f'[VLM 입력] 지시문="{d.get("instruction", "")}" 요청 {d.get("requested")} '
+                     f'후보 {d.get("candidates_kept")}/{d.get("candidates_in")}  모델 {d.get("model")}')
+            self.out(f'[VLM 출력] 판정 {d.get("vlm_verdict")} id {d.get("vlm_id")}  사유 {d.get("vlm_reason")}  '
+                     f'원문 {str(d.get("raw_output"))[:200]}')
+        elif t in ('cycle', 'intervention', 'mission_end', 'run_start', 'run_end'):
+            keep = {k: d[k] for k in ('run_id', 'run_kind', 'outcome', 'reason', 'cycle', 'target_class', 'fail_stage',
+                                      'duration_s', 'succeeded', 'failed') if k in d}
+            self.out(f'[기록] {t} {keep}')
+
+    def scan_images(self, initial=False):
+        """새로 생긴 이미지 파일 (집기: Lens·ACT 실행 폴더, VLM: 회차 폴더/vlm) 을 경로와 함께 알린다"""
+        dirs = []
+        for root in ACT_RUN_ROOTS:
+            runs = sorted(glob.glob(os.path.join(root, '*')))
+            if runs:
+                dirs.append(('ACT·Lens', runs[-1]))
+        if self.run_id:
+            dirs.append(('VLM 입력', os.path.join(LOG_ROOT, self.run_id, 'vlm')))
+        new = []
+        for label, d in dirs:
+            for path in sorted(glob.glob(os.path.join(d, '*.jpg')) + glob.glob(os.path.join(d, '*.png'))):
+                if path not in self.img_seen:
+                    self.img_seen.add(path)
+                    new.append((label, path))
+        if initial:
+            return
+        for label, path in new[:8]:
+            try:
+                kb = os.path.getsize(path) / 1024
+            except OSError:
+                kb = 0
+            self.out(f'[이미지] {label} {os.path.basename(path)} ({kb:.0f} KB)  {path}')
+        if len(new) > 8:
+            self.out(f'[이미지] … 외 {len(new) - 8} 개 더 생김')
+
+    def tail_handover_log(self, initial=False):
+        """집기 응답기 기록(~/lv3_runs/pick_handover/*.jsonl) 의 새 줄 = ACT 에 넣은 명령과 결과"""
+        files = sorted(glob.glob(os.path.join(HANDOVER_LOG_DIR, '*.jsonl')))
+        if not files:
+            return
+        path = files[-1]
+        size = os.path.getsize(path)
+        if path not in self.jl_pos:
+            self.jl_pos[path] = size if initial else 0
+        if initial:
+            return
+        if size <= self.jl_pos[path]:
+            return
+        with open(path) as f:
+            f.seek(self.jl_pos[path])
+            chunk = f.read()
+        self.jl_pos[path] = size
+        for line in chunk.splitlines():
+            if line.strip():
+                self.out(f'[ACT 기록] {line.strip()[:230]}')
 
     def check_alive(self):
         now = time.time()

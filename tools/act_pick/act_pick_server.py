@@ -907,6 +907,9 @@ class ActPickServer(Node):
                 img_t = self.st["img_t"]
                 searching = self.det_searching
                 target = getattr(self, "det_target", "")
+            # Skip expensive Lens inference while no mission is active.
+            if not self.det_only and not searching and not target:
+                continue
             if img is None or info is None or odom is None or js is None:
                 continue
             if img_t <= previous_frame or time.monotonic() - img_t > 1.0 or not all(j in js for j in ar.JOINTS):
@@ -956,6 +959,21 @@ class ActPickServer(Node):
         for cls in classes:
             boxes = [o["box"] for o in found.get("objects", []) if o.get("verify_class") == cls]
             responses.append((cls, {"decision": "found" if boxes else "none", "boxes": boxes, "verify_class": cls}))
+        if self.det_mask_axis:  # 12-11: 처음 접근 전에 장축 확보 — 한 상자뿐인 종류마다 마스크 축을 따로 받아 ObjectMap 에 길이·방향을 넣는다
+            for cls_, r_ in responses:
+                if len(r_.get("boxes") or []) != 1 or self.picking.is_set():
+                    continue
+                try:
+                    cmd_ = DEFAULT_COMMANDS[cls_] + (". " + self.prompts["carton"] if cls_ == "carton" else "")
+                    with self.lens_lock:
+                        m_ = self.lens.ask({"image": str(path), "command": cmd_, "think": False, "mask": True})
+                    ax_, b_ = m_.get("mask_axis"), r_["boxes"][0]
+                    if (ax_ and ax_[0] >= 0 and b_[0] - 20 <= ax_[0] * 640 <= b_[2] + 20
+                            and b_[1] - 20 <= ax_[1] * 480 <= b_[3] + 20):
+                        r_["mask_axis"] = ax_
+                    self.log(event="detect_axis", cls=cls_, ok="mask_axis" in r_, px=m_.get("mask_px"))
+                except Exception as e:
+                    self.log(event="detect_axis", cls=cls_, ok=False, error=str(e)[:80])
         if not self.still_since(ref, require_base_still=require_base_still) or self.picking.is_set():
             self.log(event="detect_discarded", classes=classes, completed=len(responses), reason="motion_or_pick")
             return

@@ -8,7 +8,9 @@
 #include <utility>
 
 #include <geometry_msgs/msg/pose_stamped.hpp>
+#include <nav2_msgs/action/compute_path_to_pose.hpp>
 #include <nav2_msgs/action/navigate_to_pose.hpp>
+#include <nav_msgs/msg/path.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
 #include <std_srvs/srv/empty.hpp>
@@ -26,6 +28,10 @@ public:
   explicit NavClient(ControlMaster & m);
 
   bool ready() const { return client_->action_server_is_ready(); }
+  // 전역 경로만 (12-11): Nav2 planner 의 ComputePathToPose. 로컬 컨트롤러(MPPI) 없이 경로를 받아 직접 추종한다
+  bool path_ready() const { return path_client_->action_server_is_ready(); }
+  void request_path(const geometry_msgs::msg::PoseStamped & goal);
+  std::optional<std::pair<bool, nav_msgs::msg::Path>> take_path();
   void send(const geometry_msgs::msg::PoseStamped & pose);
   void cancel();
   bool active() const { return active_; }
@@ -40,6 +46,9 @@ public:
 private:
   ControlMaster & m_;
   rclcpp_action::Client<NavigateToPose>::SharedPtr client_;
+  rclcpp_action::Client<nav2_msgs::action::ComputePathToPose>::SharedPtr path_client_;
+  std::optional<std::pair<bool, nav_msgs::msg::Path>> path_result_;
+  unsigned path_seq_ = 0;
   rclcpp::Client<std_srvs::srv::Empty>::SharedPtr reloc_client_;
   unsigned seq_ = 0;
   bool active_ = false;

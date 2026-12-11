@@ -29,7 +29,7 @@ void PlaceTask::enter()
     }
     RCLCPP_INFO(c_.node.get_logger(), "넣기: %s", d.note.c_str());
     c_.ops.set_message("넣기: " + d.note);
-    if (!d.straight) {
+    {  // 12-09: 정면이어도 점으로 보낸다 → control 이 라이다로 수거함 입구에 맞춘다 (fit_bin_from_scan)
       g.place_pose.clear();
       g.target.header.frame_id = c_.p.base_frame;
       g.target.header.stamp = c_.node.now();
