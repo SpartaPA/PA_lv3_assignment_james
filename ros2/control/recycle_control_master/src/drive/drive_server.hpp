@@ -44,6 +44,8 @@ private:
   rclcpp::Time path_since_{0, 0, RCL_ROS_TIME};
   void tick_path();
   bool approach_gp_ = false;    // 수거함 앞 Nav2 구간도 전역 경로로 (끝나면 재보정 → odom 직선)
+  bool backed_off_ = false;      // 회전 공간 없음 → 후진 한 번 (goal 마다)
+  bool backoff_resume_ = false;  // 후진 중 (끝나면 begin_follow_path)
   bool gp_active_ = false;       // 전역 경로 웨이포인트를 따라가는 중
   bool blk_on_ = false;
   rclcpp::Time blk_since_{0, 0, RCL_ROS_TIME};

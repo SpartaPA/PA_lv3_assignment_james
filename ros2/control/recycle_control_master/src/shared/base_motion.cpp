@@ -44,7 +44,8 @@ void BaseMotion::begin_segment()
     return;
   }
   const Segment & seg = segs_[i_];
-  phase_ = seg.rotate_only ? GoToPhase::ROTATE_FINAL : GoToPhase::ROTATE_TO_PATH;
+  const bool from_pass = i_ > 0 && segs_[i_ - 1].pass;
+  phase_ = seg.rotate_only ? GoToPhase::ROTATE_FINAL : from_pass ? GoToPhase::DRIVE : GoToPhase::ROTATE_TO_PATH;
   turn_dir_ = 0.0;
   turn_near_ = false;
   seg_since_ = m_.now();
@@ -84,6 +85,26 @@ BaseMotion::Result BaseMotion::tick(std::string & why, uint16_t & code)
   }
   const Segment & seg = segs_[i_];
   GoToStep st = seg.reverse ? reverse_step(pose, seg.goal, params()) : goto_step(phase_, pose, seg.goal, params());
+  if (seg.pass && !seg.reverse && i_ + 1 < segs_.size()) {
+    constexpr double kPassM = 0.10;
+    const double dx = seg.goal.x - pose.x, dy = seg.goal.y - pose.y, d = std::hypot(dx, dy);
+    const double along = dx * std::cos(pose.yaw) + dy * std::sin(pose.yaw);
+    if (d < kPassM || (st.driving() && along <= 0.0) || st.phase == GoToPhase::ROTATE_FINAL ||
+      st.phase == GoToPhase::DONE)
+    {
+      ++i_;
+      begin_segment();
+      return Result::RUNNING;
+    }
+    if (st.driving()) {
+      double rest = d;
+      for (std::size_t k = i_ + 1; k < segs_.size(); ++k) {
+        rest += std::hypot(segs_[k].goal.x - segs_[k - 1].goal.x, segs_[k].goal.y - segs_[k - 1].goal.y);
+      }
+      const auto gp = params();
+      st.cmd.v = std::max(st.cmd.v, std::min(gp.max_linear, gp.k_linear * rest));
+    }
+  }
   // 제자리 회전: 도는 방향을 벽을 보고 고른다 (12-09: 짧은 쪽만 돌아 뒤 모서리 (반경 0.24) 가 벽에 닿음).
   // 짧은 쪽이 닿으면 긴 쪽으로, 둘 다 닿으면 실패. 외곽 = 실측 + 0.5 cm (2 cm 는 벽 0.27 m 안에서 늘 막힘), 라이다는 base 뒤 0.024 m, 0.12 m 안은 자기 부품.
   // 이미 외곽 안에 있는 점은 뺀다 (벽 옆에서 시작해도 빠져나올 수 있게)

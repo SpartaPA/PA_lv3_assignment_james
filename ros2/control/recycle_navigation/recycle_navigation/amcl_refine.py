@@ -120,6 +120,12 @@ class AmclRefine(Node):
         self.scan = m
 
     def on_map(self, m):
+        try:
+            self._on_map(m)
+        except Exception as e:
+            self.get_logger().error('지도 처리 오류: %r' % e)
+
+    def _on_map(self, m):
         g = np.array(m.data, dtype=np.int8).reshape(m.info.height, m.info.width)
         oy, ox = np.nonzero(g > 50)
         r = m.info.resolution
@@ -127,10 +133,20 @@ class AmclRefine(Node):
         self.tree = cKDTree(np.c_[ox * r + r / 2 + o.x, oy * r + r / 2 + o.y])
 
     def on_force(self, req, res):
-        res.success, res.message = self.correct(force=True)
+        try:
+            res.success, res.message = self.correct(force=True)
+        except Exception as e:
+            self.get_logger().error('강제 보정 오류: %r' % e)
+            res.success, res.message = False, 'error: %r' % e
         return res
 
     def tick(self):
+        try:
+            self._tick()
+        except Exception as e:  # 한 번 실패로 노드가 죽지 않게 (12-11 기동 4 초 뒤 죽음)
+            self.get_logger().error('tick 오류: %r' % e, throttle_duration_sec=10.0)
+
+    def _tick(self):
         if self.tree is None or self.scan is None:
             return
         now = self.get_clock().now().nanoseconds / 1e9
@@ -178,7 +194,7 @@ class AmclRefine(Node):
             return False, '일치도 충분'
         s0, s1, newp, (dx, dy, dq) = refine(self.tree, px, py, pose)
         if s1 < max(self.min_result, s0 + self.min_gain):
-            self.get_logger().warn(
+            self.get_logger().warning(
                 '위치 보정 안 함: 일치도 %.0f%% → 최선 %.0f%% (기준 %.0f%%·+%.0f%%p 못 미침)'
                 % (100 * s0, 100 * s1, 100 * self.min_result, 100 * self.min_gain),
                 throttle_duration_sec=10.0)

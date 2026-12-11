@@ -381,6 +381,8 @@ void DriveServer::start()
   relocalize_after_ = false;
   blocked_ = false;
   plan_note_.clear();
+  backed_off_ = false;
+  backoff_resume_ = false;
   carrying_ = goal_->carrying;
   feedback("SET_DRIVE_GOAL");
   const double front = p.front_half_angle_deg * kDeg;
@@ -740,7 +742,9 @@ void DriveServer::tick_path()
     const bool turn = !first && std::abs(wrap_angle(heading - last_heading)) > 25.0 * kDeg;
     acc += seg;
     if ((acc >= 0.30 || turn) && std::hypot(goal->x - o->x, goal->y - o->y) > 0.15) {
-      segs.push_back(BaseMotion::Segment{Pose2d{o->x, o->y, heading}, false, front});
+      BaseMotion::Segment s{Pose2d{o->x, o->y, heading}, false, front};
+      s.pass = true;
+      segs.push_back(s);
       acc = 0.0;
     }
     last_heading = heading;
@@ -978,6 +982,11 @@ void DriveServer::step()
   }
   switch (r) {
     case BaseMotion::Result::DONE:
+      if (backoff_resume_) {  // 후진 끝 → 같은 목표로 경로 다시
+        backoff_resume_ = false;
+        begin_follow_path(plan_note_);
+        return;
+      }
       if (approach_gp_ && gp_active_ && phase_ == Phase::MOVE) {  // 수거함 앞 도착 → 재보정 → odom 직선
         approach_gp_ = false;
         phase_ = Phase::RELOCALIZE;
@@ -993,7 +1002,26 @@ void DriveServer::step()
       }
       arrive("");
       break;
-    case BaseMotion::Result::FAILED: finish(false, code, why); break;
+    case BaseMotion::Result::FAILED:
+      if (phase_ == Phase::FINAL && (code == Code::BLOCKED || code == Code::STALLED)) {
+        arrive("수거함 앞에서 멈춤 (" + why + ") — 이 자리에서 팔 도달 검사");
+        break;
+      }
+      if (phase_ == Phase::MOVE && !backed_off_ && why.rfind("회전 공간 없음", 0) == 0 && m_.pose()) {
+        backed_off_ = true;
+        backoff_resume_ = true;
+        const Pose2d h = *m_.pose();
+        BaseMotion::Segment seg{Pose2d{h.x - 0.15 * std::cos(h.yaw), h.y - 0.15 * std::sin(h.yaw), h.yaw}, false,
+          m_.params().front_half_angle_deg * kDeg};
+        seg.reverse = true;
+        gp_active_ = false;  // 후진 중엔 재계획·멈춤 검사 안 함
+        RCLCPP_WARN(m_.get_logger(), "%s → 0.15 m 곧게 후진한 뒤 같은 목표로 다시", why.c_str());
+        feedback("FOLLOW_PATH", why + " → 0.15 m 후진 뒤 다시");
+        m_.motion().start({seg}, carrying_);
+        break;
+      }
+      finish(false, code, why);
+      break;
     default: break;
   }
 }

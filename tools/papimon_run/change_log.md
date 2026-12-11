@@ -42,3 +42,13 @@
 - 12-11 20시: 관측 직전 강제 보정(amcl_refine /amcl_refine/force, nav_bridge 중계), refine 기준을 벽 평균거리로(단위테스트 test_amcl_refine.py), 집기 Lens 3회(pick_robot.sh), 세 종류 재질의(act_pick_server). 발견: mission_papimon.yaml 이 12-09 생성본 그대로 → restart.sh 에서 매 up 재생성, approach_map·merge_radius 0.25 overlay 로 이전. 문서 docs/work_summary_20261211.md
 - 12-11 21시 설정 단일화: mission_papimon.yaml 완성본 하나(overlay 삭제, lv3_runs 링크, MISSION_FIXED), 탐지 cfg sim.local.env 정정·ready.sh sed 제거, lv3_runs 스크립트→저장소 링크, preflight 실제 적용값 확인. Pi 파일 4개 PC 와 동일화. docs/debug_guide_papimon.md
 - 12-11 20:10 develop 병합(0ab17e9): 충돌 9 해결, 헤더 중복 제거, test_nav2_tuning 갱신, 전체 18 패키지 빌드·238 테스트 중 lint 2 (develop 에도 있던 것) 외 통과. Pi: platform·safety 6 파일 동기화, recycle_safety_gate·recycle_bringup 빌드 OK. PR #140 clean
+
+## 12-11 저녁 (20:33 회차 뒤)
+- 주행 끊김: 전역 경로 0.3 m 웨이포인트마다 속도를 0 까지 줄이고 제자리 회전 (bag 20:35:12~21: 0.2→0.03→0 반복) → 중간 웨이포인트는 지나가는 점 (`Segment.pass`, 10 cm 안이면 다음 구간, 속도는 남은 경로 길이로)
+- 수거함 앞 정지: 마지막 직선이 수거함 자체에 막혀 (전방 0.22 m) 5 s 뒤 실패 → 다음 자리로 가다 "회전 공간 없음" 연쇄 → 마지막 직선에서 막히면 도착으로 보고 mission 이 수거함 가운데 (라이다·태그) 로 팔 도달 검사. `bin_around.reach_margin_m` 0.06 → 0.1
+- 회전 공간 없음: 같은 goal 에서 한 번 0.15 m 곧게 후진 → 같은 목표로 경로 다시
+- amcl_refine: `get_logger().warn` 없음 (rclpy 는 `warning`) → tick 오류로 보정 일부 안 됨. 고침. respawn·try/except
+- 탐지 재질의: 같은 물체가 다른 종류로 또 들어오고 (pet·can 같은 상자), 화면 아래 큰 상자 (그리퍼) 가 물체로 들어옴 → 모든 종류 상자와 겹치면·아래 가장자리 큰 상자면 버림
+- AMCL 값은 navigation.launch.py 가 덮어씀 (yaml 아님). preflight 기대값을 launch 값으로
+- Pi bringup: robot_description 대기로 하드웨어가 안 켜지면 bu.sh 가 한 번 다시 띄움. bu.sh·boot.sh 저장소로 (lv3_runs 는 링크)
+- preflight: control_master 빌드가 소스보다 새것·프로세스가 새 빌드로 떴는지, reach_margin 실제 값

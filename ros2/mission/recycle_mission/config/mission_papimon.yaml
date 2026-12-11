@@ -42,7 +42,7 @@ mission_master:
       - -50.0
       angle_cost_m_per_deg: 0.01
       neighbor_clearance_m: 0.35
-      reach_margin_m: 0.06
+      reach_margin_m: 0.1   # 12-11: 0.06 → 0.1 (수거함 앞 막혀 선 자리도 팔이 닿으면 넣음)
       max_turn_deg: 60.0
       straight_deg: 6.0
       straight_m: 0.03

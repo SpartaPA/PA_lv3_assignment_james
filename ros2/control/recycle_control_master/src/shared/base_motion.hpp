@@ -32,6 +32,9 @@ public:
     std::optional<Vec2> ignore_odom;
     double ignore_r = 0.0;
     bool reverse = false;  // 회전 없이 후진 (들어온 길로 물러나기)
+    // 지나가는 점 (12-11 실물: 0.3 m 웨이포인트마다 0 까지 줄였다가 제자리 회전 → 주행이 끊김).
+    // 가까이 (kPassM) 오면 서지 않고 다음 구간으로, 속도는 남은 경로 전체 길이로 정한다
+    bool pass = false;
   };
   enum class Result { RUNNING, DONE, FAILED };
 

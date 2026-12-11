@@ -1008,9 +1008,15 @@ class ActPickServer(Node):
                         x_ = self.lens.ask({"image": str(path), "command": DEFAULT_COMMANDS[cls_], "think": False})
                     mask_ran = True  # Lens 호출 시간 동안 로봇이 움직여도 사진은 정지 상태에서 찍혔다 (아래 still 검사 생략)
                     added = 0
+                    every = [o_ for _, rr_ in responses for o_ in (rr_.get("boxes") or [])]
                     for b_ in (x_.get("boxes") or []):
-                        if all(box_iou(b_, o_) < 0.3 for o_ in r_["boxes"]):
+                        # 12-11 20:34 실물: 종류별로 다시 물으면 같은 물체를 다른 종류로 또 줘서 중복 (pet·can 같은 상자),
+                        # 화면 아래를 크게 덮는 상자 (그리퍼) 도 들어왔다 → 다른 종류 상자와 겹치거나 아래 가장자리 큰 상자는 버림
+                        gripper_like = info is not None and info.width and info.height and \
+                            b_[3] >= 0.95 * info.height and (b_[2] - b_[0]) >= 0.4 * info.width
+                        if not gripper_like and all(box_iou(b_, o_) < 0.3 for o_ in every):
                             r_["boxes"].append(b_)
+                            every.append(b_)
                             added += 1
                     if added:
                         r_["decision"] = "found"
