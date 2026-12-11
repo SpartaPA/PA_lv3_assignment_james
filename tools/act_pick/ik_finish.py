@@ -133,7 +133,9 @@ def plan_grasp(P, axis_xy, top, near, grasp_height=0.07, top_margin=0.03, pitch_
     for pd in sorted(range(45 if lying else 0, 81, 5), key=lambda p: abs(p - pitch_pref)):
         p = math.radians(pd)
         d = np.array([math.cos(p) * math.cos(yaw), math.cos(p) * math.sin(yaw), -math.sin(p)])
-        grasp = np.array([axis_xy[0], axis_xy[1], z]) + d * tip_advance
+        # 12-11 pa3: 수평으로만 더 들어간다 (접근 방향 d 로 가면 30° 에서 2 cm 당 1 cm 내려가 바닥을 찍음).
+        # IK 끝점(end_effector_link)은 손끝 끝이라 패드 가운데는 약 3 cm 뒤 → 캔 중심에 손끝을 두면 앞 가장자리를 집어 튕긴다
+        grasp = np.array([axis_xy[0] + math.cos(yaw) * tip_advance, axis_xy[1] + math.sin(yaw) * tip_advance, z])
         pre = grasp - d * pregrasp
         qg = P.ik(grasp, p, near)
         qp = P.ik(pre, p, near) if qg is not None else None

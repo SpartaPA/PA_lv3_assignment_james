@@ -12,7 +12,7 @@ act_pick_server:
     vmax: 0.4
     speed: 0.5                       # ACT 재생 배속. v6 첫 성공 확인 뒤 단계적으로 올릴 것
     ik_finish: true
-    tip_advance: 0.02                # 12-11 pa3: 캔 중심에 손끝을 맞추면 못 미쳐 닫히며 밀림 → 2 cm 더 들어감
+    tip_advance: 0.03                # 12-11 pa3: IK 끝점=손끝 끝, 패드 가운데는 약 3 cm 뒤 → 수평으로 3 cm 더 들어가 캔 중심을 패드 사이에
     gripper_dir: -1
     gripper_limits: [-0.015, 0.020]
     open_span: 0.024
