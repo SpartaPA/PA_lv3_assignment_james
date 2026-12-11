@@ -135,7 +135,7 @@ _e27 = ("source /opt/ros/lyrical/setup.bash; source ~/lv3_ws/install/setup.bash;
 _live = [('/mission_master', 'max_retries', '99'), ('/mission_master', 'retry_policy.max_fails_in_row', '0'),
                         ('/mission_master', 'search_arm_only', 'True'), ('/mission_master', 'look_pose_count', '2'),
                         ("/mission_master", "bin_around.reach_margin_m", "0.1"),
-                        ('/control_master', 'arm_look_speed', '1.1'), ('/control_master', 'arm_look_min_s', '0.75'),
+                        ('/control_master', 'arm_look_speed', '0.55'), ('/control_master', 'arm_look_min_s', '1.5'),
                         ('/arm_task_server', 'max_speed', '2.0'), ('/arm_task_server', 'min_segment_time', '0.5'),
                         ('/perception_master', 'object_map.forget_misses', '40'), ('/act_pick_server', 'detect.max_width_m', '9.9'),
                         ('/act_pick_server', 'detect.recall_pet', 'True')]
