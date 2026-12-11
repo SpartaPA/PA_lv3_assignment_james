@@ -43,6 +43,7 @@
 #include <tf2_ros/transform_listener.hpp>
 #include <yaml-cpp/yaml.h>
 
+#include "recycle_solo/solo_paths.hpp"
 #include "recycle_solo/arm_client.hpp"
 #include "recycle_solo/pose_store.hpp"
 
@@ -80,7 +81,7 @@ public:
     refresh_bins_ = declare_parameter<bool>("refresh_bins", false);  // true 면 이미 아는 수거함 자리도 새로 잰 값으로  // 태그마다 이보다 적게 잡히면 저장하지 않음
     scan_pose_ = declare_parameter<std::string>("scan_pose", "scan_high");
     poses_file_ = declare_parameter<std::string>(
-      "poses_file", std::string(std::getenv("HOME")) + "/recycle_solo_ws/data/poses.yaml");
+      "poses_file", recycle_solo::solo_ws() + "/data/poses.yaml");
     sweep_min_ = declare_parameter<double>("sweep_min_deg", -120.0) * M_PI / 180.0;
     sweep_max_ = declare_parameter<double>("sweep_max_deg", 120.0) * M_PI / 180.0;
     // 12-08: 20° 13 각도 × (이동 1.4 + 기다림 1 + 모음 2 s) = 한 자세 약 65 s 로 느렸다 → 30° 9 각도, 0.5 + 1 s.
@@ -94,12 +95,12 @@ public:
     return_to_base_ = declare_parameter<bool>("return_to_base", true);  // 끝나고 팔을 스캔 자세 가운데로 되돌릴지
     show_ = declare_parameter<bool>("show", true);     // 영상 창에 찾은 태그 표시 (팔 방향 맞출 때)
     bins_file_ = declare_parameter<std::string>(
-      "bins_file", std::string(std::getenv("HOME")) + "/recycle_solo_ws/data/bins.yaml");
+      "bins_file", recycle_solo::solo_ws() + "/data/bins.yaml");
     dictionary_ = cv::aruco::getPredefinedDictionary(cv::aruco::DICT_APRILTAG_36h11);
 
     // 바닥 물체 파라미터
     objects_file_ = declare_parameter<std::string>(
-      "objects_file", std::string(std::getenv("HOME")) + "/recycle_solo_ws/data/objects.yaml");
+      "objects_file", recycle_solo::solo_ws() + "/data/objects.yaml");
     map_yaml_ = declare_parameter<std::string>(
       "map_yaml", (ament_index_cpp::get_package_share_path("recycle_solo") / "config/nav/arena_slam.yaml").string());
     pixel_step_ = declare_parameter<int>("pixel_step", 4);            // 깊이 픽셀을 몇 칸마다 쓸지

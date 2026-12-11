@@ -41,6 +41,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <yaml-cpp/yaml.h>
 
+#include "recycle_solo/solo_paths.hpp"
 #include "recycle_solo/arm_client.hpp"
 #include "recycle_solo/pose_store.hpp"
 
@@ -95,10 +96,10 @@ public:
   Align(rclcpp::Node & node, ArmClient & arm)
   : node_(node), arm_(arm),
     poses_(node.declare_parameter<std::string>(
-        "poses_file", std::string(std::getenv("HOME")) + "/recycle_solo_ws/data/poses.yaml"))
+        "poses_file", recycle_solo::solo_ws() + "/data/poses.yaml"))
   {
     targets_file_ = node.declare_parameter<std::string>(
-      "targets_file", std::string(std::getenv("HOME")) + "/recycle_solo_ws/data/targets.yaml");
+      "targets_file", recycle_solo::solo_ws() + "/data/targets.yaml");
     mode_ = node.declare_parameter<std::string>("mode", "align");  // align, record, odom_test
     pick_ = node.declare_parameter<bool>("pick", false);           // 맞춘 뒤 집기까지
     // 방위·거리만 맞춘다 (누운 물체도 긴 축은 안 맞추고 standing 목표 자리로 제자리 회전 + 앞뒤만).
@@ -114,6 +115,9 @@ public:
     position_tolerance_ = node.declare_parameter<double>("position_tolerance", 0.015);  // 누워 있음
     standing_position_tolerance_ = node.declare_parameter<double>("standing_position_tolerance", 0.007);
     yaw_tolerance_ = node.declare_parameter<double>("yaw_tolerance_deg", 15.0) * M_PI / 180.0;
+    // 누운 물체에서 남은 회전이 이보다 작고 옆 어긋남도 작으면 돌지 않고 앞뒤만 맞춘다 (도).
+    // 12-11 미션: 벽 옆에서 0.9° 만 남았는데 "돌면 차체가 닿을 장애물" 로 맞춤 실패 (집기 허용은 ±15°)
+    skip_turn_ = node.declare_parameter<double>("skip_turn_deg", 3.0) * M_PI / 180.0;
     backoff_ = node.declare_parameter<double>("backoff", 0.20);  // 옆으로 어긋나면 이만큼 뒤에서 들어온다
     max_rounds_ = node.declare_parameter<int>("max_rounds", 6);
     // 한 번에 움직이는 한도. 넘으면 계산이 잘못된 것으로 보고 움직이지 않는다
@@ -133,7 +137,7 @@ public:
     gripper_unclosed_max_ = node.declare_parameter<double>("gripper_unclosed_max", -0.011);
     // 맞춘 뒤 물체 종류·집기 결과를 쓰는 파일 (미션 노드가 읽는다)
     result_file_ = node.declare_parameter<std::string>(
-      "result_file", std::string(std::getenv("HOME")) + "/recycle_solo_ws/data/last_pick.yaml");
+      "result_file", recycle_solo::solo_ws() + "/data/last_pick.yaml");
     // 종류 판단 기준 (깊이 크기). 페트 500 ml 높이 약 21 cm, 캔 지름 6.6 cm, 종이팩 두께 3.5~5 cm
     pet_min_length_ = node.declare_parameter<double>("pet_min_length", 0.17);
     // 깊이 탐지가 보는 가장 가까운 x (depth_object_node roi_x_min 과 같게)
@@ -275,6 +279,11 @@ private:
     for (int round = 1; round <= max_rounds_ && rclcpp::ok(); ++round) {
       const auto m = measure();
       if (!m) {
+        // 첫 측정부터 안 보이면 물체가 그 자리에 없는 것이다 (밀려났거나 치워짐). 미션이 기억에서 빼도록 알린다.
+        // 12-11 미션: 없는 쓰레기 자리로 두 번 가서 두 번 다 "물체가 안 보임"
+        if (round == 1) {
+          writeResult("not_seen", false);
+        }
         return false;
       }
       longest = std::max(longest, m->length);
@@ -343,8 +352,15 @@ private:
         return true;
       }
       if (std::abs(side) < tolerance) {
-        // 옆은 맞음: 제자리 회전 후 앞뒤만
-        if (!turn(h) || !drive(along)) {
+        // 옆은 맞음: 제자리 회전 후 앞뒤만.
+        // 누운 물체는 회전이 아주 작고 그만큼 돌지 않아 생기는 옆 어긋남(거리 × 각)이 허용의 절반 안이면 돌지 않는다.
+        // 벽 옆에서는 1° 회전도 회전 검사에 걸려 실패한다. 서 있는 물체는 허용 0.7 cm 라 이렇게 하면 끝나지 않아 뺀다
+        const bool small_turn = lying && std::abs(h) < skip_turn_ &&
+          std::abs(h) * std::hypot(m->x, m->y) < 0.5 * position_tolerance_;
+        if (small_turn) {
+          RCLCPP_INFO(logger(), "  회전 %+.1f° 는 작아서 건너뜀 → 앞뒤만", h * 180.0 / M_PI);
+        }
+        if ((!small_turn && !turn(h)) || !drive(along)) {
           return false;
         }
       } else {
@@ -941,6 +957,7 @@ private:
   std::string targets_file_, mode_, look_pose_, kind_;
   bool pick_;
   double standing_min_height_, position_tolerance_, standing_position_tolerance_, yaw_tolerance_, backoff_;
+  double skip_turn_;
   int max_rounds_, samples_;
   bool bearing_only_ = false;
   double bearing_only_tolerance_ = 0.015;

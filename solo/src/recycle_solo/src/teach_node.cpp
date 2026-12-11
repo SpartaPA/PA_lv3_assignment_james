@@ -16,6 +16,7 @@
 
 #include <rclcpp/rclcpp.hpp>
 
+#include "recycle_solo/solo_paths.hpp"
 #include "recycle_solo/arm_client.hpp"
 #include "recycle_solo/pose_store.hpp"
 
@@ -77,7 +78,7 @@ public:
   Teach(rclcpp::Node & node, ArmClient & arm, RawTerminal & terminal)
   : arm_(arm), terminal_(terminal),
     store_(node.declare_parameter<std::string>(
-        "poses_file", std::string(std::getenv("HOME")) + "/recycle_solo_ws/data/poses.yaml"))
+        "poses_file", recycle_solo::solo_ws() + "/data/poses.yaml"))
   {
     gripper_open_ = node.declare_parameter<double>("gripper_open", -0.014);
     gripper_close_ = node.declare_parameter<double>("gripper_close", 0.019);

@@ -23,7 +23,10 @@ esac
 team_ws="${TEAM_WS:-$HOME/PA_lv3_assignment_james}"
 # 실행기는 solo 사본(act_pick/, 팀 tools/act_pick_pa22 복사 + Gate busy 재전송). 팀 install(메시지)·URDF 는 팀 저장소 것
 act_dir="$(dirname "$here")/act_pick"
-export RECYCLE_URDF="$team_ws/models/robot/recycle_bot.urdf"
+# URDF 는 pa05 용 사본 (손목 카메라 pitch 0.4851 rad). 팀 develop 은 12-09 papimon 재측정값 0.5501 (+3.7°) 로 바꿨는데
+# pa05 에 쓰면 물체 높이가 1.5~2 cm 낮게 재지고 잡는 자리가 물체 뒤로 밀린다 (12-11: 12-10 21:39 팀 저장소 rebase 뒤 HOLD(measure)·뒤 잡기).
+# align_node 의 바닥 맞춤 높이는 어제·오늘 같았다 → 카메라는 그대로, 모델 값만 바뀐 것
+export RECYCLE_URDF="${RECYCLE_URDF:-$(dirname "$here")/config/recycle_bot_pa05.urdf}"
 # ik_finish_pa22.py 가 팀 tools/analysis 의 arm_ik·urdf_kin 을 쓴다 (사본 위치에서는 상대 경로로 못 찾음, 12-09)
 export PYTHONPATH="$team_ws/tools/analysis${PYTHONPATH:+:$PYTHONPATH}"
 [ -f "$team_ws/install/setup.bash" ] || { echo "팀 저장소 빌드가 없음: $team_ws/install" >&2; exit 1; }
