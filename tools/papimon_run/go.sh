@@ -39,7 +39,7 @@ for _ in $(seq 1 80); do
 done
 [ "$record_ready" = 1 ] || { echo "bag 준비 실패. 미션을 시작하지 않음"; tail -n 30 ~/lv3_runs/run_bags/record.log; exit 1; }
 python3 ~/lv3_runs/nav_guard.py check || { kill -TERM "$record_wrapper_pid" 2>/dev/null; exit 1; }
-result=$(bash sim/real_manual.sh collect 2>&1)
+result=$(SKIP_READY=1 bash sim/real_manual.sh collect 2>&1)
 status=$?
 printf '%s\n' "$result"
 if [ "$status" -ne 0 ] || ! grep -Fq 'success=True' <<< "$result"; then

@@ -66,12 +66,22 @@ READY_ARGS=""
 
 case "${1:-up}" in
   collect)
-    bash -c "$ENV_RW && timeout 8 ros2 service list 2>/dev/null | grep -q '^/mission/collect\$'" \
+    bash -c "$ENV_RW && timeout 20 ros2 service list 2>/dev/null | grep -q '^/mission/collect\$'" \
       || { echo "미션이 안 떠 있음 — sim/real_manual.sh 로 켜고 RViz 위치 지정 뒤 sim/real_manual.sh go (detect·mission 탭은 go 전까지 기다림)" >&2; exit 1; }
     # 시작해도 되는 상태 (제어·안전·카메라·탐지기·위치·미션, tools/real/ready_check.py) 가 될 때까지 기다린 뒤 보낸다
-    bash -c "$ENV_RW && python3 $REPO/tools/real/ready_check.py --timeout ${READY_TIMEOUT:-120} $READY_ARGS" || exit 1
-    bash -c "$ENV_RW && ros2 service call /mission/collect recycle_interfaces/srv/Collect \"{classes: [$CLASSES], instruction: '쓰레기 수거해'}\""
-    exit ;;
+    # go.sh 가 방금 같은 검사를 통과했으면 (SKIP_READY=1) 다시 하지 않는다 (12-11: 최대 120 s 를 또 기다렸다)
+    [ "${SKIP_READY:-0}" = 1 ] || bash -c "$ENV_RW && python3 $REPO/tools/real/ready_check.py --timeout ${READY_TIMEOUT:-120} $READY_ARGS" || exit 1
+    # 12-11 21:30: 시작 요청이 미션 노드에 안 닿고 70 s 넘게 멈춤 → 20 s 안에 답이 없으면 다시 보낸다 (최대 4 번).
+    # 첫 요청이 닿고 답만 잃었으면 미션이 이미 실행 중 → run_active 를 보고 성공으로 (미션도 실행 중이면 새 시작을 거절한다)
+    for try_ in 1 2 3 4; do
+      out=$(bash -c "$ENV_RW && timeout 20 ros2 service call /mission/collect recycle_interfaces/srv/Collect \"{classes: [$CLASSES], instruction: '쓰레기 수거해'}\"" 2>&1)
+      if grep -Fq 'success=True' <<< "$out"; then printf '%s\n' "$out"; exit 0; fi
+      st=$(bash -c "$ENV_RW && timeout 10 ros2 topic echo --once --field run_active /mission/status" 2>/dev/null | head -1)
+      if [ "$st" = "True" ]; then echo "답은 못 받았지만 미션이 이미 실행 중 (run_active True) → success=True"; exit 0; fi
+      echo "시작 요청 $try_/4: 답 없음 또는 거절 ($(tail -1 <<< "$out" | cut -c1-120)) → 다시"
+    done
+    echo "미션 시작 요청 4 번 모두 실패" >&2
+    exit 1 ;;
   stop)
     bash -c "$ENV_RW && ros2 service call /mission/stop std_srvs/srv/Trigger"
     exit ;;
