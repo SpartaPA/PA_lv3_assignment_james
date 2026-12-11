@@ -97,6 +97,9 @@ class AmclRefine(Node):
         self.min_gain = p('min_gain', 0.02).value  # 점수가 이만큼은 올라야 적용
         self.min_result = p('min_result', 0.93).value  # 보정 뒤 점수 하한
         self.cooldown = p('cooldown_s', 6.0).value
+        # 12-11 22:10: 주행 중엔 보정을 안 해 지도가 틀어진 채 달렸다 → 주행 중에도 일치도가 이 아래면 보정
+        self.moving_trigger = p('moving_trigger_score', 0.85).value
+        self.moving_cooldown = p('moving_cooldown_s', 3.0).value
         self.base = p('base_frame', 'base_footprint').value
         scan_topic = p('scan_topic', '/scan_nav').value
         self.tree = None
@@ -162,22 +165,25 @@ class AmclRefine(Node):
         p0 = old[-1][1]
         dyaw = math.atan2(math.sin(pose[2] - p0[2]), math.cos(pose[2] - p0[2]))
         if math.hypot(pose[0] - p0[0], pose[1] - p0[1]) > 0.01 or abs(dyaw) > 0.02:
-            return  # 움직이는 중: AMCL 에 맡긴다
+            if now - self.last_pub >= self.moving_cooldown:
+                self.correct(force=False, moving=True)
+            return
         if now - self.last_pub < self.cooldown:
             return
         self.correct(force=False)
 
-    def correct(self, force):
-        """force: 일치도 기준 없이, 개선되면 적용 (관측 직전). 반환 (적용 여부, 설명)."""
+    def correct(self, force, moving=False):
+        """force: 일치도 기준 없이, 개선되면 적용 (관측 직전). moving: 주행 중 (스캔 시각 위치로, 좁게만). 반환 (적용 여부, 설명)."""
         if self.tree is None or self.scan is None:
             return False, '지도·스캔 없음'
+        s = self.scan
+        stamp = rclpy.time.Time.from_msg(s.header.stamp) if moving else rclpy.time.Time()
         try:
-            t = self.buf.lookup_transform('map', self.base, rclpy.time.Time()).transform
+            t = self.buf.lookup_transform('map', self.base, stamp).transform
         except Exception as e:
             return False, 'TF 없음: %s' % e
         pose = (t.translation.x, t.translation.y, yaw_of(t.rotation))
         now = self.get_clock().now().nanoseconds / 1e9
-        s = self.scan
         try:
             lt = self.buf.lookup_transform(
                 self.base, s.header.frame_id, rclpy.time.Time()).transform
@@ -190,10 +196,10 @@ class AmclRefine(Node):
         lyaw = yaw_of(lt.rotation)
         px = lt.translation.x + r * np.cos(a + lyaw)
         py = lt.translation.y + r * np.sin(a + lyaw)
-        if not force and score(self.tree, px, py, *pose) >= self.trigger:
+        if not force and score(self.tree, px, py, *pose) >= (self.moving_trigger if moving else self.trigger):
             return False, '일치도 충분'
         s0, s1, newp, (dx, dy, dq) = refine(self.tree, px, py, pose)
-        if s1 < max(self.min_result, s0 + self.min_gain):
+        if s1 < max(self.min_result, s0 + self.min_gain) and not moving:
             # 12-11 21:41: 일치도 81% 에서 좁은 범위 (±10°, ±18 cm) 로는 못 고쳐 지도가 틀어진 채 남았다
             # → 넓게 (±25°, ±35 cm) 한 번 더. 넓어도 경기장 반대편 (수 m·180°) 까지는 안 간다
             s0, s1, newp, (dx, dy, dq) = refine(self.tree, px, py, pose, max_yaw_deg=25.0, max_xy=0.35)
@@ -205,7 +211,8 @@ class AmclRefine(Node):
             return False, '개선 부족 %.0f%%→%.0f%%' % (100 * s0, 100 * s1)
         m = PoseWithCovarianceStamped()
         m.header.frame_id = 'map'
-        m.header.stamp = self.get_clock().now().to_msg()
+        # 주행 중: 스캔 시각으로 찍으면 AMCL 이 그 뒤 odom 이동을 더해 지금 위치로 옮긴다
+        m.header.stamp = s.header.stamp if moving else self.get_clock().now().to_msg()
         m.pose.pose.position.x, m.pose.pose.position.y = newp[0], newp[1]
         m.pose.pose.orientation.z = math.sin(newp[2] / 2)
         m.pose.pose.orientation.w = math.cos(newp[2] / 2)
@@ -215,7 +222,7 @@ class AmclRefine(Node):
         self.last_pub = now
         msg = ('위치 보정%s: 일치도 %.0f%% → %.0f%% '
                '(yaw %+.1f° x %+.0f cm y %+.0f cm)') % (
-            '(관측 직전)' if force else '', 100 * s0, 100 * s1, math.degrees(dq),
+            '(관측 직전)' if force else ('(주행 중)' if moving else ''), 100 * s0, 100 * s1, math.degrees(dq),
             100 * dx, 100 * dy)
         self.get_logger().info(msg)
         return True, msg
