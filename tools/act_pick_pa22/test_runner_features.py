@@ -12,7 +12,7 @@ import pytest
 
 import act_runner as runner
 from lens_server import parse_verify_class
-from rest import REST
+from rest import FOLDED as REST, REST as FRONT_REST
 
 
 @pytest.mark.parametrize(("command", "answer", "cls"), [
@@ -281,7 +281,7 @@ def test_retry_budget_exhausted_returns_to_rest(simulate_pick, capsys, tmp_path)
     assert rc == 2
     assert act.ask.call_count == 2
     assert gripper == pytest.approx([0.126, 0.096, 0.126, 0.096])
-    assert arm[-1] == pytest.approx(REST)
+    assert arm[-1] == pytest.approx(FRONT_REST)
     _, meta = episode_from_output(capsys, tmp_path)
     assert meta["status"] == "DONE(empty)"
     assert meta["retry_count"] == 1
@@ -526,7 +526,7 @@ def test_retry_far_returns_closed_to_rest_and_signals(simulate_pick, tmp_path, c
     assert rc == 4
     act.ask.assert_called_once()
     assert gripper == pytest.approx([0.126, 0.096])
-    assert arm[-1] == pytest.approx(REST)
+    assert arm[-1] == pytest.approx(FRONT_REST)
     lines = capsys.readouterr().out.splitlines()
     assert [line for line in lines if line.startswith("REAPPROACH ")] == [
         "REAPPROACH target_far cls=carton cy=0.41 u=0.3",
@@ -552,7 +552,7 @@ def test_retry_rest_splits_recording_and_shares_budget(simulate_pick, tmp_path, 
     assert rc == (2 if found_at_rest else 4)
     assert act.ask.call_count == (2 if found_at_rest else 1)
     assert gripper == pytest.approx([0.126, 0.096] * act.ask.call_count)
-    assert arm[-1] == pytest.approx(REST)
+    assert arm[-1] == pytest.approx(FRONT_REST)
     events = run_log(tmp_path)
     returned = next(i for i, row in enumerate(events) if row["event"] == "empty_return")
     assert [row.get("label") for row in events[:returned] if row["event"] == "gripper"] == ["open", "close"]
@@ -566,7 +566,7 @@ def test_retry_rest_splits_recording_and_shares_budget(simulate_pick, tmp_path, 
     assert new["status"] == ("DONE(empty)" if found_at_rest else "HOLD(target_far)")
     assert old["retry_path"] == new["retry_path"] == ["rest"]
     with np.load(episodes[1] / "data_raw_gripper.npz") as data:
-        assert data["state"][0] == pytest.approx([*REST, 0.096])
+        assert data["state"][0] == pytest.approx([*FRONT_REST, 0.096])
 
 
 def test_retry_lift_settle_tolerance_override(simulate_pick, tmp_path):

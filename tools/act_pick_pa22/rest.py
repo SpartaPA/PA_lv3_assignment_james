@@ -16,9 +16,13 @@ import joint_zero
 
 JOINTS = ["joint1", "joint2", "joint3", "joint4"]
 GRIPPER_JOINT = "gripper_left_joint"
-REST = [-2.36, -2.85, 0.73, 0.65]          # startup_home_lens.yaml home_pose
+# 12-11: 쉬는 자세 = 기본 주행 때 정면을 보는 자세 (mission_papimon.yaml drive_look_q). 옛 접힌 자세는 FOLDED
+# 이 코드의 관절 기준 (pa22) 값 = 로봇 값 + PICK_JOINT_ZERO (papimon -2.356,-0.788,-0.764,-0.072). 로봇 값 [0, -0.35, -0.85, 1.4]
+# ponytail: papimon 영점으로 한 번 계산해 둔 값. 다른 로봇 (pa05 등) 은 영점이 달라 정면이 몇 도 어긋남
+REST = [-2.356, -1.138, -1.614, 1.328]
+FOLDED = [-2.36, -2.85, 0.73, 0.65]        # startup_home_lens.yaml home_pose (집기 판단의 기준 자세는 그대로)
 CARRY = [-2.3676, -1.96, -0.25, 0.918]     # act_runner CARRY_POSE (reached holding a can, 2026-12-03)
-VMAX = 0.55                                 # rad/s, 2026-12-06 user: 2x faster (Gate rejects >= 0.6, so 0.55 not 0.6)
+VMAX = 1.1  # rad/s, 12-11: 고정 자세 2 배 (0.55 → 1.1)
 MAX_RETRIES = 4
 
 
@@ -33,7 +37,7 @@ def rest_reached(error):
 
 
 def plan(q_now):
-    poses = ([CARRY] if q_now[1] > CARRY[1] + 0.05 else []) + [REST]
+    poses = [REST]  # 12-11: 정면 자세로 바로 (옛 접힌 자세는 옆 CARRY 를 거쳤다)
     dts, prev = [], q_now
     for q in poses:
         step = max(abs(a - b) for a, b in zip(q, prev))

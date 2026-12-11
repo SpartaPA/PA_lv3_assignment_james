@@ -781,9 +781,11 @@ void DriveServer::start_look()
       finish(true, Code::NONE, "팔 둘러보기 안 했음 — 되돌릴 것 없음");
       return;
     }
-    look_target_ = *look_home_;
+    // 12-11: 둘러보기 전 자세가 아니라 주행 정면 자세 (drive_look_q) 로 돌린다. 시작 때 팔이 틀어져 있으면
+    // (joint1 -135°) 그 자세로 돌아가 틀어진 채 주행했다. 들고 있을 때는 들기 전 자세 그대로
+    look_target_ = (drive_look_q_.size() == 4 && !carrying_) ? drive_look_q_ : *look_home_;
     look_restore_pending_ = true;
-    std::snprintf(note, sizeof(note), "팔 원래 자세로 (joint1 %.0f°)", look_target_[0] / kDeg);
+    std::snprintf(note, sizeof(note), "팔 주행 자세로 (joint1 %.0f°)", look_target_[0] / kDeg);
   } else {
     if (!look_home_) {
       look_home_ = *q_;

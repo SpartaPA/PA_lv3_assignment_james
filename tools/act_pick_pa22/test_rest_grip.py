@@ -25,12 +25,11 @@ class ClassifyProbeTests(unittest.TestCase):
 
 
 class PlanTests(unittest.TestCase):
-    def test_extended_arm_passes_through_carry(self):
+    def test_extended_arm_goes_directly_to_front_rest(self):  # 12-11: 쉬는 자세 = 정면 주행 자세, CARRY 안 거침
         q_now = [CARRY[0], -1.0, CARRY[2], CARRY[3]]
         poses, durations = plan(q_now)
-        self.assertEqual(poses, [CARRY, REST])
-        self.assertAlmostEqual(durations[0], 0.96 / VMAX)
-        self.assertAlmostEqual(durations[1], 0.98 / VMAX)
+        self.assertEqual(poses, [REST])
+        self.assertAlmostEqual(durations[0], max(0.75, max(abs(a - b) for a, b in zip(q_now, REST)) / VMAX))
 
     def test_folded_arm_goes_directly_to_rest(self):
         self.assertEqual(plan(CARRY)[0], [REST])
@@ -88,7 +87,7 @@ class RestRetryTests(unittest.TestCase):
                 for i, stamp in enumerate(stop_times):
                     self.assertAlmostEqual(stamp, 0.1 * i)
                 self.assertEqual(len(arm_commands), 2 if arrives else 5)
-                self.assertEqual([p.positions for p in arm_commands[0].points], [CARRY, REST])
+                self.assertEqual([p.positions for p in arm_commands[0].points], [REST])
                 self.assertEqual([p.positions for p in arm_commands[1].points], [REST])
                 self.assertEqual(output.getvalue().count("REST retry "), 1 if arrives else 4)
 

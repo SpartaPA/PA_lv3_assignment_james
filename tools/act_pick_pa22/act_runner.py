@@ -42,7 +42,7 @@ import numpy as np
 from floor_guard import ZERO as FG_ZERO, _axang, ee_z, floor_hold, load_urdf
 from lens_server import H, INVALID_AXIS, MIN_PX
 from replay_episode import resolve_gripper_calibration
-from rest import REST, plan as plan_rest, rest_error, rest_reached
+from rest import FOLDED, REST as FRONT_REST, plan as plan_rest, rest_error, rest_reached
 from run_recorder import DEFAULT_ROOT, RunRecorder
 
 HERE = Path(__file__).resolve().parent
@@ -202,7 +202,7 @@ def decide_target(results, agree, tries):
 
 def check_sweep(initial_pose, angle, move, confirm):
     """Keep a confirmed viewpoint and restore joint1 after an unsuccessful sweep."""
-    if any(abs(q - rest) >= 0.15 for q, rest in zip(initial_pose[1:], REST[1:])):
+    if all(any(abs(q - rest) >= 0.15 for q, rest in zip(initial_pose[1:], pose[1:])) for pose in (FOLDED, FRONT_REST)):
         return "absent", None
     joint1 = initial_pose[0]
     lo, hi = LIMITS["joint1"]
@@ -250,7 +250,7 @@ def retry_lift_target(table, q, floor_z, rise=0.05):
     # Below the floor height is exactly when a lift is needed; only require a finite height and an ascending arc.
     if not math.isfinite(start_z):
         return None
-    rest_target, _ = clamp_check([q[0], REST[1], *q[2:]])
+    rest_target, _ = clamp_check([q[0], FOLDED[1], *q[2:]])
     limit = rest_target[1]
     previous_z = start_z
     count = max(1, math.ceil(abs(limit - q[1]) / 0.01))
@@ -1243,7 +1243,7 @@ def main(argv=None, servers=None):
         check_stop()
         if a.execute and a.hold_return == "rest" and len(path) > 1:
             return_along_path(path, "HOLD RETURN to rest", "hold_return")
-        return 1
+        return exit_code(status)  # 12-11: 항상 1 이라 HOLD(measure) 가 4 (물체로 다시 접근) 로 안 갔다
 
     def place_held_object(open_target, ref):
         plan = place_plan(place_table, a, log, ref=ref)
@@ -2333,7 +2333,7 @@ def main(argv=None, servers=None):
                 if gripper(open_cmd, "open") is None:
                     return "HOLD(gripper_open_failed)"
             bt = None
-            if not from_carry and not rest_reached(rest_error(q0.tolist())):
+            if not from_carry and max(abs(x - y) for x, y in zip(q0.tolist(), FOLDED)) >= 0.1:  # 접힌 자세가 아니면 바로
                 bt = ik_finish_pa22.direct(
                     P, pl, q0, vmax=a.finish_vmax, approach_speed=a.finish_speed,
                     floor_z=max(0.0, a.floor_z),

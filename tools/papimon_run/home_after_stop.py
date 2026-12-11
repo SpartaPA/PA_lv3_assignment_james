@@ -65,7 +65,14 @@ def main():
         rclpy.try_shutdown()
     script = Path.home() / 'PA_lv3_assignment_james/tools/act_pick_pa22/rest.py'
     print('종료: Papimon 시작 자세 REST로 접기', flush=True)
-    result = subprocess.run([sys.executable, '-B', str(script), '--no-gripper'], check=False)
+    # 12-11: rest.py 는 pa22 관절 기준 → papimon 영점 (robots/papimon.env PICK_JOINT_ZERO) 없이 돌리면
+    # joint1 이 -135° 틀어진 자세가 된다 (다음 up 이 그 자세로 시작해 틀어진 채 주행)
+    import os
+    env = dict(os.environ)
+    for line in (script.parent / 'robots/papimon.env').read_text().splitlines():
+        if line.startswith('PICK_JOINT_ZERO='):
+            env['PICK_JOINT_ZERO'] = line.split('=', 1)[1].strip()
+    result = subprocess.run([sys.executable, '-B', str(script), '--no-gripper'], check=False, env=env)
     print('REST 완료' if result.returncode == 0 else 'REST 실패: 위 팔 상태를 확인하세요.')
     return result.returncode
 

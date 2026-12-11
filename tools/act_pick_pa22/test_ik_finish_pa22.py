@@ -345,7 +345,7 @@ def test_act_runner_ik_finish_direct_and_missing_depth(monkeypatch, tmp_path, pl
 
     # Case 2: depth missing (enable_depth:=false) -> safe HOLD(measure), 0 arm motion
     rc2, act_calls2, arm_cmds2, _, events2 = run_case(publish_depth=False)
-    assert rc2 == 1
+    assert rc2 == 4  # 12-11: HOLD(measure) → 4 (물체로 다시 접근)
     assert len(act_calls2) == 0
     assert len(arm_cmds2) == 0
     assert events2[-1]["status"] == "HOLD(measure)"
