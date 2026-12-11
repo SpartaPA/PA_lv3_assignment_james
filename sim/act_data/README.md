@@ -56,10 +56,18 @@ sim/console.sh --headless --scenario p3_round001 --act
 |---|---|
 | act_pick_server 시뮬레이션 래퍼 | `sim/act_bridge/act_pick_server_sim.py` (`tools/act_pick` 은 고치지 않고 import) |
 | act_pick_server 설정 | `sim/config/act_pick_sim.yaml` (덧씌움: 환경 변수 `SIM_ACT_PARAMS=<yaml>`) |
-| Safety Gate 설정 | `sim/config/safety_gate_act.yaml` (직접 주면 `SIM_SAFETY_PARAMS`) |
+| Safety Gate 설정 | `sim/config/safety_gate_act.yaml` (직접 주면 `SIM_SAFETY_PARAMS`, papimon 시험 설정은 `--papimon-gate`) |
 | 미션 파라미터 | `sim/make_mission_params.py --act` (grasp_cell 0.181, 0 · 정렬 허용 0.01 m · IK 검사 끔 · 팔 시간 330 s · VLM 끔 · 실물 ACT 인식 값) |
 | 명령 해석 CPU | `sim/say.sh` (run.sh --act 가 만든 `${TMPDIR:-/tmp}/lv3-sim-<사용자>.act` 가 있으면 `SAY_NUM_GPU=0`), `sim/say.py` `SAY_NUM_GPU` |
 | 호스트↔컨테이너 중계 | `sim/act_bridge/tcp_serve.py` (호스트) · `tcp_client.py` · `act_py.sh` · `lens_py.sh` (컨테이너) |
+
+papimon 실물 시험과 동일한 팔·그리퍼 Gate 프로필로 비교하려면 다음과 같이 실행한다.
+
+```bash
+sim/run.sh --scenario p3_round001 --act --papimon-gate --record
+```
+
+이 프로필은 팔·그리퍼의 궤적 검사를 우회한다. 바퀴 제어, E-stop, 미션 heartbeat는 기존 Isaac 설정을 사용한다.
 
 준비물: ACT·Lens 환경 `~/act_pick_env/env.bash` (`ACT_PY`·`LENS_PY`·`ACT_CKPT`, `tools/act_pick/install.sh`). 다른 곳이면 `ACT_ENV=<env.bash>`,
 체크포인트만 바꾸려면 `SIM_ACT_CKPT=<pretrained_model>`.

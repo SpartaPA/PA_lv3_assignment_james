@@ -42,6 +42,41 @@ def parse_verify_class(answer):
             "paper": "carton", "cartons": "carton"}.get(label, label)
 
 
+def _forward_restored(lm, had, prev):
+    return ("forward" in lm.__dict__) == had and (
+        not had or lm.__dict__["forward"] is prev
+    )
+
+
+def install_graph(model, enable_fn):
+    lm = model.model.language_model
+    had = "forward" in lm.__dict__
+    prev = lm.__dict__.get("forward")
+    try:
+        return enable_fn(model), had, prev
+    except Exception as exc:
+        try:
+            if had:
+                lm.forward = prev
+            else:
+                lm.__dict__.pop("forward", None)
+            if not _forward_restored(lm, had, prev):
+                raise RuntimeError("forward restoration verification failed")
+        except Exception as restore_exc:
+            raise RuntimeError("failed to restore forward after Graph installation") from restore_exc
+        print(f"LENS_GRAPH_DISABLED {exc!r}", file=sys.stderr, flush=True)
+        return None, had, prev
+
+
+def restore_eager(handle, lm, had, prev, disable_fn, sync_fn):
+    try:
+        disable_fn(handle)
+        sync_fn()
+        return _forward_restored(lm, had, prev)
+    except Exception:
+        return False
+
+
 def load_detector():
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
@@ -67,6 +102,16 @@ def load_detector():
             bnb_4bit_compute_dtype=torch.bfloat16,
             llm_int8_skip_modules=["model.visual", "mask_decoder", "lm_head"]),
     ).eval()  # same NF4 setup as lens0_test.load_model(weights, "nf4")
+    graph = None
+    if os.environ.get("LENS_CUDA_GRAPH") == "1":
+        from cuda_graph_patch import disable_cuda_graph, enable_cuda_graph
+
+        try:
+            graph, had_forward, prev_forward = install_graph(model, enable_cuda_graph)
+        except RuntimeError as exc:
+            print(f"LENS_GRAPH_DISABLED {exc!r}", file=sys.stderr, flush=True)
+            raise
+
     processor = AutoProcessor.from_pretrained(str(weights), local_files_only=True)
     template = processor.apply_chat_template
     mask_id = processor.tokenizer.convert_tokens_to_ids(MASK_TOKEN)
@@ -86,11 +131,12 @@ def load_detector():
             crop_file.seek(0)
             with Image.open(crop_file) as source:
                 crop = source.convert("RGB")
-        prompt = ("Choose exactly one label for the object in this crop. "
-                  "Allowed labels are only: can, pet, carton. "
-                  "Use can for a metal drink can, pet for a plastic bottle, carton for a drink carton. "
-                  "Do not answer other or uncertain. If unclear, choose the visually closest of the three. "
-                  "Answer with the label only.")
+        prompt = ("What is the main object in this image? Answer with exactly one word from: can, bottle, carton. "
+                  "A can is a metal cylinder with a flat metal end and no neck or cap. "
+                  "A bottle has a neck or cap, often with a printed wrap label; a bottle lying down "
+                  "and seen from one end can look short like a can. "
+                  "Use bottle for any plastic bottle, carton for drink cartons or paper packs. "
+                  "Do not answer other or uncertain; if unclear, choose the visually closest of the three.")  # 12-11 병합: 세 종류 강제(papimon) + 눕힌 병·캔 구분 힌트(#124)
         processor.apply_chat_template = lambda *a, **kw: template(*a, **kw, enable_thinking=False)
         inputs, _ = build_inputs(processor, crop, prompt, device)
         _, answer, _ = generate_completion(model, processor, inputs, 8, mask_id)
@@ -185,7 +231,14 @@ def load_detector():
             pose_tags = re.findall(r"\bpose\s*=\s*(lying|upright|unknown)\b", answer, re.IGNORECASE)
             lying = len(pose_tags) == 1 and pose_tags[0].lower() == "lying"
             if (not floor_axis or lying) and total_masks > thought_mask_count:
-                pred_masks = run_forward(model, inputs, completion_ids, mask_id, device)
+                if graph is None:
+                    pred_masks = run_forward(model, inputs, completion_ids, mask_id, device)
+                else:
+                    graph.lm.forward = graph.decoder.orig_forward
+                    try:
+                        pred_masks = run_forward(model, inputs, completion_ids, mask_id, device)
+                    finally:
+                        graph.lm.forward = graph.decoder
                 answer_masks = pred_masks[:, thought_mask_count:]
                 if answer_masks.shape[1]:
                     m_idx = selected_idx if (selected_idx is not None and selected_idx < answer_masks.shape[1]) else 0
@@ -204,11 +257,42 @@ def load_detector():
                 result.update(classify(image, boxes[0]))
         return result
 
+    def process(line):
+        nonlocal graph
+        fatal = False
+        active_graph = graph
+
+        def on_error(exc):
+            nonlocal graph, fatal
+            if restore_eager(graph, graph.lm, had_forward, prev_forward,
+                             disable_cuda_graph, lambda: torch.cuda.synchronize(device)):
+                graph = None
+                print(f"LENS_GRAPH_FALLBACK {exc!r}", file=sys.stderr, flush=True)
+                return handle(detect, line)
+            fatal = True
+            return None
+
+        result = handle(detect, line, on_error if active_graph is not None else None)
+        if active_graph is not None:
+            print(f"LENS_GRAPH_STATS {json.dumps(active_graph.stats)}", file=sys.stderr, flush=True)
+        return result, fatal
+
     detect.all = detect_all
-    return detect
+    try:
+        from transformers.models.qwen3_5 import modeling_qwen3_5
+
+        kernels = {name: getattr(modeling_qwen3_5, name, None) is not None for name in (
+            "chunk_gated_delta_rule", "fused_recurrent_gated_delta_rule",
+            "causal_conv1d_fn", "causal_conv1d_update",
+        )}
+    except Exception:
+        kernels = "unknown"
+    print(f"LENS_FAST kernels_available={kernels} graph={'on' if graph is not None else 'off'}",
+          file=sys.stderr, flush=True)
+    return process
 
 
-def handle(detect, line):
+def handle(detect, line, on_error=None):
     mask = False
     verify = False
     floor_axis = False
@@ -237,8 +321,12 @@ def handle(detect, line):
                 return {"carton_class": "unknown"}
             options["carton_box"] = box
         return detect(image, command, think, **options)
-    except Exception:
+    except Exception as exc:
         traceback.print_exc(file=sys.stderr)
+        if on_error is not None:
+            retry = on_error(exc)
+            if retry is not None:
+                return retry
         result = {
             "decision": "error", "boxes": [], "center": None, "gen_s": 0.0,
             "answer": "", "think": "",
@@ -260,18 +348,22 @@ def main():
         sys.stdout.flush()
         os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
         with redirect_stdout(sys.stderr):
-            detect = load_detector()
+            process = load_detector()
             if args.selftest:
                 image, command = args.selftest
                 line = json.dumps({"image": image, "command": command, "think": True})
-                result = handle(detect, line)
+                result, fatal = process(line)
                 print(json.dumps(result, ensure_ascii=False), file=protocol, flush=True)
+                if fatal:
+                    return 1
                 return int(result["decision"] == "error")
 
             print('{"ready":true}', file=protocol, flush=True)
             for line in sys.stdin:
-                result = handle(detect, line)
+                result, fatal = process(line)
                 print(json.dumps(result, ensure_ascii=False), file=protocol, flush=True)
+                if fatal:
+                    return 1
     return 0
 
 

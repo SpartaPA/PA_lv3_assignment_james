@@ -23,6 +23,7 @@
 #                     환경 변수 ACT_ENV (기본 ~/act_pick_env/env.bash: ACT_PY·LENS_PY·ACT_CKPT), SIM_ACT_CKPT (체크포인트 바꾸기),
 #                     SIM_ACT_PARAMS=<yaml> (sim/config/act_pick_sim.yaml 위에 덧씌움, 예: 팀 실물 모델 joint_offset),
 #                     docker 모드: SIM_ACT_SHARE (호스트·ROS 컨테이너가 같은 경로로 보는 폴더, Lens 사진), SIM_ACT_PORT·SIM_LENS_PORT
+#   --papimon-gate    --act 에서 papimon 실물 시험의 팔·그리퍼 Gate 설정 사용
 #   환경 변수 SAFETY_STREAM=1   Safety Gate 연속 스트림 모드 켜기 (VLA 실행기 시험용, 기본 꺼짐)
 #   환경 변수 SIM_SAFETY_PARAMS=<yaml>  Safety Gate 설정 파일 바꾸기 (예: ACT 학습 데이터 수집은 실물과 같은
 #                               tools/act_pick/cfg/safety_gate_nocollision.yaml, sim/act_data/README.md)
@@ -39,7 +40,7 @@ ROOT="$(dirname "$HERE")"
 source "$HERE/common.sh"   # sim.env · sim.local.env, SIM_MODE, ROS_WORK · ISAAC_WORK, ENV_ROS, ros_sh
 
 SCENARIO=basic GUI=0 VLM=1 ENFORCE=0 MISSION=1 BUILD=1 RECORD=0 TIMEOUT=1800 KEEP=0
-PICKTEST=0 TRIALS=3 OFFSETS=0 ACT=0
+PICKTEST=0 TRIALS=3 OFFSETS=0 ACT=0 PAPIMON_GATE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --scenario) SCENARIO="$2"; shift ;;
@@ -55,7 +56,8 @@ while [ $# -gt 0 ]; do
     --trials) TRIALS="$2"; shift ;;
     --offsets) OFFSETS="$2"; shift ;;
     --act) ACT=1 ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+    --papimon-gate) PAPIMON_GATE=1 ;;
+    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
     *) echo "알 수 없는 옵션: $1" >&2; exit 2 ;;
   esac
   shift
@@ -68,6 +70,14 @@ if [ "$PICKTEST" = 0 ] && grep -q '"robot_start"' "$SCENARIO_FILE" && grep -q '"
   echo "시나리오 $SCENARIO 는 로봇을 시작 구역이 아닌 곳에 놓습니다 (robot_start). 주행이 있는 실행에서는 쓰지 마세요" >&2
   echo "(위치 추정이 시작 구역을 가정해 Nav2 가 실패함). 팔 단독 시험이면 --pick-test 를 붙이세요." >&2
   exit 2
+fi
+if [ "$PAPIMON_GATE" = 1 ]; then
+  [ "$ACT" = 1 ] || { echo "--papimon-gate 는 --act 와 함께 사용하세요" >&2; exit 2; }
+  [ -z "${SIM_SAFETY_PARAMS:-}" ] || {
+    echo "--papimon-gate 와 SIM_SAFETY_PARAMS 는 동시에 지정할 수 없습니다" >&2; exit 2;
+  }
+  SIM_SAFETY_PARAMS="$ROS_WORK/act/papimon_safety_gate.yaml"
+  SAFETY_STREAM=1  # robot.launch.py 의 stream.enabled 인자도 실물 프로필과 맞춘다
 fi
 if [ "$ACT" = 1 ]; then  # ACT 집기 (sim/act_data/README.md "미션에서 ACT 집기")
   grep -q '"world": *"project3"' "$SCENARIO_FILE" || { echo "--act 는 발제 경기장 시나리오 (world project3) 만" >&2; exit 2; }
@@ -315,6 +325,9 @@ if [ "$ACT" = 1 ]; then  # ACT 집기 실행 파일·설정 (ROS 쪽 작업 폴�
   tar -C "$ROOT" --exclude=__pycache__ --exclude=act_runs --exclude='*.log' -c tools/act_pick tools/analysis \
     sim/act_bridge sim/config sim/act_data/compress_relay.py | ros_untar act
   [ -z "${SIM_ACT_PARAMS:-}" ] || ros_put act/act_pick_extra.yaml < "$SIM_ACT_PARAMS"
+  if [ "$PAPIMON_GATE" = 1 ]; then
+    ros_put act/papimon_safety_gate.yaml < "$ROOT/tools/act_pick_pa22/cfg/safety_gate_pa22_stream_bypass.yaml"
+  fi
 fi
 
 if [ "$VLM" = 1 ]; then

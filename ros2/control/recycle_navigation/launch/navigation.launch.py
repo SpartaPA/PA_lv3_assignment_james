@@ -160,7 +160,8 @@ def start(context):
 
     # 12-11: 정지 중 라이다-지도 일치도가 떨어지면 좁은 범위 스캔 매칭으로 AMCL 위치를 바로잡는다 (amcl_refine.py)
     if not sim:
-        actions.append(Node(package='recycle_navigation', executable='amcl_refine', output='screen'))
+        actions.append(Node(package='recycle_navigation', executable='amcl_refine',
+                            output='screen'))
 
     # 전체 스캔에서 찾은 바닥 물품 → costmap scan_items_layer (/scan_items_cloud, scan_items.py). 라이다에 안 보이는 물품
     if not sim:

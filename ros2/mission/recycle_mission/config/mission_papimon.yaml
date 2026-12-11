@@ -4,6 +4,7 @@
 # 옛 overlay 의 설명 주석은 git 기록 (mission_real_papimon.yaml) 참고.
 mission_master:
   ros__parameters:
+    search_rest_observe: false   # 12-10 develop #135: 원래 자세로 돌아와 한 번 더 보던 관측 생략
     search_step_deg: 50.0
     search_max_deg: 300.0
     search_reuse: true
@@ -145,6 +146,7 @@ mission_master:
     - carton
 control_master:
   ros__parameters:
+    arm_look_speed: 0.55   # 12-10 develop #135: 둘러보기 팔 속도 0.5→0.55
     control_rate_hz: 20.0
     publish_heartbeat: true
     heartbeat_rate_hz: 10.0
@@ -258,7 +260,7 @@ perception_master:
     merge_radius_m: 0.25
     scan:
       hfov_deg: 55.0
-      overlap: 0.15
+      overlap: 0.08   # 12-10 develop #135: 옆 장 겹침 0.15→0.08 (이음매 물체 놓치면 되돌릴 것)
       min_dist_m: 0.45
       joint1_limit_rad: 2.677
       min_share: 0.03

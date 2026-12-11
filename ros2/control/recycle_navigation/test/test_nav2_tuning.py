@@ -81,23 +81,27 @@ def test_goal_tolerance_and_one_body_size():
     root = Path(__file__).resolve().parents[2]
     p = yaml.safe_load((root / 'recycle_navigation/config/nav2_params.yaml').read_text())
     tol = p['controller_server']['ros__parameters']['general_goal_checker']['xy_goal_tolerance']
-    drive = (root / 'recycle_control_master/src/drive/drive_server.cpp').read_text()
-    assert 0.10 <= tol < float(re.search(r'kNavMinM = ([0-9.]+)', drive).group(1))
+    # 12-11: DriveServer 는 전역 경로만 받아 직접 추종 (kNavMinM 제거) → Nav2 goal checker 는 0.10~0.15
+    assert 0.10 <= tol <= 0.15
     h = (root / 'recycle_control_master/src/shared/footprint.hpp').read_text()
     front, rear, half = (float(re.search(k + r' = ([0-9.]+)', h).group(1))
                          for k in ('kFront', 'kRear', 'kHalf'))
     for name in ('local_costmap', 'global_costmap'):
         pts = yaml.safe_load(p[name][name]['ros__parameters']['footprint'])
-        assert (max(x for x, _ in pts), -min(x for x, _ in pts), max(y for _, y in pts)) == (front, rear, half)
+        # 12-11 papimon: 계획용 footprint 는 실제 몸통보다 작게 (좁은 통로 통과, 충돌은 control_master 실제 몸통이 본다)
+        got = (max(x for x, _ in pts), -min(x for x, _ in pts), max(y for _, y in pts))
+        assert all(0.0 < g <= r for g, r in zip(got, (front, rear, half))), got
 
 
-def test_robot_padding_only_objects_true_size():
-    """로봇 몸은 inflation (consider_footprint 는 Lyrical 에서 종료), 물체는 실제 반폭 — 12-09 페트병 밀기"""
+def test_wall_and_item_inflation_and_object_size():
+    """벽·라이다 inflation 은 10 cm, 탐지 물체는 5 cm (12-11 papimon), 물체 반폭은 별도로 유지한다."""
     import yaml, pathlib, re
     p = pathlib.Path(__file__).resolve().parents[1] / "config" / "nav2_params.yaml"
     cfg = yaml.safe_load(p.read_text())
     for name in ("local_costmap", "global_costmap"):
-        infl = cfg[name][name]["ros__parameters"]["inflation_layer"]
-        assert infl.get("enabled", True) and 0.15 <= infl["inflation_radius"] <= 0.25
+        params = cfg[name][name]["ros__parameters"]
+        for layer, want in (("inflation_layer", 0.10), ("items_inflation", 0.05)):
+            infl = params[layer]
+            assert infl.get("enabled", True) and infl["inflation_radius"] == want
     src = (pathlib.Path(__file__).resolve().parents[1] / "recycle_navigation" / "scan_items.py").read_text()
     assert float(re.search(r"item_radius_m., ([0-9.]+)", src).group(1)) <= 0.05

@@ -121,6 +121,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.search_dwell_s = d("search_dwell_s", p.search_dwell_s);
   p.look_pose_count = d("look_pose_count", p.look_pose_count);
   p.search_require_plan = d("search_require_plan", p.search_require_plan);
+  p.search_rest_observe = d("search_rest_observe", p.search_rest_observe);
   p.search_reuse = d("search_reuse", p.search_reuse);
   p.search_arm_only = d("search_arm_only", p.search_arm_only);
   p.local_search = d("local_search.enabled", p.local_search);

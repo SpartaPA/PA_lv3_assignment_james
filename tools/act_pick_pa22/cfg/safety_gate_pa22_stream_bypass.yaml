@@ -11,7 +11,7 @@ safety_gate:
       max_angular_accel: 2.0
       input_timeout: 0.3       # s, 명령이 끊기면 감속 정지
       output_rate: 30.0
-    require_heartbeat: true   # 미션 실행 시 true 권장 (recycle_bringup 이 설정)
+    require_heartbeat: false   # 미션 실행 시 true 권장 (recycle_bringup 이 설정)
     heartbeat_timeout: 0.5
     joint_state_timeout: 1.5
     stream:                    # 연속 스트림 모드 (VLA 실행기처럼 토픽으로 점 하나짜리 작은 걸음을 5 Hz 로 보내는 입력)

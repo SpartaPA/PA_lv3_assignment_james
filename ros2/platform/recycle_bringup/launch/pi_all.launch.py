@@ -32,7 +32,7 @@ ROBOT_PASS = [('opencr_port', 'opencr_port'), ('lidar_port', 'lidar_port'), ('ca
               ('camera_profile', 'camera_profile'), ('camera_mount_xyz', 'camera_mount_xyz'),
               ('camera_mount_rpy', 'camera_mount_rpy'), ('wrist_d435', 'wrist_d435'),
               ('drive_speed', 'drive_speed'), ('safety_params', 'safety_params'),
-              ('manipulation_params', 'manipulation_params')]
+              ('manipulation_params', 'manipulation_params'), ('camera_initial_reset', 'camera_initial_reset')]
 PERCEPTION_PASS = [('detector', 'detector'), ('region_params', 'region_params'),
                    ('perception_params', 'params_file'), ('target_frame', 'target_frame')]
 NAVIGATION_PASS = [('map', 'map'), ('initial_pose', 'initial_pose'), ('nav_params', 'params_file'),
@@ -159,7 +159,7 @@ def generate_launch_description():
             ('opencr_port', 'robot'), ('lidar_port', 'robot'), ('camera', 'robot (true|false)'),
             ('camera_profile', 'robot'), ('camera_mount_xyz', 'robot'), ('camera_mount_rpy', 'robot'),
             ('wrist_d435', 'robot'), ('drive_speed', 'robot·navigation'), ('safety_params', 'robot'),
-            ('manipulation_params', 'robot'),
+            ('manipulation_params', 'robot'), ('camera_initial_reset', 'robot (true = 켤 때 D435 하드웨어 리셋)'),
             ('detector', 'perception (기본 region)'), ('region_params', 'perception'),
             ('perception_params', 'perception params_file'), ('target_frame', 'perception'),
             ('map', 'navigation'), ('initial_pose', 'navigation (x y yaw)'), ('nav_params', 'navigation params_file'),

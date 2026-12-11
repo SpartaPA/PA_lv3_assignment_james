@@ -169,7 +169,7 @@ public:
     arm_.bypass = declare_parameter("arm.bypass", false);
     gripper_.bypass = declare_parameter("gripper.bypass", false);
     if (arm_.bypass || gripper_.bypass) {
-      RCLCPP_WARN(get_logger(), "검사 끔 (bypass): arm %s, gripper %s — 실물 시험 전용", arm_.bypass ? "예" : "아니오",
+      RCLCPP_WARN(get_logger(), "검사 끔 (bypass): arm %s, gripper %s — 시험 프로필", arm_.bypass ? "예" : "아니오",
         gripper_.bypass ? "예" : "아니오");
     }
 

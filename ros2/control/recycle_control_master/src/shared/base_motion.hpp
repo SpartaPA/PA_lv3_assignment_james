@@ -68,6 +68,7 @@ private:
   bool carrying_ = false;
   GoToPhase phase_ = GoToPhase::ROTATE_TO_PATH;
   double turn_dir_ = 0.0;  // 벽 때문에 바꾼 회전 방향 (0 = 짧은 쪽)
+  bool turn_near_ = false;  // 이번 회전에서 목표 근처에 닿음 → 지나치면 제어기 부호(짧은 쪽)로 되돌아감
   rclcpp::Time seg_since_{0, 0, RCL_ROS_TIME};
   std::optional<rclcpp::Time> blocked_since_;
   std::optional<rclcpp::Time> odom_stale_since_;  // odom 이 늦어 멈추고 기다리는 중 (Wi-Fi 지연 대응)

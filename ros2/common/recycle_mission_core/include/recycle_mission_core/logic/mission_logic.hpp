@@ -221,6 +221,7 @@ bool covers(const SeenView & v, const Vec2 & p, const std::vector<Vec2> & poly, 
 ViewpointPlan plan_viewpoint(const Pose2d & robot, const std::vector<Vec2> & poly, const std::vector<SeenView> & seen,
   const std::vector<Vec2> & objects, const std::vector<Vec2> & bins_unseen, const ViewpointParams & q);
 
+
 // 조건을 통과한 묶음 중 차체에서 가장 가까운 것의 index
 std::optional<std::size_t> select_target(
   const std::vector<Cluster> & clusters, const Pose2d & robot, const SelectParams & p, const RetryBook & retries);
