@@ -1,9 +1,11 @@
-# 노트북 터미널을 로봇에 연결한다:  source ~/recycle_solo_ws/scripts/env.bash
+# 노트북 터미널을 로봇에 연결한다:  source <solo 작업 공간>/scripts/env.bash  (~/recycle_solo_ws 또는 팀 저장소 solo/)
 # - ROS 2 Lyrical + 이 작업공간(빌드했으면)
 # - 로봇 도메인, Pi 고정 주소(ROS_STATIC_PEERS), Fast DDS 연결 한도 32 설정
 _solo_scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _solo_ws="$(dirname "$_solo_scripts")"
 source "$_solo_scripts/robot.env"
+# 노드들이 data/·scripts/ 를 찾는 곳 (recycle_solo/solo_paths.hpp). 이 파일이 있는 작업 공간
+export SOLO_WS="$_solo_ws"
 source /opt/ros/lyrical/setup.bash
 if [ -f "$_solo_ws/install/setup.bash" ]; then
   source "$_solo_ws/install/setup.bash"

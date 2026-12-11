@@ -47,6 +47,7 @@
 #include <tf2_ros/transform_listener.hpp>
 #include <yaml-cpp/yaml.h>
 
+#include "recycle_solo/solo_paths.hpp"
 #include "recycle_solo/arm_client.hpp"
 #include "recycle_solo/pose_store.hpp"
 #include "recycle_solo/amcl_tracker.hpp"
@@ -148,8 +149,7 @@ public:
   Mission(rclcpp::Node & robot, rclcpp::Node & local)
   : robot_(robot), local_(local), arm_(robot)
   {
-    const std::string home = std::getenv("HOME");
-    data_ = robot.declare_parameter<std::string>("data_dir", home + "/recycle_solo_ws/data");
+    data_ = robot.declare_parameter<std::string>("data_dir", recycle_solo::solo_ws() + "/data");
     // 물체 앞에 설 거리 (물체 중심 ~ 로봇 중심, m). 집기 자리는 약 0.23 m. 조금 멀리 서고 align_node 가 들어간다
     approach_distance_ = robot.declare_parameter<double>("approach_distance", 0.38);
     // 주행 중 이 시간 동안 5 cm·10° 도 못 움직이면 막힘 → escape_distance 물러나 다시 (escape_tries 번까지)
@@ -247,7 +247,7 @@ public:
     // ACT 가 못 집으면 같은 자리에서 기존 집기로 한 번 더 해 본다
     act_fallback_ = robot.declare_parameter<bool>("act_fallback", true);
     act_pick_script_ = robot.declare_parameter<std::string>(
-      "act_pick_script", std::string(std::getenv("HOME")) + "/recycle_solo_ws/scripts/act_pick.sh");
+      "act_pick_script", recycle_solo::solo_ws() + "/scripts/act_pick.sh");
 
     nav_ = rclcpp_action::create_client<NavigateToPose>(&local, "navigate_to_pose");
     backup_ = rclcpp_action::create_client<BackUp>(&local, "backup");

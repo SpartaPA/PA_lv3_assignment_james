@@ -41,6 +41,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <yaml-cpp/yaml.h>
 
+#include "recycle_solo/solo_paths.hpp"
 #include "recycle_solo/arm_client.hpp"
 #include "recycle_solo/pose_store.hpp"
 
@@ -95,10 +96,10 @@ public:
   Align(rclcpp::Node & node, ArmClient & arm)
   : node_(node), arm_(arm),
     poses_(node.declare_parameter<std::string>(
-        "poses_file", std::string(std::getenv("HOME")) + "/recycle_solo_ws/data/poses.yaml"))
+        "poses_file", recycle_solo::solo_ws() + "/data/poses.yaml"))
   {
     targets_file_ = node.declare_parameter<std::string>(
-      "targets_file", std::string(std::getenv("HOME")) + "/recycle_solo_ws/data/targets.yaml");
+      "targets_file", recycle_solo::solo_ws() + "/data/targets.yaml");
     mode_ = node.declare_parameter<std::string>("mode", "align");  // align, record, odom_test
     pick_ = node.declare_parameter<bool>("pick", false);           // 맞춘 뒤 집기까지
     // 방위·거리만 맞춘다 (누운 물체도 긴 축은 안 맞추고 standing 목표 자리로 제자리 회전 + 앞뒤만).
@@ -136,7 +137,7 @@ public:
     gripper_unclosed_max_ = node.declare_parameter<double>("gripper_unclosed_max", -0.011);
     // 맞춘 뒤 물체 종류·집기 결과를 쓰는 파일 (미션 노드가 읽는다)
     result_file_ = node.declare_parameter<std::string>(
-      "result_file", std::string(std::getenv("HOME")) + "/recycle_solo_ws/data/last_pick.yaml");
+      "result_file", recycle_solo::solo_ws() + "/data/last_pick.yaml");
     // 종류 판단 기준 (깊이 크기). 페트 500 ml 높이 약 21 cm, 캔 지름 6.6 cm, 종이팩 두께 3.5~5 cm
     pet_min_length_ = node.declare_parameter<double>("pet_min_length", 0.17);
     // 깊이 탐지가 보는 가장 가까운 x (depth_object_node roi_x_min 과 같게)
