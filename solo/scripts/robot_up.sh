@@ -30,6 +30,8 @@ args="camera_profile:=${CAMERA_PROFILE:-640,480,6}"
 scan_yaw="${ROBOT_SCAN_YAW-1.5708}"; gripper_reversed="${ROBOT_GRIPPER_REVERSED-true}"
 [ -n "$scan_yaw" ] && args="$args scan_yaw:=$scan_yaw"
 [ -n "$gripper_reversed" ] && args="$args gripper_reversed:=$gripper_reversed"
+# 로봇별 추가 구동 인자 (robot.env, 예: pa3 의 right_wheel_reversed:=true). 없으면 아무것도 안 붙임
+[ -n "${ROBOT_LAUNCH_ARGS:-}" ] && args="$args $ROBOT_LAUNCH_ARGS"
 if [ "${ACT_STREAM:-0}" = 1 ]; then
   args="$args safety_stream_hardware:=true"
   echo "주의: 스트림 게이트 설정 — 팔 충돌 검사가 꺼진다. 전원 스위치 옆에서만" >&2
