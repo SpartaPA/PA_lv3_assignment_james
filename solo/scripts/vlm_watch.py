@@ -4,7 +4,7 @@
 mission_node 가 스캔 직전에 띄우고 스캔이 끝나면 Ctrl+C(SIGINT) 로 끈다 → 결과 JSON 을 쓴다.
   scripts/vlm_watch.py <결과 JSON>
 - /mission/status 로 'Search 중' 을 알려 서버가 한 장마다 세 종류를 다 묻게 한다 (안 알리면 한 장에 한 종류씩 돌아가며 물음)
-- 탐지 위치(odom) 를 종류별로 merge_m 안이면 한 물체로 묶는다. 2 번 넘게 본 것만 물체로 센다 (min_seen)
+- 탐지 위치(odom) 를 종류별로 merge_m 안이면 한 물체로 묶는다. min_seen 번 이상 본 것만 (1)
 결과: {"objects": [{"class", "x", "y", "seen"}...] (odom), "frames": 받은 메시지 수, "raw": 탐지 원본 (재계산용)}
 """
 import json
@@ -17,7 +17,7 @@ import rclpy
 from recycle_interfaces.msg import DetectedObjectArray, MissionStatus
 
 MERGE_M = 0.15
-MIN_SEEN = 2
+MIN_SEEN = 1  # 12-11 pa3: 각도마다 사진 한 장 정도라 같은 물체를 두 번 보기 어려움. 경기장 밖은 mission_node 가 지도로 거름
 
 
 def main():

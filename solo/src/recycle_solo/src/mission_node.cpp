@@ -1208,10 +1208,40 @@ private:
     } catch (const std::exception & e) {
       RCLCPP_WARN(logger(), "VLM: Lens-0 탐지 결과를 못 읽음 (%s: %s) — 팀 ACT 서버가 떠 있나?", vlm_watch_out_.c_str(), e.what());
     }
-    const auto v = recycle_solo::judge(!hits.empty(), static_cast<int>(hits.size()), !requested_.empty(),
+    // odom → 지도로 옮기고 경기장 밖(지도에서 모르는 칸·지도 밖) 탐지는 뺀다 (12-11: 경기장 밖 페트를 Lens-0 이 봄)
+    std::vector<Item> map_hits;
+    std::vector<std::string> map_classes;
+    {
+      const auto m = robotPose();
+      const auto o = odomPose();
+      if (m && o) {  // 스캔 동안 차체는 안 움직임 → 지금 두 좌표로 옮긴다
+        const double dyaw = m->yaw - o->yaw;
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (size_t i = 0; i < hits.size(); ++i) {
+          const double dx = hits[i].first - o->x, dy = hits[i].second - o->y;
+          const Item p{m->x + std::cos(dyaw) * dx - std::sin(dyaw) * dy, m->y + std::sin(dyaw) * dx + std::cos(dyaw) * dy};
+          bool inside = true;
+          if (costmap_) {
+            const auto & info = costmap_->info;
+            const int u = static_cast<int>(std::floor((p.x - info.origin.position.x) / info.resolution));
+            const int v = static_cast<int>(std::floor((p.y - info.origin.position.y) / info.resolution));
+            inside = u >= 0 && v >= 0 && u < static_cast<int>(info.width) && v < static_cast<int>(info.height) &&
+              costmap_->data[v * info.width + u] >= 0;
+          }
+          RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 지도 %s", hit_classes[i].c_str(), p.x, p.y, inside ? "경기장 안" : "경기장 밖 → 뺌");
+          if (inside) {
+            map_hits.push_back(p);
+            map_classes.push_back(hit_classes[i]);
+          }
+        }
+      } else {
+        RCLCPP_WARN(logger(), "VLM: 지도 위치를 몰라 Lens-0 탐지를 못 씀");
+      }
+    }
+    const auto v = recycle_solo::judge(!map_hits.empty(), static_cast<int>(map_hits.size()), !requested_.empty(),
       vlm_hold_ambiguous_);
-    RCLCPP_INFO(logger(), "VLM: 탐지 메시지 %d 개, 요청 %s 물체 %zu 개 → %s", frames,
-      requested_.empty() ? "전부" : requested_.c_str(), hits.size(), recycle_solo::to_string(v));
+    RCLCPP_INFO(logger(), "VLM: 탐지 메시지 %d 개, 요청 %s 물체 %zu 개 (경기장 안) → %s", frames,
+      requested_.empty() ? "전부" : requested_.c_str(), map_hits.size(), recycle_solo::to_string(v));
     log_.write("vlm_select", "\"source\":\"act_pick_server /recycle/objects (Lens-0)\",\"file\":\"" +
       recycle_solo::json_escape(vlm_watch_out_) + "\",\"frames\":" + std::to_string(frames) + ",\"objects_odom\":" +
       objects_json + ",\"requested\":\"" + (requested_.empty() ? std::string("all") : requested_) + "\"");
@@ -1219,18 +1249,9 @@ private:
     vlm_items_.clear();
     vlm_classes_.clear();
     if (v == recycle_solo::Verdict::GO) {
-      const auto m = robotPose();
-      const auto o = odomPose();
-      if (m && o) {  // odom → 지도: 지금 차체의 두 좌표로 옮긴다 (스캔 동안 차체는 안 움직임)
-        const double dyaw = m->yaw - o->yaw;
-        for (const auto & h : hits) {
-          const double dx = h.first - o->x, dy = h.second - o->y;
-          vlm_items_.push_back(Item{m->x + std::cos(dyaw) * dx - std::sin(dyaw) * dy,
-              m->y + std::sin(dyaw) * dx + std::cos(dyaw) * dy});
-        }
-        vlm_classes_ = hit_classes;
-        RCLCPP_INFO(logger(), "VLM 대상 %zu 개 (지도 좌표로) — 이 대상부터 집음", vlm_items_.size());
-      }
+      vlm_items_ = map_hits;
+      vlm_classes_ = map_classes;
+      RCLCPP_INFO(logger(), "VLM 대상 %zu 개 (지도 좌표) — 이 대상부터 집음", vlm_items_.size());
     }
     return v;
   }
