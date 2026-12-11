@@ -1,0 +1,306 @@
+# papimon 실물 미션 설정 — 이 파일 하나만 고친다 (2026-12-11 통합)
+# = mission.yaml + mission_real_manual.yaml + mission_real_papimon.yaml(삭제) + bins.yaml 을 합친 완성본.
+# 미션이 이 파일을 그대로 읽는다 (~/lv3_runs/mission_papimon.yaml 은 이 파일로의 링크). make_params 로 다시 만들지 않는다.
+# 옛 overlay 의 설명 주석은 git 기록 (mission_real_papimon.yaml) 참고.
+mission_master:
+  ros__parameters:
+    search_step_deg: 50.0
+    search_max_deg: 300.0
+    search_reuse: true
+    local_search:
+      enabled: false
+      look_deg: 0.0
+      view_min_m: 0.55
+      view_max_m: 0.75
+      match_radius_m: 0.3
+      look_far: true
+    look_next:
+      enabled: true
+      max_joint1_deg: 150.0
+      min_dist_m: 0.45
+      max_dist_m: 2.5
+      observe_s: 6.0
+      match_radius_m: 0.3
+    search_dwell_s: 14.0
+    max_retries: 99
+    retry_match_radius_m: 0.15
+    retry_policy:
+      enabled: true
+      max_fails_in_row: 0
+    max_cycles: 0
+    standoff_m: 0.3
+    final_pre_m: 0.3
+    bin_frame: map
+    bin_path_method: around
+    bin_around:
+      angles_deg:
+      - 0.0
+      - 30.0
+      - -30.0
+      - 50.0
+      - -50.0
+      angle_cost_m_per_deg: 0.01
+      neighbor_clearance_m: 0.35
+      reach_margin_m: 0.06
+      max_turn_deg: 60.0
+      straight_deg: 6.0
+      straight_m: 0.03
+      drop_z_m: 0.26
+      drop_pitch_deg: 0.0
+      settle_s: 1.0
+    verify_method: spot_empty
+    verify_min_distance_m: 0.5
+    verify_max_distance_m: 2.0
+    perception_node: perception_master
+    master_lease_s: 3.0
+    perception_goal_timeout_s: 150.0
+    control_goal_timeout_s: 400.0
+    master_status_timeout_s: 2.0
+    log_dir: ''
+    success_allowed_retries: 0
+    run_kind: practice
+    test_type: full
+    env: ''
+    mission_version: v1
+    input_source: ''
+    check_grasp_ik: false
+    keepout_margin_m: 0.025
+    floor_clearance_m: 0.01
+    tip_floor_clearance_m: 0.02
+    finger_floor_clearance_m: 0.005
+    finger_keepout_margin_m: 0.01
+    wrist_floor_clearance_m: 0.01
+    wrist_keepout_margin_m: 0.01
+    segment_step_m: 0.01
+    ik_limit_margin_rad: 0.06
+    grasp_check_tolerance_m: 0.01
+    classes:
+    - carton
+    - pet
+    - can
+    can:
+      grasp_cell:
+      - 0.19
+      - 0.0
+      approach_pitch_deg: 90.0
+      grasp_height_m: 0.025
+      grasp_width_m: 0.05
+      grasp_inward_m: 0.0
+      object_length_m: 0.13
+      place_pose: front
+      bin_pose:
+      - -0.334
+      - 0.791
+      - 0.049
+      bin_approach_pose:
+      - -0.563
+      - 0.78
+      - 0.049
+    pet:
+      grasp_cell:
+      - 0.19
+      - 0.0
+      approach_pitch_deg: 90.0
+      grasp_height_m: 0.024
+      grasp_width_m: 0.048
+      grasp_inward_m: 0.0
+      object_length_m: 0.17
+      place_pose: front
+      bin_pose:
+      - -0.291
+      - 0.322
+      - 0.049
+      bin_approach_pose:
+      - -0.52
+      - 0.311
+      - 0.049
+    carton:
+      grasp_cell:
+      - 0.19
+      - 0.0
+      approach_pitch_deg: 90.0
+      grasp_height_m: 0.022
+      grasp_width_m: 0.045
+      grasp_inward_m: 0.0
+      object_length_m: 0.12
+      place_pose: front
+      bin_pose:
+      - -0.276
+      - -0.193
+      - 0.049
+      bin_approach_pose:
+      - -0.505
+      - -0.204
+      - 0.049
+    look_pose_count: 2
+    search_require_plan: true
+    search_arm_only: true
+    pick_confirm_target: false
+    bin_source: live
+    bin_yaml_fallback: false
+    bin_live_max_age_s: 1800.0
+    bin_slot_order:
+    - can
+    - pet
+    - carton
+control_master:
+  ros__parameters:
+    control_rate_hz: 20.0
+    publish_heartbeat: true
+    heartbeat_rate_hz: 10.0
+    stop_repeat: 5
+    mission_lease_s: 3.0
+    interlock_still_s: 0.5
+    interlock_linear_mps: 0.01
+    interlock_angular_rps: 0.02
+    interlock_wait_s: 10.0
+    min_linear_mps: 0.02
+    min_angular_rps: 0.1
+    k_linear: 1.0
+    k_angular: 1.5
+    position_tolerance_m: 0.02
+    yaw_tolerance_rad: 0.03
+    heading_tolerance_rad: 0.15
+    near_goal_drive_m: 0.1
+    steer_off_distance_m: 0.05
+    segment_timeout_s: 60.0
+    odom_timeout_s: 0.5
+    require_scan: true
+    scan_timeout_s: 0.5
+    scan_yaw_offset_rad: 0.0
+    stop_distance_m: 0.25
+    front_half_angle_deg: 30.0
+    final_front_half_angle_deg: 15.0
+    pick_target_ignore_m: 0.1
+    obstacle_wait_s: 5.0
+    speed_limit_topic: /speed_limit
+    final_tolerance_m: 0.03
+    arm_task_timeout_s: 330.0
+    use_nav2: true
+    nav2_action: navigate_to_pose
+    nav2_timeout_s: 180.0
+    footprint_topics:
+    - /local_costmap/footprint
+    - /global_costmap/footprint
+    footprint_empty:
+    - -0.205
+    - -0.16
+    - 0.125
+    - -0.16
+    - 0.125
+    - 0.16
+    - -0.205
+    - 0.16
+    footprint_carry:
+    - -0.205
+    - -0.16
+    - 0.125
+    - -0.16
+    - 0.125
+    - 0.22
+    - -0.205
+    - 0.22
+    stall_s: 5.0
+    stall_move_m: 0.005
+    stall_accept_m: 0.06
+    relocalize_s: 2.0
+    relocalize_service: /request_nomotion_update
+    drop_recover: true
+    use_vla_approach: false
+    vla_fallback_in_practice: false
+    vla_approach:
+      enable_service: /vla/enable
+      result_topic: /vla/result
+      status_topic: /safety/status
+      joint_states_topic: /joint_states
+      role: approach
+      instruction: pick_and_place
+      timeout_s: 20.0
+      pos_tolerance_m: 0.015
+      max_attempts: 2
+      retry_arm_task: home
+      result_grace_s: 10.0
+      enable_response_timeout_s: 5.0
+      tf_max_age_s: 0.5
+      param_fetch_timeout_s: 5.0
+      arm_server_node: /arm_task_server
+      settle_timeout_s: 10.0
+      settle_max_joint_velocity: 0.05
+      settle_hold_s: 0.3
+    approach_map: /home/pa27/PA_lv3_assignment_james/ros2/control/recycle_navigation/config/real/map/arena_slam.yaml
+    arm_look_gripper: 0.012
+    arm_look_gripper_max: 0.012
+    arm_look_q234:
+    - -1.05
+    - 0.65
+    - 0.25
+    arm_look_q234_variants:
+    - -1.05
+    - 0.65
+    - 0.25
+    - -0.35
+    - -0.85
+    - 1.4
+    drive_look_q:
+    - 0.0
+    - -0.35
+    - -0.85
+    - 1.4
+perception_master:
+  ros__parameters:
+    observe_settle_s: 0.3
+    object_map:
+      bin_exclude_radius_m: 0.25
+      forget_misses: 40
+      confirm_std_m: 0.05
+      confirm_observations: 1
+      remove_radius_m: 0.15
+    merge_radius_m: 0.25
+    scan:
+      hfov_deg: 55.0
+      overlap: 0.15
+      min_dist_m: 0.45
+      joint1_limit_rad: 2.677
+      min_share: 0.03
+      completed_frames: 1
+      pivot_x_m: -0.08
+      max_dist_m: 1.5
+    min_score: 0.5
+    min_observations: 1
+    max_target_distance_m: 3.0
+    reobserve_frames: 2
+    reobserve_match_radius_m: 0.35
+    max_position_std_m: 0.03
+    reobserve_timeout_s: 14.0
+    verify_frames: 3
+    verify_min_hits: 2
+    verify_radius_m: 0.12
+    verify_timeout_s: 20.0
+    use_vlm: false
+    vlm_service: /recycle/vlm_check
+    vlm_timeout_s: 60.0
+    vlm_select:
+      enabled: false
+      service: /recycle/vlm_select
+      timeout_s: 60.0
+      detector_guard: true
+      box_match_radius_m: 0.1
+      no_depth_hold_frames: 3
+      tf_fail_hold_frames: 1
+      arena:
+        enabled: true
+        polygon:
+        - -2.186
+        - -0.755
+        - 0.093
+        - -0.644
+        - -0.001
+        - 1.282
+        - -2.28
+        - 1.17
+        margin_m: 0.05
+        conflict_band_m: 0.15
+      floor_check:
+        enabled: false
+        min_z_m: -0.05
+        max_z_m: 0.2

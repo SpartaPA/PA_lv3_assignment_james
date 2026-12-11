@@ -5,9 +5,6 @@
 # 집기는 사람 대신 ACT (tools/act_pick/act_handover.py 가 arm_task_server 의 "쥐여 주기" 기다림에 /act_pick 으로 답함)
 mission_master:
   ros__parameters:
-    max_retries: 99   # 12-11: 같은 물체 실패 2 회 넘으면 제외하던 것 → 사실상 포기 없음
-    retry_policy:
-      max_fails_in_row: 0   # 12-11: 연속 4 번 실패 정지 끔
     # 12-09: ACT real_v7c 학습 범위 (grasp x 0.15~0.22 m, 평균 0.18) 에 맞춤. 12-08 의 0.26 은 v6 기준
     can: {grasp_cell: [0.19, 0.0]}
     pet: {grasp_cell: [0.19, 0.0]}
@@ -57,7 +54,6 @@ mission_master:
 
 control_master:
   ros__parameters:
-    approach_map: /home/pa27/PA_lv3_assignment_james/ros2/control/recycle_navigation/config/real/map/arena_slam.yaml   # 12-09 생성 파일에 손으로 넣던 값 (벽 기준 접근)
     # papimon 라이다 0° = 차체 정면 (robot.launch scan_yaw 기본 0, Pi ~/.bashrc 에 RECYCLE_SCAN_YAW 없음). pa05 는 1.5708
     scan_yaw_offset_rad: 0.0
     # 관측 중 손가락을 카메라 아래에서 치운다. papimon 실물에서 지속 동작이 확인된 0.012보다 더 열지 않는다.
@@ -76,7 +72,6 @@ control_master:
 
 perception_master:
   ros__parameters:
-    merge_radius_m: 0.25   # 12-09 생성 파일에 손으로 넣던 값
     scan:
       completed_frames: 1   # 12-08: 한 번에 찾기 + 상자 분류라 각도당 1 장
       pivot_x_m: -0.08   # base_footprint 에서 joint1 까지의 x 오프셋 (로봇 모델)
@@ -86,6 +81,9 @@ perception_master:
     reobserve_frames: 2
     reobserve_match_radius_m: 0.35   # 멀리서 본 위치는 20 cm 넘게 어긋남 → 가까이서 다시 잰다
     # 물체 지도 확정 퍼짐: Lens-0 상자 아래 + 바닥 평면 투영이라 깊이보다 흔들림이 크다 (실물 미측정, 첫 시험값)
+    max_retries: 99   # 12-11: 같은 물체 실패 2 회 넘으면 제외하던 것 → 사실상 포기 없음 (최상위 키로 읽힘)
+    retry_policy:
+      max_fails_in_row: 0   # 12-11: 연속 4 번 실패 정지 끔
     object_map:
       forget_misses: 40   # 12-11: 6 번 안 보이면 지도에서 지우던 것을 늘림 (한 번 관측한 물체를 쉽게 잊지 않음)
       confirm_std_m: 0.05

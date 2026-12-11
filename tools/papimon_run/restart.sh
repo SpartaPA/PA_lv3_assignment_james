@@ -14,9 +14,7 @@ pkill -TERM -u "$UID" -f "^python3 -B /home/pa27/PA_lv3_assignment_james/tools/a
 for i in $(seq 20); do pgrep -f "[c]omponent_container|[a]ct_pick_server.py|[p]ickd.py|[r]viz2 -d|lib/[r]ecycle_|[p]ick_handover.py" >/dev/null || break; sleep 1; done
 rm -f $S/{nav2,rviz,detect,mission,act_handover,watch,pickd}.pid /tmp/lv3_lens.sock; pkill -TERM -f "[t]erminator -u"; sleep 1
 touch $S/scan_done
-# 12-11: 미션 파라미터를 매 up 마다 다시 만든다 (go.sh 는 collect 만 불러 12-09 파일을 계속 쓰고 있었다)
-C=ros2/mission/recycle_mission/config
-python3 tools/manual_grasp/make_params.py -o ~/lv3_runs/mission_papimon.yaml --bins ~/lv3_runs/bins.yaml --overlay $C/mission_real_manual.yaml --overlay $C/mission_real_papimon.yaml || { echo "기동 실패: 미션 파라미터 생성 실패"; exit 1; }
+# 12-11 통합: 미션 설정은 ros2/mission/recycle_mission/config/mission_papimon.yaml 하나 (재생성 안 함)
 export DISPLAY=:1 XAUTHORITY=/run/user/1000/gdm/Xauthority DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
 nohup terminator -u -g $S/core.conf -l core >$S/core.log 2>&1 </dev/null &
 sleep 40

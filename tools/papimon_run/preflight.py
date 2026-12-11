@@ -96,6 +96,27 @@ check('SUCCEEDED' in _out and _n >= 4, '글로벌 경로 요청 (로봇 도메�
 check(free >= 300, 'papimon 디스크 여유 300MB 이상', f'({free} MB)')
 check('KANT_PA1_15F' in lines, 'papimon Wi-Fi KANT_PA1_15F', f'({lines[1:] })')
 check(ip.startswith('10.2.170.'), 'papimon IP 파일', ip)
+# 12-11 통합: 설정이 한 곳만 보는지 + 떠 있는 노드가 실제로 읽은 값 (생성본·복사본이 낡아 수정이 안 먹던 일 방지)
+_full = R / 'ros2/mission/recycle_mission/config/mission_papimon.yaml'
+check(os.path.realpath(os.path.expanduser('~/lv3_runs/mission_papimon.yaml')) == str(_full), '미션 설정 = 저장소 완성본 하나 (링크)')
+_tabs = Path.home() / '.cache/lv3_real_manual'
+_m = (_tabs / 'mission.sh').read_text() if (_tabs / 'mission.sh').exists() else ''
+_d = (_tabs / 'detect.sh').read_text() if (_tabs / 'detect.sh').exists() else ''
+check('mission_papimon.yaml' in _m, '미션 탭이 mission_papimon.yaml 로 뜸')
+check('act_pick_papimon_real_v7c.yaml' in _d, '탐지 탭이 act_pick_papimon_real_v7c.yaml 로 뜸')
+_e27 = ("source /opt/ros/lyrical/setup.bash; source ~/lv3_ws/install/setup.bash; export RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_DOMAIN_ID=27 "
+        "ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET ROS_STATIC_PEERS=$(cat ~/.papimon_ip) FASTDDS_DEFAULT_PROFILES_FILE=$HOME/PA_lv3_assignment_james/sim/fastdds/wide_peers.xml; ")
+for node, key, want in (('/mission_master', 'max_retries', '99'), ('/mission_master', 'retry_policy.max_fails_in_row', '0'),
+                        ('/mission_master', 'search_arm_only', 'True'), ('/mission_master', 'look_pose_count', '2'),
+                        ('/perception_master', 'object_map.forget_misses', '40'), ('/act_pick_server', 'detect.max_width_m', '9.9'),
+                        ('/act_pick_server', 'detect.recall_pet', 'True')):
+    _r = subprocess.run(['bash', '-c', _e27 + f'timeout 15 ros2 param get {node} {key}'], capture_output=True, text=True).stdout.strip()
+    _got = _r.split()[-1] if _r else '?'
+    try:
+        _ok = abs(float(_got) - float(want)) < 1e-9
+    except ValueError:
+        _ok = _got == want
+    check(_ok, f'실제로 읽은 미션·탐지 값 {node.strip("/")} {key}', f'(읽은 값 {_got}, 기대 {want})')
 free_pc = os.statvfs(H).f_bavail * os.statvfs(H).f_frsize / 2**30
 check(free_pc >= 10, 'PA27 디스크 여유 10GB 이상', f'({free_pc:.0f} GB)')
 print('▶ 준비 점검 ' + ('통과' if not bad else f'실패 {len(bad)} 건: ' + ', '.join(bad)))

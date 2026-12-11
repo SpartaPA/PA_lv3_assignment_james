@@ -91,7 +91,9 @@ case "${1:-up}" in
     python3 "$REPO/tools/overview_scan/bin_params.py" -o "$BINS_YAML"
     overlay_args=()
     for o in $MISSION_OVERLAYS; do overlay_args+=(--overlay "$o"); done
-    python3 "$REPO/tools/manual_grasp/make_params.py" -o "$MISSION_YAML" --bins "$BINS_YAML" "${overlay_args[@]}"
+    if [ "${MISSION_FIXED:-0}" = 1 ]; then echo "미션 설정 고정 파일 사용 (생성 안 함): $MISSION_YAML"; else
+      python3 "$REPO/tools/manual_grasp/make_params.py" -o "$MISSION_YAML" --bins "$BINS_YAML" "${overlay_args[@]}"
+    fi
     # 3. GPU 비우고 탐지·미션 탭을 깨운다
     ollama stop "${VLM_MODEL:-qwen3.5:4b}" 2>/dev/null || true
     touch "$STATE/scan_done"

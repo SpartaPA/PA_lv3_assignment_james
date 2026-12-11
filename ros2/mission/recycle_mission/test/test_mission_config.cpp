@@ -188,7 +188,7 @@ TEST_F(Config, LookNextParams)
   EXPECT_FALSE(p.look_next);
   EXPECT_LE(p.look_next_max_joint1_deg, 162.0);
   const std::string yaml = MISSION_YAML;
-  const std::string papimon = yaml.substr(0, yaml.rfind('/')) + "/mission_real_papimon.yaml";
+  const std::string papimon = yaml.substr(0, yaml.rfind('/')) + "/mission_papimon.yaml";  // 12-11: papimon 완성본 하나로 통합
   const MissionParams q = load({"--params-file", papimon});
   EXPECT_TRUE(q.look_next);
   EXPECT_LE(q.look_next_max_joint1_deg, 162.0);
