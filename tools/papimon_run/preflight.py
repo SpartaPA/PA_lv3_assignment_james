@@ -148,7 +148,7 @@ _live = [('/mission_master', 'max_retries', '99'), ('/mission_master', 'retry_po
                         ('/perception_master', 'object_map.forget_misses', '40'), ('/act_pick_server', 'detect.max_width_m', '9.9'),
                         ('/act_pick_server', 'detect.recall_pet', 'True'),
                         ('/mission_master', 'look_next.observe_s', '18.0'), ('/mission_master', 'pick_confirm_target', 'True'),
-                        ('/mission_master', 'standoff_m', '0.4')]
+                        ('/mission_master', 'standoff_m', '0.4'), ('/mission_master', 'search_center_after_start', 'True')]
 for (node, key, want), got in zip(_live, read_params(_e27.rstrip('; '), _live)):
     param_check(got, want, f'실제로 읽은 미션·탐지 값 {node.strip("/")} {key}')
 # 12-11: 고친 C++ 가 빌드·실행에 들어갔는지 (소스보다 새 빌드, 빌드보다 늦게 뜬 프로세스)
