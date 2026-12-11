@@ -293,6 +293,8 @@ class ActPickServer(Node):
         self.ik_finish = d("ik_finish", False).value
         self.ik_switch = d("ik_switch", 0.08).value      # m: 손끝이 잰 pre-grasp 에 이만큼 오면 ACT 에서 넘겨받음
         self.floor_z = float(d("floor_z", 0.03).value)
+        # 12-11 pa3: 손끝을 물체 중심에 맞추면 패드가 앞쪽에서 닫혀 캔을 밀었다 → 접근 방향으로 이만큼 더 들어감 (m)
+        self.tip_advance = float(d("tip_advance", 0.0).value)
         # rad: env_3d 학습 데이터 URDF 의 카메라 pitch − 지금 URDF pitch (12-09: 학습 0.4851, 실물 0.5501 → -0.065).
         # 모델 입력만 학습 조건으로 바꾸고 IK 는 실제 위치를 쓴다
         self.env3d_pitch_fix = float(d("env3d_train_cam_pitch_offset", 0.0).value)   # m: 눕힌 물체 최소 파지 높이 (납작한 페트·캔은 0.022 권장)
@@ -821,7 +823,8 @@ class ActPickServer(Node):
         if not bad:
             yaw = math.atan2(axis_xy[1] - P.j1[1], axis_xy[0] - P.j1[0])
             axis_xy = axis_xy + self.finish_lateral * np.array([-math.sin(yaw), math.cos(yaw)])
-        pl = None if bad else ikf.plan_grasp(P, axis_xy, top, q, lying=lying, floor_z=self.floor_z)
+        pl = None if bad else ikf.plan_grasp(P, axis_xy, top, q, lying=lying, floor_z=self.floor_z,
+                                                 tip_advance=self.tip_advance)
         if pl is not None:
             pl["lying"] = bool(lying)
         self.log(event="measure", box=r["boxes"][0], axis_xy=axis_xy.tolist(), top=top, npts=npts, lying=lying,
