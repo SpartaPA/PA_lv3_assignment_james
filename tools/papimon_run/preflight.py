@@ -38,7 +38,7 @@ print('▶ 준비 점검 (필수)')
 # 1. 프로세스: 각 1 개, 잔존 없음
 for name, sub, need in (('scan_items', 'recycle_navigation/scan_items', 1), ('wifi_relay', 'recycle_navigation/wifi_relay', 1),
                         ('nav_bridge', 'recycle_navigation/nav_bridge', 1), ('집기 응답기', 'act_pick_pa22/pick_handover.py', 1),
-                        ('pickd', 'act_pick_pa22/pickd.py', 1), ('감시', 'tools/real/mission_watch.py', 1)):
+                        ('pickd', 'act_pick_pa22/pickd.py', 1), ('AMCL 위치 보정', 'recycle_navigation/amcl_refine', 1), ('감시', 'tools/real/mission_watch.py', 1)):
     pids = count(sub)
     check(len(pids) == need, f'{name} 프로세스 {need} 개', f'(지금 {len(pids)}: {pids})')
 # 2. 빌드가 소스보다 최신
@@ -57,7 +57,8 @@ check(bool(m and m.group(2)) and '--gate-topic-ok' in pr, '집기 설정 (팔 �
 # 4. Nav2 가 실제로 읽은 값 (yaml 만 고치고 안 반영된 채 시험하는 것을 막는다)
 env = ("source /opt/ros/lyrical/setup.bash; source ~/lv3_ws/install/setup.bash; export RMW_IMPLEMENTATION=rmw_fastrtps_cpp "
        "ROS_DOMAIN_ID=31 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST FASTDDS_DEFAULT_PROFILES_FILE=" + str(R / "ros2/control/recycle_navigation/config/fastdds_slam.xml"))
-for node, key, want in (("/global_costmap/global_costmap", "inflation_layer.inflation_radius", "0.10"),
+for node, key, want in (("/amcl", "update_min_d", "0.05"), ("/amcl", "update_min_a", "0.05"), ("/amcl", "sigma_hit", "0.1"),
+                        ("/global_costmap/global_costmap", "inflation_layer.inflation_radius", "0.10"),
                         ("/global_costmap/global_costmap", "items_inflation.inflation_radius", "0.05"),
                         ("/local_costmap/local_costmap", "inflation_layer.inflation_radius", "0.10"),
                         ("/local_costmap/local_costmap", "footprint", "[[-0.12,-0.07],[0.11,-0.07],[0.11,0.07],[-0.12,0.07]]")):
@@ -80,6 +81,18 @@ gate = subprocess.run(['ssh', '-o', 'ConnectTimeout=4', '-o', 'BatchMode=yes', '
                       capture_output=True, text=True).stdout
 check('safety_gate_off.yaml' in gate and 'require_heartbeat:=false' in gate, 'Pi Safety Gate: 팔·그리퍼 검사 끔 + heartbeat 해제',
       '(safety_gate_off.yaml 로 뜸)' if 'safety_gate_off.yaml' in gate else '(옛 설정으로 떠 있음 → up 다시)')
+rate = subprocess.run(['ssh', '-o', 'ConnectTimeout=4', '-o', 'BatchMode=yes', 'papimon',
+                       "f=~/lv3_ws/PA_lv3_assignment_james/ros2/platform/recycle_bringup/config/hardware_controller_manager.yaml; m=$(stat -c %Y $f); e=$(ps -o etimes= -C ros2_control_node | head -1); echo $(grep -c 'update_rate: 30' $f) $(( $(date +%s) - ${e:-0} - m ))"],
+                      capture_output=True, text=True).stdout.split()
+check(len(rate) == 2 and rate[0] == '1' and int(rate[1]) > 0, 'Pi controller_manager 30 Hz 설정으로 떠 있음', f'({rate})')
+# 글로벌 경로 주행 끝까지 확인 (읽기 전용, 로봇 안 움직임): 로봇 도메인 → nav_bridge → Nav2 planner 로 경로 요청 → 성공 + 경로 점 2 개 이상
+_g = "{goal: {header: {frame_id: map}, pose: {position: {x: -0.5, y: 0.0, z: 0.0}, orientation: {w: 1.0}}}, use_start: false, planner_id: ''}"
+_cmd = ("source /opt/ros/lyrical/setup.bash; source ~/lv3_ws/install/setup.bash; export RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_DOMAIN_ID=27 "
+        "ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET ROS_STATIC_PEERS=$(cat ~/.papimon_ip) FASTDDS_DEFAULT_PROFILES_FILE=$HOME/PA_lv3_assignment_james/sim/fastdds/wide_peers.xml; "
+        "timeout 40 ros2 action send_goal /compute_path_to_pose nav2_msgs/action/ComputePathToPose \"" + _g + "\" 2>&1")
+_out = subprocess.run(['bash', '-c', _cmd], capture_output=True, text=True).stdout
+_n = _out.count('pose:')
+check('SUCCEEDED' in _out and _n >= 4, '글로벌 경로 요청 (로봇 도메인 → nav_bridge → Nav2 planner)', f'(결과 {"SUCCEEDED" if "SUCCEEDED" in _out else "실패"}, pose 줄 {_n})')
 check(free >= 300, 'papimon 디스크 여유 300MB 이상', f'({free} MB)')
 check('KANT_PA1_15F' in lines, 'papimon Wi-Fi KANT_PA1_15F', f'({lines[1:] })')
 check(ip.startswith('10.2.170.'), 'papimon IP 파일', ip)

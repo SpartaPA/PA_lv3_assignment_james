@@ -17,7 +17,7 @@ amcl:
     laser_max_range: 100.0
     laser_min_range: -1.0
     laser_model_type: "likelihood_field"
-    max_beams: 60
+    max_beams: 120   # 12-11: 라이다 399 점 중 60 → 120
     max_particles: 2000
     min_particles: 500
     odom_frame_id: "odom"
@@ -29,15 +29,15 @@ amcl:
     resample_interval: 1
     robot_model_type: "nav2_amcl::DifferentialMotionModel"
     save_pose_rate: 0.5
-    sigma_hit: 0.2
+    sigma_hit: 0.1   # 12-11: 지도 해상도 5 cm 에 맞게 조임 (0.2 는 4 cm 어긋나도 점수 차이가 작아 보정이 약했다)
     tf_broadcast: true
     transform_tolerance: 1.0
     introspection_mode: "disabled"
-    update_min_a: 0.2
-    update_min_d: 0.25
-    z_hit: 0.5
+    update_min_a: 0.05   # 12-11: 0.2 rad(11°) 돌아야 보정 → 0.05 (bag: 주행 중 벽 일치 99%→79%, 정지 중엔 보정 안 됨)
+    update_min_d: 0.05   # 12-11: 0.25 m 움직여야 보정 → 0.05 m
+    z_hit: 0.8
     z_max: 0.05
-    z_rand: 0.5
+    z_rand: 0.2
     z_short: 0.05
     scan_topic: scan
 

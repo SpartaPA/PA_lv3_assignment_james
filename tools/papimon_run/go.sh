@@ -3,7 +3,7 @@
 cd ~/PA_lv3_assignment_james
 python3 ~/lv3_runs/nav_guard.py check || exit 1
 L=$(sed -n 2p ~/.cache/lv3_real_manual/cmd.sh)
-bash -c "$L && python3 tools/real/ready_check.py --require-act --timeout 15 --hold 3" || {
+bash -c "$L && python3 tools/real/ready_check.py --require-act --timeout 45 --hold 3" || {
   echo "미션 시작 차단: 제어·센서·위치·집기 서버 준비 검사 실패"
   exit 1
 }

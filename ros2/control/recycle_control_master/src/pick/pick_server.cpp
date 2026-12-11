@@ -87,7 +87,7 @@ void PickServer::start()
 
 void PickServer::tick_measure()
 {
-  if (samples_.size() < 5 && (m_.now() - measure_since_).seconds() < measure_s_) {
+  if (samples_.size() < 2 && (m_.now() - measure_since_).seconds() < measure_s_) {
     return;
   }
   std::optional<double> heading;

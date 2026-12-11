@@ -1,6 +1,6 @@
 controller_manager:
   ros__parameters:
-    update_rate: 50
+    update_rate: 30  # 12-11: 쓰기 20 ms 라 50 Hz 에서 Overrun 6000+ 회, 30 Hz 로
     joint_state_broadcaster:
       type: joint_state_broadcaster/JointStateBroadcaster
     diff_drive_controller:

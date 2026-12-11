@@ -19,7 +19,7 @@ import os
 import sys
 import threading
 
-from nav2_msgs.action import NavigateToPose
+from nav2_msgs.action import ComputePathToPose, NavigateToPose
 import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
@@ -29,7 +29,7 @@ from rclpy.executors import (ExternalShutdownException, MultiThreadedExecutor,
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.utilities import remove_ros_args
-from std_srvs.srv import Empty
+from std_srvs.srv import Empty, Trigger
 from tf2_msgs.msg import TFMessage
 
 SERVER_WAIT_S = 5.0     # Nav2 액션 서버가 없을 때 기다리는 시간
@@ -69,6 +69,12 @@ class NavBridge:
             self.nr, NavigateToPose, 'navigate_to_pose', self.execute,
             cancel_callback=lambda _: CancelResponse.ACCEPT, callback_group=cg)
 
+        # 1b. ComputePathToPose (12-11 글로벌 경로 주행: 미션이 경로만 받아 직접 따라간다)
+        self.pathc = ActionClient(self.nn, ComputePathToPose, 'compute_path_to_pose')
+        self.paths = ActionServer(
+            self.nr, ComputePathToPose, 'compute_path_to_pose', self.execute_path,
+            cancel_callback=lambda _: CancelResponse.ACCEPT, callback_group=cg)
+
         # 2. TF: Nav2 도메인 /tf → 로봇 도메인 /tf_mission (그대로, 역직렬화 없이)
         q = QoSProfile(history=HistoryPolicy.KEEP_LAST, depth=100,
                        reliability=ReliabilityPolicy.RELIABLE,
@@ -78,8 +84,35 @@ class NavBridge:
 
         # 3. AMCL 강제 갱신
         self.reloc = self.nn.create_client(Empty, '/request_nomotion_update')
+        self.refine = self.nn.create_client(Trigger, '/amcl_refine/force')  # 12-11: 관측 직전 스캔 매칭 보정
         self.nr.create_service(Empty, '/request_nomotion_update', self.relocalize,
                                callback_group=cg)
+
+    def execute_path(self, gh):
+        """경로 계산 요청을 Nav2 도메인 planner 로 보내고 경로를 그대로 돌려준다."""
+        result = ComputePathToPose.Result()
+        if not self.pathc.wait_for_server(timeout_sec=SERVER_WAIT_S):
+            self.log.error('Nav2 도메인에 compute_path_to_pose 서버 없음')
+            gh.abort()
+            return result
+        sent = self.pathc.send_goal_async(gh.request)
+        wait_future(sent, SERVER_WAIT_S)
+        remote = sent.result() if sent.done() else None
+        if remote is None or not remote.accepted:
+            self.log.warning('경로 계산 요청 거부')
+            gh.abort()
+            return result
+        done = remote.get_result_async()
+        if not wait_future(done, 10.0) or done.result() is None:
+            gh.abort()
+            return result
+        r = done.result()
+        if r.status == 4:
+            gh.succeed()
+        else:
+            self.log.warning(f'경로 계산 실패 (status {r.status}, error {r.result.error_code})')
+            gh.abort()
+        return r.result
 
     def execute(self, gh):
         """로봇 도메인 목표를 Nav2 도메인으로 보내고 결과를 그대로 돌려준다."""
@@ -125,6 +158,10 @@ class NavBridge:
     def relocalize(self, req, res):
         if self.reloc.service_is_ready():
             wait_future(self.reloc.call_async(req), SERVICE_WAIT_S)
+        if self.refine.service_is_ready():
+            f = self.refine.call_async(Trigger.Request())
+            if wait_future(f, SERVICE_WAIT_S) and f.result() is not None:
+                self.log.info('관측 직전 위치 보정: %s' % f.result().message)
         return res
 
     def spin(self):
@@ -133,7 +170,7 @@ class NavBridge:
         ex_r = MultiThreadedExecutor(context=self.ctx_r)
         ex_r.add_node(self.nr)
         threading.Thread(target=ex_n.spin, daemon=True).start()
-        self.log.info('미션 중계 시작: navigate_to_pose · /tf → /tf_mission · /request_nomotion_update')
+        self.log.info('미션 중계 시작: navigate_to_pose · compute_path_to_pose · /tf → /tf_mission · /request_nomotion_update')
         try:
             ex_r.spin()
         except (KeyboardInterrupt, ExternalShutdownException):

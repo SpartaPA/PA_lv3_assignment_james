@@ -5,6 +5,9 @@
 # 집기는 사람 대신 ACT (tools/act_pick/act_handover.py 가 arm_task_server 의 "쥐여 주기" 기다림에 /act_pick 으로 답함)
 mission_master:
   ros__parameters:
+    max_retries: 99   # 12-11: 같은 물체 실패 2 회 넘으면 제외하던 것 → 사실상 포기 없음
+    retry_policy:
+      max_fails_in_row: 0   # 12-11: 연속 4 번 실패 정지 끔
     # 12-09: ACT real_v7c 학습 범위 (grasp x 0.15~0.22 m, 평균 0.18) 에 맞춤. 12-08 의 0.26 은 v6 기준
     can: {grasp_cell: [0.19, 0.0]}
     pet: {grasp_cell: [0.19, 0.0]}
@@ -46,12 +49,15 @@ mission_master:
     bin_source: live
     bin_yaml_fallback: false    # 12-08: 태그를 못 읽는 수거함(벽에 가림)은 마지막 스캔 좌표 사용
     bin_live_max_age_s: 1800.0   # 수거함은 사람이 옮기지 않는 한 그대로 (옮기면 bin_tags 가 연속 관측으로 따라감)
+    # 12-11: 수거함 3 개 중 2 개만 관측되면 나머지는 이 줄 순서·같은 간격으로 추정 (12-08 스캔: can→pet→carton 약 0.49 m 간격). 실제로 보이면 그 값으로 바뀜
+    bin_slot_order: [can, pet, carton]
     # 수거함 넣기: 수거함 둘레 여러 방향 중 유리한 자리부터 (Nav2 → AMCL 재보정 → odom 직선 bin_front_m), 정면이 막혀도
     # 비스듬히 서서 joint1 을 돌려 넣는다 (12-07 PR #95 + live 위치). 수거함 3 개가 나란히 붙어 있어 옆 방향은 대개 빠진다
     bin_path_method: around
 
 control_master:
   ros__parameters:
+    approach_map: /home/pa27/PA_lv3_assignment_james/ros2/control/recycle_navigation/config/real/map/arena_slam.yaml   # 12-09 생성 파일에 손으로 넣던 값 (벽 기준 접근)
     # papimon 라이다 0° = 차체 정면 (robot.launch scan_yaw 기본 0, Pi ~/.bashrc 에 RECYCLE_SCAN_YAW 없음). pa05 는 1.5708
     scan_yaw_offset_rad: 0.0
     # 관측 중 손가락을 카메라 아래에서 치운다. papimon 실물에서 지속 동작이 확인된 0.012보다 더 열지 않는다.
@@ -70,6 +76,7 @@ control_master:
 
 perception_master:
   ros__parameters:
+    merge_radius_m: 0.25   # 12-09 생성 파일에 손으로 넣던 값
     scan:
       completed_frames: 1   # 12-08: 한 번에 찾기 + 상자 분류라 각도당 1 장
       pivot_x_m: -0.08   # base_footprint 에서 joint1 까지의 x 오프셋 (로봇 모델)
@@ -80,6 +87,7 @@ perception_master:
     reobserve_match_radius_m: 0.35   # 멀리서 본 위치는 20 cm 넘게 어긋남 → 가까이서 다시 잰다
     # 물체 지도 확정 퍼짐: Lens-0 상자 아래 + 바닥 평면 투영이라 깊이보다 흔들림이 크다 (실물 미측정, 첫 시험값)
     object_map:
+      forget_misses: 40   # 12-11: 6 번 안 보이면 지도에서 지우던 것을 늘림 (한 번 관측한 물체를 쉽게 잊지 않음)
       confirm_std_m: 0.05
       confirm_observations: 1   # 각도당 1 장과 맞춤 (completed_frames)
       remove_radius_m: 0.15     # 집은 자리 지우기 (모든 종류): 같은 물체가 다른 종류로 겹쳐 잡힌 점이 0.1 m 넘게 떨어지기도 함

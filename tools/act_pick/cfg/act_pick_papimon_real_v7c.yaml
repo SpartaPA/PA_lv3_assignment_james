@@ -28,9 +28,9 @@ act_pick_server:
       period_s: 0.8
       mask_axis: true                # 탐색 때 Lens 마스크 축을 계산해 map 기준 물체 장축으로 전달 (주행 접근용 유지)
       moving: true
-      min_range_m: 0.30
+      min_range_m: 0.20  # 12-11: 정면 바로 앞 물체(PET)가 안 잡혀서 0.30→0.20
       max_range_m: 2.5
-      max_width_m: 0.15
-      max_height_m: 0.28
+      max_width_m: 9.9   # 12-11: 크기 검사 끔 (Lens 판단을 그대로 따름). 0.15 가 눕은 PET(0.17~)·캔(0.19~) 을 45 회 잘못 버림
+      max_height_m: 9.9   # 12-11: 크기 검사 끔 (Lens 를 따름)
       half_depth_m: 0.02
       self_mask_px: [560, 230, 640, 480]

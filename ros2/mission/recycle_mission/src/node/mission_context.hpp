@@ -95,6 +95,8 @@ class MissionOps
 {
 public:
   virtual ~MissionOps() = default;
+  // 수거함을 찾아본 뒤에도 한 종류만 없을 때 나머지 둘의 간격으로 추정 (구현은 MissionMaster)
+  virtual void infer_missing_bin() {}
   virtual Action action() const = 0;
   // 같은 Task 안에서 다음 Action 으로 (바뀔 때만 기록·상태 발행)
   virtual void set_action(Action a, const std::string & why = "") = 0;

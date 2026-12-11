@@ -26,3 +26,17 @@
 - 17:3x stop 그리퍼: 쥔 채(holding) 멈추면 안전검사에서 걸려 release_gripper 가 안 불렸음 → main 맨 앞으로 이동, holding 조건 제거 (.bak_grip2) · 반영, 시험 전
 - 17:4x 물체 팽창 0.09→0.05 (.bak_items), bag 에 /rosout 추가 (record_run.sh .bak_rosout), 멈춤(5 s 5 cm 미만) 재계획 추가 (drive_server .bak_stall) · 반영(다음 up), 시험 전
 - 17:5x 집기 재시도 = 물체로 다시 접근 (mission_logic.cpp PICK→DRIVE OBJECT, .bak_axisre) / 탐색 detect 에서 종류별 Lens mask 로 장축 확보 (act_pick_server.py detect_axis, .bak_axisre) · 사용자 요청 · 반영(빌드 후 다음 up), 시험 전
+- 18:0x mission_watch: [문제] 모음 파일(.problems.log), /rosout WARN↑·경로 INFO, 그리퍼 위치·부하 출력 / PickServer MEASURE 14 s·2건 / HOLD(measure)→재접근(exit 4) · .bak_dbg · 반영(빌드 후), 시험 전
+- 18:1x HOLD(target_wrong_class) 도 재접근(exit 4) (.bak_wc)
+- 18:2x Pi update_rate 50→30 (hardware_controller_manager.yaml, PA27·Pi 둘 다 .bak_rate, 심볼릭 링크라 빌드 불필요) · Overrun(쓰기 20 ms) · 다음 up 부터
+- 18:3x 탐지 min_range 0.30→0.20 (정면 근접 물체), begin_cycle 장축 로그 (.bak_near, .bak_axlog) · 다음 up
+- 18:4x nav_bridge: compute_path_to_pose 중계 추가 (.bak_path) — 이전엔 navigate_to_pose 만 중계돼 글로벌 경로 주행이 path_ready=false 로 MPPI 폴백했음 · 다음 up\n- 18:4x 첫 프레임 PET 이 장축 Lens 호출 동안 로봇이 움직여 motion_or_pick 로 버려지던 문제: mask_ran 이면 이후 still 검사 건너뜀 (act_pick_server.py .bak_still) · 다음 up
+- 18:5x 전체 스캔 첫 방향을 정면(joint1≈0)으로 (search_task.cpp on_plan, .bak_front) · 한 방향 관측 완료(completed_frames 1) 뒤 팔 회전 · 반영(빌드), 시험 전
+- 18:5x 수거함 2개만 관측 시 나머지 추정: mission_master.cpp infer_missing_bin (+mission_context.hpp 훅, search_task.cpp 호출, mission_real_papimon.yaml bin_slot_order, .bak_infer) · 호출은 수거함 찾기 이후에도 대상 종류만 없을 때 · 간격 0.35~0.65 m/칸·방향차 20° 이내만 · 추정은 부저 제외 · 실제 관측 시 덮어씀
+- 18:5x 장축 접근 후보가 모두 막히면 BLOCKED 로 사이클을 버리던 것 → 경고 후 장축 없이 일반 접근 (drive_server.cpp start_object_move, .bak_axfb). bag 18:47 로 확인: 장축은 Drive 까지 전달됨(26cm 39°), 실패는 후보 탈락
+- 19:2x detect.max_width_m/max_height_m 0.15/0.28 → 9.9 (크기 검사 끔, Lens 판단 그대로). 근거: 오늘 로그 wide 탈락 can 45·carton 30·pet 2 건, 19:10 첫 프레임 PET(눕은) wide 로 버려져 no_target (act_pick_papimon_real_v7c.yaml .bak_trust) · 다음 up
+- 19:3x search_arm_only 실제 동작 구현(search_task.cpp .bak_armonly): 출발 후 중앙 관측 자리 이동·고른 대상 앞으로 다가가 보기·자리 옮겨 다시 찾기 생략, 수거함은 추정 먼저. + 근처 재확인에서 못 봐도 기억 위치 사용(.bak_mem) + goto_step 허용각 atan2(0.04,거리) (mission_logic.cpp .bak_tol, 18:47 제자리 60 s 회전 원인) + 테스트 갱신
+- 19:3x PET 재질의: detect_frame 에서 pet 만 클래스별 Lens 를 한 번 더 묻고 박스 IoU<0.3 이면 합침 (act_pick_server.py .bak_recall, detect.recall_pet) 근거: 19:25:13 첫 프레임 눕은 PET 이 all 응답에 없음. go.sh ready_check timeout 15→45 (첫 go 실패 대응, 원인 미확정)
+- 19:5x 맵 틀어짐: AMCL update_min_d/a 0.25/0.2→0.05, sigma_hit 0.2→0.1, z_hit .5→.8, z_rand .5→.2, max_beams 60→120 (nav2_params.yaml .bak_amcl) 근거: bag 192456 라이다-지도 벽 일치 99→79%, 최적 보정 yaw ≤4° xy ≤6cm. 포기 제거: act_runner --trust-lens/--no-verify-class/near-retry 제거(.bak_trust), mission yaml select.max_retries 99·retry_policy.max_fails_in_row 0·object_map.forget_misses 40 (.bak_nogiveup)
+- 12-11 amcl_refine 노드 추가(recycle_navigation/amcl_refine.py, launch 에 등록, 정지 중 일치도<94% 면 yaw±10° xy±18cm 스캔매칭→/initialpose). bag192 오프라인: 79~90%→95~99%. preflight 에 프로세스+AMCL 파라미터 확인 추가. 실제 노드 구동은 미시험
+- 12-11 20시: 관측 직전 강제 보정(amcl_refine /amcl_refine/force, nav_bridge 중계), refine 기준을 벽 평균거리로(단위테스트 test_amcl_refine.py), 집기 Lens 3회(pick_robot.sh), 세 종류 재질의(act_pick_server). 발견: mission_papimon.yaml 이 12-09 생성본 그대로 → restart.sh 에서 매 up 재생성, approach_map·merge_radius 0.25 overlay 로 이전. 문서 docs/work_summary_20261211.md

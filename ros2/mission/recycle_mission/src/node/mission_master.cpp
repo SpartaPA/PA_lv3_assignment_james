@@ -151,6 +151,7 @@ MissionMaster::MissionMaster(const rclcpp::NodeOptions & options)
       rclcpp::QoS(1).reliable().transient_local());
   run_log_pub_ = create_publisher<std_msgs::msg::String>("/mission/run_log", rclcpp::QoS(50).reliable());
   bin_beep_ = declare_parameter("bin_beep", bin_beep_);
+  bin_slot_order_ = declare_parameter("bin_slot_order", std::vector<std::string>{"can", "pet", "carton"});
   buzzer_pub_ = create_publisher<std_msgs::msg::UInt8>("/recycle/buzzer", rclcpp::QoS(10).reliable());
 
   // Safety Gate 의 heartbeat 요구 여부 (실물 평가 회차 시작 검사) · E-stop latch (해제는 Gate /safety/reset 만)
@@ -973,6 +974,7 @@ void MissionMaster::begin_cycle(const recycle_interfaces::msg::ObjectTarget & t)
   ++ctx_.cycle;
   const auto & p = t.pose.pose.position;
   ctx_.target = Target{t.class_name, Vec2{p.x, p.y}, p.z, t.axis_yaw_rad, t.axis_length_m};
+  RCLCPP_INFO(get_logger(), "대상 %s (%.2f, %.2f) 장축 %.0f cm %.0f° (0 이면 Drive 가 장축 접근을 못 씀)", t.class_name.c_str(), p.x, p.y, t.axis_length_m * 100.0, t.axis_yaw_rad * 57.2958);
   ctx_.target_valid = true;
   ctx_.place_retries = 0;
   ctx_.retry_target = RetryTarget::SEARCH;
@@ -1072,6 +1074,70 @@ void MissionMaster::prepare_bins()
     p_.bin_frame.c_str());
 }
 
+// 12-11: 수거함 3 개 중 2 개만 관측됐을 때, 나머지 하나를 "한 줄에 일정 간격" 으로 놓였다고 보고 추정한다.
+// 호출 시점은 수거함을 실제로 찾아본 뒤 (둘러보기·찾으러 가기) 에도 대상 종류의 bin_pose 가 없을 때뿐이다.
+// 나중에 그 종류가 관측되면 on_bins 가 실제 값으로 덮어쓴다.
+void MissionMaster::infer_missing_bin()
+{
+  if (p_.bin_source != "live" || bin_slot_order_.size() != 3 || p_.classes.size() != 3) {
+    return;
+  }
+  const double now_s = now().seconds();
+  std::vector<std::pair<int, LiveBin>> seen;
+  int mi = -1;
+  for (int i = 0; i < 3; ++i) {
+    const auto it = live_bins_.find(bin_slot_order_[i]);
+    if (it != live_bins_.end() && now_s - it->second.stamp_s <= p_.bin_live_max_age_s) {
+      seen.emplace_back(i, it->second);
+    } else {
+      mi = i;
+    }
+  }
+  if (seen.size() != 2 || mi < 0) {
+    return;  // 0·1 개만 봤거나 3 개 다 봤으면 추정 안 함
+  }
+  const auto & [ia, A] = seen[0];
+  const auto & [ib, B] = seen[1];
+  const double dx = B.x - A.x;
+  const double dy = B.y - A.y;
+  const double per_slot = std::hypot(dx, dy) / std::abs(ib - ia);
+  const double dface = std::fabs(bin_wrap(A.facing - B.facing));
+  const std::string miss = bin_slot_order_[mi];
+  if (per_slot < 0.35 || per_slot > 0.65 || dface > 0.35) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 10000,
+      "수거함 %s 추정 안 함: 본 두 수거함 간격 %.2f m/칸 (0.35~0.65 아님) 또는 방향 차 %.0f° (20° 넘음)", miss.c_str(),
+      per_slot, dface * 180.0 / M_PI);
+    return;
+  }
+  const double t = static_cast<double>(mi - ia) / static_cast<double>(ib - ia);
+  LiveBin g;
+  g.x = A.x + t * dx;
+  g.y = A.y + t * dy;
+  g.facing = std::atan2(std::sin(A.facing) + std::sin(B.facing), std::cos(A.facing) + std::cos(B.facing));
+  g.stamp_s = now_s;
+  BinPoses np = live_poses(g, p_.bin_front_m, p_.bin_standoff_m, now_s);
+  char buf[200];
+  std::snprintf(buf, sizeof(buf), "추정 — %s·%s 수거함 간격 %.2f m/칸, 줄 순서 %s·%s·%s (직접 못 봄, 보이면 실제 값으로 바뀜)",
+    bin_slot_order_[ia].c_str(), bin_slot_order_[ib].c_str(), per_slot, bin_slot_order_[0].c_str(),
+    bin_slot_order_[1].c_str(), bin_slot_order_[2].c_str());
+  np.origin = buf;
+  for (auto & c : p_.classes) {
+    if (c.name != miss) {
+      continue;
+    }
+    const bool same = c.bin_pose.size() == 3 && bin_origin_[c.name].rfind("추정", 0) == 0 &&
+      std::hypot(c.bin_pose[0] - np.pose[0], c.bin_pose[1] - np.pose[1]) <= 0.03;
+    if (c.bin_pose.size() == 3 && bin_origin_[c.name].rfind("추정", 0) != 0) {
+      return;  // 이미 실제 값(관측·yaml) 이 있으면 건드리지 않는다
+    }
+    set_bin(c, np);
+    if (!same) {
+      RCLCPP_WARN(get_logger(), "수거함 %s 추정: (%.3f, %.3f, %.0f°) %s ← %s", c.name.c_str(), np.pose[0], np.pose[1],
+        np.pose[2] * 180.0 / M_PI, p_.bin_frame.c_str(), np.origin.c_str());
+    }
+  }
+}
+
 void MissionMaster::on_bins(const recycle_interfaces::msg::DetectedObjectArray & m)
 {
   if (!m.header.frame_id.empty() && m.header.frame_id != p_.bin_frame) {
@@ -1118,7 +1184,7 @@ void MissionMaster::on_bins(const recycle_interfaces::msg::DetectedObjectArray &
 void MissionMaster::announce_bins()
 {
   for (const auto & c : p_.classes) {
-    if (c.bin_pose.size() != 3) {
+    if (c.bin_pose.size() != 3 || bin_origin_[c.name].rfind("추정", 0) == 0) {
       continue;
     }
     const auto old = announced_bins_.find(c.name);

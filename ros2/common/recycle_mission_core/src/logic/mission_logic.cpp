@@ -548,7 +548,9 @@ GoToStep goto_step(GoToPhase phase, const Pose2d & cur, const Pose2d & goal, con
           return arrived(cur, goal, p);
         }
         const double err = wrap_angle(std::atan2(dy, dx) - cur.yaw);
-        const double tol = dist < p.near_goal_drive ? p.heading_tolerance : p.yaw_tolerance;
+        // 12-11: 목표가 가까우면 옆으로 4 cm 어긋남에 해당하는 각도까지 허용 (0.2~0.5 m 목표에서 제자리 회전이 60 s 도는 문제, bag 18:47:31)
+        const double lateral_tol = std::clamp(std::atan2(0.04, dist), p.yaw_tolerance, p.heading_tolerance);
+        const double tol = dist < p.near_goal_drive ? p.heading_tolerance : lateral_tol;
         if (std::abs(err) >= tol) {
           return {rotate_cmd(err, p), GoToPhase::ROTATE_TO_PATH};
         }

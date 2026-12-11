@@ -211,6 +211,16 @@ def box_to_object(K, R, t, box, half_depth):
     return center, float(width), float(height), dist
 
 
+def box_iou(a, b):
+    """두 상자 [x1, y1, x2, y2] 의 겹침 비율"""
+    iw = min(a[2], b[2]) - max(a[0], b[0])
+    ih = min(a[3], b[3]) - max(a[1], b[1])
+    if iw <= 0 or ih <= 0:
+        return 0.0
+    inter = iw * ih
+    return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter)
+
+
 def mask_axis_to_ground(K, R, t, axis):
     """Lens mask_axis(image PCA) -> floor major-axis yaw and length, or None.
 
@@ -319,6 +329,7 @@ class ActPickServer(Node):
         # 물체로 가는 동안 바닥 보는 자세로 계속 보며 목표를 고치려고 (control_master drive_look_q)
         self.det_moving = d("detect.moving", False).value
         self.det_mask_axis = d("detect.mask_axis", False).value
+        self.det_recall_pet = d("detect.recall_pet", True).value  # 12-11: 'all' 한 번에 눕은 PET 을 놓치는 일이 있어 (19:25 정면 PET) PET 만 따로 한 번 더 묻고 상자를 합친다
         self.det_searching = False
         self.det_only = d("detect.only", False).value
         self.det_same_frame = d("detect.same_frame", False).value
@@ -959,6 +970,25 @@ class ActPickServer(Node):
         for cls in classes:
             boxes = [o["box"] for o in found.get("objects", []) if o.get("verify_class") == cls]
             responses.append((cls, {"decision": "found" if boxes else "none", "boxes": boxes, "verify_class": cls}))
+        mask_ran = False  # 장축 Lens 호출이 몇 초 걸려 그 사이 로봇이 움직이면 사진은 멀쩡한데 버려졌다 (12-11 첫 정면 PET). 호출을 했으면 움직임 검사를 건너뛴다 (사진은 정지 상태에서 찍혔고 위치는 TF 로 보정)
+        if self.det_recall_pet and not self.picking.is_set():
+            for cls_, r_ in responses:  # 12-11: PET 만 → 세 종류 모두 (종류별 명령으로 한 번 더 묻고 합침)
+                if cls_ not in DEFAULT_COMMANDS:
+                    continue
+                try:
+                    with self.lens_lock:
+                        x_ = self.lens.ask({"image": str(path), "command": DEFAULT_COMMANDS[cls_], "think": False})
+                    mask_ran = True  # Lens 호출 시간 동안 로봇이 움직여도 사진은 정지 상태에서 찍혔다 (아래 still 검사 생략)
+                    added = 0
+                    for b_ in (x_.get("boxes") or []):
+                        if all(box_iou(b_, o_) < 0.3 for o_ in r_["boxes"]):
+                            r_["boxes"].append(b_)
+                            added += 1
+                    if added:
+                        r_["decision"] = "found"
+                    self.log(event="detect_recall", cls=cls_, lens_boxes=x_.get("boxes"), had=len(r_["boxes"]) - added, added=added)
+                except Exception as e:
+                    self.log(event="detect_recall", cls=cls_, error=str(e)[:80])
         if self.det_mask_axis:  # 12-11: 처음 접근 전에 장축 확보 — 한 상자뿐인 종류마다 마스크 축을 따로 받아 ObjectMap 에 길이·방향을 넣는다
             for cls_, r_ in responses:
                 if len(r_.get("boxes") or []) != 1 or self.picking.is_set():
@@ -971,10 +1001,11 @@ class ActPickServer(Node):
                     if (ax_ and ax_[0] >= 0 and b_[0] - 20 <= ax_[0] * 640 <= b_[2] + 20
                             and b_[1] - 20 <= ax_[1] * 480 <= b_[3] + 20):
                         r_["mask_axis"] = ax_
+                    mask_ran = True
                     self.log(event="detect_axis", cls=cls_, ok="mask_axis" in r_, px=m_.get("mask_px"))
                 except Exception as e:
                     self.log(event="detect_axis", cls=cls_, ok=False, error=str(e)[:80])
-        if not self.still_since(ref, require_base_still=require_base_still) or self.picking.is_set():
+        if (not mask_ran and not self.still_since(ref, require_base_still=require_base_still)) or self.picking.is_set():
             self.log(event="detect_discarded", classes=classes, completed=len(responses), reason="motion_or_pick")
             return
         tf = self.tf_buffer.lookup_transform(self.odom_frame, frame, rclpy.time.Time())
@@ -1029,7 +1060,7 @@ class ActPickServer(Node):
                         box, info.width, info.height, w, h, rng,
                         self.det_max_width, self.det_max_height, self.det_max_range)
                     if uncertain:
-                        if not self.still_since(ref, require_base_still=require_base_still):
+                        if (not mask_ran and not self.still_since(ref, require_base_still=require_base_still)):
                             self.log(event="detect_discarded", classes=classes, reason="motion_or_pick")
                             return
                         label = self.verify_carton(path, box)
@@ -1068,7 +1099,7 @@ class ActPickServer(Node):
                              [int(v) for v in box], round(float(o.axis_yaw_rad), 3), round(float(o.length_m), 3)])
             self.log(event="detect", frame=img_t, cls=cls, decision=r.get("decision"), gen_s=r.get("gen_s"), kept=kept,
                      dropped=[[list(map(int, b)), why] for b, why in dropped])
-        if self.picking.is_set() or not self.still_since(ref, require_base_still=require_base_still):
+        if self.picking.is_set() or (not mask_ran and not self.still_since(ref, require_base_still=require_base_still)):
             self.log(event="detect_discarded", classes=classes, reason="motion_or_pick")
             return
         self.obj_pub.publish(out)

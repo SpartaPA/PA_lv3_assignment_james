@@ -528,11 +528,15 @@ void DriveServer::start_object_move()
     const auto axis_goal = choose_axis_standoff(
       here, *obj_target_, goal_->object_axis_yaw_rad, goal_->standoff_m, axis_note);
     if (!axis_goal) {
-      fail_later(Code::BLOCKED, "장축 기준 접근 후보에 통과 가능한 경로 없음");
-      return;
+      // 12-11: 장축 후보가 다 막혀도 사이클을 버리지 않는다 (18:47 can: BLOCKED → 재탐색 144 s 손실). 장축 없이 벽·라이다로 접근 방향을 고른다
+      RCLCPP_WARN(m_.get_logger(), "장축 기준 접근 후보에 통과 가능한 경로 없음 → 장축 없이 일반 접근으로 (장축 %.0f cm %.0f°)",
+        goal_->object_axis_length_m * 100.0, goal_->object_axis_yaw_rad / kDeg);
+      object_approach_yaw_.reset();
+      g = standoff_pose(here, *obj_target_, goal_->standoff_m);
+    } else {
+      g = *axis_goal;
+      axis_yaw = axis_goal->yaw;
     }
-    g = *axis_goal;
-    axis_yaw = axis_goal->yaw;
   } else {
     object_approach_yaw_.reset();
     g = standoff_pose(here, *obj_target_, goal_->standoff_m);

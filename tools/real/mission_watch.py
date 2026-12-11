@@ -15,6 +15,7 @@
 import glob
 import json
 import os
+import math
 import re
 import sys
 import time
@@ -41,10 +42,17 @@ ANSI = {'red': '\033[1;31m', 'yellow': '\033[33m', 'green': '\033[32m', 'cyan': 
         'magenta': '\033[35m', 'vlm': '\033[1;95m', 'dim': '\033[2m', 'bold': '\033[1m', 'reset': '\033[0m'}
 
 
+PROBLEM_RE = re.compile(r'실패|fail|HOLD\(|막힘|못 움직임|다시 계획|wrong_class|target_far|REAPPROACH|unreachable|NO reachable|Nav2 code|전방 장애물|양쪽 다 벽|시간 초과|ERROR|Retry|빈손|거부|끊김|timeout|reject', re.I)
+
+
 def level_color(text):
     """한 줄의 색: 오류=빨강, 경고·안전=노랑, 정상=초록, 집기(ACT)=자주, VLM=밝은 자주, 이미지=파랑, 제어=청록, 지도=흐리게"""
-    if '[경고]' in text or 'E-STOP' in text or '거부 #' in text or '끊김' in text:
+    if '[경고]' in text or '[오류]' in text or 'E-STOP' in text or '거부 #' in text or '끊김' in text:
         return 'red'
+    if '[문제]' in text:
+        return 'red'
+    if '[그리퍼]' in text:
+        return 'yellow'
     if '[알림]' in text:
         return 'green'
     if '[VLM' in text:
@@ -99,6 +107,12 @@ class MissionWatch(Node):
         self.img_seen = set()
         self.jl_pos = {}
         self.create_subscription(String, '/mission/run_log', self.on_run_log, 50)
+        from rcl_interfaces.msg import Log
+        from sensor_msgs.msg import JointState
+        self.create_subscription(Log, '/rosout', self.on_rosout, 100)
+        self.create_subscription(JointState, '/joint_states', self.on_joints, 10)
+        self.grip_last = (None, None, 0.0)
+        self.rosout_seen = {}
         self.scan_images(initial=True)
         self.tail_handover_log(initial=True)
         self.create_timer(1.0, self.scan_images)
@@ -111,6 +125,9 @@ class MissionWatch(Node):
         print(f'{ANSI[color]}{line}{ANSI["reset"]}' if color else line, flush=True)
         self.f.write(line + '\n')
         self.f.flush()
+        if PROBLEM_RE.search(text) and '[기록]' not in text:  # 문제·실패 한 줄 모음 (디버그용 <시각>.problems.log)
+            with open(self.f.name.replace('.log', '.problems.log'), 'a') as pf:
+                pf.write(line + '\n')
 
     def changed(self, key, value, text):
         self.seen[key.split(':')[0]] = time.time()
@@ -147,8 +164,8 @@ class MissionWatch(Node):
         count = {}
         for o in m.objects:
             count[o.class_name] = count.get(o.class_name, 0) + 1
-        pts = ', '.join(f'{o.class_name}({o.position.x:.2f},{o.position.y:.2f})' for o in m.objects)
-        self.changed('map', tuple(sorted(count.items())),
+        pts = ', '.join(f'{o.class_name}({o.position.x:.2f},{o.position.y:.2f})' + (f' 장축{o.length_m * 100:.0f}cm/{math.degrees(o.axis_yaw_rad):.0f}°' if o.length_m > 0 else ' 장축없음') for o in m.objects)
+        self.changed('map', tuple(sorted(count.items())) + tuple(round(o.length_m, 1) for o in m.objects),
                      f'[지도] 확정 {len(m.objects)} 개 {dict(sorted(count.items()))}  {m.header.frame_id}: {pts}')
 
     def on_beep(self, b):
@@ -160,6 +177,36 @@ class MissionWatch(Node):
             cls = self.target
             self.out(f'[ACT 입력] 명령="{KOREAN.get(cls, cls or "?")}을 집어" class={cls or "?"} '
                      f'(pick_robot.sh, --ik-switch {ik_switch_value()})')
+
+    def on_rosout(self, m):
+        """노드 로그: WARN 이상은 모두, INFO 는 경로·재계획·재측정·장축 관련만 (제어 노드 로그가 파일에 안 남아서)"""
+        if m.name == 'controller_manager' or not re.search(r'mission|control|perception|safety|drive|pick|nav', m.name, re.I):
+            return
+        now = time.time()  # 같은 메시지는 10 s 에 한 번만
+        if now - self.rosout_seen.get(m.msg[:60], 0) < 10:
+            return
+        self.rosout_seen[m.msg[:60]] = now
+        key = re.search(r'전역 경로|다시 계획|재측정|장축|비켜|못 움직임|Gate busy|재접근', m.msg)
+        if m.level >= 40:
+            self.out(f'[오류] {m.name}: {m.msg[:200]}')
+        elif m.level >= 30:
+            self.out(f'[경고] {m.name}: {m.msg[:200]}')
+        elif key:
+            self.out(f'[제어] {m.name}: {m.msg[:200]}')
+
+    def on_joints(self, m):
+        """그리퍼 위치·부하(effort): 쥐었는지 빈손인지 바로 보려고. 위치가 0.002 이상 변하거나 부하가 크게 변할 때, 1 s 에 한 번"""
+        if 'gripper_left_joint' not in m.name:
+            return
+        i = m.name.index('gripper_left_joint')
+        pos = m.position[i] if i < len(m.position) else None
+        eff = m.effort[i] if i < len(m.effort) else None
+        lp, le, lt = self.grip_last
+        if time.time() - lt < 1.0 or pos is None:
+            return
+        if lp is None or abs(pos - lp) > 0.002 or (eff is not None and le is not None and abs(eff - le) > 0.05) or (lp is None):
+            self.grip_last = (pos, eff, time.time())
+            self.out(f'[그리퍼] 위치 {pos:.4f}  부하 {"없음" if eff is None else f"{eff:.3f}"}')
 
     def on_run_log(self, m):
         """/mission/run_log 한 줄 (JSON). VLM 입력·출력(자연어 지시문 그대로), 회차·사이클 요약"""

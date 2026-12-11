@@ -792,7 +792,7 @@ TEST(TaskMachine, RetryTargetTransitions)
   r.retry_target = RetryTarget::PICK;
   TaskNext n = next_task(r);
   EXPECT_EQ(n.mission, Mission::RUN);
-  EXPECT_EQ(n.task, Task::PICK);
+  EXPECT_EQ(n.task, Task::DRIVE);  // 12-11: 집기 재시도는 물체로 다시 접근한 뒤 집는다
   r.retry_target = RetryTarget::PLACE;
   EXPECT_EQ(next_task(r).task, Task::PLACE);
   r.retry_target = RetryTarget::SEARCH;
@@ -896,6 +896,7 @@ TEST(TaskMachine, EmptyGraspRetriesPickThenSearch)
     TaskEnd e;
     e.task = t;
     e.ok = t != Task::PICK;  // Pick 은 늘 빈손
+    e.drive_target = DriveTarget::OBJECT;  // 12-11: 재시도는 물체로 다시 접근 (Drive OBJECT → Pick)
     if (t == Task::FAIL) {
       RetryInput in = fail_at(Task::PICK, Action::CHECK_GRASP_SUCCESS, fc::GRASP_EMPTY);
       in.target_failures = book.record_failure("pet", obj);
@@ -911,8 +912,9 @@ TEST(TaskMachine, EmptyGraspRetriesPickThenSearch)
     t = n.task;
   }
   // max_retries 2: Pick 3 번 (처음 + 다시 2) 실패 뒤 Search
-  const std::vector<Task> want = {Task::PICK, Task::FAIL, Task::RETRY, Task::PICK, Task::FAIL, Task::RETRY,
-    Task::PICK, Task::FAIL, Task::RETRY};
+  // 12-11: Retry 뒤 Drive(물체로 다시 접근) → Pick
+  const std::vector<Task> want = {Task::PICK, Task::FAIL, Task::RETRY, Task::DRIVE, Task::PICK, Task::FAIL, Task::RETRY,
+    Task::DRIVE, Task::PICK, Task::FAIL, Task::RETRY};
   EXPECT_EQ(seq, want);
   EXPECT_EQ(t, Task::SEARCH);
   EXPECT_EQ(book.failures("pet", obj), 3);
@@ -1080,9 +1082,12 @@ TEST(Motion, NearGoalDrivesWithinHeadingTolerance)
   // 가까워도 heading_tolerance 를 넘으면 회전
   const Pose2d side{0.07 * std::cos(0.5), 0.07 * std::sin(0.5), 0.0};
   EXPECT_EQ(goto_step(GoToPhase::ROTATE_TO_PATH, cur, side, p).phase, GoToPhase::ROTATE_TO_PATH);
-  // near_goal_drive 0 이면 예전과 같음
+  // 12-11: near_goal_drive 0 이어도 허용각은 옆 4 cm 에 해당하는 각 (atan2(0.04, 거리), yaw~heading_tolerance 사이)
   p.near_goal_drive = 0.0;
-  EXPECT_EQ(goto_step(GoToPhase::ROTATE_TO_PATH, cur, near, p).phase, GoToPhase::ROTATE_TO_PATH);
+  const Pose2d mid_ok{0.3 * std::cos(0.10), 0.3 * std::sin(0.10), 0.0};   // 0.3 m: 허용 0.13 rad > 0.10 → 직진
+  const Pose2d mid_bad{0.3 * std::cos(0.20), 0.3 * std::sin(0.20), 0.0};  // 0.2 rad > 허용 → 회전
+  EXPECT_EQ(goto_step(GoToPhase::ROTATE_TO_PATH, cur, mid_ok, p).phase, GoToPhase::DRIVE);
+  EXPECT_EQ(goto_step(GoToPhase::ROTATE_TO_PATH, cur, mid_bad, p).phase, GoToPhase::ROTATE_TO_PATH);
 }
 
 // 12-09: 통신·주행 실패는 물체 위치와 무관 → 같은 물체 재시도 때 재관측 생략. 집기·인식 실패는 다시 본다

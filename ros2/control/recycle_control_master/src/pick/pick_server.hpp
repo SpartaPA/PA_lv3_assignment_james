@@ -56,7 +56,7 @@ private:
   rclcpp::Subscription<recycle_interfaces::msg::DetectedObjectArray>::SharedPtr obj_sub_;
   std::deque<Sample> samples_;
   rclcpp::Time measure_since_{0, 0, RCL_ROS_TIME};
-  double measure_s_ = 1.5;
+  double measure_s_ = 14.0;  // 12-11: Lens 한 프레임이 4~8 s 라 1.5 s 에는 항상 0건 (재측정 안 됨)
   std::string measure_class_;
   Vec2 target_;
   Vec2 cell_;

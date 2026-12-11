@@ -222,6 +222,8 @@ private:
   // 수거함 위치 출처 bin_source: live (AprilTag 관측 /recycle/bins). yaml 값은 대체용으로 따로 둔다
   void on_bins(const recycle_interfaces::msg::DetectedObjectArray & m);
   void prepare_bins();                                  // 회차 시작: 관측·yaml 중 고르기
+  void infer_missing_bin() override;                    // 12-11: 3 종류 중 2 개만 관측됐으면 나머지 하나는 같은 줄 간격으로 추정
+  std::vector<std::string> bin_slot_order_;             // 수거함이 한 줄로 놓인 순서 (추정용)
   void set_bin(ClassParams & c, const BinPoses & b);   // p_ 클래스 bin_pose·bin_approach_pose 바꾸고 기록
   rclcpp::Subscription<recycle_interfaces::msg::DetectedObjectArray>::SharedPtr bins_sub_;
   std::map<std::string, LiveBin> live_bins_;

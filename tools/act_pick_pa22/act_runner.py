@@ -156,11 +156,18 @@ def mask_box_in_jpeg(jpg_bytes, box, pad=8, fill=(128, 128, 128)):
         return None
 
 
-def classify_lens_try(cls, result, w, h, *, verify=True, use_mask=False, min_mask_cy=None):
+def classify_lens_try(cls, result, w, h, *, verify=True, use_mask=False, min_mask_cy=None, trust=False):
     """Return the outcome and the normalized horizontal center of an ok detection."""
     decision = result.get("decision")
     if decision == "none":
         return "absent", None
+    if trust and decision in ("found", "ambiguous") and (result.get("boxes") or []):
+        # 12-11: 재판정 없이 Lens 첫 응답을 그대로 쓴다 (클래스 재검증·far·ambiguous 로 집기 포기하던 것 제거)
+        if use_mask:
+            axis = mask_axis_from_lens(result, h)
+            if axis and axis != INVALID_AXIS and len(axis) == len(INVALID_AXIS) and all(map(math.isfinite, axis)):
+                return "ok", axis[0]
+        return "ok", box_to_axis(result["boxes"][0], w, h)[0]
     if decision == "ambiguous" or (decision == "found" and len(result.get("boxes") or []) > 1):
         return "ambiguous", None
     if decision != "found":
@@ -227,7 +234,7 @@ def exit_code(status):
         return 0
     if status == "DONE(empty)":
         return 2
-    if status == "HOLD(target_far)":
+    if status in ("HOLD(target_far)", "HOLD(measure)", "HOLD(target_wrong_class)"):  # 12-11: 도달 불가도 물체로 다시 접근
         return 4
     return 3 if status.startswith("HOLD(target_") else 1
 
@@ -805,6 +812,8 @@ def main(argv=None, servers=None):
     ap.add_argument("--lock-j1", action="store_true",
                     help="keep joint1 at its measured value when ACT starts (aim sets it); ACT drives joint2-4 and gripper")
     ap.add_argument("--no-lens", action="store_true", help="skip Lens-0 (ACT only)")
+    ap.add_argument("--trust-lens", action="store_true",
+                    help="use the first Lens answer as is (no class verify / far / ambiguous hold)")
     ap.add_argument("--verify-class", action=argparse.BooleanOptionalAction, default=True,
                     help="verify the Lens-0 selection using a crop")
     ap.add_argument("--lens-tries", type=int, default=3, help="maximum number of fresh Lens frames")
@@ -1932,7 +1941,7 @@ def main(argv=None, servers=None):
                     return "ERROR(lens_image)", None
                 reason, u = classify_lens_try(
                     cls, r, w, h, verify=effective_verify, use_mask=a.env_mask_axis,
-                    min_mask_cy=a.min_mask_cy,
+                    min_mask_cy=a.min_mask_cy, trust=a.trust_lens,
                 )
                 if reason == "far" and a.near_retry and (r.get("boxes") or []):
                     masked_img = mask_box_in_jpeg(img, r["boxes"][0])
@@ -1941,7 +1950,7 @@ def main(argv=None, servers=None):
                         r_near = ask_lens(lens, masked_img, near_jpg, request_mask=True)
                         reason_near, u_near = classify_lens_try(
                             cls, r_near, w, h, verify=effective_verify, use_mask=a.env_mask_axis,
-                            min_mask_cy=a.min_mask_cy,
+                            min_mask_cy=a.min_mask_cy, trust=a.trust_lens,
                         )
                         print(f"LENS near-retry {i}/{a.lens_tries}: {cls} {r_near.get('decision')} "
                               f"verify={r_near.get('verify_class')} -> {reason_near}")

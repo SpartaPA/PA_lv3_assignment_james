@@ -38,6 +38,7 @@ setup(
             'wifi_relay = recycle_navigation.wifi_relay:main',
             'nav_bridge = recycle_navigation.nav_bridge:main',
             'scan_items = recycle_navigation.scan_items:main',
+            'amcl_refine = recycle_navigation.amcl_refine:main',
         ],
     },
 )

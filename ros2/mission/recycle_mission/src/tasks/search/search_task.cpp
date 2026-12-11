@@ -103,6 +103,13 @@ void SearchTask::on_plan(const SearchObjectA::Result & r)
     }
     RCLCPP_WARN(c_.node.get_logger(), "전체 스캔 각도를 못 구해 고정 간격 %d 개로 (%s)", n, r.reason.c_str());
   }
+  // 12-11: 정면(joint1 가장 0 에 가까운 각도)을 맨 처음에 본다. 한 방향 관측이 끝나야 (완료 프레임) 다음 방향으로 팔이 돈다
+  if (angles_.size() > 1) {
+    const auto front = std::min_element(angles_.begin(), angles_.end(),
+      [](double x, double y) {return std::abs(x) < std::abs(y);});
+    std::rotate(angles_.begin(), front, front + 1);
+    RCLCPP_INFO(c_.node.get_logger(), "전체 스캔: 정면(joint1 %.0f°) 먼저 관측한 뒤 나머지 %zu 방향", angles_[0] / kDeg, angles_.size() - 1);
+  }
   index_ = 0;
   restoring_ = false;
   rest_observed_ = false;
@@ -253,9 +260,13 @@ std::optional<TaskResult> SearchTask::step_observe(Phase look_phase, bool local)
     c_.memory_valid = true;
     if (initial_observe_pending_) {
       initial_observe_pending_ = false;
-      RCLCPP_INFO(c_.node.get_logger(), "출발 위치 유효 방향 관측 완료 → 중앙 관측 자리 계산");
-      start_viewpoint();
-      return std::nullopt;
+      if (c_.p.search_arm_only) {  // 12-11: search_arm_only 는 읽기만 하고 쓰이지 않았다 → 차체 이동 없이 팔 관측 결과로 바로 고른다
+        RCLCPP_INFO(c_.node.get_logger(), "출발 위치 유효 방향 관측 완료 → 팔만 사용 (search_arm_only): 중앙 관측 자리로 이동 안 함");
+      } else {
+        RCLCPP_INFO(c_.node.get_logger(), "출발 위치 유효 방향 관측 완료 → 중앙 관측 자리 계산");
+        start_viewpoint();
+        return std::nullopt;
+      }
     }
     c_.ops.set_action(Action::ESTIMATE_POSE, "전체 스캔 끝: 후보 " + std::to_string(r->clusters) + " 묶음");
     begin_select();
@@ -341,7 +352,7 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
     mem_ = Target{r.target.class_name, Vec2{p.x, p.y}, p.z};
     // 첫 대상인데 관측 자리를 아직 안 갔으면 먼저 거기로 (거기서 다시 고른 뒤 아래 정밀 관측)
     const auto * selected_class = c_.p.find(r.target.class_name);
-    const bool viewpoint_first = c_.cycle == 0 && !bin_located_ &&
+    const bool viewpoint_first = !c_.p.search_arm_only && c_.cycle == 0 && !bin_located_ &&
       c_.p.bin_source == "live" && (selected_class == nullptr || selected_class->bin_pose.size() != 3);
     // 12-09: 고른 대상은 늘 다시 봐서 정밀 위치로 접근한다 (멀리서 한 번 본 위치는 10~20 cm 틀려 ACT 가 HOLD).
     // 가까우면 팔만 돌려 보고 (다음 대상 쪽 보기), 멀면 0.55~0.75 m 로 다가가 정면을 본다 (근처 다시 보기)
@@ -349,10 +360,13 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
       if (start_look_next()) {
         return std::nullopt;
       }
-      if (!refine_skip_) {
+      if (!refine_skip_ && !c_.p.search_arm_only) {
         // look_next가 현재 자세에서 볼 수 없을 때만 유효한 관측 거리로 이동한다.
         start_view();
         return std::nullopt;
+      }
+      if (c_.p.search_arm_only && !refine_skip_) {  // 팔로 못 보는 거리면 기억(관측 1 회) 위치 그대로 쓴다
+        RCLCPP_INFO(c_.node.get_logger(), "팔로 볼 수 없는 거리 → 팔만 사용 (search_arm_only): 다가가서 보지 않고 기억 위치 그대로");
       }
     }
     refine_skip_ = false;
@@ -374,7 +388,10 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
     // 이 자리에서 안 보임 → 수거함 보는 곳 (가운데) 으로 옮겨 한 번 더 찾는다 (벽에 가린 물체)
     std::string why;
     pending_t_ = recycle_interfaces::msg::ObjectTarget();
-    if (!bin_located_) {  // 이 자리에서 안 보임 → 안 본 곳이 보이는 자리로 옮겨 다시
+    if (!bin_located_ && c_.p.search_arm_only) {  // 팔만 사용: 자리를 옮겨 다시 찾지 않는다
+      bin_located_ = true;
+      RCLCPP_INFO(c_.node.get_logger(), "이 자리에서 안 보임 → 팔만 사용 (search_arm_only): 자리 옮겨 다시 찾지 않음");
+    } else if (!bin_located_) {  // 이 자리에서 안 보임 → 안 본 곳이 보이는 자리로 옮겨 다시
       bin_located_ = true;
       // A located bin gives a reliable place to look toward the adjacent
       // tags. The generic viewpoint score has no bin target without centers.
@@ -517,6 +534,24 @@ std::optional<TaskResult> SearchTask::on_local_select_result(const SearchObjectA
     c_.target_memory = mem_.p;
     return select_and_finish(r.target, clusters_, r.reason);
   }
+  // 12-11: 근처 재확인에서 못 봐도 (재시도 한도를 넘긴 게 아니면) 한 번 관측된 기억 위치를 그대로 쓴다. 지우면 can·carton 이 1 회 관측뿐이라 no_target 이 됐다 (19:11)
+  if (!r.found) {
+    recycle_interfaces::msg::ObjectTarget t;
+    t.class_name = mem_.cls;
+    t.pose.header.frame_id = c_.p.odom_frame;
+    t.pose.header.stamp = c_.node.now();
+    t.pose.pose.position.x = mem_.p.x;
+    t.pose.pose.position.y = mem_.p.y;
+    t.pose.pose.position.z = mem_.z;
+    t.pose.pose.orientation.w = 1.0;
+    t.confidence = 0.5;
+    if (c_.retries.failures(mem_.cls, mem_.p) <= c_.p.select.max_retries) {
+      RCLCPP_WARN(c_.node.get_logger(), "%s근처 재확인에서 %s 을 못 봄 (%s) → 기억 위치 (%.2f, %.2f) 그대로 사용",
+        looking_next_ ? "다음 대상 쪽 보기: " : "", mem_.cls.c_str(), r.reason.c_str(), mem_.p.x, mem_.p.y);
+      c_.target_memory = mem_.p;
+      return select_and_finish(t, clusters_, "기억 위치 그대로 (재확인에서 못 봄)");
+    }
+  }
   // 기억 위치에 없음 (또는 재시도 한도 초과) → 이 기억을 빼고 다음 대상
   RCLCPP_INFO(c_.node.get_logger(), "%s%s → 이 기억을 빼고 다시 고름", looking_next_ ? "다음 대상 쪽 보기: " : "",
     r.found ? "근처에서 찾은 대상이 재시도 한도 초과" : r.reason.c_str());
@@ -530,11 +565,14 @@ std::optional<TaskResult> SearchTask::select_and_finish(const recycle_interfaces
 {
   // 고른 대상의 수거함을 아직 못 봤으면 (bin_source live) 사이클을 열기 전에 수거함부터 찾으러 간다
   // 회차 첫 대상이면 (물체를 본 다음) 수거함이 다 보이는 곳에서 태그를 본다
+  if (c_.p.search_arm_only) {
+    c_.ops.infer_missing_bin();  // 3 종류 중 2 개를 봤으면 나머지는 추정 (실제로 보이면 그 값으로 바뀜)
+  }
   if (const ClassParams * cp0 = c_.p.find(t.class_name);
     cp0 != nullptr && cp0->bin_pose.empty() && c_.p.bin_source == "live" && !bin_located_)
   {
     std::string why;
-    if (c_.cycle == 0) {  // 첫 대상: 관측 자리로 옮겨 안 본 곳·수거함을 보고 다시 고른다
+    if (c_.cycle == 0 && !c_.p.search_arm_only) {  // 첫 대상: 관측 자리로 옮겨 안 본 곳·수거함을 보고 다시 고른다
       bin_located_ = true;
       pending_t_ = t;
       pending_clusters_ = clusters;
@@ -565,6 +603,9 @@ std::optional<TaskResult> SearchTask::select_and_finish(const recycle_interfaces
   const ClassParams * cp = c_.p.find(t.class_name);
   if (cp == nullptr) {
     return TaskResult::fail("클래스 파라미터 없음: " + t.class_name, fc::INVALID_GOAL);
+  }
+  if (cp->bin_pose.empty()) {
+    c_.ops.infer_missing_bin();  // 12-11: 수거함을 찾아본 뒤에도 이 종류만 없으면 나머지 둘의 간격으로 추정 (p 는 p_ 참조라 바로 반영)
   }
   if (cp->bin_pose.empty()) {
     // 집은 뒤 놓을 곳이 없으면 위험하므로 움직이기 전에 실패시킨다
