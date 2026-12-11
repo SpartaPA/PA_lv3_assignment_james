@@ -532,9 +532,14 @@ bool MissionMaster::start_mission(const Job & job, std::string & msg)
   ctx_.cycle = ctx_.succeeded = ctx_.failed = 0;
   ctx_.fails_in_row = 0;
   ctx_.retries.clear();
-  ctx_.memory_valid = false;  // 새 회차는 전체 스캔 (또는 도구 스캔 물품) 부터
-  ctx_.seeded = false;
-  ctx_.collected.clear();
+  if (p_.keep_memory_across_commands && ctx_.memory_valid) {  // 앞 지시의 스캔 기억·관측 자리 그대로 (다시 둘러보지 않음)
+    RCLCPP_INFO(get_logger(), "앞 지시의 탐색 기억·수거한 대상을 그대로 씀 (keep_memory_across_commands)");
+  } else {
+    ctx_.memory_valid = false;  // 새 회차는 전체 스캔 (또는 도구 스캔 물품) 부터
+    ctx_.seeded = false;
+    ctx_.viewpoint_done = false;
+    ctx_.collected.clear();
+  }
   ctx_.place_retries = 0;
   ctx_.retry_target = RetryTarget::SEARCH;
   job_ = job;
@@ -892,6 +897,7 @@ void MissionMaster::finish(const TaskResult & r)
   e.ok = ok;
   e.target_found = r.target_found;
   e.cycle_limit = p_.max_cycles > 0 && ctx_.cycle >= static_cast<unsigned>(p_.max_cycles);
+  e.job_done = p_.one_cycle_per_command && !job_.classes.empty();  // 전부 수거 (종류 비움) 는 끝까지
   e.drive_target = drive_target_;
   e.collected = ctx_.succeeded > 0;
   e.retry_target = ctx_.retry_target;

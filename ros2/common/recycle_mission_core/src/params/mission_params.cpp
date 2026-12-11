@@ -127,6 +127,7 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.local_look_deg = d("local_search.look_deg", p.local_look_deg);
   p.local_look_far = d("local_search.look_far", p.local_look_far);
   p.pick_confirm_target = d("pick_confirm_target", p.pick_confirm_target);
+  p.pick_retry_via_search = d("pick_retry_via_search", p.pick_retry_via_search);
   p.local_view_min_m = d("local_search.view_min_m", p.local_view_min_m);
   p.local_view_max_m = d("local_search.view_max_m", p.local_view_max_m);
   p.local_match_radius_m = d("local_search.match_radius_m", p.local_match_radius_m);
@@ -170,6 +171,10 @@ MissionParams declare_and_load(rclcpp::Node & n)
   p.retry_policy_enabled = d("retry_policy.enabled", p.retry_policy_enabled);
   p.max_fails_in_row = d("retry_policy.max_fails_in_row", p.max_fails_in_row);
   p.max_cycles = static_cast<int>(d("max_cycles", static_cast<int64_t>(p.max_cycles)));
+  p.one_cycle_per_command = d("one_cycle_per_command", p.one_cycle_per_command);
+  p.keep_memory_across_commands = d("keep_memory_across_commands", p.keep_memory_across_commands);
+  p.center_view_once = d("center_view_once", p.center_view_once);
+  p.center_view_pose = d("center_view_pose", p.center_view_pose);
   p.log_dir = d("log_dir", p.log_dir);
   p.success_allowed_retries = static_cast<int>(d("success_allowed_retries", static_cast<int64_t>(p.success_allowed_retries)));
   // 회차 조건 (기본은 연습·전체 공정. 평가 회차는 시작 전에 run_kind:=eval 로 정한다)
@@ -437,6 +442,7 @@ PerceptionParams declare_perception_params(rclcpp::Node & n)
   om.forget_misses = static_cast<int>(d("object_map.forget_misses", static_cast<int64_t>(om.forget_misses)));  // 0 = 끔
   om.forget_after_s = d("object_map.forget_after_s", om.forget_after_s);
   om.forget_max_range_m = d("object_map.forget_max_range_m", om.forget_max_range_m);
+  om.arena_margin_m = d("object_map.arena_margin_m", om.arena_margin_m);  // 음수 = 경기장 밖 거르기 끔
 
   require(p.observe_settle_s >= 0.0, "observe_settle_s >= 0");
   require(p.merge_radius_m > 0.0, "merge_radius_m > 0");

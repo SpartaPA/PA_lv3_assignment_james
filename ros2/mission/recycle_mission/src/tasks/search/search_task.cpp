@@ -26,6 +26,7 @@ void SearchTask::enter()
   reused_ = false;
   looking_next_ = false;
   view_mode_ = false;
+  center_mode_ = false;
   c_.ops.set_action(Action::DETECT_ITEMS);
   if (!c_.seeded && start_seed()) {  // 도구 전체 스캔 물품으로 기억 시작 (결과는 tick)
     return;
@@ -309,6 +310,10 @@ void SearchTask::begin_select()
 std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Result & r)
 {
   clusters_ = r.clusters;
+  // presearch 뒤 중앙 관측 자리로 한 번 (대상이 보였어도). 보류(HOLD) 는 그대로 멈춤
+  if (r.code != fc::HOLD && start_center_view()) {
+    return std::nullopt;
+  }
   if (!r.select_record.empty()) {  // VLM 대상 선택 기록 줄 (perception_master 가 만든 vlm_select JSON 그대로)
     c_.ops.log_line(r.select_record);
     const char * act = r.found ? "go" : r.code == fc::HOLD ? "hold" : "done";
@@ -318,7 +323,7 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
     const auto & p = r.target.pose.pose.position;
     mem_ = Target{r.target.class_name, Vec2{p.x, p.y}, p.z};
     // 첫 대상인데 관측 자리를 아직 안 갔으면 먼저 거기로 (거기서 다시 고른 뒤 아래 정밀 관측)
-    const bool viewpoint_first = !c_.p.search_arm_only && c_.cycle == 0 &&
+    const bool viewpoint_first = !c_.p.search_arm_only && c_.cycle == 0 && !c_.viewpoint_done &&
       !bin_located_ && c_.p.bin_source == "live";
     // 12-09: 고른 대상은 늘 다시 봐서 정밀 위치로 접근한다 (멀리서 한 번 본 위치는 10~20 cm 틀려 ACT 가 HOLD).
     // 가까우면 팔만 돌려 보고 (다음 대상 쪽 보기), 멀면 0.55~0.75 m 로 다가가 정면을 본다 (근처 다시 보기)
@@ -352,6 +357,7 @@ std::optional<TaskResult> SearchTask::on_select_result(const SearchObjectA::Resu
     pending_t_ = recycle_interfaces::msg::ObjectTarget();
     if (!c_.p.search_arm_only && !bin_located_) {  // 이 자리에서 안 보임 → 안 본 곳이 보이는 자리로 옮겨 다시
       bin_located_ = true;
+      c_.viewpoint_done = true;
       start_viewpoint();
       return std::nullopt;
     }
@@ -490,14 +496,15 @@ std::optional<TaskResult> SearchTask::select_and_finish(const recycle_interfaces
   // 고른 대상의 수거함을 아직 못 봤으면 (bin_source live) 사이클을 열기 전에 수거함부터 찾으러 간다
   // 회차 첫 대상이면 (물체를 본 다음) 수거함이 다 보이는 곳에서 태그를 본다
   if (const ClassParams * cp0 = c_.p.find(t.class_name);
-    !c_.p.search_arm_only && cp0 != nullptr && (cp0->bin_pose.empty() || c_.cycle == 0) && c_.p.bin_source == "live" && !bin_located_)
+    !c_.p.search_arm_only && cp0 != nullptr && (cp0->bin_pose.empty() || (c_.cycle == 0 && !c_.viewpoint_done)) && c_.p.bin_source == "live" && !bin_located_)
   {
     std::string why;
-    if (c_.cycle == 0) {  // 첫 대상: 관측 자리로 옮겨 안 본 곳·수거함을 보고 다시 고른다
+    if (c_.cycle == 0 && !c_.viewpoint_done) {  // 첫 대상: 관측 자리로 옮겨 안 본 곳·수거함을 보고 다시 고른다
       bin_located_ = true;
       pending_t_ = t;
       pending_clusters_ = clusters;
       pending_how_ = how;
+      c_.viewpoint_done = true;
       start_viewpoint();
       return std::nullopt;
     }
@@ -538,6 +545,37 @@ std::optional<TaskResult> SearchTask::select_and_finish(const recycle_interfaces
 // ---------------- 관측 자리 (12-09) ----------------
 // 첫 스캔 뒤 (또는 이 자리에서 안 보일 때) 이미 본 시야를 빼고 안 본 바닥·태그를 못 본 수거함이 가장 많이 보이는 자리를
 // perception 이 고른다 (VIEWPOINT). 옮길 가치가 없으면 그대로. 옮기면 안 본 방향만 관측하고 새 정보로 다시 고른다
+// ---------------- 중앙 관측 자리 (회차마다 한 번) ----------------
+// presearch 로 주변 (장애물·물체) 을 본 다음 중앙으로 옮겨 팔로 다시 둘러본다. 경로는 Nav2 (Drive BIN): 라이다·지도 장애물을 피함
+bool SearchTask::start_center_view()
+{
+  if (!c_.p.center_view_once || c_.viewpoint_done || c_.picked) {
+    return false;
+  }
+  c_.viewpoint_done = true;
+  bin_located_ = true;  // 이번 Search 에서 안 보임 → 관측 자리 이동을 또 하지 않는다
+  pending_t_ = recycle_interfaces::msg::ObjectTarget();
+  if (c_.p.center_view_pose.size() != 3) {  // 자리를 안 정했으면 perception 이 계산한 관측 자리
+    start_viewpoint();
+    return true;
+  }
+  const auto & v = c_.p.center_view_pose;
+  center_mode_ = true;
+  phase_ = Phase::BIN_DRIVE;
+  char buf[120];
+  std::snprintf(buf, sizeof(buf), "중앙 관측 자리로 (%.2f, %.2f) map", v[0], v[1]);
+  c_.ops.set_action(Action::DETECT_ITEMS, buf);
+  RCLCPP_INFO(c_.node.get_logger(), "%s", buf);
+  DriveA::Goal g;
+  c_.fill(g);
+  g.drive_target = DriveA::Goal::BIN;  // final_pose 없음 → Nav2 로 그 자세까지
+  g.target = c_.stamped(c_.p.map_frame, Pose2d{v[0], v[1], v[2]});
+  g.carrying = false;
+  c_.drive->send(g, c_.p.master_lease_s, c_.p.control_goal_timeout_s,
+    [this](const DriveA::Feedback & fb) {c_.ops.on_control_feedback(fb.step, fb.detail, false);});
+  return true;
+}
+
 void SearchTask::start_viewpoint()
 {
   phase_ = Phase::VIEW_PLAN;
@@ -650,8 +688,20 @@ std::optional<TaskResult> SearchTask::step_bin_locate()
     if (restoring_) {
       return TaskResult::fail("수거함 찾기 뒤 팔 되돌리기 실패: " + r->reason, r->code, r->failed_step);
     }
+    if (center_mode_) {  // 중앙으로 못 감 → 지금 자리에서 본 것으로 고른다
+      center_mode_ = false;
+      RCLCPP_WARN(c_.node.get_logger(), "중앙 관측 자리로 못 감 (%s) → 지금까지 본 것으로", r->reason.c_str());
+      begin_select();
+      return std::nullopt;
+    }
     RCLCPP_WARN(c_.node.get_logger(), "수거함 찾으러 가기 중 실패 (%s) → 지금까지 본 것으로", r->reason.c_str());
     return finish_bin_locate();
+  }
+  if (phase_ == Phase::BIN_DRIVE && center_mode_) {  // 중앙 도착 → 거기서 팔로 전체 스캔 → 다시 고름
+    center_mode_ = false;
+    c_.ops.set_action(Action::DETECT_ITEMS, "중앙 관측 자리에서 둘러보기");
+    start_scan();
+    return std::nullopt;
   }
   if (phase_ == Phase::BIN_DRIVE) {
     if (!view_mode_) {

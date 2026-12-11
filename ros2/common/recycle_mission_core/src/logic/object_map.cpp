@@ -1,4 +1,5 @@
 #include "recycle_mission_core/logic/object_map.hpp"
+#include "recycle_mission_core/select/target_select.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -226,6 +227,19 @@ std::vector<MapItem> ObjectMap::confirmed() const
     }
   }
   return out;
+}
+
+std::size_t drop_outside_arena(std::vector<Observation> & obs, const std::vector<Vec2> & polygon, double margin)
+{
+  if (polygon.size() < 3 || margin < 0.0) {
+    return 0;
+  }
+  const auto n0 = obs.size();
+  obs.erase(std::remove_if(obs.begin(), obs.end(), [&](const Observation & o) {
+      const double d = signed_edge_distance(polygon, {o.x, o.y});
+      return std::isfinite(d) && d < -margin;
+    }), obs.end());
+  return n0 - obs.size();
 }
 
 }  // namespace recycle_mission
