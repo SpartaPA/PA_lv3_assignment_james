@@ -227,6 +227,8 @@ public:
     // VLM(Lens-0 서버) 판단 때 스캔 각도마다 머무는 시간 (s). Lens 한 장 0.9~1.5 s 라 1 s 면 답이 오기 전에 팔이 돌아
     // "motion_or_pick" 으로 버려진다 (12-11 20:43 회차: 캔을 두 번 보고도 둘 다 버려 absent)
     vlm_scan_dwell_ = robot.declare_parameter<double>("vlm_scan_dwell", 3.0);
+    // 스캔 joint1 간격 (도). 12-11: 30° 9 각도 × 2 자세 = 107 s 라 lv3.sh 에서 45° 로 (카메라 화각 약 69° 라 겹침)
+    scan_sweep_step_ = robot.declare_parameter<double>("scan_sweep_step", 30.0);
     // 같은 쓰레기로 보는 실패 자리 반경 (m). 스캔마다 위치가 10~17 cm 흔들려서 0.10 이면 같은 쓰레기를 세 번 넘게 골랐다
     // (12-11 미션: 벽 옆 누운 쓰레기 (-1.25, 0.77) → (-1.18, 0.93) → (-1.19, 0.90) 로 세 번 맞춤 실패)
     failure_radius_ = robot.declare_parameter<double>("failure_radius", 0.20);
@@ -400,6 +402,7 @@ public:
           "ros2 run recycle_solo arena_scan_node --ros-args -p show:=false -p scan_pose:=" + pose +
           " -p objects_file:=" + objectsFile(pose) + " -p sweep_reverse:=" + (i % 2 ? "true" : "false") +
           " -p return_to_base:=false -p arm_speed:=" + std::to_string(scan_arm_speed_) +
+          " -p sweep_step_deg:=" + std::to_string(scan_sweep_step_) +
           (instructed && vlm_check_ ? " -p dwell:=" + std::to_string(vlm_scan_dwell_) : std::string()));
       }
       if (watch_pid > 0) {
@@ -2469,7 +2472,7 @@ private:
   double crowded_penalty_, failed_penalty_, max_drop_cost_, bad_drop_radius_;
   std::vector<std::pair<double, double>> bad_drop_spots_;  // 넣은 뒤 갇혔던 자리 (지도 좌표)
   int max_idle_scans_;
-  double scan_arm_speed_, vlm_scan_dwell_;
+  double scan_arm_speed_, vlm_scan_dwell_, scan_sweep_step_;
   size_t last_ignored_items_ = 0;  // publishItems 타이머에서만 씀
   double obstacle_item_margin_;
   double obstacle_min_height_;
