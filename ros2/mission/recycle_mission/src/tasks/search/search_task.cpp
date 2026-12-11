@@ -238,6 +238,13 @@ std::optional<TaskResult> SearchTask::step_look(Phase observe_phase, bool local)
     // 둘러보기 자세는 멀리를 본다 → 가까운 바닥(원래 자세 시야)도 한 번 더 관측 (12-05 실물: 0.6 m 앞 캔을 놓침)
     if (!c_.p.search_rest_observe) {  // 원래 자세 관측 생략 → 바로 기억에서 고르기
       c_.memory_valid = true;
+      // 12-11 23:05: 시작 출발 자리 관측 뒤 중앙 관측 자리로 (이 분기가 아래 중앙 이동 분기를 건너뛰고 있었음)
+      if (initial_observe_pending_ && (!c_.p.search_arm_only || c_.p.search_center_after_start)) {
+        initial_observe_pending_ = false;
+        RCLCPP_INFO(c_.node.get_logger(), "출발 자리 짧은 관측 끝 → 중앙 관측 자리 계산");
+        start_viewpoint();
+        return std::nullopt;
+      }
       c_.ops.set_action(Action::ESTIMATE_POSE, "전체 스캔 끝 (원래 자세 관측 생략)");
       begin_select();
       return std::nullopt;
