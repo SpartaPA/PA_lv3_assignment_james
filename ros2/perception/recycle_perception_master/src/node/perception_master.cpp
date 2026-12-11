@@ -74,9 +74,17 @@ PerceptionMaster::PerceptionMaster(const rclcpp::NodeOptions & options)
       status_rx_ = steady_.now();
       // 집기 끝 → 수거함으로: 집은 자리의 점을 종류 상관없이 바로 지운다. 같은 물체가 carton·pet·can 으로
       // 겹쳐 잡힌 점이 남으면 Nav2 scan_items_layer 가 든 로봇 바로 옆을 장애물로 그려 못 움직인다 (12-07 papimon)
-      if (picked_spot_ && m->task == "Drive" && m->drive_target == "BIN") {
-        object_map_remove("", *picked_spot_, "집음 (" + m->target_class + ") — 그 자리 모든 종류");
+      // 12-11 20:53: pick_confirm_target false 면 재관측 (note_target) 을 안 거쳐 picked_spot_ 이 비어 집은 PET 이 지도에 남았다
+      // → 든 로봇 자리가 scan_items 장애물 → Nav2 "Start occupied" 로 수거함 5 자리 모두 즉시 실패. 비면 mission 목표 좌표 (odom) 로
+      if (m->task == "Drive" && m->drive_target == "BIN" && (picked_spot_ || m->cycle != bin_cleared_cycle_)) {
+        const auto & tp = m->target_geometry.pose;
+        const bool odom_target = tp.header.frame_id.empty() || tp.header.frame_id == p_.odom_frame;
+        if (picked_spot_ || odom_target) {
+          const Vec2 spot = picked_spot_ ? *picked_spot_ : Vec2{tp.pose.position.x, tp.pose.position.y};
+          object_map_remove("", spot, "집음 (" + m->target_class + ") — 그 자리 모든 종류");
+        }
         picked_spot_.reset();
+        bin_cleared_cycle_ = m->cycle;
       }
     });
   timer_ = create_wall_timer(std::chrono::duration<double>(1.0 / kTickHz), [this] {tick();});

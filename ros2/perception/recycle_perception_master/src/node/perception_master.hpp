@@ -96,6 +96,7 @@ private:
   rclcpp::Clock steady_{RCL_STEADY_TIME};
   rclcpp::Time status_rx_{0, 0, RCL_STEADY_TIME};
   std::optional<Vec2> picked_spot_;  // note_target
+  uint32_t bin_cleared_cycle_ = 0;  // 이 사이클에서 집은 자리를 이미 지움
   std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
   std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
   std::unique_ptr<TargetSelectStep> select_step_;

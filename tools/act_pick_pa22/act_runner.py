@@ -812,6 +812,9 @@ def main(argv=None, servers=None):
     ap.add_argument("--lock-j1", action="store_true",
                     help="keep joint1 at its measured value when ACT starts (aim sets it); ACT drives joint2-4 and gripper")
     ap.add_argument("--no-lens", action="store_true", help="skip Lens-0 (ACT only)")
+    ap.add_argument("--close-always", action="store_true",
+                    help="12-11: arm motion ended any way (stream stuck on floor/object, IK finish failed) -> still close "
+                         "the gripper; fingers blocked open by the object = holding (no probe needed)")
     ap.add_argument("--trust-lens", action="store_true",
                     help="use the first Lens answer as is (no class verify / far / ambiguous hold)")
     ap.add_argument("--verify-class", action=argparse.BooleanOptionalAction, default=True,
@@ -1365,7 +1368,8 @@ def main(argv=None, servers=None):
             if not a.gripper_open_sign * (now - got) >= 0.003:
                 # 2026-12-07 run 122253: fingers already on a wide object (pet) -> no travel, still 2.2 cm open.
                 # Still open by > 4 mm = blocked by the object -> holding; near closed = gripper did not move.
-                if st.get("gripper_probed") and a.gripper_open_sign * (got - a.gripper_closed) > 0.004:
+                if ((st.get("gripper_probed") or a.close_always)
+                        and a.gripper_open_sign * (got - a.gripper_closed) > 0.004):
                     log(event="gripper_close_blocked", now=now, after=got)
                     print("GRIPPER close blocked by the object (no travel, still open) -> holding")
                     return got
@@ -2286,6 +2290,10 @@ def main(argv=None, servers=None):
                 grasp=pl["grasp"].tolist(), pre=pl["pre"].tolist(), pitch=pl["pitch"])
             return pl
 
+        def estop_latched():
+            gate = st["gate_status"][0]
+            return gate is not None and bool(getattr(gate, "estop_latched", False))
+
         def run_ik_finish(pl, why):
             import ik_finish_pa22
 
@@ -2436,6 +2444,10 @@ def main(argv=None, servers=None):
                     if servers is not None:
                         servers["act"] = act
                 outcome = run_stream(act, env, path, ik_plan=ik_plan, planner_fn=get_ik_planner)
+                if outcome != "ARRIVED" and a.close_always and a.execute and not estop_latched():
+                    print(f"STREAM ended {outcome} -> arm stopped, close the gripper anyway (--close-always)")
+                    log(event="close_always", after=outcome)
+                    outcome = "ARRIVED"
                 if outcome != "ARRIVED":
                     status = outcome
                     return exit_code(status)
@@ -2612,6 +2624,10 @@ def main(argv=None, servers=None):
             if ik_plan is not None and a.execute:
                 ik_why = "direct" if a.max_cycles == 0 else "handed_over"
                 ik_fail = run_ik_finish(ik_plan, ik_why)
+                if ik_fail is not None and a.close_always and not estop_latched():
+                    print(f"IK FINISH ended {ik_fail} -> close the gripper anyway (--close-always)")
+                    log(event="close_always", after=ik_fail)
+                    ik_fail = None
                 if ik_fail is not None:
                     status = ik_fail
                     return stop_act(path)

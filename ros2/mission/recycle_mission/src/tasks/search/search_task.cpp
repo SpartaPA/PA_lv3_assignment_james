@@ -574,9 +574,18 @@ std::optional<TaskResult> SearchTask::select_and_finish(const recycle_interfaces
   if (c_.p.search_arm_only) {
     c_.ops.infer_missing_bin();  // 3 종류 중 2 개를 봤으면 나머지는 추정 (실제로 보이면 그 값으로 바뀜)
   }
+  // 12-11: 수거함을 최소 2 개 본 뒤에 집는다 (2 개면 나머지 하나는 위 추정으로 정해짐). 1 개만 봤으면 대상 수거함을
+  // 알아도 먼저 수거함 쪽에서 둘러본다 (20:33 회차: PET 수거함 하나만 보고 집어, 다른 종류는 놓을 곳이 없었다)
+  std::size_t bins_known = 0;
+  for (const auto & cp : c_.p.classes) {
+    bins_known += cp.bin_pose.size() == 3 ? 1 : 0;
+  }
+  const bool need_more_bins = c_.p.search_arm_only && bins_known < 2;
   if (const ClassParams * cp0 = c_.p.find(t.class_name);
-    cp0 != nullptr && cp0->bin_pose.empty() && c_.p.bin_source == "live" && !bin_located_)
+    cp0 != nullptr && (cp0->bin_pose.empty() || need_more_bins) && c_.p.bin_source == "live" && !bin_located_)
   {
+    RCLCPP_INFO(c_.node.get_logger(), "수거함 %zu 개만 앎 (대상 %s 수거함 %s) → 집기 전에 수거함 둘러보기", bins_known,
+      t.class_name.c_str(), cp0->bin_pose.empty() ? "모름" : "앎");
     std::string why;
     if (c_.cycle == 0 && !c_.p.search_arm_only) {  // 첫 대상: 관측 자리로 옮겨 안 본 곳·수거함을 보고 다시 고른다
       bin_located_ = true;
@@ -586,7 +595,7 @@ std::optional<TaskResult> SearchTask::select_and_finish(const recycle_interfaces
       start_viewpoint();
       return std::nullopt;
     }
-    if (start_bin_locate(t.class_name, why)) {
+    if (start_bin_locate(need_more_bins ? "" : t.class_name, why)) {
       pending_t_ = t;
       pending_clusters_ = clusters;
       pending_how_ = how;
