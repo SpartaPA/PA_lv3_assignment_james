@@ -122,13 +122,18 @@ for node, key, want in (('/mission_master', 'max_retries', '99'), ('/mission_mas
         _ok = _got == want
     check(_ok, f'실제로 읽은 미션·탐지 값 {node.strip("/")} {key}', f'(읽은 값 {_got}, 기대 {want})')
 # 12-11: 고친 C++ 가 빌드·실행에 들어갔는지 (소스보다 새 빌드, 빌드보다 늦게 뜬 프로세스)
-_src = max((R / 'ros2/control/recycle_control_master/src').rglob('*.[ch]pp'), key=lambda f: f.stat().st_mtime).stat().st_mtime
-_bin = Path.home() / 'lv3_ws/build/recycle_control_master/control_master'
-_bt = _bin.stat().st_mtime if _bin.exists() else 0
-check(_bt >= _src, 'control_master 빌드가 소스보다 새것', '' if _bt >= _src else '(colcon build 필요)')
-_pid = subprocess.run(['pgrep', '-f', 'recycle_control_master/control_master'], capture_output=True, text=True).stdout.split()
-if _pid:
-    check(os.stat(f'/proc/{_pid[0]}').st_mtime >= _bt, 'control_master 프로세스가 새 빌드로 뜸')
+for _pkg, _dir, _exe in (('recycle_control_master', 'control/recycle_control_master', 'control_master'),
+                         ('recycle_mission', 'mission/recycle_mission', 'mission_master'),
+                         ('recycle_perception_master', 'perception/recycle_perception_master', 'perception_master')):
+    _src = max(list((R / 'ros2' / _dir / 'src').rglob('*.[ch]pp')) +
+               list((R / 'ros2/common/recycle_mission_core/src').rglob('*.[ch]pp')), key=lambda f: f.stat().st_mtime).stat().st_mtime
+    _bin = Path.home() / 'lv3_ws/build' / _pkg / _exe
+    _bt = _bin.stat().st_mtime if _bin.exists() else 0
+    check(_bt >= _src, f'{_exe} 빌드가 소스보다 새것', '' if _bt >= _src else '(colcon build 필요)')
+    _pid = subprocess.run(['pgrep', '-f', f'/lib/{_pkg}/{_exe}( |$)'], capture_output=True, text=True).stdout.split()
+    check(bool(_pid) and os.stat(f'/proc/{_pid[0]}').st_mtime >= _bt, f'{_exe} 프로세스가 새 빌드로 뜸')
+_pr = (R / 'tools/act_pick_pa22/pick_robot.sh').read_text()
+check('--close-always' in _pr and '--trust-lens' in _pr, '집기: 팔 이동 끝나면 무조건 그리퍼 닫기 (--close-always)')
 free_pc = os.statvfs(H).f_bavail * os.statvfs(H).f_frsize / 2**30
 check(free_pc >= 10, 'PA27 디스크 여유 10GB 이상', f'({free_pc:.0f} GB)')
 print('▶ 준비 점검 ' + ('통과' if not bad else f'실패 {len(bad)} 건: ' + ', '.join(bad)))
