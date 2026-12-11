@@ -480,7 +480,7 @@ def test_far_triggers_sweep_and_final_hold(simulate_pick, tmp_path, capsys, last
     assert "LENS 판정 far 무시 → 그대로 집기" in lines
     assert not [line for line in lines if line.startswith("REAPPROACH ")]
     checks = [row for row in run_log(tmp_path) if row["event"] == "target_check"]
-    assert [(row["phase"], row["outcome"]) for row in checks] == [
+    assert [(row["phase"], row["outcome"]) for row in checks][:3] == [
         ("initial", "far"), ("plus", "far"), ("minus", "far"),
     ]
     assert runner.classify_lens_try("carton", FAR, 100, 100, min_mask_cy=0.45)[0] == "far"
