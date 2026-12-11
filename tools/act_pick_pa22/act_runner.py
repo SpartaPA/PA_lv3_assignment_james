@@ -2273,6 +2273,30 @@ def main(argv=None, servers=None):
                 floor_z=max(0.0, a.floor_z),
             )
             if pl is None:
+                # 12-11 22:40 사용자: 판단으로 멈추지 말고 그냥 실행 — 닿는 곳이 나올 때까지 목표를 joint1 쪽으로 1 cm 씩 당겨
+                # (최대 15 cm) 팔을 끝까지 뻗고, 그 뒤는 --close-always 로 그리퍼를 닫는다
+                j1xy = np.asarray(P.j1[:2], dtype=float)
+                far = np.asarray(axis_xy, dtype=float) - j1xy
+                dist0 = float(np.linalg.norm(far))
+                for pull in np.arange(0.01, 0.151, 0.01):
+                    if dist0 - pull <= 0.05:
+                        break
+                    xy_try = j1xy + far * (dist0 - pull) / dist0
+                    pl = ik_finish_pa22.plan_grasp(
+                        P, xy_try, top, near_demo,
+                        grasp_height=a.finish_height,
+                        pitch_pref=a.finish_pitch,
+                        pregrasp=a.finish_pregrasp,
+                        lying=is_lying,
+                        lateral_shift=a.finish_lateral,
+                        floor_z=max(0.0, a.floor_z),
+                    )
+                    if pl is not None:
+                        print(f"MEASURE: object {np.round(axis_xy, 3).tolist()} {dist0:.3f} m from joint1 → "
+                              f"닿는 곳까지 {pull * 100:.0f} cm 당겨 그냥 실행")
+                        log(event="ik_measure_pulled", axis_xy=axis_xy.tolist(), pull=float(pull), top=top, lying=is_lying)
+                        break
+            if pl is None:
                 dist_j1 = math.hypot(axis_xy[0] - P.j1[0], axis_xy[1] - P.j1[1])
                 print(f"MEASURE: object {np.round(axis_xy, 3).tolist()} top {top:.3f} m ({npts} pts) "
                       f"NO reachable grasp ({dist_j1:.3f} m from joint1)")
