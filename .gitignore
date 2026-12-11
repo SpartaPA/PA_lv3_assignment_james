@@ -33,3 +33,7 @@ docker/
 
 # clangd 색인 캐시
 .cache/
+
+# 작업 중 백업 (12-11)
+*.bak_*
+*.bak[0-9]*
