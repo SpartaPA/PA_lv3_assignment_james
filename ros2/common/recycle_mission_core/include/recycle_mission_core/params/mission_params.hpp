@@ -51,6 +51,8 @@ struct MissionParams
   // search_reuse: 전체 스캔 결과를 회차 안에서 기억해 다음 사이클은 스캔 없이 고른다 (다 쓰면 그 자리에서 다시 스캔)
   bool search_reuse = true;
   bool search_arm_only = false;  // 탐색 중에는 현재 위치에서 팔만 사용
+  // 12-11: 시작 때만 출발 자리 관측을 짧게 (팔 자세 1 개) 하고 중앙 관측 자리로 옮겨 본다 (search_arm_only 여도)
+  bool search_center_after_start = false;
   // 근처 다시 보기: 고른 대상을 [local_view_min_m, local_view_max_m] 거리에서 바라보고, 팔 자세는 그대로 joint1 만
   // ±local_look_deg (0 이면 정면만) 로 관측 → 기억 위치 local_match_radius_m 안의 같은 종류로 위치를 고친다
   bool local_search = true;

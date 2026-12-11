@@ -266,7 +266,7 @@ std::optional<TaskResult> SearchTask::step_observe(Phase look_phase, bool local)
     c_.memory_valid = true;
     if (initial_observe_pending_) {
       initial_observe_pending_ = false;
-      if (c_.p.search_arm_only) {  // 12-11: search_arm_only 는 읽기만 하고 쓰이지 않았다 → 차체 이동 없이 팔 관측 결과로 바로 고른다
+      if (c_.p.search_arm_only && !c_.p.search_center_after_start) {  // 12-11: search_arm_only 는 읽기만 하고 쓰이지 않았다 → 차체 이동 없이 팔 관측 결과로 바로 고른다
         RCLCPP_INFO(c_.node.get_logger(), "출발 위치 유효 방향 관측 완료 → 팔만 사용 (search_arm_only): 중앙 관측 자리로 이동 안 함");
       } else {
         RCLCPP_INFO(c_.node.get_logger(), "출발 위치 유효 방향 관측 완료 → 중앙 관측 자리 계산");
@@ -278,7 +278,11 @@ std::optional<TaskResult> SearchTask::step_observe(Phase look_phase, bool local)
     begin_select();
     return std::nullopt;
   }
-  if ((!local || looking_next_) && !restoring_ && look_pose_index_ + 1 < static_cast<std::size_t>(c_.p.look_pose_count)) {
+  // 12-11 22:50: 시작 출발 자리 관측은 팔 자세 1 개만 (중앙 관측 자리에서 다시 본다)
+  const bool short_start = initial_observe_pending_ && c_.p.search_center_after_start;
+  if ((!local || looking_next_) && !restoring_ && !short_start &&
+    look_pose_index_ + 1 < static_cast<std::size_t>(c_.p.look_pose_count))
+  {
     ++look_pose_index_;
   } else if (index_ + 1 >= angles_.size()) {
     restoring_ = true;
