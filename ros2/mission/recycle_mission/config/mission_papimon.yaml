@@ -20,7 +20,7 @@ mission_master:
       max_joint1_deg: 150.0
       min_dist_m: 0.45
       max_dist_m: 2.5
-      observe_s: 6.0
+      observe_s: 18.0   # 12-11 22:20: 탐지 한 장이 ~8.8 s (전체 1.2 + 종류별 재질의 3 번) 라 6 s 안에 끝난 장이 0 → 시간 초과 34 번 반복. 도착 직후 장을 버리면 최악 2 장 ≈ 17.6 s
       match_radius_m: 0.3
     search_dwell_s: 14.0
     max_retries: 99
