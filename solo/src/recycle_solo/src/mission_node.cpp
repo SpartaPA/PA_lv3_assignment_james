@@ -259,6 +259,11 @@ public:
     vlm_check_ = robot.declare_parameter<bool>("vlm_check", false);
     vlm_hold_ambiguous_ = robot.declare_parameter<bool>("vlm_hold_ambiguous", true);
     lens_script_ = robot.declare_parameter<std::string>("lens_script", recycle_solo::solo_ws() + "/scripts/lens_ask.sh");
+    // VLM 판단 출처: server = 스캔하는 동안 팀 ACT 서버(act_pick_server) 의 Lens-0 탐지 /recycle/objects 를 모음
+    // (scripts/vlm_watch.py, GPU 를 더 안 씀, 종류별 물체 위치까지) / sheet = 스캔 묶음 사진을 Lens-0 에 한 번 물음 (lens_script)
+    vlm_source_ = robot.declare_parameter<std::string>("vlm_source", "server");
+    vlm_watch_script_ = robot.declare_parameter<std::string>(
+      "vlm_watch_script", recycle_solo::solo_ws() + "/scripts/vlm_watch.py");
     runs_dir_ = robot.declare_parameter<std::string>("runs_dir", data_ + "/runs");
 
     nav_ = rclcpp_action::create_client<NavigateToPose>(&local, "navigate_to_pose");
@@ -336,6 +341,7 @@ public:
     bool vlm_done = false;
     if (instructed) {
       if (log_.open(runs_dir_)) {
+        setenv("SOLO_RUN_DIR", log_.dir().c_str(), 1);  // 집기 스크립트 (act_pick_action.py) 가 같은 회차 기록에 덧붙인다
         RCLCPP_INFO(logger(), "지시: \"%s\" → 요청 %s, 회차 기록 %s", command_.c_str(),
           requested_.empty() ? "전부" : requested_.c_str(), log_.dir().c_str());
       }
@@ -359,6 +365,18 @@ public:
       }
       relocalize("스캔 전");
       bool scanned = true;
+      // 첫 스캔 동안 팀 ACT 서버의 Lens-0 탐지를 모은다 (VLM 판단, vlm_source server)
+      pid_t watch_pid = -1;
+      if (instructed && vlm_check_ && !vlm_done && vlm_source_ == "server") {
+        vlm_watch_out_ = (log_.dir().empty() ? data_ + "/debug" : log_.dir()) + "/vlm_watch.json";
+        watch_pid = fork();
+        if (watch_pid == 0) {
+          setpgid(0, 0);
+          execl(vlm_watch_script_.c_str(), vlm_watch_script_.c_str(), vlm_watch_out_.c_str(), static_cast<char *>(nullptr));
+          std::_Exit(127);
+        }
+        std::this_thread::sleep_for(1500ms);  // 서버가 'Search 중' 을 받고 세 종류를 다 묻기 시작할 때까지
+      }
       // 두 번째 자세는 첫 자세가 끝난 쪽부터 반대로 돌아 팔이 한 바퀴 되돌아가는 시간을 아낀다
       for (size_t i = 0; i < arena_scan_poses_.size() && scanned; ++i) {
         const auto & pose = arena_scan_poses_[i];
@@ -366,6 +384,11 @@ public:
           "ros2 run recycle_solo arena_scan_node --ros-args -p show:=false -p scan_pose:=" + pose +
           " -p objects_file:=" + objectsFile(pose) + " -p sweep_reverse:=" + (i % 2 ? "true" : "false") +
           " -p return_to_base:=false -p arm_speed:=" + std::to_string(scan_arm_speed_));
+      }
+      if (watch_pid > 0) {
+        std::this_thread::sleep_for(2000ms);  // 마지막 각도의 탐지까지
+        kill(watch_pid, SIGINT);
+        waitpid(watch_pid, nullptr, 0);
       }
       if (!scanned) {
         RCLCPP_ERROR(logger(), "스캔 실패");
@@ -390,6 +413,20 @@ public:
         break;
       }
       auto item = nearestItem();
+      if (item && vlm_target_) {  // VLM 이 고른 물체가 있으면 그 자리의 스캔 덩어리를 먼저 (0.4 m 안)
+        std::optional<Item> near;
+        for (const auto & k : known_) {
+          const double d = std::hypot(k.x - vlm_target_->x, k.y - vlm_target_->y);
+          if (d < 0.4 && (!near || d < std::hypot(near->x - vlm_target_->x, near->y - vlm_target_->y))) {
+            near = k;
+          }
+        }
+        if (near) {
+          RCLCPP_INFO(logger(), "VLM 이 고른 %s (%.2f, %.2f) → 스캔 덩어리 (%.2f, %.2f)", requested_.c_str(),
+            vlm_target_->x, vlm_target_->y, near->x, near->y);
+          item = near;
+        }
+      }
       if (!item && !center_scanned) {
         // scan_high 카메라는 로봇 앞 약 0.5 m 안 바닥을 못 보고, 먼 물체는 놓치기도 한다 (12-07: 0.4 m 앞 캔을
         // 두 번째 스캔에서 못 봐서 미션이 끝남). 끝내기 전에 경기장 가운데에서 한 번 더 스캔한다.
@@ -476,6 +513,7 @@ public:
       ++picked;
       idle_scans = 0;
       log_cycle("success", *result, "");
+      vlm_target_.reset();
       if (instructed && !requested_.empty()) {  // 종류를 정한 지시는 하나 넣으면 끝 (다음 지시를 기다림)
         RCLCPP_INFO(logger(), "요청한 %s 하나를 넣음 — 지시 끝", requested_.c_str());
         break;
@@ -1037,6 +1075,9 @@ private:
   // 원출력은 회차 기록 vlm_select 줄에 그대로 남긴다 (재계산용)
   recycle_solo::Verdict vlmGate()
   {
+    if (vlm_source_ == "server") {
+      return vlmGateServer();
+    }
     bool found = false;
     int boxes = 0;
     const std::string sentence = recycle_solo::lens_command(requested_);
@@ -1082,6 +1123,53 @@ private:
     }
     const auto v = recycle_solo::judge(found, boxes, !requested_.empty(), vlm_hold_ambiguous_);
     log_.write("vlm_verdict", std::string("\"vlm_verdict\":\"") + recycle_solo::to_string(v) + "\"");
+    return v;
+  }
+
+  // VLM 판단 (server): 스캔 동안 모은 Lens-0 탐지 (vlm_watch.json, odom) 에서 요청 종류 물체 수로 판단.
+  // 0 개 = 부재, 종류 지정인데 2 개 이상 = 모호, 1 개 (또는 전부 수거) = 진행. 진행이면 그 물체를 지도 좌표로 vlm_target_
+  recycle_solo::Verdict vlmGateServer()
+  {
+    std::vector<std::pair<double, double>> hits;
+    int frames = 0;
+    std::string objects_json = "[]";
+    try {
+      const auto j = YAML::LoadFile(vlm_watch_out_);
+      frames = j["frames"] ? j["frames"].as<int>() : 0;
+      std::ostringstream o;
+      o << "[";
+      bool first = true;
+      for (const auto & ob : j["objects"]) {
+        const auto cls = ob["class"].as<std::string>();
+        o << (first ? "" : ",") << "{\"class\":\"" << cls << "\",\"x\":" << ob["x"].as<double>() << ",\"y\":" <<
+          ob["y"].as<double>() << ",\"seen\":" << ob["seen"].as<int>() << "}";
+        first = false;
+        if (requested_.empty() || cls == requested_) {
+          hits.emplace_back(ob["x"].as<double>(), ob["y"].as<double>());
+        }
+      }
+      o << "]";
+      objects_json = o.str();
+    } catch (const std::exception & e) {
+      RCLCPP_WARN(logger(), "VLM: Lens-0 탐지 결과를 못 읽음 (%s: %s) — 팀 ACT 서버가 떠 있나?", vlm_watch_out_.c_str(), e.what());
+    }
+    const auto v = recycle_solo::judge(!hits.empty(), static_cast<int>(hits.size()), !requested_.empty(),
+      vlm_hold_ambiguous_);
+    RCLCPP_INFO(logger(), "VLM: 탐지 메시지 %d 개, 요청 %s 물체 %zu 개 → %s", frames,
+      requested_.empty() ? "전부" : requested_.c_str(), hits.size(), recycle_solo::to_string(v));
+    log_.write("vlm_select", "\"source\":\"act_pick_server /recycle/objects (Lens-0)\",\"file\":\"" +
+      recycle_solo::json_escape(vlm_watch_out_) + "\",\"frames\":" + std::to_string(frames) + ",\"objects_odom\":" +
+      objects_json + ",\"requested\":\"" + (requested_.empty() ? std::string("all") : requested_) + "\"");
+    log_.write("vlm_verdict", std::string("\"vlm_verdict\":\"") + recycle_solo::to_string(v) + "\"");
+    if (v == recycle_solo::Verdict::GO && !requested_.empty() && hits.size() == 1) {
+      const auto m = robotPose();
+      const auto o = odomPose();
+      if (m && o) {  // odom → 지도: 지금 차체의 두 좌표로 옮긴다 (스캔 동안 차체는 안 움직임)
+        const double dyaw = m->yaw - o->yaw;
+        const double dx = hits[0].first - o->x, dy = hits[0].second - o->y;
+        vlm_target_ = Item{m->x + std::cos(dyaw) * dx - std::sin(dyaw) * dy, m->y + std::sin(dyaw) * dx + std::cos(dyaw) * dy};
+      }
+    }
     return v;
   }
 
@@ -2277,6 +2365,8 @@ private:
   std::string pick_method_, act_pick_script_;  // 집기 방법 (align | act), ACT 집기 스크립트
   bool act_fallback_ = true;
   std::string command_, requested_, lens_script_, runs_dir_;  // 지시문, 요청 종류 ("" = 전부)
+  std::string vlm_source_, vlm_watch_script_, vlm_watch_out_;
+  std::optional<Item> vlm_target_;  // VLM 이 고른 요청 종류 물체 (지도) — 스캔 덩어리 중 이 근처를 먼저 집는다
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
   recycle_solo::RunLog log_;

@@ -169,3 +169,11 @@ source ~/recycle_solo_ws/scripts/env.bash && ros2 run recycle_solo mission_node 
   요청 종류가 어느 사진에도 없으면 **부재**, 종류 지정인데 한 사진에 2 개 이상이면 **모호** → 보류 (바퀴·팔 안 움직이고 끝). `vlm_hold_ambiguous:=false` 로 모호 보류만 끔
 - 기록: `data/runs/<회차 ID>/mission.jsonl` — `run_start`(지시) · `vlm_select`(사진·문장·Lens 원출력) · `vlm_verdict` · `cycle`(종류·결과·사이클 시간) · `run_end`(success/fail/hold/no_target, 넣은 수, 회차 시간). `runs_dir` 로 위치 바꿈
 - ACT 집기는 예전처럼 `-p pick_method:=act` 를 같이 준다
+
+### VLM·VLA 를 팀 ACT 서버로 (12-11)
+- `pick_method:=act -p act_pick_script:=<solo>/scripts/act_pick_action.py`: 팀 `act_pick_server` (`/act_pick` 액션, Lens-0 + ACT) 에 집기를 맡김.
+  로봇별 값(관절 영점·그리퍼·URDF)은 서버 설정(ACT_CFG) 하나로. 결과·단계 시간은 회차 기록 `act_pick` 줄로 (SOLO_RUN_DIR)
+- `vlm_source` (기본 `server`): 첫 스캔 동안 서버의 Lens-0 탐지 `/recycle/objects` 를 `scripts/vlm_watch.py` 로 모아 종류별 물체로 묶음
+  → 요청 종류 0 개 부재 · (종류 지정) 2 개 이상 모호 → 보류, 1 개면 그 물체를 먼저 집음. `sheet` = 예전 묶음 사진 한 장 방식
+- 두 스크립트는 rclpy·recycle_interfaces 가 필요 → 팀 저장소 install 을 같이 source
+- `scripts/robot.env` 에 `ROBOT_SCAN_YAW=`·`ROBOT_GRIPPER_REVERSED=` (빈 값) 을 두면 Pi 기본값을 씀. 안 두면 pa05 값 (1.5708·true)

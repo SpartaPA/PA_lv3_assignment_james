@@ -24,7 +24,12 @@ if [ "${ACT_STREAM:-0}" = 1 ]; then
   CAMERA_PROFILE="${CAMERA_PROFILE:-640,480,15}"
   SAFETY_PARAMS="${SAFETY_PARAMS:-$PI_DRIVER_WS/tools/act_pick_pa22/cfg/safety_gate_pa22_stream.yaml}"
 fi
-args="scan_yaw:=1.5708 gripper_reversed:=true camera_profile:=${CAMERA_PROFILE:-640,480,6}"
+# 로봇마다 다른 장착 (12-11): robot.env 의 ROBOT_SCAN_YAW·ROBOT_GRIPPER_REVERSED. 안 정하면 pa05 값 (1.5708·true),
+# 빈 값("")으로 정하면 인자를 안 넘겨 Pi 의 기본값(RECYCLE_SCAN_YAW·RECYCLE_GRIPPER_REVERSED 환경변수, 없으면 0·false)을 쓴다
+args="camera_profile:=${CAMERA_PROFILE:-640,480,6}"
+scan_yaw="${ROBOT_SCAN_YAW-1.5708}"; gripper_reversed="${ROBOT_GRIPPER_REVERSED-true}"
+[ -n "$scan_yaw" ] && args="$args scan_yaw:=$scan_yaw"
+[ -n "$gripper_reversed" ] && args="$args gripper_reversed:=$gripper_reversed"
 if [ "${ACT_STREAM:-0}" = 1 ]; then
   args="$args safety_stream_hardware:=true"
   echo "주의: 스트림 게이트 설정 — 팔 충돌 검사가 꺼진다. 전원 스위치 옆에서만" >&2
