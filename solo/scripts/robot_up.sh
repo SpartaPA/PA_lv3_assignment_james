@@ -41,10 +41,10 @@ if [ -n "${SAFETY_PARAMS:-}" ]; then
 fi
 
 # 발제 필수 bag 녹화 (12-11): 팀 record.launch.py 를 같이 켠다 → Pi ~/recycle_bags (lv3.sh stop 이 노트북으로 옮김).
-# ROBOT_RECORD=0 이면 안 켬. 영상은 압축 컬러 5 Hz (record.launch 기본, 깊이 없음)
+# 기본 꺼짐 (12-11: 켜면 Pi 부하로 제어 주기 밀림·모터 통신 끊김 의심) → 필요할 때 ROBOT_RECORD=1. 영상은 압축 컬러 5 Hz (record.launch 기본, 깊이 없음)
 record=""
-[ "${ROBOT_RECORD:-1}" = 1 ] && record="(ros2 launch recycle_bringup record.launch.py > /tmp/solo_record.log 2>&1 &) &&"
-echo "Pi($pi_ip) 드라이버 켜기, 노트북 $laptop_ip, 도메인 $ROBOT_DOMAIN_ID, 녹화 ${ROBOT_RECORD:-1}"
+[ "${ROBOT_RECORD:-0}" = 1 ] && record="(ros2 launch recycle_bringup record.launch.py > /tmp/solo_record.log 2>&1 &) &&"
+echo "Pi($pi_ip) 드라이버 켜기, 노트북 $laptop_ip, 도메인 $ROBOT_DOMAIN_ID, 녹화 ${ROBOT_RECORD:-0}"
 exec ssh -t "$PI_SSH" "source $PI_DRIVER_WS/install/setup.bash \
   && export ROS_DOMAIN_ID=$ROBOT_DOMAIN_ID ROS_STATIC_PEERS=$laptop_ip \
      FASTDDS_DEFAULT_PROFILES_FILE=\$HOME/.cache/solo_fastdds_wide_peers.xml \
