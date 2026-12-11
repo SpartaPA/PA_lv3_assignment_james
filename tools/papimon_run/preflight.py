@@ -14,15 +14,16 @@ bad = []
 warns = []
 
 
-def read_params(env, items, wait=6):
-    """설정값을 한꺼번에 (병렬) 빠르게 읽는다. 못 읽으면 '?' (12-11: 15 s × 3 번 순서대로 읽어 점검이 몇 분 걸렸다)"""
-    from concurrent.futures import ThreadPoolExecutor
+def read_params(env, items, wait=20):
+    """설정값을 한 노드로 한꺼번에 읽는다 (param_read.py). 못 읽으면 '?'.
 
-    def one(it):
-        r = subprocess.run(['bash', '-c', f'{env}; timeout {wait} ros2 param get {it[0]} {it[1]}'], capture_output=True, text=True)
-        return r.stdout.strip().split()[-1] if r.stdout.strip() else '?'
-    with ThreadPoolExecutor(len(items)) as ex:
-        return list(ex.map(one, items))
+    12-11: 값마다 ros2 param get 을 새로 띄우면 노드 찾기만 6 s 넘게 걸려 '응답 없음' 경고 11 건 → 한 참가자가 한 번 찾는다
+    """
+    args = ' '.join(f'{n}:{k}' for n, k, _ in items)
+    r = subprocess.run(['bash', '-c', f'{env}; timeout {wait + 5} python3 {R}/tools/papimon_run/param_read.py {wait} {args}'],
+                       capture_output=True, text=True)
+    out = r.stdout.split('\n')
+    return [(out[i].strip() or '?') if i < len(out) else '?' for i in range(len(items))]
 
 
 def param_check(got, want, what):
@@ -56,7 +57,8 @@ def cmdlines():
 
 
 def count(sub):
-    return [pid for pid, c in cmdlines() if sub in c.split(' --ros-args')[0] and 'preflight' not in c]
+    # 집기 중에는 pickd.py --client (한 번 집기 요청) 가 잠깐 떠 있다 → 데몬만 센다 (12-11 22:28 미션 중 점검에서 2 개로 오판)
+    return [pid for pid, c in cmdlines() if sub in c.split(' --ros-args')[0] and 'preflight' not in c and '--client' not in c]
 
 
 print('▶ 준비 점검 (필수)')
@@ -115,10 +117,16 @@ check(len(rate) == 2 and rate[0] == '1' and int(rate[1]) > 0, 'Pi controller_man
 _g = "{goal: {header: {frame_id: map}, pose: {position: {x: -0.5, y: 0.0, z: 0.0}, orientation: {w: 1.0}}}, use_start: false, planner_id: ''}"
 _cmd = ("source /opt/ros/lyrical/setup.bash; source ~/lv3_ws/install/setup.bash; export RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_DOMAIN_ID=27 "
         "ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET ROS_STATIC_PEERS=$(cat ~/.papimon_ip) FASTDDS_DEFAULT_PROFILES_FILE=$HOME/PA_lv3_assignment_james/sim/fastdds/wide_peers.xml; "
-        "timeout 40 ros2 action send_goal /compute_path_to_pose nav2_msgs/action/ComputePathToPose \"" + _g + "\" 2>&1")
-_out = subprocess.run(['bash', '-c', _cmd], capture_output=True, text=True).stdout
-_n = _out.count('pose:')
-check('SUCCEEDED' in _out and _n >= 4, '글로벌 경로 요청 (로봇 도메인 → nav_bridge → Nav2 planner)', f'(결과 {"SUCCEEDED" if "SUCCEEDED" in _out else "실패"}, pose 줄 {_n})')
+        "timeout 25 ros2 action send_goal /compute_path_to_pose nav2_msgs/action/ComputePathToPose \"" + _g + "\" 2>&1")
+# 12-11 22:30: 새 CLI 가 action 서버를 늦게 찾아 40 s 시간 초과로 한 번 실패, 바로 다시 하면 성공 → 한 번 더 해 본다
+for _try in (1, 2):
+    _out = subprocess.run(['bash', '-c', _cmd], capture_output=True, text=True).stdout
+    _n = _out.count('pose:')
+    if 'SUCCEEDED' in _out and _n >= 4:
+        break
+_why = '' if 'SUCCEEDED' in _out else ' · ' + ' / '.join(l.strip() for l in _out.splitlines() if l.strip())[-120:]
+check('SUCCEEDED' in _out and _n >= 4, '글로벌 경로 요청 (로봇 도메인 → nav_bridge → Nav2 planner)',
+      f'(결과 {"SUCCEEDED" if "SUCCEEDED" in _out else "실패"}, pose 줄 {_n}, 시도 {_try}{_why})')
 check(free >= 300, 'papimon 디스크 여유 300MB 이상', f'({free} MB)')
 check('KANT_PA1_15F' in lines, 'papimon Wi-Fi KANT_PA1_15F', f'({lines[1:] })')
 check(ip.startswith('10.2.170.'), 'papimon IP 파일', ip)
@@ -138,7 +146,9 @@ _live = [('/mission_master', 'max_retries', '99'), ('/mission_master', 'retry_po
                         ('/control_master', 'arm_look_speed', '0.55'), ('/control_master', 'arm_look_min_s', '1.5'),
                         ('/arm_task_server', 'max_speed', '2.0'), ('/arm_task_server', 'min_segment_time', '0.5'),
                         ('/perception_master', 'object_map.forget_misses', '40'), ('/act_pick_server', 'detect.max_width_m', '9.9'),
-                        ('/act_pick_server', 'detect.recall_pet', 'True')]
+                        ('/act_pick_server', 'detect.recall_pet', 'True'),
+                        ('/mission_master', 'look_next.observe_s', '18.0'), ('/mission_master', 'pick_confirm_target', 'True'),
+                        ('/mission_master', 'standoff_m', '0.4')]
 for (node, key, want), got in zip(_live, read_params(_e27.rstrip('; '), _live)):
     param_check(got, want, f'실제로 읽은 미션·탐지 값 {node.strip("/")} {key}')
 # 12-11: 고친 C++ 가 빌드·실행에 들어갔는지 (소스보다 새 빌드, 빌드보다 늦게 뜬 프로세스)
