@@ -103,6 +103,7 @@ void SearchTask::on_plan(const SearchObjectA::Result & r)
     }
     RCLCPP_WARN(c_.node.get_logger(), "전체 스캔 각도를 못 구해 고정 간격 %d 개로 (%s)", n, r.reason.c_str());
   }
+  angles_ = sweep_order(angles_);  // 한쪽 끝 → 반대쪽 끝 (팔이 왔다 갔다 하지 않게, 12-10). 팔 원래 자세 joint1 0 에서 시작
   index_ = 0;
   restoring_ = false;
   rest_observed_ = false;

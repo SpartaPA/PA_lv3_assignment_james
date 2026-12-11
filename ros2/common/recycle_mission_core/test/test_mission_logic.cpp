@@ -1181,3 +1181,23 @@ TEST(RetryPolicy, PickRetryViaSearchWhenNoReobserve)
   in.holding = true;  // 들고 있으면 이 규칙과 무관 (수거함으로)
   EXPECT_EQ(retry_policy(in), RetryTarget::DRIVE_BIN);
 }
+
+// 12-10: 둘러보기 각도는 한쪽 끝에서 반대쪽 끝으로 (시뮬 계획 순서 그대로면 팔 회전 약 1000°)
+TEST(MissionLogic, SweepOrderOneDirection)
+{
+  const double d = M_PI / 180.0;
+  const std::vector<double> plan{-153 * d, -81 * d, 151 * d, 29 * d, -34 * d, 103 * d, -106 * d, 54 * d};
+  const auto s = sweep_order(plan);
+  ASSERT_EQ(s.size(), plan.size());
+  double travel = std::abs(s[0]), before = std::abs(plan[0]);
+  for (std::size_t i = 1; i < s.size(); ++i) {
+    EXPECT_GT(s[i - 1], s[i]);  // 0 에서 가까운 끝 151° 부터 내려감
+    travel += std::abs(s[i] - s[i - 1]);
+    before += std::abs(plan[i] - plan[i - 1]);
+  }
+  EXPECT_LT(travel, 0.5 * before);
+  // 시작이 +쪽에 가까우면 + 끝부터
+  const auto r = sweep_order({-1.0, 0.5, 2.0}, 1.8);
+  EXPECT_DOUBLE_EQ(r.front(), 2.0);
+  EXPECT_DOUBLE_EQ(r.back(), -1.0);
+}

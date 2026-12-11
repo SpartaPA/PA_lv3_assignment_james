@@ -208,6 +208,10 @@ struct ViewpointPlan
   std::string why;
 };
 bool covers(const SeenView & v, const Vec2 & p, const std::vector<Vec2> & poly, const ViewpointParams & q);
+// 팔 둘러보기 각도를 한쪽 끝에서 반대쪽 끝으로 한 번에 훑는 순서로 (지금 joint1 = start 에 가까운 끝부터).
+// 12-10 시뮬: 계획 순서 (-153 → -81 → 151 → 29 → …) 로 왔다 갔다 해 8 방향에 팔 회전만 약 1000° · 63 s
+std::vector<double> sweep_order(std::vector<double> angles, double start = 0.0);
+
 ViewpointPlan plan_viewpoint(const Pose2d & robot, const std::vector<Vec2> & poly, const std::vector<SeenView> & seen,
   const std::vector<Vec2> & objects, const std::vector<Vec2> & bins_unseen, const ViewpointParams & q);
 
