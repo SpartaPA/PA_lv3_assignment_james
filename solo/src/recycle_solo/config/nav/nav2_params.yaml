@@ -351,13 +351,14 @@ global_costmap:
       - keepout_filter
       - speed_filter
       footprint: '[[-0.205,-0.16],[0.125,-0.16],[0.125,0.16],[-0.205,0.16]]'
-      footprint_padding: 0.03
+      footprint_padding: 0.01
       global_frame: map
       inflation_layer:
         # 12-11: 팀 값 0.7 / 3.0 은 2.3 × 2.1 m 경기장 거의 전체를 비싼 영역으로 만들어 수거함 앞(0.28 m)에서 망설였다.
         # 외접 반지름 0.30 + 여유 0.15 = 0.45, 기울기를 가파르게 해 벽 바로 옆만 비싸게
-        cost_scaling_factor: 5.0
-        inflation_radius: 0.45
+        # 12-11 밤: 0.45 면 출발 주머니(폭 0.72 m)가 통째로 팽창 영역 → Path validation 실패·막힘. 여유 0.01 넣은 외접 0.27 + 0.05 = 0.32
+        cost_scaling_factor: 8.0
+        inflation_radius: 0.32
         plugin: nav2_costmap_2d::InflationLayer
       introspection_mode: disabled
       keepout_filter:
@@ -432,14 +433,15 @@ local_costmap:
       filters:
       - keepout_filter
       footprint: '[[-0.205,-0.16],[0.125,-0.16],[0.125,0.16],[-0.205,0.16]]'
-      footprint_padding: 0.03
+      footprint_padding: 0.01
       global_frame: odom
       height: 3
       inflation_layer:
         # 12-11: 팀 값 0.7 / 3.0 은 2.3 × 2.1 m 경기장 거의 전체를 비싼 영역으로 만들어 수거함 앞(0.28 m)에서 망설였다.
         # 외접 반지름 0.30 + 여유 0.15 = 0.45, 기울기를 가파르게 해 벽 바로 옆만 비싸게
-        cost_scaling_factor: 5.0
-        inflation_radius: 0.45
+        # 12-11 밤: 0.45 면 출발 주머니(폭 0.72 m)가 통째로 팽창 영역 → Path validation 실패·막힘. 여유 0.01 넣은 외접 0.27 + 0.05 = 0.32
+        cost_scaling_factor: 8.0
+        inflation_radius: 0.32
         plugin: nav2_costmap_2d::InflationLayer
       introspection_mode: disabled
       keepout_filter:
@@ -522,7 +524,7 @@ planner_server:
   ros__parameters:
     GridBased:
       allow_unknown: false
-      cost_travel_multiplier: 8.0
+      cost_travel_multiplier: 3.0
       downsample_costmap: false
       max_iterations: 1000000
       max_on_approach_iterations: 1000

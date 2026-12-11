@@ -224,6 +224,9 @@ public:
     // 스캔 때 팔 관절 속도 (rad/s). 기본 0.3 이면 30° 한 칸에 1.7 초, 한 자세에 1 분이 넘었다 (12-11 사용자: 너무 느림).
     // 일반 Safety Gate 상한 0.6, 스트림 게이트 1.35 → 둘 다 넘지 않게 0.55
     scan_arm_speed_ = robot.declare_parameter<double>("scan_arm_speed", 0.55);
+    // VLM(Lens-0 서버) 판단 때 스캔 각도마다 머무는 시간 (s). Lens 한 장 0.9~1.5 s 라 1 s 면 답이 오기 전에 팔이 돌아
+    // "motion_or_pick" 으로 버려진다 (12-11 20:43 회차: 캔을 두 번 보고도 둘 다 버려 absent)
+    vlm_scan_dwell_ = robot.declare_parameter<double>("vlm_scan_dwell", 3.0);
     // 같은 쓰레기로 보는 실패 자리 반경 (m). 스캔마다 위치가 10~17 cm 흔들려서 0.10 이면 같은 쓰레기를 세 번 넘게 골랐다
     // (12-11 미션: 벽 옆 누운 쓰레기 (-1.25, 0.77) → (-1.18, 0.93) → (-1.19, 0.90) 로 세 번 맞춤 실패)
     failure_radius_ = robot.declare_parameter<double>("failure_radius", 0.20);
@@ -241,7 +244,12 @@ public:
     drop_retries_ = robot.declare_parameter<int>("drop_retries", 2);  // 못 넣으면 가운데로 물러나 처음부터 다시 넣는 횟수
     staging_distance_ = robot.declare_parameter<double>("staging_distance", 0.30);  // 넣을 자리 뒤 이만큼에서 곧게 들어감
     // can / pet / carton 을 주면 미션 대신 그 수거함에 넣는 동작만 시험한다
-    drop_test_ = robot.declare_parameter<std::string>("drop_test", "");  // 수거함 둘레 자리를 몇 곳까지 시도할지
+    drop_test_ = robot.declare_parameter<std::string>("drop_test", "");
+    // 12-11 사용자: lv3.sh stop = 미션 멈추고 시작점(홈)으로 복귀. go_home 이면 팔 접고 home_x/y/yaw 로 가서 끝
+    go_home_ = robot.declare_parameter<bool>("go_home", false);
+    home_x_ = robot.declare_parameter<double>("home_x", 0.0);
+    home_y_ = robot.declare_parameter<double>("home_y", 0.0);
+    home_yaw_ = robot.declare_parameter<double>("home_yaw", 0.0);  // 수거함 둘레 자리를 몇 곳까지 시도할지
     back_after_drop_ = robot.declare_parameter<double>("back_after_drop", 0.15);  // 넣은 뒤 후진 (m)
     bin_approach_ = robot.declare_parameter<double>("bin_approach_deg", 0.0) * M_PI / 180.0;  // 수거함 정면 접근 방향 (지도)
     gripper_open_ = robot.declare_parameter<double>("gripper_open", -0.014);
@@ -315,6 +323,13 @@ public:
       RCLCPP_ERROR(logger(), "Nav2 navigate_to_pose 가 없음 (nav.launch.py 가 떠 있나?)");
       return false;
     }
+    if (go_home_) {
+      RCLCPP_INFO(logger(), "시작점 복귀: (%.2f, %.2f) %.0f°", home_x_, home_y_, home_yaw_ * 180.0 / M_PI);
+      const bool home = moveArm(carry_pose_) && navigate(home_x_, home_y_, home_yaw_);
+      stopNow();
+      RCLCPP_INFO(logger(), "시작점 복귀 %s", home ? "도착" : "실패 (그 자리에서 멈춤)");
+      return home;
+    }
     if (!drop_test_.empty()) {
       // 넣기만 시험: 스캔·집기 없이 지금 자리에서 그 수거함으로 가서 넣는 동작만 한다 (그리퍼에 든 것을 놓음)
       RCLCPP_INFO(logger(), "넣기 시험: %s 수거함", drop_test_.c_str());
@@ -384,7 +399,8 @@ public:
         scanned = runCommand(
           "ros2 run recycle_solo arena_scan_node --ros-args -p show:=false -p scan_pose:=" + pose +
           " -p objects_file:=" + objectsFile(pose) + " -p sweep_reverse:=" + (i % 2 ? "true" : "false") +
-          " -p return_to_base:=false -p arm_speed:=" + std::to_string(scan_arm_speed_));
+          " -p return_to_base:=false -p arm_speed:=" + std::to_string(scan_arm_speed_) +
+          (instructed && vlm_check_ ? " -p dwell:=" + std::to_string(vlm_scan_dwell_) : std::string()));
       }
       if (watch_pid > 0) {
         std::this_thread::sleep_for(2000ms);  // 마지막 각도의 탐지까지
@@ -411,8 +427,21 @@ public:
           const double yaw = robot ? std::atan2(center_y_ - robot->y, center_x_ - robot->x) : 0.0;
           RCLCPP_INFO(logger(), "VLM: 요청 대상이 안 보임 → 재스캔 자리 (%.2f, %.2f) 로 가서 다시 봄", center_x_, center_y_);
           log_.write("vlm_rescan", "\"to\":[" + std::to_string(center_x_) + "," + std::to_string(center_y_) + "]");
-          if (!(moveArm(carry_pose_) && navigate(center_x_, center_y_, yaw))) {
-            RCLCPP_WARN(logger(), "재스캔 자리로 못 감 → 지금 자리에서 다시 봄");
+          // 12-11: 못 가면 벽 앞에서 다시 스캔하던 것을 없앰. 스캔이 남긴 장애물(틀린 투영일 수 있음)을 비우고
+          // 한 번 더 가 보고, 그래도 못 가면 멈춰서 보류 (다음 지시는 search 부터)
+          bool moved = moveArm(carry_pose_) && navigate(center_x_, center_y_, yaw);
+          if (!moved && !driverStopped() && !lost_) {
+            RCLCPP_WARN(logger(), "재스캔 자리로 못 감 → 스캔 장애물·라이다 층 비우고 한 번 더");
+            clearItemsLayer();
+            clearLidarLayers();
+            moved = navigate(center_x_, center_y_, yaw);
+          }
+          if (!moved) {
+            stopNow();
+            outcome = "hold";
+            outcome_reason = "재스캔 자리로 주행 실패";
+            RCLCPP_WARN(logger(), "%s — 그 자리에서 멈추고 보류 (새 지시를 기다림)", outcome_reason.c_str());
+            break;
           }
           continue;
         }
@@ -765,10 +794,11 @@ private:
       }
     }
     std::vector<std::pair<double, double>> points;
+    // 12-11: 반경 0.045 → 0.08. 팽창을 0.32 로 줄인 뒤 재스캔 자리로 가다 누운 캔(길이 12 cm)을 차체 모서리로 쳤다
     for (const auto & item : items) {
-      for (double dx = -0.04; dx <= 0.04 + 1e-9; dx += 0.02) {
-        for (double dy = -0.04; dy <= 0.04 + 1e-9; dy += 0.02) {
-          if (std::hypot(dx, dy) <= 0.045) {
+      for (double dx = -0.08; dx <= 0.08 + 1e-9; dx += 0.02) {
+        for (double dy = -0.08; dy <= 0.08 + 1e-9; dy += 0.02) {
+          if (std::hypot(dx, dy) <= 0.085) {
             points.emplace_back(item.x + dx, item.y + dy);
           }
         }
@@ -2439,7 +2469,7 @@ private:
   double crowded_penalty_, failed_penalty_, max_drop_cost_, bad_drop_radius_;
   std::vector<std::pair<double, double>> bad_drop_spots_;  // 넣은 뒤 갇혔던 자리 (지도 좌표)
   int max_idle_scans_;
-  double scan_arm_speed_;
+  double scan_arm_speed_, vlm_scan_dwell_;
   size_t last_ignored_items_ = 0;  // publishItems 타이머에서만 씀
   double obstacle_item_margin_;
   double obstacle_min_height_;
@@ -2466,6 +2496,8 @@ private:
   double stuck_time_, escape_distance_;
   double staging_distance_;
   std::string drop_test_;
+  bool go_home_ = false;
+  double home_x_ = 0.0, home_y_ = 0.0, home_yaw_ = 0.0;
   std::string pick_method_, act_pick_script_;  // 집기 방법 (align | act), ACT 집기 스크립트
   bool act_fallback_ = true;
   std::string command_, requested_, lens_script_, runs_dir_;  // 지시문, 요청 종류 ("" = 전부)
