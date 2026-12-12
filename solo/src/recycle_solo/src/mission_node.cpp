@@ -206,6 +206,8 @@ public:
     // 재스캔 자리(center_x/y)에 설 때 볼 지도 방향 (deg). 비우면(nan) 예전처럼 가는 방향 그대로.
     // 12-12 pa05: 재스캔 자리가 서쪽 벽 0.6 m 앞이라 가는 방향(서쪽)으로 서면 앞은 벽, 경기장 대부분(동쪽)이 뒤 사각지대였다
     rescan_yaw_ = robot.declare_parameter<double>("rescan_yaw_deg", std::nan("")) * M_PI / 180.0;
+    // ACT 집기가 (종류 문제 말고) 실패하면 이만큼 물러나거나(가까움) 다가가(멂) 한 번 더 집는다 (m). 0 이면 안 함
+    act_retry_backup_ = robot.declare_parameter<double>("act_retry_backup", 0.06);
     max_failures_ = robot.declare_parameter<int>("max_failures", 2);
     // 로봇 가운데에서 이 거리 안의 기억한 쓰레기는 costmap 장애물로 넣지 않는다 (m).
     // 12-11 미션: 기억한 쓰레기 (-0.91, 0.25) 가 로봇 10 cm 옆이라 Nav2 가 "Start occupied" 로 출발도 못 하고,
@@ -1067,13 +1069,15 @@ private:
       // 캔이 0.38 m·누운 채로 ACT 에 넘어가 "닿는 파지 자세 없음". 깊이 맞춤으로 거리·긴 축을 먼저 맞춘다 (실패해도 ACT 는 시도)
       const bool aligned = runCommand(align_command);
       RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 %s → ACT 로 집기", lens_class_.c_str(), aligned ? "성공" : "실패");
-      const bool got = actPick(lens_class_);
+      const auto got_cls = actPickChecked(lens_class_);
+      const bool got = got_cls.has_value();
+      const std::string cls = got ? *got_cls : lens_class_;
       logSpace("집기", pick_space, -1.0, got ? "ACT성공" : "ACT실패");
       if (!got) {
         if (armAlive()) {arm_.moveGripper(gripper_open_);}
         return std::nullopt;
       }
-      return lens_class_;
+      return cls;
     }
     bool held = runCommand(align_command);
     std::string material = load_material();
@@ -1107,6 +1111,21 @@ private:
       } else {
         RCLCPP_WARN(logger(), "  벽에서 뗀 뒤 물체 앞에 다시 못 섬 — 맞춤 포기");
       }
+    }
+    // 12-12: 벽 가까운 물체는 맞춤이 전후진할 공간이 없어 실패하고 ACT 도 안 했다 (북쪽 벽 앞 페트병, 앞 0.26·0.33 m).
+    // 맞춤이 종류를 못 정하고 끝났어도 물체가 차체 앞 손 닿는 곳이면 ACT 로 집어 본다 (서버가 재고 못 닿으면 안 움직임).
+    // 종류는 요청 종류 (전부면 pet) 로 보내고, 서버의 가까이 재확인이 다르면 그 종류로 다시 집는다
+    if (use_act && !held && material.empty() && armAlive() && reachableForAct(item)) {
+      const std::string guess = requested_.empty() ? "pet" : requested_;
+      RCLCPP_WARN(logger(), "맞춤 실패지만 물체가 손 닿는 곳 → ACT 로 집어 봄 (%s 로 시작)", guess.c_str());
+      const auto got_cls = actPickChecked(guess);
+      logSpace("집기", pick_space, -1.0, got_cls ? "ACT성공" : "ACT실패");
+      if (!got_cls) {
+        if (armAlive()) {arm_.moveGripper(gripper_open_);}
+        return std::nullopt;
+      }
+      RCLCPP_INFO(logger(), "집음: %s", got_cls->c_str());
+      return got_cls;
     }
     if (check_class && held && !material.empty() && material != "not_item" && material != requested_) {
       wrong_class_ = true;
@@ -1323,6 +1342,75 @@ private:
 
   // Lens-0 + ACT 로 그 종류를 집는다 (scripts/act_pick.sh). 못 집으면 그리퍼를 열고,
   // act_fallback 이면 기존 집기(align_node pick:=true)로 한 번 더 해 본다
+  // 물체가 차체 앞 ACT 로 닿는 곳인지: 로봇 가운데에서 0.35~0.60 m (차체 앞 약 0.15~0.40 m), 정면 ±25° 안
+  bool reachableForAct(const Item & item)
+  {
+    const auto now = robotPose();
+    if (!now) {
+      return false;
+    }
+    const double d = std::hypot(item.x - now->x, item.y - now->y);
+    const double bearing = std::remainder(std::atan2(item.y - now->y, item.x - now->x) - now->yaw, 2 * M_PI);
+    return d > 0.35 && d < 0.60 && std::abs(bearing) < 25.0 * M_PI / 180.0;
+  }
+
+  // ACT 집기 + 실패 뒤처리 (12-12). 성공하면 실제로 집은 종류.
+  //  - ACT 서버가 가까이서 다른 종류로 보고 거절하면 (last_pick.yaml material): 전부 수거·그 종류 요청이면
+  //    그 종류로 다시 집고, 아니면 wrong_class_ 로 이 자리를 건너뛴다 (pet 으로 잘못 본 종이팩을 거절만 하고 남김)
+  //  - 그 밖의 실패는 act_retry_backup 만큼 물러나 한 번 더 (누운 종이팩이 그리퍼 바로 밑이라 깊이 점 128 개)
+  std::optional<std::string> actPickChecked(const std::string & first)
+  {
+    std::string cls = first;
+    std::remove((data_ + "/last_pick.yaml").c_str());
+    bool got = actPick(cls);
+    std::string seen, reason;
+    const auto read_last = [&]() {
+        seen.clear();
+        reason.clear();
+        try {
+          const auto y = YAML::LoadFile(data_ + "/last_pick.yaml");
+          if (y["material"]) {seen = y["material"].as<std::string>();}
+          if (y["reason"]) {reason = y["reason"].as<std::string>();}
+        } catch (const YAML::Exception &) {
+        }
+      };
+    if (!got) {
+      read_last();
+      if ((seen == "can" || seen == "pet" || seen == "carton") && seen != cls) {
+        if (requested_.empty() || seen == requested_) {
+          RCLCPP_WARN(logger(), "가까이 보니 %s (처음 본 종류 %s) → %s 로 다시 집기", seen.c_str(), cls.c_str(), seen.c_str());
+          std::remove((data_ + "/last_pick.yaml").c_str());
+          cls = seen;
+          got = actPick(cls);
+          if (!got) {read_last();}
+        } else {
+          wrong_class_ = true;
+          RCLCPP_WARN(logger(), "가까이 보니 %s — 요청한 %s 가 아님, 이 자리는 건너뜀", seen.c_str(), requested_.c_str());
+        }
+      }
+    }
+    // 손목 카메라 앞에 물체가 없으면 (Lens 가 손가락을 잡아 깊이 없음) 물러나 봐야 소용없다 → 이 자리를 기억에서 뺀다.
+    // 12-12: 벽 앞 캔 자리에서 맞춤이 엉뚱한 쪽을 보고 끝나 ACT 가 두 번 "물체에 깊이 없음"
+    if (!got && reason == "absent") {
+      not_seen_ = true;
+      RCLCPP_WARN(logger(), "ACT: 앞에 물체가 없음 — 이 자리는 기억에서 빼고 다시 스캔");
+      return std::nullopt;
+    }
+    // 누운 물체는 차체 앞 0.17~0.25 m 에서만 파지 자세가 나온다 (12-12 계산) → 0.06 m 씩 까닭 쪽으로 옮겨 한 번 더
+    if (!got && !wrong_class_ && act_retry_backup_ > 0.0 && armAlive() && !driverStopped()) {
+      const bool far = reason == "far";
+      RCLCPP_WARN(logger(), "ACT 집기 실패 (%s) → %.2f m %s 한 번 더", reason.empty() ? "?" : reason.c_str(),
+        act_retry_backup_, far ? "다가가" : "물러나");
+      if (moveArm(carry_pose_) && (far ? driveStraight(act_retry_backup_) : backUp(act_retry_backup_))) {
+        got = actPick(cls);
+      }
+    }
+    if (!got) {
+      return std::nullopt;
+    }
+    return cls;
+  }
+
   bool actPick(const std::string & material)
   {
     RCLCPP_INFO(logger(), "ACT 집기: %s", material.c_str());
@@ -2492,7 +2580,8 @@ private:
   double approach_distance_, gripper_open_, drop_near_reach_, drop_far_reach_, max_drop_turn_;
   double bin_center_offset_, drop_tip_tolerance_, drop_tip_target_;
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
-  double rescan_yaw_ = std::nan("");  // 재스캔 자리에서 볼 방향 (rad), nan = 가는 방향
+  double rescan_yaw_ = std::nan("");
+  double act_retry_backup_ = 0.06;  // 재스캔 자리에서 볼 방향 (rad), nan = 가는 방향
   int max_items_, max_failures_;
   double failure_radius_;
   double items_ignore_radius_;
