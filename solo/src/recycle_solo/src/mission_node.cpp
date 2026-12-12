@@ -1034,6 +1034,11 @@ private:
       // Lens-0 이 고른 대상: 종류는 Lens-0 이 정했다. 12-12: 맞춤을 생략했더니 Lens 위치(멀리서 잰 값)가 틀려
       // 캔이 0.38 m·누운 채로 ACT 에 넘어가 "닿는 파지 자세 없음". 깊이 맞춤으로 거리·긴 축을 먼저 맞춘다 (실패해도 ACT 는 시도)
       const bool aligned = runCommand(align_command);
+      // 맞춤이 돌아 들어가다 멈추면 물체가 화면 밖이다 → ACT 전에 물체 쪽으로 다시 돈다
+      // (12-12 실물: 칸막이에 막혀 58° 돌아간 채 ACT → Lens-0 "대상을 못 찾음")
+      if (!aligned && !turnToItem(item, [] {return true;})) {
+        RCLCPP_WARN(logger(), "  물체 쪽으로 다시 못 돎 (0.2~0.6 m 밖이거나 회전 실패) — 지금 방향으로 ACT");
+      }
       RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 %s → ACT 로 집기", lens_class_.c_str(), aligned ? "성공" : "실패");
       const bool got = actPick(lens_class_);
       logSpace("집기", pick_space, -1.0, got ? "ACT성공" : "ACT실패");
