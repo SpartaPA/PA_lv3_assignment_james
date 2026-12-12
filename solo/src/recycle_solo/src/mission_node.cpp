@@ -768,7 +768,14 @@ private:
     size_t ignored = 0;  // 로봇 가까이 있어 뺀 쓰레기 수
     {
       std::lock_guard<std::mutex> lock(items_mutex_);
-      for (const auto & k : known_) {
+      // 12-12 사용자: 쓰레기를 자꾸 치고 감 → 깊이로 잰 쓰레기뿐 아니라 Lens-0 만 본 대상(깊이 덩어리 없음)도 장애물로
+      std::vector<Item> all = known_;
+      for (const auto & v : vlm_items_) {
+        if (std::none_of(all.begin(), all.end(), [&](const Item & k) {return std::hypot(k.x - v.x, k.y - v.y) < 0.15;})) {
+          all.push_back(v);
+        }
+      }
+      for (const auto & k : all) {
         if (target_ && std::hypot(k.x - target_->x, k.y - target_->y) <= 0.15) {
           continue;
         }
@@ -1200,12 +1207,21 @@ private:
   }
 
   // Lens-0 대상 v 의 갈 자리: vlm_snap_radius 안 가장 가까운 깊이 덩어리, 없으면 v 그대로
+  // 12-12 23:14 pa3: can (-0.94, 0.43) 과 pet (-1.07, 0.10) 이 같은 깊이 덩어리 (-1.20, 0.21, 실제 세운 페트)에 붙어
+  // 캔을 집으러 페트 앞에 섰다 (ACT "종류 다름") → 덩어리는 그 덩어리에서 가장 가까운 Lens-0 대상에만 붙인다
   std::optional<Item> snapToDepth(const Item & v) const
   {
     std::optional<Item> near;
     for (const auto & k : known_) {
       const double d = std::hypot(k.x - v.x, k.y - v.y);
-      if (d < vlm_snap_radius_ && (!near || d < std::hypot(near->x - v.x, near->y - v.y))) {
+      if (d >= vlm_snap_radius_ || (near && d >= std::hypot(near->x - v.x, near->y - v.y))) {
+        continue;
+      }
+      bool closest = true;  // 다른 Lens-0 대상이 이 덩어리에 더 가까우면 그쪽 것
+      for (const auto & o : vlm_items_) {
+        closest = closest && !(std::hypot(k.x - o.x, k.y - o.y) < d - 1e-6);
+      }
+      if (closest) {
         near = k;
       }
     }
@@ -1255,12 +1271,14 @@ private:
   void dropVlmItem(const Item & done)
   {
     // 방금 고른 대상(vlm_pick_index_)은 위치를 깊이 덩어리로 옮겼어도 지운다 (Lens-0 위치는 0.5 m 넘게 떨어질 수 있음)
+    std::lock_guard<std::mutex> items_lock(items_mutex_);
     for (size_t i = vlm_items_.size(); i-- > 0;) {
       if (static_cast<int>(i) == vlm_pick_index_ || std::hypot(vlm_items_[i].x - done.x, vlm_items_[i].y - done.y) < 0.4) {
         vlm_items_.erase(vlm_items_.begin() + i);
         if (i < vlm_classes_.size()) {vlm_classes_.erase(vlm_classes_.begin() + i);}
       }
-    }    vlm_pick_index_ = -1;
+    }
+    vlm_pick_index_ = -1;
   }
 
   // VLM 판단 (server): 스캔 동안 모은 Lens-0 탐지 (vlm_watch.json, odom) 에서 요청 종류 물체 수로 판단.
@@ -1339,6 +1357,7 @@ private:
       recycle_solo::json_escape(vlm_watch_out_) + "\",\"frames\":" + std::to_string(frames) + ",\"objects_odom\":" +
       objects_json + ",\"requested\":\"" + (requested_.empty() ? std::string("all") : requested_) + "\"");
     log_.write("vlm_verdict", std::string("\"vlm_verdict\":\"") + recycle_solo::to_string(v) + "\"");
+    std::lock_guard<std::mutex> items_lock(items_mutex_);  // publishItems(타이머)도 vlm_items_ 를 읽는다
     vlm_items_.clear();
     vlm_classes_.clear();
     if (v == recycle_solo::Verdict::GO) {
@@ -1351,7 +1370,8 @@ private:
 
   // Lens-0 + ACT 로 그 종류를 집는다 (scripts/act_pick.sh). 못 집으면 그리퍼를 열고,
   // act_fallback 이면 기존 집기(align_node pick:=true)로 한 번 더 해 본다
-  bool actPick(const std::string & material)
+  // material: 집을 종류. "전부 수거" 에서 ACT 가 가까이 보니 다른 종류라고 하면 그 종류로 바꿔 다시 집는다 (넣을 수거함도 바뀜)
+  bool actPick(std::string & material)
   {
     RCLCPP_INFO(logger(), "ACT 집기: %s", material.c_str());
     int code = 0;
@@ -1366,6 +1386,14 @@ private:
     }
     // 12-12 22:50 pa3: 세운 페트가 정면 0.261 m 로 깊이까지 잘 재졌는데 파지 범위(세운 것 0.15~0.25 m, tip_advance 0.03)를
     // 1 cm 넘어 "물체가 멂" (종료 코드 4) → act_far_step 만큼 장애물을 보며 다가가 한 번 더
+    // 12-12 23:15 pa3 "전부 수거해줘": 캔으로 알고 맞춘 물체가 가까이 보니 페트 (ACT 종류 재확인) → 그대로 집지 않고 끝냈다.
+    // 전부 수거면 무엇이든 집으면 되므로 그 종류로 한 번 더 (지시가 종류를 정했으면 지금처럼 안 집음)
+    if (!got && code >= 10 && code <= 12 && requested_.empty() && !driverStopped()) {
+      static const char * kClasses[] = {"can", "pet", "carton"};
+      material = kClasses[code - 10];
+      RCLCPP_INFO(logger(), "ACT: 가까이 보니 %s → %s 로 다시 집음", material.c_str(), material.c_str());
+      got = runCommand(act_pick_script_ + " " + material, &code);
+    }
     if (!got && code == 4 && act_far_step_ > 0.0 && !driverStopped()) {
       RCLCPP_INFO(logger(), "ACT: 물체가 조금 멂 → %.2f m 다가가 한 번 더", act_far_step_);
       if (moveBody(0.0, act_far_step_, kDirectGoalFloor)) {
@@ -2565,6 +2593,25 @@ private:
   }
 
   // 제자리 회전 → 라이다 보며 직진(뒤면 후진) → 목표 방향으로 회전. 다 되면 true
+  // 지금 자리 → (x, y) 직선을 차체가 지날 때 닿는 기억한 쓰레기 (집으러 가는 대상 빼고). 차체 반폭 0.16 + 쓰레기 반지름 0.08
+  std::optional<Item> itemOnPath(const RobotPose & from, double x, double y)
+  {
+    std::lock_guard<std::mutex> lock(items_mutex_);
+    std::vector<Item> all = known_;
+    all.insert(all.end(), vlm_items_.begin(), vlm_items_.end());
+    const double sx = x - from.x, sy = y - from.y, len2 = sx * sx + sy * sy;
+    for (const auto & k : all) {
+      if (target_ && std::hypot(k.x - target_->x, k.y - target_->y) <= 0.15) {
+        continue;
+      }
+      const double t = len2 > 1e-9 ? std::clamp(((k.x - from.x) * sx + (k.y - from.y) * sy) / len2, 0.0, 1.0) : 0.0;
+      if (std::hypot(from.x + t * sx - k.x, from.y + t * sy - k.y) < 0.24) {
+        return k;
+      }
+    }
+    return std::nullopt;
+  }
+
   bool driveDirect(double x, double y, double yaw)
   {
     const auto robot = robotPose();
@@ -2578,6 +2625,11 @@ private:
     if (std::abs(turn) > M_PI / 2) {  // 뒤쪽이면 돌지 않고 후진
       turn = std::remainder(turn - M_PI, 2 * M_PI);
       d = -dist;
+    }
+    if (const auto hit = itemOnPath(*robot, x, y)) {
+      // 직접 주행은 costmap 을 안 보고 라이다는 낮은 쓰레기를 못 본다 → 기억한 쓰레기가 차체 폭 안이면 Nav2 에 맡긴다
+      RCLCPP_INFO(logger(), "  직접 주행 길에 기억한 쓰레기 (%.2f, %.2f) — 직접 안 감", hit->x, hit->y);
+      return false;
     }
     if (dist < 0.03) {
       turn = 0.0;

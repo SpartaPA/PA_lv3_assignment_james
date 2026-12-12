@@ -76,6 +76,10 @@ def main():
     # 4 = 파지 자세가 안 닿음 ("… (물체가 멂)"): 미션이 조금 다가가 다시 한다
     if "(too close)" in r.message:
         return 3
+    # 10·11·12 = 가까이 보니 다른 종류 (can·pet·carton): "전부 수거" 미션이 그 종류로 다시 집는다
+    for i, c in enumerate(("can", "pet", "carton")):
+        if f"가까이 보니 {c}" in r.message:
+            return 10 + i
     return 4 if "(물체가 멂)" in r.message else 1
 
 
