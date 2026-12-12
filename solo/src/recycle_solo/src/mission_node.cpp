@@ -32,6 +32,7 @@
 #include <vector>
 
 #include <geometry_msgs/msg/pose_stamped.hpp>
+#include <geometry_msgs/msg/vector3_stamped.hpp>
 #include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
 #include <geometry_msgs/msg/twist_stamped.hpp>
 #include <nav2_msgs/action/back_up.hpp>
@@ -364,6 +365,15 @@ public:
     // 맞춤뿐 아니라 주행에도 쓴다. 두 번 연달아 같은 자리에 보이면 기억한 쓰레기로 넣어 costmap 장애물이 되게 한다
     object_sub_ = robot.create_subscription<geometry_msgs::msg::PoseStamped>(
       "/solo/object", 10, [this](const geometry_msgs::msg::PoseStamped & msg) {onDepthObject(msg);});
+    object_size_sub_ = robot.create_subscription<geometry_msgs::msg::Vector3Stamped>(
+      "/solo/object_size", 10, [this](const geometry_msgs::msg::Vector3Stamped & msg) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (pending_seen_ && std::abs(pending_seen_->stamp - rclcpp::Time(msg.header.stamp).seconds()) < 1e-6) {
+          pending_seen_->length = std::max(msg.vector.x, msg.vector.y);
+          last_seen_object_ = pending_seen_;
+          pending_seen_.reset();
+        }
+      });
     scan_sub_ = robot.create_subscription<sensor_msgs::msg::LaserScan>(
       "/scan", rclcpp::SensorDataQoS(), [this](const sensor_msgs::msg::LaserScan & msg) {onScan(msg);});
   }
@@ -1097,9 +1107,22 @@ private:
     }
     // 물체가 앞 ±20°, approach_distance ±0.12 m 안이면 그 자리에서 멈춘다. 나머지는 align_node 가 맞춘다 (max_offset 0.25).
     // Nav2 는 목표 옆 10 cm 에서 옆으로 못 옮겨 100 초 넘게 멈춰 있었다 (12-08 미션)
+    // 맞춤이 막혔던 자리들 (12-13 01:38: 다시 가기가 세 번 모두 같은 자리 (-1.45~-1.48, -0.07) 로 가 같은 곳에서 또 막혔고,
+    // 같은 캔을 다시 집으러 가서도 같은 자리에서 세 번 더). 같은 물체(0.2 m 안)에 대해서는 다음 집기 시도까지 기억한다
+    std::vector<Item> & tried_spots = [&]() -> std::vector<Item> & {
+        if (!tried_for_ || std::hypot(tried_for_->x - item.x, tried_for_->y - item.y) >= 0.2) {
+          tried_for_ = item;
+          tried_spots_.clear();
+        }
+        return tried_spots_;
+      }();
+    const auto near_tried = [&](double x, double y) {
+        return std::any_of(tried_spots.begin(), tried_spots.end(),
+                 [&](const Item & t) {return std::hypot(t.x - x, t.y - y) < 0.15;});
+      };
     const auto close_to_item = [&]() {
         const auto now = robotPose();
-        if (!now) {
+        if (!now || near_tried(now->x, now->y)) {
           return false;
         }
         const double d = std::hypot(item.x - now->x, item.y - now->y);
@@ -1128,7 +1151,7 @@ private:
           }
           const double heading = spot.heading;
           const double gx = spot.x, gy = spot.y;
-          if (avoid && std::hypot(gx - avoid->x, gy - avoid->y) < 0.10) {
+          if ((avoid && std::hypot(gx - avoid->x, gy - avoid->y) < 0.10) || near_tried(gx, gy)) {
             continue;
           }
           ++tries;
@@ -1171,14 +1194,20 @@ private:
       // (세운 것 차체 앞 약 0.22 m, 누운 것 긴 축 정면)에 있고 돌 공간도 있었다는 뜻이다. 맞춤이 막히면 그 자리에서
       // ACT 를 하지 않고(22:50 0.261 m·22:31 0.38 m 옆에서 헛손질) 다른 접근 자리로 주행해서 다시 맞춘다
       approachAlongAxis(item);
-      bool aligned = runCommand(align_command);
+      const auto align_here = [&]() {
+          if (const auto at = robotPose()) {
+            tried_spots.push_back(Item{at->x, at->y});  // 여기서 막히면 다음엔 이 자리 0.15 m 안은 안 고름
+          }
+          return runCommand(align_command);
+        };
+      bool aligned = align_here();
       for (int k = 0; !aligned && k < reapproach_tries_ && !driverStopped(); ++k) {
         RCLCPP_INFO(logger(), "  맞춤 실패 → 다른 접근 자리로 주행해서 다시 맞춤 (%d/%d)", k + 1, reapproach_tries_);
         if (!moveArm(carry_pose_) || !go_to_item(robotPose())) {
-          RCLCPP_WARN(logger(), "  다른 접근 자리로 못 감");
+          RCLCPP_WARN(logger(), "  다른 접근 자리로 못 감 (막혔던 자리 %zu 곳 빼고)", tried_spots.size());
           break;
         }
-        aligned = runCommand(align_command);
+        aligned = align_here();
       }
       if (!aligned) {
         RCLCPP_WARN(logger(), "  잡을 거리·공간이 나오는 자리를 못 찾음 — 파지 안 하고 실패로 둠");
@@ -2101,10 +2130,11 @@ private:
         const auto & q = msg.pose.orientation;
         const double axis = std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
         std::lock_guard<std::mutex> lock(mutex_);
-        last_seen_object_ = SeenObject{
+        // 크기(/solo/object_size, 같은 stamp)가 뒤따라 와야 last_seen_object_ 가 된다 (병 전체가 보였는지 봄)
+        pending_seen_ = SeenObject{
           std::chrono::steady_clock::now(),
           Item{r->x + std::cos(r->yaw) * bx - std::sin(r->yaw) * by, r->y + std::sin(r->yaw) * bx + std::cos(r->yaw) * by},
-          r->yaw + axis, h, bx};
+          r->yaw + axis, h, bx, rclcpp::Time(msg.header.stamp).seconds(), 0.0};
       }
     }
     if (h < 0.03 || h > 0.25 || bx < 0.15 || bx > 0.8 || std::abs(by) > 0.4) {
@@ -2690,13 +2720,17 @@ private:
   void approachAlongAxis(const Item & item)
   {
     std::optional<SeenObject> seen;
-    for (int i = 0; i < 20 && rclcpp::ok(); ++i) {  // 2 초까지: 대상 0.3 m 안의 새 탐지 (1 s 안, Lens 위치 오차 감안)
+    // 12-13 01:39: 마지막 회전 중에 찍힌 병 일부(길이 0.106 m, 점 3 개) 탐지로 긴 축을 69° 로 잘못 보고 재접근 → 도착해 보니
+    // 여전히 59° 틀어짐. → 멈춘 뒤(지금 + 0.2 s) 찍힌, 병 전체(긴 변 0.12 m 이상)가 보인 탐지만 쓴다.
+    // 같은 날 기록에 적용: 그런 탐지가 있던 14 건 중 10 건이 맞춤 첫 측정과 긴 축 10° 안 (나머지 17° 안)
+    const double still_since = robot_.now().seconds() + 0.2;
+    for (int i = 0; i < 25 && rclcpp::ok(); ++i) {  // 2.5 초까지: 대상 0.3 m 안의 새 탐지 (Lens 위치 오차 감안)
       {
         std::lock_guard<std::mutex> lock(mutex_);
         // 0.45 m 넘게 먼 탐지는 건너뛰고 더 기다린다 (12-13 01:37: 도착 직후 0.534 m 탐지로 바로 포기, 0.5 s 뒤 0.413 m 가 옴)
         if (last_seen_object_ && std::chrono::steady_clock::now() - last_seen_object_->when < 1s &&
           std::hypot(last_seen_object_->at.x - item.x, last_seen_object_->at.y - item.y) < 0.3 &&
-          last_seen_object_->range <= 0.45)
+          last_seen_object_->range <= 0.45 && last_seen_object_->stamp >= still_since && last_seen_object_->length >= 0.12)
         {
           seen = last_seen_object_;
         }
@@ -2721,7 +2755,10 @@ private:
       });
     for (const double h : headings) {
       const double gx = seen->at.x - approach_distance_ * std::cos(h), gy = seen->at.y - approach_distance_ * std::sin(h);
-      if (!footprintCost(gx, gy, h) || spotBlocked(gx, gy, h)) {
+      const bool cost_ok = footprintCost(gx, gy, h).has_value();
+      if (!cost_ok || spotBlocked(gx, gy, h)) {
+        RCLCPP_INFO(logger(), "  긴 축 방향 자리 (%.2f, %.2f) %.0f° 못 씀: %s", gx, gy, h * 180 / M_PI,
+          cost_ok ? "라이다 점·기억한 쓰레기와 겹침 (spotBlocked)" : "costmap 에서 차체가 장애물에 걸림");
         continue;
       }
       RCLCPP_INFO(logger(), "  누운 물체 긴 축이 정면과 %.0f° 틀어짐 → 긴 축 방향 자리 (%.2f, %.2f) %.0f° 로 다시 감",
@@ -3077,6 +3114,8 @@ private:
   double act_far_step_ = 0.05, grasp_room_ = 0.08, grasp_turn_ = 25.0 * M_PI / 180.0;
   bool return_home_ = true;
   int reapproach_tries_ = 2;
+  std::optional<Item> tried_for_;      // tried_spots_ 가 어느 물체의 것인지
+  std::vector<Item> tried_spots_;      // 그 물체에서 맞춤이 막혔던 자리들
   double axis_lying_height_ = 0.09, axis_turn_limit_ = 20.0 * M_PI / 180.0;
   std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
@@ -3091,6 +3130,7 @@ private:
   std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
   rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr object_sub_;
+  rclcpp::Subscription<geometry_msgs::msg::Vector3Stamped>::SharedPtr object_size_sub_;
   std::optional<Item> last_depth_object_;  // 바로 전 손목 깊이 탐지 (지도)
   struct SeenObject
   {
@@ -3099,7 +3139,10 @@ private:
     double axis_map;  // 긴 축 방향 (지도, rad, 앞뒤 구분 없음)
     double height;
     double range;     // 차체 앞 거리 (m) — 0.45 m 넘으면 세운 페트도 '누워 있음' 으로 나온 적 있음 (12-12 4 건)
+    double stamp;     // 사진 찍힌 시각 (ROS, s)
+    double length;    // 긴 변 (m, /solo/object_size)
   };
+  std::optional<SeenObject> pending_seen_;  // 크기를 기다리는 탐지 (mutex_)
   std::optional<SeenObject> last_seen_object_;  // 손목 깊이 탐지 최근 것 (mutex_)
   std::optional<RobotPose> scan_pose_;           // base_footprint 에서 본 라이다
   std::vector<std::pair<double, double>> scan_points_;  // 최근 라이다 점 (지도 좌표)
