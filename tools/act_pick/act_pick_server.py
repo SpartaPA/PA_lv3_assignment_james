@@ -845,25 +845,36 @@ class ActPickServer(Node):
         T = P.robot.fk("base_footprint", "camera_link", dict(zip(ar.JOINTS, q))) @ T_lo
         got = box_to_object(info.k, T[:3, :3], T[:3, 3], r["boxes"][0], self.det_half_depth)
         self.log(event="ray", xy=None if got is None else got[0][:2].tolist(), q_robot=list(q))  # 미션과 같은 바닥 투영
+        loc = None
         for lying in (False, True):
-            loc = ikf.localize(d, info.k, T, r["boxes"][0], lying=lying, length=ikf.LENGTH.get(cls),
-                               radius=0.022 if cls == "carton" else 0.033)  # 앞면 → 중심
-            if loc is None:
-                return None, "물체에 깊이 없음"
+            got_loc = ikf.localize(d, info.k, T, r["boxes"][0], lying=lying, length=ikf.LENGTH.get(cls),
+                                   radius=0.022 if cls == "carton" else 0.033)  # 앞면 → 중심
+            # 12-12 pa05: 누운 종이팩(높이 4.5 cm)은 세운 물체로 재면 점이 없어 None 인데, 바로 "깊이 없음" 으로
+            # 끝내 누운 쪽은 재 보지도 않았다 → 한쪽이 None 이면 다른 쪽을 잰다
+            if got_loc is None:
+                continue
+            loc = got_loc
             axis_xy, top, npts = loc
             bad = ikf.sane(axis_xy, top, npts, lying)
             if not bad:
                 break
+        if loc is None:
+            return None, "물체에 깊이 없음"
         if not bad:
             yaw = math.atan2(axis_xy[1] - P.j1[1], axis_xy[0] - P.j1[0])
             axis_xy = axis_xy + self.finish_lateral * np.array([-math.sin(yaw), math.cos(yaw)])
         pl = None if bad else ikf.plan_grasp(P, axis_xy, top, q, lying=lying, floor_z=self.floor_z,
-                                                 tip_advance=self.tip_advance)
+                                                 tip_advance=self.tip_advance,
+                                                 pulls=(0.0,) if cls == "carton" else (0.0, 0.02, 0.04))
         if pl is not None:
             pl["lying"] = bool(lying)
         self.log(event="measure", box=r["boxes"][0], axis_xy=axis_xy.tolist(), top=top, npts=npts, lying=lying,
                  bad=bad, grasp=None if pl is None else pl["grasp"].tolist())
         if bad:
+            # 깊이 점이 너무 적으면 물체가 카메라 아래로 잘릴 만큼 가깝다 (12-12 누운 종이팩 0.175 m, 40 점)
+            # → "too close" 로 알려 미션이 물러나게 한다 (act_pick_action.py reason near)
+            if bad.startswith("only") and lying:
+                return None, f"{bad} (too close)"
             return None, bad
         return (pl, None) if pl is not None else (None, "닿는 파지 자세 없음 (물체가 멂)")
 
