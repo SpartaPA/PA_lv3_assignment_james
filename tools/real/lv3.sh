@@ -299,8 +299,8 @@ ENV
     [ "${BIN_MAP:-1}" = 1 ] && bash "$ME" bin_map >/dev/null && ARGS="$ARGS -p map_yaml:=$SOLO_CWS/data/arena_bins.yaml"
     [ -n "$COMMAND" ] && ARGS="$ARGS -p 'command:=$COMMAND' -p vlm_check:=$([ "$VLM" = 1 ] && echo true || echo false)"
     # 12-11 밤 사용자: 같은 종류가 여럿 보여도 보류하지 말고 진행 (발제 모호 시험 회차만 HOLD_AMBIG=1)
-    # 12-11: 지시 회차는 높은 자세만 스캔 (낮은 자세 생략, 107 s → 약 35 s). 둘 다 하려면 SCAN_LOW=1
-    [ -n "$COMMAND" ] && [ "${SCAN_LOW:-0}" != 1 ] && ARGS="$ARGS -p scan_poses:=[scan_high]"
+    # 12-11: 지시 회차는 높은 자세만 스캔했었음 (107 s → 약 35 s). 12-12 pa3: 낮은 자세를 안 해 가까운 쓰레기를 못 봄 → 기본 둘 다 (높은 자세만: SCAN_LOW=0)
+    [ -n "$COMMAND" ] && [ "${SCAN_LOW:-1}" != 1 ] && ARGS="$ARGS -p scan_poses:=[scan_high]"
     [ -n "$COMMAND" ] && ARGS="$ARGS -p vlm_hold_ambiguous:=$([ "${HOLD_AMBIG:-0}" = 1 ] && echo true || echo false)"
     # 팀 저장소 install (recycle_interfaces: act_pick_action.py·vlm_watch.py) 을 solo 위에 얹는다
     cx -it -e DISPLAY="$DISPLAY" isaacRosDocker bash -c "source $SOLO_CWS/scripts/env.bash && \

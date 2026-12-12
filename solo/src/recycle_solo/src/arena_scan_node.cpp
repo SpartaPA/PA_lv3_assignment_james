@@ -603,12 +603,23 @@ private:
   // 낮은 쓰레기는 안 본다. 기둥처럼 가는 것은 중앙값이라 무시된다. 라이다가 없거나 skip_wall_m 0 이면 전부 돈다
   void skipWallAngles(std::vector<double> & angles, double joint1_base)
   {
-    sensor_msgs::msg::LaserScan::ConstSharedPtr scan;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      scan = scan_;
+    if (skip_wall_m_ <= 0.0) {
+      return;
     }
-    if (skip_wall_m_ <= 0.0 || !scan) {
+    // 켜자마자 스캔을 시작하면 라이다가 아직 한 장도 안 와 있다 (12-12 22:11: 조용히 전부 돎) → 3 초까지 기다린다
+    sensor_msgs::msg::LaserScan::ConstSharedPtr scan;
+    for (int i = 0; i < 30 && rclcpp::ok(); ++i) {
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        scan = scan_;
+      }
+      if (scan) {
+        break;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    if (!scan) {
+      RCLCPP_WARN(get_logger(), "라이다(/scan)를 3 초 동안 못 받음 — 벽 각도를 건너뛰지 않고 다 봄");
       return;
     }
     tf2::Transform lidar_to_base;

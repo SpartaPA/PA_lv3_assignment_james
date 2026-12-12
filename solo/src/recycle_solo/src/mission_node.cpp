@@ -225,8 +225,9 @@ public:
     // 쓰레기를 못 찾으면 차례로 가서 다시 스캔하는 관측 지점 [x1, y1, x2, y2, ...] (지도, m). 12-12: 쓰레기는 무작위 위치라
     // 경기장을 네 칸으로 나눈 칸 가운데 (설치도 A 600,550 · B 650,1350 · C 1700,750 · D 1650,1450 mm → arena_slam).
     // 꼭짓점은 화면이 벽뿐이고, 한 자리(재스캔 자리)는 먼 칸과 차체 앞 0.36 m 를 못 본다. 가까운 곳부터, 찾으면 멈춤
+    // 12-12 pa3: B 는 지도 벽 0.12 m, C 는 수거함 앞이라 벽 2 cm 앞까지 감 → 벽 0.40 m·수거함 0.6 m 밖 가장 가까운 자리로
     viewpoints_ = robot.declare_parameter<std::vector<double>>(
-      "viewpoints", std::vector<double>{-0.60, 0.69, -0.65, -0.11, -1.70, 0.49, -1.65, -0.21});
+      "viewpoints", std::vector<double>{-0.60, 0.69, -0.53, 0.13, -1.54, 0.33, -1.57, -0.21});
     viewpoint_done_.assign(viewpoints_.size() / 2, false);
     max_failures_ = robot.declare_parameter<int>("max_failures", 2);
     // 로봇 가운데에서 이 거리 안의 기억한 쓰레기는 costmap 장애물로 넣지 않는다 (m).
@@ -248,7 +249,7 @@ public:
     loadBadDropSpots();
     // 스캔 때 팔 관절 속도 (rad/s). 기본 0.3 이면 30° 한 칸에 1.7 초, 한 자세에 1 분이 넘었다 (12-11 사용자: 너무 느림).
     // 일반 Safety Gate 상한 0.6, 스트림 게이트 1.35 → 둘 다 넘지 않게 0.55
-    scan_arm_speed_ = robot.declare_parameter<double>("scan_arm_speed", 0.55);
+    scan_arm_speed_ = robot.declare_parameter<double>("scan_arm_speed", 0.8);  // 12-12 사용자: 빠르게 (Gate 1.2 rad/s 안)
     // VLM(Lens-0 서버) 판단 때 스캔 각도마다 머무는 시간 (s). Lens 한 장 0.9~1.5 s 라 1 s 면 답이 오기 전에 팔이 돌아
     // "motion_or_pick" 으로 버려진다 (12-11 20:43 회차: 캔을 두 번 보고도 둘 다 버려 absent)
     vlm_scan_dwell_ = robot.declare_parameter<double>("vlm_scan_dwell", 3.0);
@@ -298,8 +299,9 @@ public:
     vlm_snap_radius_ = robot.declare_parameter<double>("vlm_snap_radius", 0.6);
     // ACT 가 "too close" 로 못 재면 물러날 거리 (m, 0 = 안 물러남). 누운 물체 파지 범위 차체 앞 0.17~0.29 m 라 조금만
     act_near_backoff_ = robot.declare_parameter<double>("act_near_backoff", 0.05);
-    // ACT 전 깊이 맞춤의 누운 물체 긴 축 허용 (°, align_node yaw_tolerance_deg). 0 이면 align_node 기본값 (15°)
-    align_yaw_tolerance_ = robot.declare_parameter<double>("align_yaw_tolerance_deg", 0.0);
+    // ACT 전 깊이 맞춤의 누운 물체 긴 축 허용 (°, align_node yaw_tolerance_deg). 0 이면 align_node 기본값 (15°).
+    // 12-12 pa3: 15° 경계에서 완료돼 누운 페트 긴 축이 15° 틀어진 채 ACT → 8°
+    align_yaw_tolerance_ = robot.declare_parameter<double>("align_yaw_tolerance_deg", 8.0);
     lens_script_ = robot.declare_parameter<std::string>("lens_script", recycle_solo::solo_ws() + "/scripts/lens_ask.sh");
     // VLM 판단 출처: server = 스캔하는 동안 팀 ACT 서버(act_pick_server) 의 Lens-0 탐지 /recycle/objects 를 모음
     // (scripts/vlm_watch.py, GPU 를 더 안 씀, 종류별 물체 위치까지) / sheet = 스캔 묶음 사진을 Lens-0 에 한 번 물음 (lens_script)
@@ -2698,7 +2700,7 @@ private:
   std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
   double vlm_snap_radius_ = 0.6;
   int vlm_pick_index_ = -1;
-  double act_near_backoff_ = 0.05, align_yaw_tolerance_ = 0.0;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
+  double act_near_backoff_ = 0.05, align_yaw_tolerance_ = 8.0;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
   std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
