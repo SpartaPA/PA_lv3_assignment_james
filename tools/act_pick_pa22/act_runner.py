@@ -1228,6 +1228,10 @@ def main(argv=None, servers=None):
                     return failure
             if not rest_reached(rest_error(q_now())):
                 return "HOLD(rest_not_reached)"
+        if a.return_to == "place":
+            # 빈손 판정 때 바닥에서 연 그리퍼(empty_release)를 시작 자세에서 다시 닫는다.
+            # 열린 채면 재시도 검사가 HOLD(gripper_close_failed), 다음 회차도 학습 때와 다른 열린 시작 (12-12 pa3)
+            gripper(a.gripper_closed, "release_close")
         return None
 
     def stop_act(path):
@@ -1422,6 +1426,7 @@ def main(argv=None, servers=None):
         last_stamp = 0
         waiting_idle = started if a.execute else None
         draining = False
+        handed_over = False
         sent = False
         pending = {}
         issued = set()
@@ -1541,7 +1546,9 @@ def main(argv=None, servers=None):
                         if future is not None or not all(v == "accepted" for v in latest_goals.values()):
                             continue
                         error = np.abs(q - last_arm_target)
-                        if np.all(error <= 0.03):
+                        # IK 넘김은 지금 자세에서 IK 가 이어받으므로 관절 오차와 무관하게 도착으로 본다.
+                        # 12-12 pa3: 관절3 처짐(0.03~0.08 rad)으로 넘김이 매번 stream_timeout → 재개로 무산, 종이팩(낮은 집기) 10 회 반복 뒤 HOLD
+                        if np.all(error <= 0.03) or handed_over:
                             return "ARRIVED"
                         log(event="stream_timeout", reason="last arm target not reached",
                             joint_error=error.tolist())
@@ -1673,7 +1680,7 @@ def main(argv=None, servers=None):
                     if dist_pre <= a.ik_switch:
                         print(f"IK handoff (stream, j2={q[1]:.2f}, within {a.ik_switch:.2f} m of pre-grasp)")
                         log(event="ik_handoff_stream", dist=dist_pre, j2=float(q[1]))
-                        draining = True
+                        draining = handed_over = True
                 if draining:
                     waiting_idle = last_send + STREAM_MOVE_TIME
         finally:
