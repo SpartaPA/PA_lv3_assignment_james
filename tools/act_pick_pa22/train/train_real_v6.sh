@@ -15,6 +15,11 @@ SRC_DIR="${SRC_DIR:-$HOME/act_pick_data/real_auto}"   # run_recorder 기본 기�
 CLEAN_DIR="${CLEAN_DIR:-$HOME/act_pick_data/pa3_clean}"
 LEROBOT_DIR="${LEROBOT_DIR:-$HOME/act_pick_data/lerobot/recycle_pa3}"
 OUT_DIR="${OUT_DIR:-$HOME/act_models/runs/pa3}"
+# 12-12 사용자: 기존 pa22 데이터(89 개)와 섞고, 기존 real_v6 모델에서 이어 학습
+BASE_TAR="${BASE_TAR:-$HOME/Downloads/drive-download-20261210T060508Z-1-001/drive/1_필수/lerobot_recycle_v6_ik_1208.tar}"
+BASE_DIR="${BASE_DIR:-$HOME/act_pick_data/lerobot/recycle_v6_ik_1208}"
+MIX_DIR="${MIX_DIR:-$HOME/act_pick_data/lerobot/recycle_v6_pa3}"
+BASE_CKPT="${BASE_CKPT:-$HOME/act_models/real_v6_050000/pretrained_model}"
 LOG_FILE="${LOG_FILE:-$HOME/act_models/runs/pa3.log}"
 
 TFS='{"brightness":{"weight":1.0,"type":"ColorJitter","kwargs":{"brightness":[0.75,1.25]}},"contrast":{"weight":1.0,"type":"ColorJitter","kwargs":{"contrast":[0.75,1.25]}},"saturation":{"weight":1.0,"type":"ColorJitter","kwargs":{"saturation":[0.5,1.5]}},"hue":{"weight":1.0,"type":"ColorJitter","kwargs":{"hue":[-0.06,0.06]}},"sharpness":{"weight":1.0,"type":"SharpnessJitter","kwargs":{"sharpness":[0.5,1.5]}}}'
@@ -32,7 +37,7 @@ echo "[$(date '+%F %T')] === Step 2/3: Converting to LeRobot v3 ($LEROBOT_DIR) =
 rm -rf "$LEROBOT_DIR"
 EPS=("$CLEAN_DIR"/${EP_GLOB:-20261212*})   # 원본: 20261208* (pa22 수집일)
 "$PY" "$CONV" \
-  --repo-id local/recycle_v6_ik_1208 \
+  --repo-id local/recycle_pa3 \
   --root "$LEROBOT_DIR" \
   --fps 10 \
   --image-size 240x320 \
@@ -41,7 +46,22 @@ EPS=("$CLEAN_DIR"/${EP_GLOB:-20261212*})   # 원본: 20261208* (pa22 수집일)
   --mask-axis-json "$CLEAN_DIR/mask_axis.json" \
   "${EPS[@]}"
 
-echo "[$(date '+%F %T')] === Step 3/3: Training ACT real_v6 (50K steps) ==="
+echo "[$(date '+%F %T')] === Step 2b: 기존 pa22 데이터와 합치기 ($MIX_DIR) ==="
+if [ ! -f "$BASE_DIR/meta/info.json" ]; then
+  mkdir -p "$(dirname "$BASE_DIR")" && tar xf "$BASE_TAR" -C "$(dirname "$BASE_DIR")"
+fi
+rm -rf "$MIX_DIR"
+"$PY" - "$BASE_DIR" "$LEROBOT_DIR" "$MIX_DIR" <<'PY'
+import sys
+from pathlib import Path
+from lerobot.datasets.aggregate import aggregate_datasets
+base, new, mix = map(Path, sys.argv[1:4])
+aggregate_datasets(repo_ids=["local/recycle_v6_ik_1208", "local/recycle_pa3"], aggr_repo_id="local/recycle_v6_pa3",
+                   roots=[base, new], aggr_root=mix)
+print("합친 데이터:", mix)
+PY
+
+echo "[$(date '+%F %T')] === Step 3/3: real_v6 에서 이어 학습 (${STEPS:-20000} steps) ==="
 systemctl --user stop pickd 2>/dev/null || true
 ollama stop qwen3.5:9b 2>/dev/null || true
 sleep 2
@@ -49,19 +69,16 @@ nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader || tr
 
 rm -rf "$OUT_DIR"
 "$TRAIN" \
-  --dataset.repo_id=local/recycle_v6_ik_1208 \
-  --dataset.root="$LEROBOT_DIR" \
+  --dataset.repo_id=local/recycle_v6_pa3 \
+  --dataset.root="$MIX_DIR" \
   --dataset.image_transforms.enable=true \
   "--dataset.image_transforms.tfs=$TFS" \
-  --policy.type=act \
-  --policy.chunk_size=20 \
-  --policy.n_action_steps=10 \
-  --policy.kl_weight=10.0 \
+  --policy.path="$BASE_CKPT" \
   --policy.push_to_hub=false \
   --output_dir="$OUT_DIR" \
-  --steps=${STEPS:-50000} \
+  --steps=${STEPS:-20000} \
   --batch_size=16 \
-  --save_freq=25000 \
+  --save_freq=5000 \
   --log_freq=500 \
   --seed=1 \
   >"$LOG_FILE" 2>&1
