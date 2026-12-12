@@ -373,6 +373,11 @@ class ActPickServer(Node):
         self._String = String
         # 12-12 pa3: 낮은 자세에서 먼 캔이 사진 위쪽 끝에 얇게 잘려(sliver) 버려짐 → 그 종류를 알려 스캔이 높은 자세로 다시 본다
         self.clipped_pub = self.create_publisher(String, "/recycle/objects_clipped", 10)
+        # solo 미션이 미션 동안 띄우는 depth_object_node (base_footprint) — 깊이로 못 재는 투명 페트의 위치 대체용
+        from geometry_msgs.msg import PoseStamped
+        from geometry_msgs.msg import Vector3Stamped
+        self.create_subscription(PoseStamped, "/solo/object", self.on_solo_object, 10)
+        self.create_subscription(Vector3Stamped, "/solo/object_size", self.on_solo_object_size, 10)
         # 탐지 하나하나 보기 (12-07): RViz 마커 (받음 초록·버림 빨강+이유·거리·폭) + 상자 그린 사진 (토픽 + 파일).
         # 왜 못 봤는지 실물에서 바로 확인하려고. 파일은 노트북 act_runs/<서버>/detect/ 에만 (Pi 에 안 씀)
         from visualization_msgs.msg import Marker, MarkerArray
@@ -871,6 +876,13 @@ class ActPickServer(Node):
         # 같은 회차 사진으로 계산하면 상자 아래끝 투영(ray)과 2 cm 안. 깊이가 있으면 지금처럼 깊이를 쓴다
         if cls == "pet" and (loc is None or (bad or "").startswith("only")):
             fb = self.mask_locate(info.k, T, r.get("mask_axis"), radius=0.033)
+            # 12-13 pa3: 누운 투명 페트에서 마스크 중심 투영이 0.174 m, 같은 순간 solo 맞춤(depth_object_node)은 0.224 m →
+            # 앞쪽 끝이 크게 보여 마스크 중심이 로봇 쪽으로 5 cm 쏠림, 그 자리를 집어 빈손. 깊이 덩어리 결과가 최근(15 s, 병 전체)·
+            # 마스크 자리 0.12 m 안이면 그것을 쓴다 (세운 페트 회차: 맞춤 0.255 m ↔ ACT 깊이 0.261 m 로 맞았음)
+            obj = self.recent_solo_object(15.0)  # 맞춤이 끝난 뒤 ACT 측정까지 차체는 그대로 (약 13 s)
+            if fb is not None and obj is not None and float(np.linalg.norm(obj - fb)) < 0.12:
+                self.log(event="solo_object_fallback", xy=obj.tolist(), mask_xy=fb.tolist())
+                fb = obj
             if fb is not None:
                 self.log(event="mask_fallback", xy=fb.tolist(), depth=None if loc is None else bad)
                 lying, top, npts = True, 0.066, 0
@@ -896,6 +908,28 @@ class ActPickServer(Node):
                 return None, f"{bad} (too close)"
             return None, bad
         return (pl, None) if pl is not None else (None, "닿는 파지 자세 없음 (물체가 멂)")
+
+    def on_solo_object(self, m):
+        # 크기(/solo/object_size, 같은 stamp)가 뒤따라 온다 → 짝이 맞으면 그때 받는다
+        with self.lock:
+            self.st["solo_object_pending"] = ((m.header.stamp.sec, m.header.stamp.nanosec),
+                                              np.array([m.pose.position.x, m.pose.position.y]))
+
+    def on_solo_object_size(self, m):
+        # 병 전체가 보인 탐지만 (긴 변 0.12 m 이상). 12-13: ACT 시작 자세에서는 병 일부(3.7~7 cm)만 보여 위치가
+        # 0.216~0.284 m 로 흔들렸고, 전체가 보인 것(0.14~0.16 m)은 0.229~0.233 m 로 맞춤(0.224 m)과 맞았다
+        with self.lock:
+            p = self.st.get("solo_object_pending")
+            if p and p[0] == (m.header.stamp.sec, m.header.stamp.nanosec) and max(m.vector.x, m.vector.y) >= 0.12:
+                self.st["solo_object"] = (time.monotonic(), p[1])
+
+    def recent_solo_object(self, max_age):
+        """solo depth_object_node 가 전체를 본 최근 물체 xy (base_footprint) 또는 None"""
+        with self.lock:
+            got = self.st.get("solo_object")
+        if got is None or time.monotonic() - got[0] > max_age:
+            return None
+        return got[1]
 
     @staticmethod
     def mask_locate(K, T, axis, radius):
