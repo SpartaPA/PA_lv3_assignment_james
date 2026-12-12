@@ -428,7 +428,9 @@ public:
       for (const auto & pose : arena_scan_poses_) {
         if (!(presearched_ && pose == "scan_high")) {scan_now_.push_back(pose);}
       }
-      if (scan_now_.empty()) {scan_now_ = arena_scan_poses_;}  // scan_poses:=[scan_high] 하나면 매번 그것
+      // lv3.sh 지시 회차는 scan_poses:=[scan_high] 하나라, 비면 예전엔 매번 scan_high 를 또 했다 (12-12 사용자 지적)
+      // → presearch 뒤에는 search(scan_low) 로 본다
+      if (scan_now_.empty()) {scan_now_ = {"scan_low"};}
       presearched_ = true;
       // 두 번째 자세는 첫 자세가 끝난 쪽부터 반대로 돌아 팔이 한 바퀴 되돌아가는 시간을 아낀다
       for (size_t i = 0; i < scan_now_.size() && scanned; ++i) {
