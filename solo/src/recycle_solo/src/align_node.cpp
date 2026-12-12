@@ -120,6 +120,13 @@ public:
     skip_turn_ = node.declare_parameter<double>("skip_turn_deg", 3.0) * M_PI / 180.0;
     backoff_ = node.declare_parameter<double>("backoff", 0.20);  // 옆으로 어긋나면 이만큼 뒤에서 들어온다
     max_rounds_ = node.declare_parameter<int>("max_rounds", 6);
+    // 누운 물체가 이 거리(로봇 가운데→물체 가운데) 안인데 turn_backoff_min_turn 넘게 돌아야 하면 먼저 물러난다.
+    // 앞 모서리 반지름 0.20 m + 병 반 길이 0.10 m + 여유. 라이다는 누운 물체를 못 봐서 회전 검사가 못 막는다
+    // (12-12 실물: 0.25 m 앞 누운 페트병 옆에서 60~134° 돌며 6 바퀴 동안 치고 밀어 축이 -64° → -28° 로 돌아감)
+    turn_backoff_distance_ = node.declare_parameter<double>("turn_backoff_distance", 0.34);
+    turn_backoff_min_turn_ = node.declare_parameter<double>("turn_backoff_min_turn_deg", 15.0) * M_PI / 180.0;
+    // 누운 물체의 긴 축(odom 기준)이 바퀴 사이에 이보다 크게 바뀌면 물체가 밀렸거나 잘려 보인 것 → 더 쫓지 않고 멈춤
+    max_axis_jump_ = node.declare_parameter<double>("max_axis_jump_deg", 30.0) * M_PI / 180.0;
     // 한 번에 움직이는 한도. 넘으면 계산이 잘못된 것으로 보고 움직이지 않는다
     // 가로로 누운 물체를 돌아 들어갈 때 0.51~0.54 m (12-10 미션에서 0.50 한도로 세 번 멈춤), 12-09 에는 0.63 m 가 필요했다.
     // 반대쪽 끝으로 돌 때는 더 길다 (12-10 9 회차 계산 0.66 m)
@@ -276,6 +283,7 @@ private:
     // (roi_x_min 0.18 m) 밖으로 잘려 0.18 m 병이 0.14 m 로 재져 캔으로 판단했다 (12-07 실물).
     // 첫 바퀴(더 먼 자리)에서는 잘리지 않으므로 가장 긴 값으로 종류를 판단한다
     double longest = 0.0;
+    std::optional<double> prev_axis;  // 지난 바퀴 누운 물체 긴 축 (odom 기준)
     for (int round = 1; round <= max_rounds_ && rclcpp::ok(); ++round) {
       const auto m = measure();
       if (!m) {
@@ -303,6 +311,19 @@ private:
         }
       }
       kind_ = kind;
+      if (lying) {
+        const auto pose = odom();
+        if (pose) {
+          const double axis = wrapHalfPi(m->yaw + yawOf(pose->orientation));
+          if (prev_axis && std::abs(wrapHalfPi(axis - *prev_axis)) > max_axis_jump_) {
+            RCLCPP_WARN(
+              logger(), "누운 물체 긴 축이 지난 바퀴보다 %.0f° 바뀜 (한도 %.0f°) — 밀렸거나 잘려 보임, 더 쫓지 않고 멈춤",
+              std::abs(wrapHalfPi(axis - *prev_axis)) * 180.0 / M_PI, max_axis_jump_ * 180.0 / M_PI);
+            return false;
+          }
+          prev_axis = axis;
+        }
+      }
 
       // 로봇이 서야 할 방향 h (지금 로봇 기준 회전량)
       //   누워 있음: 물체 긴 축이 목표 각도로 보이게 → h = 지금 긴 축 - 목표 긴 축
@@ -360,6 +381,9 @@ private:
         if (small_turn) {
           RCLCPP_INFO(logger(), "  회전 %+.1f° 는 작아서 건너뜀 → 앞뒤만", h * 180.0 / M_PI);
         }
+        if (!small_turn && backOffBeforeTurn(*m, lying, h)) {
+          continue;
+        }
         if ((!small_turn && !turn(h)) || !drive(along)) {
           return false;
         }
@@ -380,6 +404,9 @@ private:
           }
         }
         // 두 번째 회전은 바퀴 시작 방향 기준으로 h 에 맞춘다: 후진하며 틀어진 방향도 여기서 지운다 (12-07 페트병 4~8° 쌓임)
+        if (backOffBeforeTurn(*m, lying, way.first_turn)) {
+          continue;
+        }
         const auto round_start = odom();
         if (!round_start) {
           return false;
@@ -397,6 +424,20 @@ private:
     }
     RCLCPP_WARN(logger(), "%d 바퀴 안에 못 맞춤", max_rounds_);
     return false;
+  }
+
+  // 누운 물체가 가까운데 크게 돌아야 하면 물러나기만 하고 true (다음 바퀴에 다시 잼). 못 물러나면 false (그대로 진행)
+  bool backOffBeforeTurn(const Measure & m, bool lying, double angle)
+  {
+    const double d = std::hypot(m.x, m.y);
+    if (!lying || std::abs(angle) < turn_backoff_min_turn_ || d >= turn_backoff_distance_) {
+      return false;
+    }
+    // 최소 8 cm: 기준 바로 안쪽이면 2 cm 만 물러나 효과가 없었다 (12-12 실물 0.335 m)
+    const double back = std::max(0.08, turn_backoff_distance_ - d + 0.02);
+    RCLCPP_INFO(
+      logger(), "  누운 물체가 %.2f m 앞인데 %+.0f° 돌아야 함 → 먼저 %.2f m 물러남", d, angle * 180.0 / M_PI, back);
+    return drive(-back);
   }
 
   // 물체를 돌아 들어가는 길 (지금 로봇 기준): first_turn 돌고 distance 가고 (- 는 후진) heading 을 보고 backoff 직진
@@ -958,6 +999,7 @@ private:
   bool pick_;
   double standing_min_height_, position_tolerance_, standing_position_tolerance_, yaw_tolerance_, backoff_;
   double skip_turn_;
+  double turn_backoff_distance_, turn_backoff_min_turn_, max_axis_jump_;
   int max_rounds_, samples_;
   bool bearing_only_ = false;
   double bearing_only_tolerance_ = 0.015;

@@ -32,7 +32,8 @@ done
 sleep 3
 
 echo "[$(date '+%F %T')] === Step 1/3: Preparing & filtering real_v6 episodes ==="
-python3 "$PREP" --src "$SRC_DIR" --out-dir "$CLEAN_DIR" --mask-json "$CLEAN_DIR/mask_axis.json"
+# 12-12: prepare 기본 --pattern 은 pa22 수집일(20261208*) 이라 pa3 회차가 0 개로 걸러졌음 → EP_GLOB 을 넘김
+python3 "$PREP" --pattern "${EP_GLOB:-20261212*}" --src "$SRC_DIR" --out-dir "$CLEAN_DIR" --mask-json "$CLEAN_DIR/mask_axis.json"
 
 echo "[$(date '+%F %T')] === Step 2/3: Converting to LeRobot v3 ($LEROBOT_DIR) ==="
 rm -rf "$LEROBOT_DIR"
