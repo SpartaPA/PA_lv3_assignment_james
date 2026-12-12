@@ -1055,7 +1055,8 @@ private:
       // Lens-0 이 고른 대상: 종류는 Lens-0 이 정했다. 12-12: 맞춤을 생략했더니 Lens 위치(멀리서 잰 값)가 틀려
       // 캔이 0.38 m·누운 채로 ACT 에 넘어가 "닿는 파지 자세 없음". 깊이 맞춤으로 거리·긴 축을 먼저 맞춘다 (실패해도 ACT 는 시도)
       const bool aligned = runCommand(align_command);
-      align_saw_item_ = aligned;
+      // 회전만 막혀 '실패' 로 끝나도 물체를 쟀으면 본 것으로 친다 (not_seen 일 때만 못 봄, 12-12 남쪽 벽 앞 페트)
+      align_saw_item_ = aligned || load_material() != "not_seen";
       // 맞춤이 돌아 들어가다 멈추면 물체가 화면 밖이다 → ACT 전에 물체 쪽으로 다시 돈다
       // (12-12 실물: 칸막이에 막혀 58° 돌아간 채 ACT → Lens-0 "대상을 못 찾음")
       if (!aligned && !turnToItem(item, [] {return true;})) {
@@ -1410,7 +1411,25 @@ private:
       RCLCPP_WARN(logger(), "ACT: 깊이 없음이지만 맞춤이 물체를 봤음 → 너무 가까운 것으로 보고 물러나 한 번 더");
       reason = "near";
     }
-    if (!got && reason == "absent") {
+    // Lens-0 이 요청 종류를 못 찾았는데 맞춤은 물체를 봤으면: 멀리서 정한 종류가 틀렸을 수 있다 (12-12 벽 앞
+    // 0.208 m 서 있는 물체를 pet 으로 물어 none). 전부 수거면 다른 종류로 물어 보고, 아니면 기억에 남기고 실패로만 센다
+    if (!got && reason == "lens_none" && align_saw_item_) {
+      if (requested_.empty()) {
+        for (const char * other : {"pet", "can", "carton"}) {
+          if (other == cls || driverStopped()) {continue;}
+          RCLCPP_WARN(logger(), "ACT: Lens-0 이 %s 를 못 찾음 (맞춤은 물체를 봄) → %s 로 물어 봄", cls.c_str(), other);
+          std::remove((data_ + "/last_pick.yaml").c_str());
+          if (actPick(other)) {return std::string(other);}
+          read_last();
+          if (reason != "lens_none") {cls = other; break;}  // 찾았는데 다른 까닭으로 실패 → 그 종류로 아래 재시도
+        }
+      }
+      if (reason == "lens_none") {
+        RCLCPP_WARN(logger(), "ACT: Lens-0 이 물체를 못 정함 — 기억에 남기고 다음에 다른 쪽에서");
+        return std::nullopt;
+      }
+    }
+    if (!got && (reason == "absent" || reason == "lens_none")) {
       not_seen_ = true;
       RCLCPP_WARN(logger(), "ACT: 앞에 물체가 없음 — 이 자리는 기억에서 빼고 다시 스캔");
       return std::nullopt;

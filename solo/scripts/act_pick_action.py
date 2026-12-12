@@ -74,9 +74,9 @@ def main():
     if not r.success:
         msg = r.message or ""
         m = re.search(r"종류 다름: .* 가까이 보니 (can|pet|carton)", msg)
-        # absent = 손목 카메라 앞에 물체가 없음 (Lens 가 손가락·기둥을 잡아 깊이가 없거나 못 찾음, 12-12)
+        # absent = Lens 상자에 깊이가 없음 (손가락·기둥을 잡음), lens_none = Lens 가 그 종류를 못 찾음 (12-12)
         reason = ("far" if "멂" in msg else "near" if ("too close" in msg or "base_link" in msg)
-                  else "absent" if ("깊이 없음" in msg or "Lens-0: none" in msg) else "other")
+                  else "absent" if "깊이 없음" in msg else "lens_none" if "Lens-0: none" in msg else "other")
         data = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
         with open(os.path.join(data, "last_pick.yaml"), "w", encoding="utf-8") as f:
             if m:
