@@ -267,7 +267,8 @@ class ActPickServer(Node):
         self.start_pose = list(d("start_pose_model", [0.89, -2.581, 0.63, 0.712]).value)  # 학습 로봇 기준 접힌 자세
         self.exec_steps = d("exec_steps", 10).value
         d("measure_only", False)
-        self.aim = d("aim", True).value  # false: joint1 조준 생략 (real_v6 은 --no-aim 으로 학습)
+        self.aim = d("aim", True).value
+        self.max_box_frac = d("detect.max_box_frac", 0.45).value  # Lens-0 상자 폭이 화면의 이 비율보다 크면 거부  # false: joint1 조준 생략 (real_v6 은 --no-aim 으로 학습)
         self.speed = d("speed", 0.5).value
         self.vmax = d("vmax", 0.4).value
         self.max_cycles = d("max_cycles", 25).value
@@ -613,6 +614,9 @@ class ActPickServer(Node):
         self.log(event="lens", **{k: r.get(k) for k in ("decision", "boxes", "center", "gen_s", "verify_class", "verify_answer")})
         if r.get("decision") != "found":
             return False, False, f"Lens-0: {r.get('decision')} (대상을 하나로 못 찾음)", math.nan
+        why = self.box_too_big(r["boxes"][0])
+        if why:
+            return False, False, f"Lens-0: none ({why})", math.nan
         seen = r.get("verify_class")
         if self.verify_class and seen in ("can", "pet", "carton") and seen != cls:
             return False, False, f"종류 다름: {cls} 를 찾았는데 가까이 보니 {seen} — 집지 않음", math.nan
@@ -821,6 +825,16 @@ class ActPickServer(Node):
         self.destroy_subscription(sub)
         return ikf.decode_depth(got[-1]) if got else None
 
+    def box_too_big(self, box):
+        """물체로 볼 수 없게 큰 상자면 까닭, 아니면 None. 12-12 pa05: 벽 정면에서 Lens-0 이 화면 오른쪽 아래 4 분의 1
+        (폭 361 px / 640) 을 pet 으로 잡아 허공을 쥐었다. 가까운 물체 상자는 폭 80~120 px 였다."""
+        info = self.get("info")
+        w_img = info.width if info is not None and info.width else 640
+        w = box[2] - box[0]
+        if w > self.max_box_frac * w_img:
+            return f"상자 폭 {w:.0f} px 가 화면의 {w / w_img:.0%} — 물체가 아니라 벽·바닥으로 봄"
+        return None
+
     def measure_grasp(self, cls, command):
         """(plan, None) 또는 (None, 이유). 이유가 있으면 팔을 더 움직이지 않는다."""
         P, info = self.load_planner(), self.get("info")
@@ -837,6 +851,9 @@ class ActPickServer(Node):
             r = self.lens.ask({"image": str(view), "command": command, "think": False})
         if r.get("decision") != "found":
             return None, f"Lens-0 {r.get('decision')}"
+        why = self.box_too_big(r["boxes"][0])
+        if why:
+            return None, f"Lens-0: none ({why})"
         tf = self.tf_buffer.lookup_transform("camera_link", "camera_color_optical_frame", rclpy.time.Time())
         T_lo = np.eye(4)
         T_lo[:3, :3] = quat_to_matrix(tf.transform.rotation)

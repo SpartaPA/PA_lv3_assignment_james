@@ -8,6 +8,7 @@ mission_node 의 act_pick_script 로 쓴다 (pick_method:=act). solo act_pick.sh
 SOLO_RUN_DIR 가 있으면 그 폴더 mission.jsonl 에 act_pick 줄(요청·단계별 시간·결과)을 덧붙인다 (회차 기록 · VLA 실행 근거)
 """
 import json
+import re
 import os
 import sys
 import time
@@ -68,6 +69,19 @@ def main():
     print(f"ACT 결과: {'집음' if r.success else '못 집음'} — {r.message} (그리퍼 {r.gripper_position:.4f})", flush=True)
     record({"class": cls, "command": command, "result": "success" if r.success else "fail", "holding": bool(r.holding),
             "message": r.message, "gripper": r.gripper_position, "stages": stages, "seconds": round(time.time() - t0, 2)})
+    # 서버가 가까이서 다른 종류로 보고 거절했으면 그 종류를 mission 에 알린다 (data/last_pick.yaml material, 12-12)
+    # 못 집은 까닭도 남긴다 (reason: far = 닿는 자세 없음·멂 → 다가감, near = 너무 가까움·차체 충돌 → 물러남)
+    if not r.success:
+        msg = r.message or ""
+        m = re.search(r"종류 다름: .* 가까이 보니 (can|pet|carton)", msg)
+        # absent = Lens 상자에 깊이가 없음 (손가락·기둥을 잡음), lens_none = Lens 가 그 종류를 못 찾음 (12-12)
+        reason = ("far" if "멂" in msg else "near" if ("too close" in msg or "base_link" in msg)
+                  else "absent" if "깊이 없음" in msg else "lens_none" if "Lens-0: none" in msg else "other")
+        data = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+        with open(os.path.join(data, "last_pick.yaml"), "w", encoding="utf-8") as f:
+            if m:
+                f.write(f"material: {m.group(1)}\n")
+            f.write(f"reason: {reason}\n")
     node.destroy_node()
     rclpy.shutdown()
     return 0 if r.success else 1

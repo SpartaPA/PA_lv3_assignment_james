@@ -227,6 +227,13 @@ public:
     viewpoints_ = robot.declare_parameter<std::vector<double>>(
       "viewpoints", std::vector<double>{-0.60, 0.69, -0.65, -0.11, -1.70, 0.49, -1.65, -0.21});
     viewpoint_done_.assign(viewpoints_.size() / 2, false);
+    // ACT 집기가 (종류 문제 말고) 실패하면 이만큼 물러나거나(가까움) 다가가(멂) 한 번 더 집는다 (m). 0 이면 안 함
+    act_retry_backup_ = robot.declare_parameter<double>("act_retry_backup", 0.06);
+    // 너무 가까워(near) 물러날 때 거리. 12-12: 0.22 m 에서 6 cm 물러나면 0.26 m 로 팔이 겨우 닿는 끝이라 2 cm 당겨
+    // 잡다가 빈손 (누운 캔·종이팩). 3 cm 면 0.25 m 근처로 당기지 않고 잡히는 범위 (누운 페트 0.233 m 성공)
+    act_retry_near_ = robot.declare_parameter<double>("act_retry_near", 0.03);
+    // 맞춤이 물체 쪽으로 못 돌았을 때 물체가 정면에서 이 각도(deg)보다 벗어나 있으면 ACT 를 하지 않는다 (12-12 벽 정면)
+    max_act_bearing_ = robot.declare_parameter<double>("max_act_bearing_deg", 30.0) * M_PI / 180.0;
     max_failures_ = robot.declare_parameter<int>("max_failures", 2);
     // 로봇 가운데에서 이 거리 안의 기억한 쓰레기는 costmap 장애물로 넣지 않는다 (m).
     // 12-11 미션: 기억한 쓰레기 (-0.91, 0.25) 가 로봇 10 cm 옆이라 Nav2 가 "Start occupied" 로 출발도 못 하고,
@@ -383,6 +390,7 @@ public:
     std::string outcome, outcome_reason;
     int cycle = 0;
     bool vlm_done = false;
+    bool vlm_rear_scanned = false;  // 관측 지점을 다 봐도 부재여서 180° 돌아 뒤쪽을 봤는지
     if (instructed) {
       if (log_.open(runs_dir_)) {
         setenv("SOLO_RUN_DIR", log_.dir().c_str(), 1);  // 집기 스크립트 (act_pick_action.py) 가 같은 회차 기록에 덧붙인다
@@ -425,7 +433,9 @@ public:
       for (const auto & pose : arena_scan_poses_) {
         if (!(presearched_ && pose == "scan_high")) {scan_now_.push_back(pose);}
       }
-      if (scan_now_.empty()) {scan_now_ = arena_scan_poses_;}  // scan_poses:=[scan_high] 하나면 매번 그것
+      // lv3.sh 지시 회차는 scan_poses:=[scan_high] 하나라, 비면 예전엔 매번 scan_high 를 또 했다 (12-12 사용자 지적)
+      // → presearch 뒤에는 search(scan_low) 로 본다
+      if (scan_now_.empty()) {scan_now_ = {"scan_low"};}
       presearched_ = true;
       // 두 번째 자세는 첫 자세가 끝난 쪽부터 반대로 돌아 팔이 한 바퀴 되돌아가는 시간을 아낀다
       for (size_t i = 0; i < scan_now_.size() && scanned; ++i) {
@@ -456,6 +466,17 @@ public:
         // 모호는 바로 보류 (더 봐도 후보가 줄지 않음)
         if (v == recycle_solo::Verdict::ABSENT && goNextViewpoint("VLM: 요청 대상이 안 보임")) {
           vlm_done = false;
+          continue;
+        }
+        // 관측 지점을 다 돌아도 부재면 끝내기 전에 제자리 180° 돌아 뒤쪽을 한 번 더 본다 (스캔은 앞 ±120° 만, 12-12)
+        if (v == recycle_solo::Verdict::ABSENT && !vlm_rear_scanned) {
+          vlm_rear_scanned = true;
+          vlm_done = false;
+          RCLCPP_INFO(logger(), "VLM: 재스캔에서도 안 보임 → 180° 돌아 뒤쪽을 한 번 더 봄");
+          log_.write("vlm_rear_scan", "");
+          if (!(moveArm(carry_pose_) && spinBy(M_PI))) {
+            RCLCPP_WARN(logger(), "180° 못 돎 → 지금 방향으로 한 번 더 봄");
+          }
           continue;
         }
         if (v != recycle_solo::Verdict::GO) {
@@ -1036,19 +1057,39 @@ private:
       // Lens-0 이 고른 대상: 종류는 Lens-0 이 정했다. 12-12: 맞춤을 생략했더니 Lens 위치(멀리서 잰 값)가 틀려
       // 캔이 0.38 m·누운 채로 ACT 에 넘어가 "닿는 파지 자세 없음". 깊이 맞춤으로 거리·긴 축을 먼저 맞춘다 (실패해도 ACT 는 시도)
       const bool aligned = runCommand(align_command);
+      // 회전만 막혀 '실패' 로 끝나도 물체를 쟀으면 본 것으로 친다 (not_seen 일 때만 못 봄, 12-12 남쪽 벽 앞 페트)
+      align_saw_item_ = aligned || load_material() != "not_seen";
       // 맞춤이 돌아 들어가다 멈추면 물체가 화면 밖이다 → ACT 전에 물체 쪽으로 다시 돈다
       // (12-12 실물: 칸막이에 막혀 58° 돌아간 채 ACT → Lens-0 "대상을 못 찾음")
       if (!aligned && !turnToItem(item, [] {return true;})) {
-        RCLCPP_WARN(logger(), "  물체 쪽으로 다시 못 돎 (0.2~0.6 m 밖이거나 회전 실패) — 지금 방향으로 ACT");
+        // 12-12: 맞춤 회전이 벽에 막혀 131° 틀어진 채 벽 정면에서 ACT → Lens-0 이 벽을 pet 으로 잡아 허공을 쥠.
+        // 물체가 정면에서 max_act_bearing 넘게 벗어나 있으면 여기서 집지 않고 실패로 센다 (기억은 남겨 다른 쪽에서)
+        const auto rp = robotPose();
+        double off = 0.0;
+        if (rp) {
+          off = std::atan2(item.y - rp->y, item.x - rp->x) - rp->yaw;
+          off = std::atan2(std::sin(off), std::cos(off));
+        }
+        if (rp && std::abs(off) > max_act_bearing_) {
+          RCLCPP_WARN(logger(), "  물체가 정면에서 %.0f° 벗어남 (한도 %.0f°) — 이 방향으로는 ACT 안 함, 다음에 다른 쪽에서",
+            off * 180.0 / M_PI, max_act_bearing_ * 180.0 / M_PI);
+          align_saw_item_ = false;
+          logSpace("집기", pick_space, -1.0, "방향틀어짐");
+          return std::nullopt;
+        }
+        RCLCPP_WARN(logger(), "  물체 쪽으로 다시 못 돎 (정면에서 %.0f°) — 지금 방향으로 ACT", off * 180.0 / M_PI);
       }
       RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 %s → ACT 로 집기", lens_class_.c_str(), aligned ? "성공" : "실패");
-      const bool got = actPick(lens_class_);
+      const auto got_cls = actPickChecked(lens_class_);
+      align_saw_item_ = false;
+      const bool got = got_cls.has_value();
+      const std::string cls = got ? *got_cls : lens_class_;
       logSpace("집기", pick_space, -1.0, got ? "ACT성공" : "ACT실패");
       if (!got) {
         if (armAlive()) {arm_.moveGripper(gripper_open_);}
         return std::nullopt;
       }
-      return lens_class_;
+      return cls;
     }
     bool held = runCommand(align_command);
     std::string material = load_material();
@@ -1082,6 +1123,21 @@ private:
       } else {
         RCLCPP_WARN(logger(), "  벽에서 뗀 뒤 물체 앞에 다시 못 섬 — 맞춤 포기");
       }
+    }
+    // 12-12: 벽 가까운 물체는 맞춤이 전후진할 공간이 없어 실패하고 ACT 도 안 했다 (북쪽 벽 앞 페트병, 앞 0.26·0.33 m).
+    // 맞춤이 종류를 못 정하고 끝났어도 물체가 차체 앞 손 닿는 곳이면 ACT 로 집어 본다 (서버가 재고 못 닿으면 안 움직임).
+    // 종류는 요청 종류 (전부면 pet) 로 보내고, 서버의 가까이 재확인이 다르면 그 종류로 다시 집는다
+    if (use_act && !held && material.empty() && armAlive() && reachableForAct(item)) {
+      const std::string guess = requested_.empty() ? "pet" : requested_;
+      RCLCPP_WARN(logger(), "맞춤 실패지만 물체가 손 닿는 곳 → ACT 로 집어 봄 (%s 로 시작)", guess.c_str());
+      const auto got_cls = actPickChecked(guess);
+      logSpace("집기", pick_space, -1.0, got_cls ? "ACT성공" : "ACT실패");
+      if (!got_cls) {
+        if (armAlive()) {arm_.moveGripper(gripper_open_);}
+        return std::nullopt;
+      }
+      RCLCPP_INFO(logger(), "집음: %s", got_cls->c_str());
+      return got_cls;
     }
     if (check_class && held && !material.empty() && material != "not_item" && material != requested_) {
       wrong_class_ = true;
@@ -1312,6 +1368,118 @@ private:
 
   // Lens-0 + ACT 로 그 종류를 집는다 (scripts/act_pick.sh). 못 집으면 그리퍼를 열고,
   // act_fallback 이면 기존 집기(align_node pick:=true)로 한 번 더 해 본다
+  // 물체가 차체 앞 ACT 로 닿는 곳인지: 로봇 가운데에서 0.35~0.60 m (차체 앞 약 0.15~0.40 m), 정면 ±25° 안
+  bool reachableForAct(const Item & item)
+  {
+    const auto now = robotPose();
+    if (!now) {
+      return false;
+    }
+    const double d = std::hypot(item.x - now->x, item.y - now->y);
+    const double bearing = std::remainder(std::atan2(item.y - now->y, item.x - now->x) - now->yaw, 2 * M_PI);
+    return d > 0.35 && d < 0.60 && std::abs(bearing) < 25.0 * M_PI / 180.0;
+  }
+
+  // ACT 집기 + 실패 뒤처리 (12-12). 성공하면 실제로 집은 종류.
+  //  - ACT 서버가 가까이서 다른 종류로 보고 거절하면 (last_pick.yaml material): 전부 수거·그 종류 요청이면
+  //    그 종류로 다시 집고, 아니면 wrong_class_ 로 이 자리를 건너뛴다 (pet 으로 잘못 본 종이팩을 거절만 하고 남김)
+  //  - 그 밖의 실패는 act_retry_backup 만큼 물러나 한 번 더 (누운 종이팩이 그리퍼 바로 밑이라 깊이 점 128 개)
+  std::optional<std::string> actPickChecked(const std::string & first)
+  {
+    std::string cls = first;
+    std::remove((data_ + "/last_pick.yaml").c_str());
+    bool got = actPick(cls);
+    std::string seen, reason;
+    const auto read_last = [&]() {
+        seen.clear();
+        reason.clear();
+        try {
+          const auto y = YAML::LoadFile(data_ + "/last_pick.yaml");
+          if (y["material"]) {seen = y["material"].as<std::string>();}
+          if (y["reason"]) {reason = y["reason"].as<std::string>();}
+        } catch (const YAML::Exception &) {
+        }
+      };
+    if (!got) {
+      read_last();
+      if ((seen == "can" || seen == "pet" || seen == "carton") && seen != cls) {
+        if (requested_.empty() || seen == requested_) {
+          RCLCPP_WARN(logger(), "가까이 보니 %s (처음 본 종류 %s) → %s 로 다시 집기", seen.c_str(), cls.c_str(), seen.c_str());
+          std::remove((data_ + "/last_pick.yaml").c_str());
+          cls = seen;
+          // 12-12: 다시 갔을 때 처음 종류(can)로 또 요청했다 → 바로잡은 종류를 대상 기억에 남긴다
+          lens_class_ = seen;
+          if (vlm_pick_index_ >= 0 && static_cast<size_t>(vlm_pick_index_) < vlm_classes_.size()) {
+            vlm_classes_[vlm_pick_index_] = seen;
+          }
+          got = actPick(cls);
+          if (!got) {read_last();}
+        } else {
+          wrong_class_ = true;
+          RCLCPP_WARN(logger(), "가까이 보니 %s — 요청한 %s 가 아님, 이 자리는 건너뜀", seen.c_str(), requested_.c_str());
+        }
+      }
+    }
+    // 손목 카메라 앞에 물체가 없으면 (Lens 가 손가락을 잡아 깊이 없음) 물러나 봐야 소용없다 → 이 자리를 기억에서 뺀다.
+    // 12-12: 벽 앞 캔 자리에서 맞춤이 엉뚱한 쪽을 보고 끝나 ACT 가 두 번 "물체에 깊이 없음"
+    // 12-12: 깊이 맞춤이 바로 앞 0.22 m 누운 종이팩을 재고 끝났는데 ACT 는 "물체에 깊이 없음" (손목 카메라
+    // 0.17 m 안은 손가락으로 보고 버림) → 맞춤이 본 물체면 없는 게 아니라 너무 가까운 것으로 보고 물러난다
+    if (!got && reason == "absent" && align_saw_item_) {
+      RCLCPP_WARN(logger(), "ACT: 깊이 없음이지만 맞춤이 물체를 봤음 → 너무 가까운 것으로 보고 물러나 한 번 더");
+      reason = "near";
+    }
+    // Lens-0 이 요청 종류를 못 찾았는데 맞춤은 물체를 봤으면: 멀리서 정한 종류가 틀렸을 수 있다 (12-12 벽 앞
+    // 0.208 m 서 있는 물체를 pet 으로 물어 none). 전부 수거면 다른 종류로 물어 보고, 아니면 기억에 남기고 실패로만 센다
+    if (!got && reason == "lens_none" && align_saw_item_) {
+      if (requested_.empty()) {
+        for (const char * other : {"pet", "can", "carton"}) {
+          if (other == cls || driverStopped()) {continue;}
+          RCLCPP_WARN(logger(), "ACT: Lens-0 이 %s 를 못 찾음 (맞춤은 물체를 봄) → %s 로 물어 봄", cls.c_str(), other);
+          std::remove((data_ + "/last_pick.yaml").c_str());
+          if (actPick(other)) {return std::string(other);}
+          read_last();
+          // 12-12: can 으로 물었더니 "가까이 보니 carton" → 그 종류로 바로 한 번 더 (예전엔 can 으로 물러나 재시도)
+          if ((seen == "can" || seen == "pet" || seen == "carton") && seen != other) {
+            RCLCPP_WARN(logger(), "가까이 보니 %s → %s 로 다시 집기", seen.c_str(), seen.c_str());
+            cls = seen;
+            lens_class_ = seen;
+            if (vlm_pick_index_ >= 0 && static_cast<size_t>(vlm_pick_index_) < vlm_classes_.size()) {
+              vlm_classes_[vlm_pick_index_] = seen;
+            }
+            std::remove((data_ + "/last_pick.yaml").c_str());
+            if (actPick(cls)) {return cls;}
+            read_last();
+            break;
+          }
+          if (reason != "lens_none") {cls = other; break;}  // 찾았는데 다른 까닭으로 실패 → 그 종류로 아래 재시도
+        }
+      }
+      if (reason == "lens_none") {
+        RCLCPP_WARN(logger(), "ACT: Lens-0 이 물체를 못 정함 — 기억에 남기고 다음에 다른 쪽에서");
+        return std::nullopt;
+      }
+    }
+    if (!got && (reason == "absent" || reason == "lens_none")) {
+      not_seen_ = true;
+      RCLCPP_WARN(logger(), "ACT: 앞에 물체가 없음 — 이 자리는 기억에서 빼고 다시 스캔");
+      return std::nullopt;
+    }
+    // 누운 물체는 차체 앞 0.17~0.25 m 에서만 파지 자세가 나온다 (12-12 계산) → 0.06 m 씩 까닭 쪽으로 옮겨 한 번 더
+    if (!got && !wrong_class_ && act_retry_backup_ > 0.0 && armAlive() && !driverStopped()) {
+      const bool far = reason == "far";
+      const double dist = reason == "near" ? act_retry_near_ : act_retry_backup_;
+      RCLCPP_WARN(logger(), "ACT 집기 실패 (%s) → %.2f m %s 한 번 더", reason.empty() ? "?" : reason.c_str(),
+        dist, far ? "다가가" : "물러나");
+      if (moveArm(carry_pose_) && (far ? driveStraight(dist) : backUp(dist))) {
+        got = actPick(cls);
+      }
+    }
+    if (!got) {
+      return std::nullopt;
+    }
+    return cls;
+  }
+
   bool actPick(const std::string & material)
   {
     RCLCPP_INFO(logger(), "ACT 집기: %s", material.c_str());
@@ -1404,6 +1572,14 @@ private:
           const bool backed = backUp(back_after_drop_);
           logSpace("넣기", drop_space, -1.0, backed ? "후진성공" : "후진실패");
           rememberBadDropSpot(drop_pose, drop_space, backed);
+          // 12-12: 넣은 뒤 후진이 막힌 채(수거함 2.4 cm) 다음 스캔·출발 회전을 해서 수거함을 쳐 밀었다.
+          // 못 물러났으면 팔을 운반 자세로 올리고 벽·수거함에서 떼어 놓은 뒤 다음으로 간다
+          if (!backed && armAlive()) {
+            moveArm(carry_pose_);
+            if (!clearFromWalls("넣은 뒤 후진 실패", align_retry_clearance_)) {
+              RCLCPP_WARN(logger(), "  넣은 뒤 수거함에서 못 뗌 — 회전하면 부딪힐 수 있음");
+            }
+          }
           return true;
         }
       }
@@ -1438,6 +1614,14 @@ private:
           const bool backed = backUp(back_after_drop_);
           logSpace("넣기", drop_space, spot->cost, backed ? "후진성공" : "후진실패");
           rememberBadDropSpot(drop_pose, drop_space, backed);
+          // 12-12: 넣은 뒤 후진이 막힌 채(수거함 2.4 cm) 다음 스캔·출발 회전을 해서 수거함을 쳐 밀었다.
+          // 못 물러났으면 팔을 운반 자세로 올리고 벽·수거함에서 떼어 놓은 뒤 다음으로 간다
+          if (!backed && armAlive()) {
+            moveArm(carry_pose_);
+            if (!clearFromWalls("넣은 뒤 후진 실패", align_retry_clearance_)) {
+              RCLCPP_WARN(logger(), "  넣은 뒤 수거함에서 못 뗌 — 회전하면 부딪힐 수 있음");
+            }
+          }
           return true;
         }
       } else {
@@ -2634,6 +2818,9 @@ private:
   bool drop_ik_;
   double drop_height_, drop_margin_, drop_ik_reach_;  // drop_ik_reach_: joint1 축에서 패드 가운데까지 최대 수평 거리
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
+  double act_retry_near_ = 0.03;
+  double max_act_bearing_ = 30.0 * M_PI / 180.0;  // rad  // 너무 가까워 물러날 때 거리 (m)
+  double act_retry_backup_ = 0.06;  // ACT 실패 뒤 물러나거나 다가가는 거리 (m)
   std::vector<double> viewpoints_;
   bool no_direct_finish_ = false;  // true 면 Nav2 도착 뒤 직접 마무리 안 함 (관측 지점)
   std::vector<bool> viewpoint_done_;
@@ -2682,6 +2869,7 @@ private:
   std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
   double vlm_snap_radius_ = 0.6;
   int vlm_pick_index_ = -1;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
+  bool align_saw_item_ = false;  // 이번 ACT 직전 깊이 맞춤이 물체를 재고 끝났는지 (깊이 없음 = 너무 가까움으로 봄)
   std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
