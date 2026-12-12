@@ -278,7 +278,8 @@ public:
     go_home_ = robot.declare_parameter<bool>("go_home", false);
     home_x_ = robot.declare_parameter<double>("home_x", -0.37);  // 설치도 출발 자리에 놓았을 때 벽 맞춤으로 잰 실제 자리 (12-13 세 회차 평균)
     home_y_ = robot.declare_parameter<double>("home_y", 0.93);
-    home_yaw_ = robot.declare_parameter<double>("home_yaw", 3.23);  // 수거함 둘레 자리를 몇 곳까지 시도할지
+    home_yaw_ = robot.declare_parameter<double>("home_yaw", 3.23);
+    return_home_ = robot.declare_parameter<bool>("return_home", true);  // 미션 끝에 홈으로 (12-13)  // 수거함 둘레 자리를 몇 곳까지 시도할지
     back_after_drop_ = robot.declare_parameter<double>("back_after_drop", 0.15);  // 넣은 뒤 후진 (m)
     bin_approach_ = robot.declare_parameter<double>("bin_approach_deg", 0.0) * M_PI / 180.0;  // 수거함 정면 접근 방향 (지도)
     gripper_open_ = robot.declare_parameter<double>("gripper_open", -0.014);
@@ -589,6 +590,14 @@ public:
     }
     if (armAlive()) {
       moveArm(carry_pose_);
+    }
+    // 12-13 사용자: 미션이 끝나거나(성공·보류·실패) 중단되면 출발한 홈으로 돌아온다. Ctrl+C·드라이버 끊김·위치 잃음은
+    // 그 자리에서 멈춤 그대로 (안전 정지) — 그때는 bash ~/lv3.sh stop 이 홈으로 보낸다
+    if (return_home_ && !driverStopped() && !lost_) {
+      RCLCPP_INFO(logger(), "홈으로 복귀: (%.2f, %.2f) %.0f°", home_x_, home_y_, home_yaw_ * 180.0 / M_PI);
+      const bool home = navigate(home_x_, home_y_, home_yaw_);
+      stopNow();
+      RCLCPP_INFO(logger(), "홈 복귀 %s", home ? "도착" : "실패 (그 자리에서 멈춤)");
     }
     kill(depth_pid_, SIGINT);
     waitpid(depth_pid_, nullptr, 0);
@@ -3066,6 +3075,7 @@ private:
   int vlm_pick_index_ = -1;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
   double act_near_backoff_ = 0.05, align_yaw_tolerance_ = 8.0;
   double act_far_step_ = 0.05, grasp_room_ = 0.08, grasp_turn_ = 25.0 * M_PI / 180.0;
+  bool return_home_ = true;
   int reapproach_tries_ = 2;
   double axis_lying_height_ = 0.09, axis_turn_limit_ = 20.0 * M_PI / 180.0;
   std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
