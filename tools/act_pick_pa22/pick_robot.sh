@@ -32,7 +32,8 @@ export PICK_CKPT="${PICK_CKPT:-$HOME/models/real_v6_050000/pretrained_model}"
 echo "집기 모델: $PICK_CKPT (입력 ${PICK_ENV:-mask_axis}, pitch 보정 ${ENV3D_PITCH_FIX:-0})" >&2
 export RECYCLE_WS="${RECYCLE_WS:-$HOME/lv3_ws}"
 # 이 PC 에서 act_pick_server 가 Lens 를 띄워 두었으면 그것 하나만 쓴다
-[ -S /tmp/lv3_lens.sock ] && export LENS_PY="$HERE/lens_proxy.py"
+# 소켓 파일만 남고 서버가 꺼진 경우(lv3.sh stop 뒤)는 접속해 보고 거르고 자체 Lens 를 띄운다
+python3 -c "import socket; socket.socket(socket.AF_UNIX).connect(\"/tmp/lv3_lens.sock\")" 2>/dev/null && export LENS_PY="$HERE/lens_proxy.py"
 export FASTDDS_DEFAULT_PROFILES_FILE="$HERE/../../sim/fastdds/wide_peers.xml" ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET RMW_IMPLEMENTATION=rmw_fastrtps_cpp
 # PR #107 · 드라이브 README(12-08) 의 실물 권장 설정 그대로. Pi 는 cfg/safety_gate_pa22_stream.yaml 로 띄워야 한다
 ARGS=(--stream --ens-k 0.01 --ik-finish --ik-switch 0.14
@@ -44,7 +45,7 @@ ARGS=(--stream --ens-k 0.01 --ik-finish --ik-switch 0.14
 # 상자가 여럿이면 가까운 것으로 다시 물음 (near-retry). 종류 확인 (verify-class) 은 남김: 끄면 화면 아래 자기 그리퍼를 물체로 잡는다 (12-09 18:00 사진)
 [ -n "$GRIPPER_CLOSED" ] && [ -n "$GRIPPER_OPEN_SIGN" ] && ARGS+=(--gripper-closed "$GRIPPER_CLOSED" --gripper-open-sign "$GRIPPER_OPEN_SIGN")
 [ -n "$OPEN_SPAN" ] && USER_SPAN=(--open-span "$OPEN_SPAN") || USER_SPAN=()
-source /opt/ros/lyrical/setup.bash; source "$RECYCLE_WS/install/setup.bash"
+{ source /opt/ros/lyrical/setup.bash 2>/dev/null || source ~/ros2_lyrical/install/setup.bash; }; source "$RECYCLE_WS/install/setup.bash"
 export ROS_DOMAIN_ID="${ROBOT_DOMAIN_ID:-$ROS_DOMAIN_ID}" ROS_STATIC_PEERS="$(cat "$PI_IP_FILE")"
 [ "$CMD" = daemon ] && exec bash "$HERE/pick.sh" --daemon   # ACT 를 올려 둔 채 집기 요청만 받음 (같은 로봇 환경값)
 [ "$CMD" = check ] && exec python3 -B "$HERE/pick_preflight.py"   # 집기 거부 조건 일괄 점검

@@ -34,6 +34,7 @@ void FailTask::enter()
   in.max_retries = c_.p.select.max_retries;
   in.place_retries = c_.place_retries;
   in.arm_unreachable = unreachable;
+  in.pick_retry_via_search = c_.p.pick_retry_via_search && !c_.p.pick_confirm_target && c_.p.look_next;
   c_.retry_target = retry_policy(in);
   ++c_.fails_in_row;
   if (c_.p.max_fails_in_row > 0 && c_.fails_in_row >= c_.p.max_fails_in_row && c_.retry_target != RetryTarget::ERROR) {

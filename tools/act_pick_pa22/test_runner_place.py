@@ -14,7 +14,9 @@ from act_runner import (
     frame_pose,
     load_urdf,
     place_ik,
+    load_place_avoid,
     place_plan,
+    save_place_avoid,
     place_ref,
     sample_place_target,
 )
@@ -104,3 +106,18 @@ def test_place_plan_uses_grasp_height(table):
 
 def test_placed_exit_code():
     assert exit_code("DONE(placed)") == 0
+
+
+def test_place_plan_avoids_other_objects(table, tmp_path):
+    # 12-12 pa3: 페트를 앞서 내려놓은 캔 3 cm 옆에 내려놓다 막힘 → 다른 종류 자리 0.10 m 안은 고르지 않음
+    a = SimpleNamespace(place_seed=1797059553301038845, place_dist_min=0.10, place_dist_max=0.15,
+                        place_j1_range=0.5, place_release=0.015, floor_z=0.0, place_avoid_dist=0.10)
+    path = tmp_path / "place.json"
+    save_place_avoid(path, "can", (0.182, -0.080))
+    save_place_avoid(path, "pet", (0.30, 0.10))
+    avoid = load_place_avoid(path, "pet")
+    assert avoid == [(0.182, -0.080)]                       # 자기 종류 자리는 피하지 않음
+    entries = []
+    pose, above, xy = place_plan(table, a, lambda **e: entries.append(e), avoid=avoid)
+    assert math.dist(xy, avoid[0]) >= 0.10 and entries[-1]["avoid"] == avoid
+    assert load_place_avoid(tmp_path / "none.json", "can") == []

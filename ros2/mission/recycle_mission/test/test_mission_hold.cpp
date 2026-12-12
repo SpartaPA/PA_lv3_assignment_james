@@ -9,6 +9,7 @@
 // 노드는 실행 파일과 같은 컴포넌트 라이브러리. 실물·시뮬레이션은 아님.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -53,7 +54,7 @@ protected:
   static void TearDownTestSuite() { rclcpp::shutdown(); }
 
   // extra = mission_master 파라미터 (perception_master·control_master 는 고정). answer = false 면 가짜 VLM 이 응답하지 않는다
-  void make(const std::vector<rclcpp::Parameter> & extra, bool answer = true)
+  void make(const std::vector<rclcpp::Parameter> & extra, bool answer = true, bool vlm = true)
   {
     const std::string svc = "/test_mission_hold_select_" + std::to_string(getpid()) + "_" + std::to_string(++n_);
     log_dir_ = "/tmp/test_mission_hold_runs_" + std::to_string(getpid()) + "_" + std::to_string(n_);
@@ -82,7 +83,7 @@ protected:
     popt.parameter_overrides({
       rclcpp::Parameter("observe_settle_s", 0.0),
       rclcpp::Parameter("min_observations", 1),
-      rclcpp::Parameter("vlm_select.enabled", true),
+      rclcpp::Parameter("vlm_select.enabled", vlm),
       rclcpp::Parameter("vlm_select.service", svc),
       rclcpp::Parameter("vlm_select.timeout_s", 5.0),
       rclcpp::Parameter("vlm_select.arena.enabled", false),  // map TF 없음 (연습 회차만 허용)
@@ -102,6 +103,7 @@ protected:
     status_sub_ = fake_->create_subscription<recycle_interfaces::msg::MissionStatus>("/mission/status", 10,
         [this](recycle_interfaces::msg::MissionStatus::ConstSharedPtr m) {
           last_status_ = *m;
+          messages_.insert(m->message);
           if (m->state == "RUN") {
             seen_.insert(m->task + "/" + m->action);
           }
@@ -250,6 +252,7 @@ protected:
   rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr start_client_;
   recycle_interfaces::msg::MissionStatus last_status_;
   std::set<std::string> seen_;  // RUN 중 받은 "task/action"
+  std::set<std::string> messages_;  // 받은 status message 전부
   std::atomic<bool> held_{false};
   int cmd_after_hold_ = 0, arm_goals_ = 0, nav_goals_ = 0, vlm_calls_ = 0;
 };
@@ -328,4 +331,39 @@ TEST_F(MissionHold, EvalWithArenaDisabledRefused)
   EXPECT_EQ(vlm_calls_, 0);
   EXPECT_EQ(nav_goals_, 0);
   EXPECT_EQ(arm_goals_, 0);
+}
+
+// center_view_once: presearch 에서 대상이 보였어도 고르기 전에 중앙 관측 자리로 (Drive BIN) 먼저 간다 (12-10 사용자 흐름).
+// 가짜 Nav2 는 거부 → "중앙 관측 자리로 못 감" → 본 것으로 고름. 중앙 이동을 시도했는지만 본다
+TEST_F(MissionHold, CenterViewOnceDrivesToCenterBeforeSelecting)
+{
+  make({rclcpp::Parameter("center_view_once", true),
+        rclcpp::Parameter("center_view_pose", std::vector<double>{1.0, 0.0, 0.0})}, true, false);
+  const auto r = start();
+  ASSERT_TRUE(r);
+  ASSERT_TRUE(r->success) << r->message;
+  const auto until = std::chrono::steady_clock::now() + 20s;
+  auto tried = [&] {
+      return std::any_of(messages_.begin(), messages_.end(),
+               [](const std::string & m) {return m.find("중앙 관측 자리로") != std::string::npos;});
+    };
+  while (!tried() && std::chrono::steady_clock::now() < until) {
+    spin_for(100ms);
+  }
+  EXPECT_TRUE(tried()) << "중앙 관측 자리로 가지 않음. 마지막: " << last_status_.task << "/" << last_status_.action << " "
+                       << last_status_.message;
+  EXPECT_EQ(arm_goals_, 0);  // 고르기 (집기) 전에 중앙부터
+}
+
+// 끄면 (기본) 중앙으로 가지 않는다
+TEST_F(MissionHold, CenterViewOffByDefault)
+{
+  make({}, true, false);
+  const auto r = start();
+  ASSERT_TRUE(r);
+  ASSERT_TRUE(r->success) << r->message;
+  spin_for(8000ms);
+  for (const auto & m : messages_) {
+    EXPECT_EQ(m.find("중앙 관측 자리로"), std::string::npos) << m;
+  }
 }

@@ -97,6 +97,10 @@ hardware_interface::CallbackReturn RecycleSystemHardware::on_init(
   }
 
   opencr_ = std::make_unique<OpenCR>(id_);
+  opencr_->right_wheel_reversed = param("right_wheel_reversed", "false") == "true";
+  if (opencr_->right_wheel_reversed) {
+    RCLCPP_WARN(logger, "오른쪽 바퀴 방향 뒤집음 (right_wheel_reversed)");
+  }
   if (opencr_->open_port(usb_port_)) {
     RCLCPP_INFO(logger, "Succeeded to open port");
   } else {

@@ -8,6 +8,7 @@
   <xacro:arg name="fake_sensor_commands" default="false" />
 
   <xacro:arg name="opencr_port" default="/dev/ttyACM0"/>
+  <xacro:arg name="right_wheel_reversed" default="false"/>
   <!-- 팔 Dynamixel 프로파일 (XL430 단위: 가속 214.6 rev/min² ≈ 0.375 rad/s², 속도 0.229 rpm ≈ 0.024 rad/s). 0 = 제한 없음 -->
   <xacro:arg name="arm_profile_acceleration" default="7"/>
   <xacro:arg name="arm_profile_velocity" default="80"/>

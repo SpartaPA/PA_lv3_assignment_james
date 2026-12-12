@@ -442,6 +442,29 @@ TEST(TaskMachine, SearchOutcomes)
   EXPECT_EQ(next_task(p).drive_target, DriveTarget::BIN);
 }
 
+// one_cycle_per_command: 종류를 정한 지시는 PLACE 성공 하나로 끝 (COMPLETE success, 다시 SEARCH 하지 않음)
+TEST(TaskMachine, JobDoneCompletesAfterPlace)
+{
+  TaskEnd e;
+  e.task = Task::PLACE;
+  e.job_done = true;
+  TaskNext n = next_task(e);
+  EXPECT_EQ(n.mission, Mission::COMPLETE);
+  EXPECT_EQ(n.result, MissionResult::SUCCESS);
+  e.cycle_limit = true;  // 한도와 겹쳐도 지시 완료 (success) 가 먼저
+  EXPECT_EQ(next_task(e).result, MissionResult::SUCCESS);
+  // 끔 (전부 수거) → 예전처럼 SEARCH
+  e.job_done = false;
+  e.cycle_limit = false;
+  n = next_task(e);
+  EXPECT_EQ(n.mission, Mission::RUN);
+  EXPECT_EQ(n.task, Task::SEARCH);
+  // PLACE 실패는 job_done 이어도 FAIL 먼저
+  e.job_done = true;
+  e.ok = false;
+  EXPECT_EQ(next_task(e).task, Task::FAIL);
+}
+
 // 일반 실패는 모두 FAIL → RETRY (팀 설계 4.7)
 TEST(TaskMachine, EveryFailureGoesToFailThenRetry)
 {
@@ -1141,4 +1164,40 @@ TEST(MissionLogic, ViewpointStaysOnCenterLineY)
   const auto v = plan_viewpoint(Pose2d{-1.85, 0.87, 0.0}, poly, seen, {}, {}, q);
   ASSERT_TRUE(v.move) << v.why;
   EXPECT_LE(std::abs(v.pose.y - 0.265), 0.15 + 1e-9);
+}
+
+// 12-10: 집기 전 재관측을 안 하면 (pick_confirm_target false) 집기 실패 재시도는 Search 로 (근처 다시 보기로 위치 고침)
+TEST(RetryPolicy, PickRetryViaSearchWhenNoReobserve)
+{
+  RetryInput in;
+  in.task = Task::PICK;
+  in.code = fc::ARM_FAILED;
+  in.target_valid = true;
+  in.target_failures = 1;
+  in.max_retries = 2;
+  EXPECT_EQ(retry_policy(in), RetryTarget::PICK);  // 예전 그대로 (켜지 않으면)
+  in.pick_retry_via_search = true;
+  EXPECT_EQ(retry_policy(in), RetryTarget::SEARCH);
+  in.holding = true;  // 들고 있으면 이 규칙과 무관 (수거함으로)
+  EXPECT_EQ(retry_policy(in), RetryTarget::DRIVE_BIN);
+}
+
+// 12-10: 둘러보기 각도는 한쪽 끝에서 반대쪽 끝으로 (시뮬 계획 순서 그대로면 팔 회전 약 1000°)
+TEST(MissionLogic, SweepOrderOneDirection)
+{
+  const double d = M_PI / 180.0;
+  const std::vector<double> plan{-153 * d, -81 * d, 151 * d, 29 * d, -34 * d, 103 * d, -106 * d, 54 * d};
+  const auto s = sweep_order(plan);
+  ASSERT_EQ(s.size(), plan.size());
+  double travel = std::abs(s[0]), before = std::abs(plan[0]);
+  for (std::size_t i = 1; i < s.size(); ++i) {
+    EXPECT_GT(s[i - 1], s[i]);  // 0 에서 가까운 끝 151° 부터 내려감
+    travel += std::abs(s[i] - s[i - 1]);
+    before += std::abs(plan[i] - plan[i - 1]);
+  }
+  EXPECT_LT(travel, 0.5 * before);
+  // 시작이 +쪽에 가까우면 + 끝부터
+  const auto r = sweep_order({-1.0, 0.5, 2.0}, 1.8);
+  EXPECT_DOUBLE_EQ(r.front(), 2.0);
+  EXPECT_DOUBLE_EQ(r.back(), -1.0);
 }
