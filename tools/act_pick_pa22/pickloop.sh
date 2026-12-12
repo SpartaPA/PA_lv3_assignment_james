@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Usage: pickloop.sh "캔을 집어" "페트병을 집어" -- [pick options...]
+#        팀 로봇 설정으로: PICK_ROBOT=pa3 PICK_SCRIPT=tools/act_pick_pa22/pick_robot.sh pickloop.sh "캔을 집어" ... (12-12)
 #        pickloop.sh --file commands.txt -- [pick options...]
 set -euo pipefail
 HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -43,7 +44,7 @@ exec 3</dev/tty
 for ((i = 0; i < ${#tasks[@]}; i++)); do
   code=0
   episode=$(
-    "$HERE/pick.sh" "${tasks[i]}" "$@" <&3 | awk '
+    "${PICK_SCRIPT:-$HERE/pick.sh}" "${tasks[i]}" "$@" <&3 | awk '
       { print > "/dev/stderr"; fflush("/dev/stderr") }
       /^REAL_AUTO_EPISODE: / { path = substr($0, length("REAL_AUTO_EPISODE: ") + 1) }
       END { if (path != "") print path }
