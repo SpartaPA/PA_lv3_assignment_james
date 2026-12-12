@@ -157,3 +157,23 @@ Nav2 costmap 의 `scan_items_layer` 에 장애물로 찍는다 — 라이다보�
 누워 있음 — 긴 축 17 cm 이상 페트, 종이팩 표시 셋(길이 0.140 m 미만, 폭÷두께가 1.1~1.45 밖, 두께 0.045 m 미만 또는 윗면 채움 0.945 이상) 중 둘 이상이면 종이팩, 아니면 캔 (12-08 실측: 캔 0.149 m·1.25·0.051 m·0.91, 종이팩 납작 0.131·1.7·0.040·0.93, 옆으로 0.128·0.95·0.055·0.97).
 주행이 막히면(15 초 동안 5 cm·10° 도 못 움직임, `stuck_time`) 또는 Nav2 가 실패하면 0.15 m 뒤로 빠진 뒤(뒤가 막혔으면 앞으로 0.1 m) 같은 목표로 다시 경로를 찾는다 (2 번까지, `escape_tries`). 12-08: 상자 사이에 끼어 목표마다 60 초씩 기다리기만 했다.
 Nav2 도착 허용: 6 cm, 0.15 rad (팀 값 25 cm 에서 줄임: 물체 앞에 정확히 서야 함).
+
+## 지시·VLM 보류·회차 기록 (12-11, 팀 미션에서 옮김)
+`command` 를 주면 켜진다. **안 주면 위 미션과 똑같다** (기록도 안 남김).
+```bash
+source ~/recycle_solo_ws/scripts/env.bash && ros2 run recycle_solo mission_node --ros-args -p command:="페트병 수거해줘" -p vlm_check:=true
+```
+- 지시: "페트병/캔/종이팩 …" → 그 종류만, **하나 넣으면 끝**. "전부 수거해줘" (종류 낱말이 없거나 둘 이상) → 남은 것 전부
+- 종류를 정한 지시면 집기 전에 물체 앞에서 종류부터 본다 (align_node 맞춤만 → 종류가 맞으면 집기). 다르면 그 자리를 건너뜀
+- `vlm_check:=true`: 첫 스캔 사진(`data/debug/objects_<자세>_*.jpg`)을 Lens-0 에 물어 (`scripts/lens_ask.sh`, `~/act_pick_env` 필요, GPU 약 4 GB)
+  요청 종류가 어느 사진에도 없으면 **부재**, 종류 지정인데 한 사진에 2 개 이상이면 **모호** → 보류 (바퀴·팔 안 움직이고 끝). `vlm_hold_ambiguous:=false` 로 모호 보류만 끔
+- 기록: `data/runs/<회차 ID>/mission.jsonl` — `run_start`(지시) · `vlm_select`(사진·문장·Lens 원출력) · `vlm_verdict` · `cycle`(종류·결과·사이클 시간) · `run_end`(success/fail/hold/no_target, 넣은 수, 회차 시간). `runs_dir` 로 위치 바꿈
+- ACT 집기는 예전처럼 `-p pick_method:=act` 를 같이 준다
+
+### VLM·VLA 를 팀 ACT 서버로 (12-11)
+- `pick_method:=act -p act_pick_script:=<solo>/scripts/act_pick_action.py`: 팀 `act_pick_server` (`/act_pick` 액션, Lens-0 + ACT) 에 집기를 맡김.
+  로봇별 값(관절 영점·그리퍼·URDF)은 서버 설정(ACT_CFG) 하나로. 결과·단계 시간은 회차 기록 `act_pick` 줄로 (SOLO_RUN_DIR)
+- `vlm_source` (기본 `server`): 첫 스캔 동안 서버의 Lens-0 탐지 `/recycle/objects` 를 `scripts/vlm_watch.py` 로 모아 종류별 물체로 묶음
+  → 요청 종류 0 개 부재 · (종류 지정) 2 개 이상 모호 → 보류, 1 개면 그 물체를 먼저 집음. `sheet` = 예전 묶음 사진 한 장 방식
+- 두 스크립트는 rclpy·recycle_interfaces 가 필요 → 팀 저장소 install 을 같이 source
+- `scripts/robot.env` 에 `ROBOT_SCAN_YAW=`·`ROBOT_GRIPPER_REVERSED=` (빈 값) 을 두면 Pi 기본값을 씀. 안 두면 pa05 값 (1.5708·true)

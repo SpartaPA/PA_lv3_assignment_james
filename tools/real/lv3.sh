@@ -83,7 +83,7 @@ cx() {
   done
   env "${kv[@]}" "$@"
 }
-SOLO_BRANCH="${SOLO_BRANCH:-origin/feat/solo-vlm-instruction}"   # solo 코드를 가져올 브랜치 (지시·VLM·회차 기록 포함)
+SOLO_BRANCH="${SOLO_BRANCH:-origin/feat/solo-drop-ik}"   # solo 코드를 가져올 브랜치 (지시·VLM·회차 기록 + 12-12 IK 넣기)
 COMMAND="${COMMAND:-}"   # 지시 (예: COMMAND="페트병 수거해줘"). 비우면 solo 기본: 찾은 것 전부, 기록 없음
 VLM="${VLM:-1}"          # 1 = 첫 스캔 동안 팀 ACT 서버의 Lens-0 탐지로 대상 판단, 부재·모호면 보류 (지시가 있을 때)
 PICK="${PICK:-act}"      # act = 팀 ACT 서버 /act_pick (Lens-0 + ACT, 발제 VLA) · align = 가르친 자세로 집기
