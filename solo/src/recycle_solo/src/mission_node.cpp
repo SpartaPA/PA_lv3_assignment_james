@@ -442,7 +442,9 @@ public:
           " -p objects_file:=" + objectsFile(pose) + " -p sweep_reverse:=" + (i % 2 ? "true" : "false") +
           " -p return_to_base:=false -p arm_speed:=" + std::to_string(scan_arm_speed_) +
           " -p sweep_step_deg:=" + std::to_string(scan_sweep_step_) +
-          (instructed && vlm_check_ ? " -p dwell:=" + std::to_string(vlm_scan_dwell_) : std::string()));
+          (instructed && vlm_check_ ? " -p dwell:=" + std::to_string(vlm_scan_dwell_) : std::string()) +
+          // 낮은 자세에서 요청 종류가 사진 위쪽 끝에 잘려 보이면 그 각도만 높은 자세로 다시 본다 (12-12 먼 캔을 놓침)
+          (instructed && vlm_check_ && !requested_.empty() ? " -p recheck_class:=" + requested_ : std::string()));
       }
       if (watch_pid > 0) {
         std::this_thread::sleep_for(2000ms);  // 마지막 각도의 탐지까지
