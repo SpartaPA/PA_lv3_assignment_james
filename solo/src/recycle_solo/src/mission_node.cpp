@@ -513,7 +513,10 @@ public:
         break;
       }
       }
-      auto item = nearestItem();
+      // 종류를 정한 지시(VLM)는 VLM 이 그 종류로 고른 대상만 집는다. 종류 모르는 깊이 덩어리로 넘어가지 않는다
+      // (12-13 01:54 "캔 버려줘": 캔 대상이 끝난 뒤 깊이 덩어리·수거함 앞 탐지를 집으러 감)
+      const bool vlm_only = instructed && vlm_check_ && !requested_.empty();
+      auto item = vlm_only ? std::optional<Item>() : nearestItem();
       // 12-11 Lens-0 우선: 지시가 있고 VLM 이 대상을 골랐으면 그 대상으로 간다 (발제: VLM 선택 → 3D 위치 → 이동·조작).
       // 깊이 스캔 덩어리가 vlm_snap_radius(0.6 m) 안에 있으면 그 위치로 가고, 없으면 Lens-0 위치 그대로
       if (const auto v = nextVlmItem()) {
@@ -801,9 +804,27 @@ private:
   // 장애물로 쓸 쓰레기 목록: 물체마다 위치 하나. 깊이로 잰 위치(known_)가 있으면 그것만, 그 0.3 m 안의 Lens-0 기록은 버림
   // (12-13 01:27: 같은 페트가 깊이 (-0.85, 0.48)·Lens (-0.76, 0.52) 두 점으로 들어가 Lens 쪽 복사본이 긴 축 접근 자리를
   // 0.29 m 로 막아 Nav2 가 못 감). items_mutex_ 를 잡은 채 부른다
+  // 수거함 입구 가운데 (bins.yaml, 지도). 못 읽으면 빈 목록
+  std::vector<std::pair<double, double>> binFronts() const
+  {
+    std::vector<std::pair<double, double>> out;
+    try {
+      for (const auto & kv : YAML::LoadFile(data_ + "/bins.yaml")) {
+        out.emplace_back(kv.second[0].as<double>(), kv.second[1].as<double>());
+      }
+    } catch (const std::exception &) {
+    }
+    return out;
+  }
+
   std::vector<Item> oneItemPerObject() const
   {
     std::vector<Item> all = known_;
+    for (const auto & o : seen_obstacles_) {  // 주행 중 본 물체 (장애물 전용)
+      if (std::none_of(all.begin(), all.end(), [&](const Item & k) {return std::hypot(k.x - o.x, k.y - o.y) < 0.15;})) {
+        all.push_back(o);
+      }
+    }
     for (const auto * list : {&vlm_items_, &vlm_dups_}) {
       for (const auto & v : *list) {
         if (std::none_of(all.begin(), all.end(), [&](const Item & k) {return std::hypot(k.x - v.x, k.y - v.y) < 0.3;})) {
@@ -916,8 +937,9 @@ private:
         return failed < max_failures_;
       };
     std::lock_guard<std::mutex> lock(items_mutex_);
+    const bool vlm_only = !command_.empty() && vlm_check_ && !requested_.empty();  // 종류를 정한 지시는 VLM 대상만
     return std::any_of(vlm_items_.begin(), vlm_items_.end(), usable) ||
-           std::any_of(known_.begin(), known_.end(), usable);
+           (!vlm_only && std::any_of(known_.begin(), known_.end(), usable));
   }
 
   std::optional<Item> nearestItem()
@@ -1370,8 +1392,10 @@ private:
       if (d >= vlm_snap_radius_ || (near && d >= std::hypot(near->x - v.x, near->y - v.y))) {
         continue;
       }
-      bool closest = true;  // 다른 Lens-0 대상이 이 덩어리에 더 가까우면 그쪽 것
-      for (const auto & o : vlm_items_) {
+      // 다른 Lens-0 탐지가 이 덩어리에 더 가까우면 그쪽 것. 요청 종류만이 아니라 모든 종류와 비교한다 (12-13 01:52 "캔 버려줘":
+      // 페트 탐지를 빼고 비교해, 페트 깊이 덩어리 (-1.06, 0.68) 를 0.36 m 떨어진 캔 탐지에 붙임. 페트 탐지는 0.09 m 였다)
+      bool closest = true;
+      for (const auto & o : lens_all_) {
         closest = closest && !(std::hypot(k.x - o.x, k.y - o.y) < d - 1e-6);
       }
       if (closest) {
@@ -1535,7 +1559,12 @@ private:
       recycle_solo::json_escape(vlm_watch_out_) + "\",\"frames\":" + std::to_string(frames) + ",\"objects_odom\":" +
       objects_json + ",\"requested\":\"" + (requested_.empty() ? std::string("all") : requested_) + "\"");
     log_.write("vlm_verdict", std::string("\"vlm_verdict\":\"") + recycle_solo::to_string(v) + "\"");
+    std::vector<Item> all_lens;  // 종류 상관없이 이번 스캔의 Lens-0 탐지 (지도) — 깊이 덩어리 짝짓기 경쟁용
+    for (const auto & [p, cls] : readLensWatch(vlm_watch_out_)) {
+      all_lens.push_back(p);
+    }
     std::lock_guard<std::mutex> items_lock(items_mutex_);  // publishItems(타이머)도 vlm_items_ 를 읽는다
+    lens_all_ = all_lens;
     vlm_items_.clear();
     vlm_classes_.clear();
     vlm_dups_ = dups;
@@ -2165,17 +2194,26 @@ private:
     if (!again) {
       return;
     }
+    // 12-13 01:54: 수거함 상자 아래쪽을 쓰레기로 기억 → known_(집을 대상)에도 들어가 수거함 앞 (-1.95, -0.35) 을 집으러 가서
+    // 수거함을 침. → 수거함 입구 앞 0.35 m 안은 버리고, 주행 중 본 것은 장애물 전용(seen_obstacles_)으로만 쓴다
+    for (const auto & [bx_, by_] : binFronts()) {
+      if (std::hypot(bx_ - p.x, by_ - p.y) < 0.35) {
+        return;
+      }
+    }
     std::lock_guard<std::mutex> lock(items_mutex_);
     if (target_ && std::hypot(target_->x - p.x, target_->y - p.y) < 0.30) {
       return;  // 집으러 가는 대상 (이미 장애물·목표)
     }
-    for (const auto & k : known_) {
-      if (std::hypot(k.x - p.x, k.y - p.y) < 0.15) {
-        return;  // 이미 기억함
+    for (const auto * list : {&known_, &seen_obstacles_}) {
+      for (const auto & k : *list) {
+        if (std::hypot(k.x - p.x, k.y - p.y) < 0.15) {
+          return;  // 이미 기억함
+        }
       }
     }
-    known_.push_back(p);
-    RCLCPP_INFO(logger(), "  주행 중 손목 카메라로 쓰레기 (%.2f, %.2f) 를 봄 (높이 %.2f m) → 장애물로 기억", p.x, p.y, h);
+    seen_obstacles_.push_back(p);
+    RCLCPP_INFO(logger(), "  주행 중 손목 카메라로 물체 (%.2f, %.2f) 를 봄 (높이 %.2f m) → 장애물로만 기억", p.x, p.y, h);
   }
 
   void onScan(const sensor_msgs::msg::LaserScan & msg)
@@ -3107,7 +3145,9 @@ private:
   std::string vlm_source_, vlm_watch_script_, vlm_watch_out_;
   std::vector<Item> vlm_items_;  // Lens-0(VLM) 이 고른 대상 (지도). 지시가 있으면 이 목록이 우선 (깊이 덩어리는 위치 보정용)
   std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
-  std::vector<Item> vlm_dups_;  // 같은 물체로 합친 Lens-0 탐지 (대상 아님, costmap 장애물로만)
+  std::vector<Item> vlm_dups_;
+  std::vector<Item> lens_all_;
+  std::vector<Item> seen_obstacles_;  // 주행 중 손목 깊이 탐지 — 장애물로만 (집을 대상 아님, items_mutex_)  // 모든 종류 Lens-0 탐지 (지도) — snapToDepth 의 덩어리 주인 비교용  // 같은 물체로 합친 Lens-0 탐지 (대상 아님, costmap 장애물로만)
   double vlm_snap_radius_ = 0.6;
   int vlm_pick_index_ = -1;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
   double act_near_backoff_ = 0.05, align_yaw_tolerance_ = 8.0;
