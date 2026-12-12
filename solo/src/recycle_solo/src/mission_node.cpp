@@ -233,7 +233,7 @@ public:
     // 로봇 가운데에서 이 거리 안의 기억한 쓰레기는 costmap 장애물로 넣지 않는다 (m).
     // 12-11 미션: 기억한 쓰레기 (-0.91, 0.25) 가 로봇 10 cm 옆이라 Nav2 가 "Start occupied" 로 출발도 못 하고,
     // 수거함 가는 길을 막아 넣을 자리 다섯 곳 모두 실패. 멀리 있는 쓰레기는 그대로 넣어 밀고 지나가지 않게 한다 (12-08)
-    items_ignore_radius_ = robot.declare_parameter<double>("items_ignore_radius", 0.35);
+    items_ignore_radius_ = robot.declare_parameter<double>("items_ignore_radius", 0.25);  // 12-12: 0.35 → 0.25 (차체 모서리 약 0.21 m 바깥이면 장애물로 둠)
     // 쓰레기 고르기: 접근 자리 점수 100 (어느 방향도 못 들어감) 당 이 거리(m)만큼 먼 것으로 친다
     // 12-11 미션: 1.0 이면 로봇 바로 옆 벽 옆 쓰레기(1 m 넘게 가까움)가 트인 쓰레기보다 먼저 골라졌다 → 2.0
     crowded_penalty_ = robot.declare_parameter<double>("crowded_penalty", 2.0);
@@ -770,15 +770,17 @@ private:
       std::lock_guard<std::mutex> lock(items_mutex_);
       // 12-12 사용자: 쓰레기를 자꾸 치고 감 → 깊이로 잰 쓰레기뿐 아니라 Lens-0 만 본 대상(깊이 덩어리 없음)도 장애물로
       std::vector<Item> all = known_;
-      for (const auto & v : vlm_items_) {
-        if (std::none_of(all.begin(), all.end(), [&](const Item & k) {return std::hypot(k.x - v.x, k.y - v.y) < 0.15;})) {
-          all.push_back(v);
+      for (const auto * list : {&vlm_items_, &vlm_dups_}) {
+        for (const auto & v : *list) {
+          if (std::none_of(all.begin(), all.end(), [&](const Item & k) {return std::hypot(k.x - v.x, k.y - v.y) < 0.15;})) {
+            all.push_back(v);
+          }
         }
       }
+      // 12-12 23:33 pa3: 집으러 가는 대상을 costmap 에서 빼서 Nav2 가 반대편 접근 자리로 가는 길을 그 페트 위로 짜
+      // 9 cm 옆을 지나며 들이받았다 → 대상도 장애물로 둔다. 접근 자리는 대상에서 approach_distance 떨어져 있어 갈 수 있고,
+      // 마지막 맞춤(align_node)은 costmap 을 안 쓴다. 로봇 바로 옆(차체 안)만 빼서 출발이 막히지 않게 한다
       for (const auto & k : all) {
-        if (target_ && std::hypot(k.x - target_->x, k.y - target_->y) <= 0.15) {
-          continue;
-        }
         if (robot && std::hypot(k.x - robot->x, k.y - robot->y) < items_ignore_radius_) {
           ++ignored;
           continue;
@@ -983,7 +985,7 @@ private:
     RCLCPP_INFO(logger(), "===== 쓰레기 (%.2f, %.2f) 집으러 =====", item.x, item.y);
     {
       std::lock_guard<std::mutex> lock(items_mutex_);
-      target_ = item;  // 집으러 가는 대상은 장애물에서 뺀다
+      target_ = item;  // 집으러 가는 대상 (12-12: costmap 에는 장애물로 남김)
     }
     clearItemsLayer();
     if (!moveArm(carry_pose_)) {
@@ -1328,7 +1330,7 @@ private:
       RCLCPP_WARN(logger(), "VLM: Lens-0 탐지 결과를 못 읽음 (%s: %s) — 팀 ACT 서버가 떠 있나?", vlm_watch_out_.c_str(), e.what());
     }
     // odom → 지도로 옮기고 경기장 밖(지도에서 모르는 칸·지도 밖) 탐지는 뺀다 (12-11: 경기장 밖 페트를 Lens-0 이 봄)
-    std::vector<Item> map_hits;
+    std::vector<Item> map_hits, dups;
     std::vector<std::string> map_classes;
     {
       const auto m = robotPose();
@@ -1355,7 +1357,10 @@ private:
               same = same || (map_classes[k] == hit_classes[i] && std::hypot(map_hits[k].x - p.x, map_hits[k].y - p.y) < 0.3);
             }
             if (same) {
-              RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 는 0.3 m 안 같은 종류와 같은 물체로 봄", hit_classes[i].c_str(), p.x, p.y);
+              // 집을 대상으로는 하나로 세되, 다른 병일 수도 있어 costmap 장애물로는 남긴다 (12-12 23:33: 0.18 m 옆 페트가 빠짐)
+              RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 는 0.3 m 안 같은 종류와 같은 물체로 봄 (장애물로는 남김)",
+                hit_classes[i].c_str(), p.x, p.y);
+              dups.push_back(p);
               continue;
             }
             map_hits.push_back(p);
@@ -1377,6 +1382,7 @@ private:
     std::lock_guard<std::mutex> items_lock(items_mutex_);  // publishItems(타이머)도 vlm_items_ 를 읽는다
     vlm_items_.clear();
     vlm_classes_.clear();
+    vlm_dups_ = dups;
     if (v == recycle_solo::Verdict::GO) {
       vlm_items_ = map_hits;
       vlm_classes_ = map_classes;
@@ -2614,17 +2620,15 @@ private:
   }
 
   // 제자리 회전 → 라이다 보며 직진(뒤면 후진) → 목표 방향으로 회전. 다 되면 true
-  // 지금 자리 → (x, y) 직선을 차체가 지날 때 닿는 기억한 쓰레기 (집으러 가는 대상 빼고). 차체 반폭 0.16 + 쓰레기 반지름 0.08
+  // 지금 자리 → (x, y) 직선을 차체가 지날 때 닿는 기억한 쓰레기. 차체 반폭 0.16 + 쓰레기 반지름 0.08
   std::optional<Item> itemOnPath(const RobotPose & from, double x, double y)
   {
     std::lock_guard<std::mutex> lock(items_mutex_);
-    std::vector<Item> all = known_;
+    std::vector<Item> all = known_;  // 집으러 가는 대상도 포함 (접근 자리는 대상에서 approach_distance 밖이라 직선이 대상을 안 지남)
     all.insert(all.end(), vlm_items_.begin(), vlm_items_.end());
+    all.insert(all.end(), vlm_dups_.begin(), vlm_dups_.end());
     const double sx = x - from.x, sy = y - from.y, len2 = sx * sx + sy * sy;
     for (const auto & k : all) {
-      if (target_ && std::hypot(k.x - target_->x, k.y - target_->y) <= 0.15) {
-        continue;
-      }
       const double t = len2 > 1e-9 ? std::clamp(((k.x - from.x) * sx + (k.y - from.y) * sy) / len2, 0.0, 1.0) : 0.0;
       if (std::hypot(from.x + t * sx - k.x, from.y + t * sy - k.y) < 0.24) {
         return k;
@@ -2832,6 +2836,7 @@ private:
   std::string vlm_source_, vlm_watch_script_, vlm_watch_out_;
   std::vector<Item> vlm_items_;  // Lens-0(VLM) 이 고른 대상 (지도). 지시가 있으면 이 목록이 우선 (깊이 덩어리는 위치 보정용)
   std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
+  std::vector<Item> vlm_dups_;  // 같은 물체로 합친 Lens-0 탐지 (대상 아님, costmap 장애물로만)
   double vlm_snap_radius_ = 0.6;
   int vlm_pick_index_ = -1;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
   double act_near_backoff_ = 0.05, align_yaw_tolerance_ = 8.0;
