@@ -125,6 +125,10 @@ public:
   void write_byte(const uint16_t & address, uint8_t data);
   uint8_t read_byte(const uint16_t & address);
 
+  // 오른쪽 바퀴 모터 방향이 반대로 달린 로봇 (12-11 pa3: 회전 명령에 뒤로 직진, 전진 명령에 제자리 회전).
+  // true 면 오른쪽 바퀴 명령·엔코더(위치·속도) 부호를 뒤집는다
+  bool right_wheel_reversed = false;
+
 private:
   bool set_joints_variables(
     const uint16_t & address,

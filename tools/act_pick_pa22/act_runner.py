@@ -67,8 +67,8 @@ LENS_PY = os.environ.get("LENS_PY", str(LENS_ROOT / ".venv" / "bin" / "python"))
 RUNS_DIR = Path(os.environ.get("ACT_RUNS", str(HERE / "act_runs")))
 JOINTS = ["joint1", "joint2", "joint3", "joint4"]
 # Robot URDF limits used on this robot (2026-12-03): joint1 +-90 deg, joint2 lower -2.95; Gate margin 0.05
-LIMITS = {"joint1": (-4.7124, -1.5708), "joint2": (-2.95, 1.5708),
-          "joint3": (-1.75, 1.3823), "joint4": (-1.30, 2.0420)}
+LIMITS = joint_zero.narrow({"joint1": (-4.7124, -1.5708), "joint2": (-2.95, 1.5708),
+                            "joint3": (-1.75, 1.3823), "joint4": (-1.30, 2.0420)})
 MARGIN = 0.05
 CLASSES = ["can", "pet", "carton"]
 ANY_CLASS = "any"
@@ -537,23 +537,43 @@ def place_ik(table, delta, r, z, ref=PLACE_REF):
     return None
 
 
-def place_plan(table, a, log, ref=PLACE_REF):
+def load_place_avoid(path, cls):
+    """다른 종류를 마지막으로 내려놓은 자리 [(x, y)...] (base_link). 파일 없거나 깨졌으면 빈 목록."""
+    try:
+        return [tuple(xy) for name, xy in json.loads(Path(path).read_text()).items() if name != cls]
+    except (OSError, ValueError, TypeError, AttributeError):
+        return []
+
+
+def save_place_avoid(path, cls, xy):
+    try:
+        old = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        old = {}
+    old[cls] = [float(xy[0]), float(xy[1])]
+    Path(path).write_text(json.dumps(old))
+
+
+def place_plan(table, a, log, ref=PLACE_REF, avoid=()):
     seed = time.time_ns() if a.place_seed is None else a.place_seed
     rng = random.Random(seed)
     frame = "end_effector_link"
     z = frame_pose(table, ref, frame)[2, 3] + a.place_release
     if a.floor_z > 0:
         z = max(z, a.floor_z + 0.005)
-    for tries in range(1, 21):
+    # 12-12 pa3: 무작위 자리가 다른 물체 바로 위라 내려놓다 막힘 → 다른 종류가 놓인 자리에서 place_avoid_dist 안은 버림
+    for tries in range(1, 61 if avoid else 21):
         delta, d, r, xy = sample_place_target(rng, a.place_dist_min, a.place_dist_max, a.place_j1_range)
+        if any(math.dist(xy, p) < a.place_avoid_dist for p in avoid):
+            continue
         pose = place_ik(table, delta, r, z, ref=ref)
         above = place_ik(table, delta, r, z + 0.05, ref=ref) if pose is not None else None
         if above is not None and all(frame_pose(table, q, frame)[2, 3] >= a.floor_z
                                      for q in (pose, above)):
             log(event="place", seed=seed, delta=delta, d=d, r=r, xy=xy, z=z,
-                j1=pose[0], pose=pose, above=above, tries=tries, ref=ref)
-            return pose, above
-    log(event="place", seed=seed, z=z, tries=20, status="HOLD(place_no_ik)", ref=ref)
+                j1=pose[0], pose=pose, above=above, tries=tries, ref=ref, avoid=list(avoid))
+            return pose, above, xy
+    log(event="place", seed=seed, z=z, tries=tries, status="HOLD(place_no_ik)", ref=ref, avoid=list(avoid))
     return None
 
 
@@ -665,7 +685,8 @@ def split_trajectory_step(current, target, duration, min_first, vmax):
 
 
 def return_path(path, current, vmax):
-    poses = list(reversed(path))
+    # 지나온 자세라도 계획(q_pre)·측정값이 Gate 한계를 몇 mrad 넘을 수 있음 (12-12 pa3 joint3 −0.900) → 한계 안으로
+    poses = [clamp_check(q)[0] for q in reversed(path)]
     dts, prev = [], np.array(current)
     for i, pose in enumerate(poses):
         point = np.array(pose)
@@ -833,6 +854,9 @@ def main(argv=None, servers=None):
     ap.add_argument("--place-j1-range", type=float, default=0.5)
     ap.add_argument("--place-release", type=float, default=0.015)
     ap.add_argument("--place-seed", type=int)
+    ap.add_argument("--place-avoid-file", default="",
+                    help="JSON {class: [x, y]} of where each class was last placed; place away from other classes")
+    ap.add_argument("--place-avoid-dist", type=float, default=0.10, help="m min distance to other placed objects")
     ap.add_argument("--ik-finish", action="store_true",
                     help="measure target with Lens-0 box + aligned wrist depth, then finish grasp via ik_finish_pa22 "
                          "(use --max-cycles 0 for pure Lens+Depth+IK without ACT approach cycles)")
@@ -1204,6 +1228,10 @@ def main(argv=None, servers=None):
                     return failure
             if not rest_reached(rest_error(q_now())):
                 return "HOLD(rest_not_reached)"
+        if a.return_to == "place":
+            # 빈손 판정 때 바닥에서 연 그리퍼(empty_release)를 시작 자세에서 다시 닫는다.
+            # 열린 채면 재시도 검사가 HOLD(gripper_close_failed), 다음 회차도 학습 때와 다른 열린 시작 (12-12 pa3)
+            gripper(a.gripper_closed, "release_close")
         return None
 
     def stop_act(path):
@@ -1214,10 +1242,11 @@ def main(argv=None, servers=None):
         return 1
 
     def place_held_object(open_target, ref):
-        plan = place_plan(place_table, a, log, ref=ref)
+        avoid = load_place_avoid(a.place_avoid_file, cls) if a.place_avoid_file else []
+        plan = place_plan(place_table, a, log, ref=ref, avoid=avoid)
         if plan is None:
             return "HOLD(place_no_ik)"
-        pose, above = plan
+        pose, above, place_xy = plan
         carry_deadline = time.monotonic() + 1.0
         while True:
             if time.monotonic() - st["js_t"] >= STREAM_STALE:
@@ -1261,6 +1290,8 @@ def main(argv=None, servers=None):
         rejected, reached = set_gripper(open_target, "place_open")
         if rejected or not reached:
             return "HOLD(place_open_failed)"
+        if a.place_avoid_file:
+            save_place_avoid(a.place_avoid_file, cls, place_xy)
         failure = move(above, a.vmax, "place_raise")
         if failure:
             return failure
@@ -1395,6 +1426,7 @@ def main(argv=None, servers=None):
         last_stamp = 0
         waiting_idle = started if a.execute else None
         draining = False
+        handed_over = False
         sent = False
         pending = {}
         issued = set()
@@ -1514,7 +1546,9 @@ def main(argv=None, servers=None):
                         if future is not None or not all(v == "accepted" for v in latest_goals.values()):
                             continue
                         error = np.abs(q - last_arm_target)
-                        if np.all(error <= 0.03):
+                        # IK 넘김은 지금 자세에서 IK 가 이어받으므로 관절 오차와 무관하게 도착으로 본다.
+                        # 12-12 pa3: 관절3 처짐(0.03~0.08 rad)으로 넘김이 매번 stream_timeout → 재개로 무산, 종이팩(낮은 집기) 10 회 반복 뒤 HOLD
+                        if np.all(error <= 0.03) or handed_over:
                             return "ARRIVED"
                         log(event="stream_timeout", reason="last arm target not reached",
                             joint_error=error.tolist())
@@ -1646,7 +1680,7 @@ def main(argv=None, servers=None):
                     if dist_pre <= a.ik_switch:
                         print(f"IK handoff (stream, j2={q[1]:.2f}, within {a.ik_switch:.2f} m of pre-grasp)")
                         log(event="ik_handoff_stream", dist=dist_pre, j2=float(q[1]))
-                        draining = True
+                        draining = handed_over = True
                 if draining:
                     waiting_idle = last_send + STREAM_MOVE_TIME
         finally:
@@ -2582,6 +2616,10 @@ def main(argv=None, servers=None):
                         return 1
                 holding = got is not None and a.gripper_open_sign * (got - a.gripper_closed) > 0.004
                 print("HOLDING object" if holding else "EMPTY (gripper reached closed)")
+                if not holding and a.return_to == "place":
+                    # 12-12 pa3: 종이팩을 모서리로 집으면 거의 끝까지 닫혀 '빈손' 판정인데 실제로는 쥐고 있었다 → 든 채 돌아가
+                    # 다음 회차가 자기 손의 물건을 대상으로 잡음. 무인 수집에서는 그 자리(바닥)에서 열고 돌아간다
+                    gripper(open_target, "empty_release")
                 status = "DONE(holding)" if holding else "DONE(empty)"
                 if retry_supported and retry_empty(status, retries, a.retry_empty):
                     q = q_now()

@@ -39,6 +39,7 @@ from recycle_interfaces.msg import DetectedObject, DetectedObjectArray, MissionS
 
 import ik_finish as ikf
 import act_runner as ar  # Server, clamp_check, env_vector, infer_class, CARRY_POSE, JOINTS, ACT_PY, LENS_PY
+ROBOT_LIMIT_MARGIN = 0.06  # rad. Safety Gate limit_margin 0.05 + 여유 (ik_finish.gate_ok 와 같음)
 
 HERE = Path(__file__).resolve().parent
 # 탐지기가 Lens-0 에 줄 설명 (영어 프롬프트 틀에 들어감). 골판지 상자를 종이팩으로 본 적이 있어 따로 적는다 (12-05 스캔)
@@ -293,6 +294,11 @@ class ActPickServer(Node):
         self.ik_finish = d("ik_finish", False).value
         self.ik_switch = d("ik_switch", 0.08).value      # m: 손끝이 잰 pre-grasp 에 이만큼 오면 ACT 에서 넘겨받음
         self.floor_z = float(d("floor_z", 0.03).value)
+        # 12-11 pa3: 손끝을 물체 중심에 맞추면 패드가 앞쪽에서 닫혀 캔을 밀었다 → 접근 방향으로 이만큼 더 들어감 (m)
+        self.tip_advance = float(d("tip_advance", 0.0).value)
+        # 그리퍼 속도 (m/s) 와 멈춘 뒤 기다림 (s). Gate gripper.max_velocity 0.03 을 넘으면 거부되므로 그 아래로
+        self.grip_speed = min(float(d("grip_speed", 0.025).value), 0.058)  # 12-11 Gate 0.06
+        self.grip_settle = float(d("grip_settle", 0.8).value)
         # rad: env_3d 학습 데이터 URDF 의 카메라 pitch − 지금 URDF pitch (12-09: 학습 0.4851, 실물 0.5501 → -0.065).
         # 모델 입력만 학습 조건으로 바꾸고 IK 는 실제 위치를 쓴다
         self.env3d_pitch_fix = float(d("env3d_train_cam_pitch_offset", 0.0).value)   # m: 눕힌 물체 최소 파지 높이 (납작한 페트·캔은 0.022 권장)
@@ -323,6 +329,8 @@ class ActPickServer(Node):
         self.det_only = d("detect.only", False).value
         self.det_same_frame = d("detect.same_frame", False).value
         self.det_verify_carton = d("detect.verify_carton", False).value
+        # 집기 직전 Lens 상자의 종류 재확인 (act_pick_pa22 lens_server 일 때만 됨: env_mode mask_axis·env_3d 등)
+        self.verify_class = d("detect.verify_class", True).value
         self.base_frame = d("base_frame", "base_footprint").value
         self.det_score = d("detect.score", 0.9).value
         self.prompts = dict(DEFAULT_PROMPTS)
@@ -501,7 +509,7 @@ class ActPickServer(Node):
     def gripper(self, target):
         target = min(max(target, self.grip_lo), self.grip_hi)  # 한계 밖 목표는 Gate 가 거부하므로 안쪽으로
         now = self.get("js").get("gripper_left_joint")
-        dur = max(1.0, abs(target - now) / 0.025)  # 0.025 m/s < Gate 상한 0.03. 최소 시간 1.5 → 1.0 s (12-10)
+        dur = max(0.4, abs(target - now) / self.grip_speed)  # Gate 첫 점 최소 0.3 s. 12-11: 최소 1.0 → 0.4 s
         g = JointTrajectory()
         g.joint_names = ["gripper_left_joint"]
         pt = JointTrajectoryPoint()
@@ -509,7 +517,7 @@ class ActPickServer(Node):
         set_time_from_start(pt, dur)
         g.points = [pt]
         self.grip_pub.publish(g)
-        time.sleep(dur + 0.8)
+        time.sleep(dur + self.grip_settle)
         return self.get("js").get("gripper_left_joint")
 
     def timed(self, points, start, min_dt=0.3):
@@ -575,7 +583,7 @@ class ActPickServer(Node):
         # 1) 접힌 시작 자세 (ACT 시연이 여기서 시작). 그리퍼는 아직 비어 있다
         stage("start_pose")
         q0 = self.q_now()
-        tgt, _ = ar.clamp_check(self.start_pose)
+        tgt, _ = self.clamp(self.start_pose)
         err = self.move_arm([tgt], self.timed([tgt], q0))
         if err:
             return False, False, "시작 자세: " + err, math.nan
@@ -595,11 +603,19 @@ class ActPickServer(Node):
         cached_axis = target.class_name == cls and target.axis_length_m > 0
         if self.env_mode == "mask_axis" and not cached_axis:
             req["mask"] = True  # act_pick_pa22/lens_server.py: mask_axis·mask_px·mask_path (<사진>.mask.png)
+        # 찾은 상자를 잘라 종류를 한 번 더 묻는다 (act_pick_pa22/lens_server.py classify).
+        # 12-12 pa05: "페트병" 지시에 Lens-0 이 앞의 종이팩 하나를 pet 상자로 돌려줘 종이팩을 페트병 수거함에 넣었다
+        # (탐색 때 화면 아래에 잘린 상자를 bottle 로 분류). 가까이서 다른 종류로 보이면 집지 않는다
+        if self.verify_class:
+            req["verify"] = True
         with self.lens_lock:
             r = self.lens.ask(req)
-        self.log(event="lens", **{k: r.get(k) for k in ("decision", "boxes", "center", "gen_s")})
+        self.log(event="lens", **{k: r.get(k) for k in ("decision", "boxes", "center", "gen_s", "verify_class", "verify_answer")})
         if r.get("decision") != "found":
             return False, False, f"Lens-0: {r.get('decision')} (대상을 하나로 못 찾음)", math.nan
+        seen = r.get("verify_class")
+        if self.verify_class and seen in ("can", "pet", "carton") and seen != cls:
+            return False, False, f"종류 다름: {cls} 를 찾았는데 가까이 보니 {seen} — 집지 않음", math.nan
         if self.env_mode == "mask_axis" and cached_axis:
             info = self.get("info")
             if info is None or not info.width or not info.height:
@@ -634,7 +650,7 @@ class ActPickServer(Node):
         if info is not None and self.aim:
             dj1 = -math.atan((r["center"][0] - info.k[2]) / info.k[0])
             q0 = self.q_now()
-            tgt, _ = ar.clamp_check([q0[0] + dj1, q0[1], q0[2], q0[3]])
+            tgt, _ = self.clamp([q0[0] + dj1, q0[1], q0[2], q0[3]])
             self.log(event="aim", dj1=dj1, target=tgt)
             err = self.move_arm([tgt], [max(1.0, abs(tgt[0] - q0[0]) / self.vmax)])
             if err:
@@ -693,7 +709,7 @@ class ActPickServer(Node):
             path.append(q0.tolist())
             pts, excess = [], 0.0
             for q in chunk[: self.exec_steps]:
-                c, e = ar.clamp_check(q.tolist())
+                c, e = self.clamp(q.tolist())
                 pts.append(c)
                 excess = max(excess, e)
             if excess > self.max_excess:
@@ -747,6 +763,26 @@ class ActPickServer(Node):
         if not holding:
             return False, False, f"빈손 (그리퍼 {got:.4f}, 닫힘 기준 {closed:.4f})", raw
         return True, True, f"집음 (그리퍼 {got:.4f}, 닫힘 기준 {closed:.4f})", raw
+
+    def clamp(self, q):
+        """학습 로봇 기준 관절값 q 를 자른다 → (자른 값, 한계를 넘은 최대량 rad).
+        ar.clamp_check 는 학습 로봇 기준 한계라, joint_offset 을 뺀 이 로봇 값이 Gate 한계(URDF − 0.05)를 넘을 수 있다
+        (12-12 pa05: joint_offset joint2 −0.767 → 자른 −2.90 이 이 로봇 −2.133, Gate 하한 −2.10 에 거부).
+        그래서 이 로봇 값으로 바꿔 URDF 한계 − ROBOT_LIMIT_MARGIN 안으로 한 번 더 자르고 학습 기준으로 되돌린다."""
+        out, worst = ar.clamp_check(q)
+        P = None if getattr(self, "_no_urdf", False) else self.load_planner()
+        if P is None:  # /robot_description 을 못 받으면 예전처럼 학습 기준 한계만 (매번 8 s 기다리지 않게 한 번만 시도)
+            self._no_urdf = True
+            return out, worst
+        m = ROBOT_LIMIT_MARGIN
+        for i, (name, off) in enumerate(zip(ar.JOINTS, self.offset)):
+            j = P.robot.joints[name]
+            lo = -math.inf if j.lower is None else j.lower + m
+            hi = math.inf if j.upper is None else j.upper - m
+            v = out[i] - off  # 이 로봇 값
+            worst = max(worst, lo - (q[i] - off), (q[i] - off) - hi, 0.0)
+            out[i] = min(max(v, lo), hi) + off
+        return out, worst
 
     # ---------------- IK 마무리 (관절은 이 로봇 값 = 서버 값 − joint_offset) ----------------
     def q_robot(self):
@@ -821,7 +857,8 @@ class ActPickServer(Node):
         if not bad:
             yaw = math.atan2(axis_xy[1] - P.j1[1], axis_xy[0] - P.j1[0])
             axis_xy = axis_xy + self.finish_lateral * np.array([-math.sin(yaw), math.cos(yaw)])
-        pl = None if bad else ikf.plan_grasp(P, axis_xy, top, q, lying=lying, floor_z=self.floor_z)
+        pl = None if bad else ikf.plan_grasp(P, axis_xy, top, q, lying=lying, floor_z=self.floor_z,
+                                                 tip_advance=self.tip_advance)
         if pl is not None:
             pl["lying"] = bool(lying)
         self.log(event="measure", box=r["boxes"][0], axis_xy=axis_xy.tolist(), top=top, npts=npts, lying=lying,

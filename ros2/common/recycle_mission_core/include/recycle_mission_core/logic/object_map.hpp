@@ -37,6 +37,9 @@ struct ObjectMapParams
   double forget_after_s = 2.0;
   double forget_max_range_m = 1.3;  // 노드: 카메라에서 이 안 (탐지가 믿을 만한 거리) 일 때만 "보여야 함"
   double forget_view_margin = 0.85; // 노드: 영상 가장자리 15 % 는 빼고
+  // 12-10 경기장 밖 탐지 버리기: 경기장 다각형 (vlm_select.arena.polygon, map) 경계 밖으로 이보다 먼 관측은 지도에 안 넣음.
+  // 음수면 끔. 경계 근처 물체의 위치 오차를 봐 조금 밖까지는 받는다 (시뮬: 경기장 밖 y 2.45·2.55 의 가짜 페트 2 개)
+  double arena_margin_m = 0.10;
   double occlude_lateral_m = 0.08;  // 카메라→항목 선 옆 이 안에 더 가까운 탐지가 있으면 가려진 것 (놓친 것으로 안 침)
 };
 
@@ -61,6 +64,9 @@ struct MapItem
   double mean_score() const { return observations > 0 ? score_sum / observations : 0.0; }
   double std_xy() const;           // 무게 퍼짐 sqrt(var_x + var_y)
 };
+
+// 경기장 다각형 (꼭짓점 3 개 이상) 밖으로 margin 보다 먼 관측을 뺀다. 뺀 개수를 돌려줌. 다각형이 없거나 margin < 0 이면 그대로
+std::size_t drop_outside_arena(std::vector<Observation> & obs, const std::vector<Vec2> & polygon, double margin);
 
 class ObjectMap
 {

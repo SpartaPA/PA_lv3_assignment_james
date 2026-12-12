@@ -208,6 +208,10 @@ struct ViewpointPlan
   std::string why;
 };
 bool covers(const SeenView & v, const Vec2 & p, const std::vector<Vec2> & poly, const ViewpointParams & q);
+// 팔 둘러보기 각도를 한쪽 끝에서 반대쪽 끝으로 한 번에 훑는 순서로 (지금 joint1 = start 에 가까운 끝부터).
+// 12-10 시뮬: 계획 순서 (-153 → -81 → 151 → 29 → …) 로 왔다 갔다 해 8 방향에 팔 회전만 약 1000° · 63 s
+std::vector<double> sweep_order(std::vector<double> angles, double start = 0.0);
+
 ViewpointPlan plan_viewpoint(const Pose2d & robot, const std::vector<Vec2> & poly, const std::vector<SeenView> & seen,
   const std::vector<Vec2> & objects, const std::vector<Vec2> & bins_unseen, const ViewpointParams & q);
 
@@ -406,6 +410,9 @@ struct RetryInput
   int max_retries = 2;           // 같은 목표 실패가 이 값을 넘으면 제외
   int place_retries = 0;         // 이 물체로 이미 한 PLACE 다시 하기 수
   bool arm_unreachable = false;  // Pick 팔 실패 사유가 IK 해 없음·도달 불가 (arm_unreachable(사유))
+  // Pick 이 집기 전에 다시 보지 않으면 (pick_confirm_target false) 같은 물체 재시도를 Search 로 보낸다 → 물러난 자리에서
+  // 기억 위치 근처를 팔로 다시 보고 (다음 대상 쪽 보기) 고친 위치로 집음. 밀려났거나 없으면 다시 찾기 (12-10 시뮬: 밀린 캔)
+  bool pick_retry_via_search = false;
 };
 RetryTarget retry_policy(const RetryInput & in);
 // Recover 뒤 실제 든 상태로 다시 맞춤:
@@ -428,6 +435,7 @@ struct TaskEnd
   bool ok = true;
   bool target_found = true;         // SEARCH: 대상을 골랐나
   bool cycle_limit = false;         // max_cycles 도달 (PLACE·RETRY 성공 뒤에만 봄)
+  bool job_done = false;            // 지시가 한 개만 원함 (one_cycle_per_command, 종류 지정) — PLACE 성공 → COMPLETE(success)
   DriveTarget drive_target = DriveTarget::NONE;  // DRIVE 의 목표
   bool hold = false;                // SEARCH: VLM 보류
   bool collected = false;           // 이 회차에서 하나 이상 수거함 (SEARCH 목표 없음 → success / no_target)
@@ -447,7 +455,7 @@ struct TaskNext
 // Task 결과 → 다음 (순수 함수).
 //  SEARCH: 보류 → COMPLETE(hold), 목표 없음 → COMPLETE(success|no_target), 있음 → DRIVE(OBJECT).
 //  DRIVE(OBJECT) → PICK, DRIVE(BIN) → PLACE. PICK → DRIVE(BIN).
-//  PLACE → (한도 ? COMPLETE(cycle_limit) : SEARCH). 어느 Task 든 실패 → FAIL → RETRY.
+//  PLACE → (job_done ? COMPLETE(success) : 한도 ? COMPLETE(cycle_limit) : SEARCH). 어느 Task 든 실패 → FAIL → RETRY.
 //  FAIL → retry_target 이 ERROR 면 (recover_before_error ? RETRY (팔 안전 자세만) : ERROR), 아니면 RETRY.
 //  RETRY 실패(팔 HOME 실패 등) → ERROR (사람 확인). RETRY 성공 → retry_target ERROR 면 ERROR,
 //    빈손이면 (한도 ? COMPLETE(cycle_limit) : retry_target (SEARCH | PICK | PLACE | DRIVE_BIN → DRIVE(BIN))),
