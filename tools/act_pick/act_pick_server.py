@@ -369,6 +369,10 @@ class ActPickServer(Node):
             self.arm_pub = self.create_publisher(JointTrajectory, "/arm_controller/joint_trajectory", 10)
             self.grip_pub = self.create_publisher(JointTrajectory, "/gripper_controller/joint_trajectory", 10)
         self.obj_pub = self.create_publisher(DetectedObjectArray, d("detect.topic", "/recycle/objects").value, 10)
+        from std_msgs.msg import String
+        self._String = String
+        # 12-12 pa3: 낮은 자세에서 먼 캔이 사진 위쪽 끝에 얇게 잘려(sliver) 버려짐 → 그 종류를 알려 스캔이 높은 자세로 다시 본다
+        self.clipped_pub = self.create_publisher(String, "/recycle/objects_clipped", 10)
         # 탐지 하나하나 보기 (12-07): RViz 마커 (받음 초록·버림 빨강+이유·거리·폭) + 상자 그린 사진 (토픽 + 파일).
         # 왜 못 봤는지 실물에서 바로 확인하려고. 파일은 노트북 act_runs/<서버>/detect/ 에만 (Pi 에 안 씀)
         from visualization_msgs.msg import Marker, MarkerArray
@@ -1083,6 +1087,7 @@ class ActPickServer(Node):
 
         bgr = cv2.imdecode(np.frombuffer(img, np.uint8), cv2.IMREAD_COLOR)
         taken = []  # 앞 우선순위 종류가 가져간 상자
+        clipped = set()  # 사진 위쪽 끝에 잘린(sliver) 종류 → /recycle/objects_clipped (스캔이 그 각도를 높은 자세로 다시 봄)
         for cls, r in sorted(responses, key=lambda x: CLASS_PRIORITY.index(x[0]) if x[0] in CLASS_PRIORITY else 9):
             kept, dropped = [], []
             boxes = r.get("boxes") or []
@@ -1129,6 +1134,8 @@ class ActPickServer(Node):
                 why = ambiguous_box(box, info.width, taken)
                 if not why and claimed_by_higher(cls, c, self.claims, time.monotonic()):
                     why = "other_class"
+                if why == "sliver":
+                    clipped.add(cls)
                 if why:
                     dropped.append((box, f"{why} h{h:.3f}"))
                     vis.append((box, False, f"{why} {h * 100:.0f}cm", c))
@@ -1153,6 +1160,8 @@ class ActPickServer(Node):
             self.log(event="detect_discarded", classes=classes, reason="motion_or_pick")
             return
         self.obj_pub.publish(out)
+        if clipped:  # 팔이 멈춘 채 찍은 사진만 여기 온다 (위 still_since) → 받는 쪽은 지금 팔 각도로 보면 된다
+            self.clipped_pub.publish(self._String(data=json.dumps(sorted(clipped))))
         try:
             self.show_detection("+".join(classes), img, vis, out.header)
         except Exception as e:  # 보기용 — 탐지 자체는 막지 않는다

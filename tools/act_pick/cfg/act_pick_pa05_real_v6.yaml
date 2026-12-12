@@ -30,7 +30,7 @@ act_pick_server:
       period_s: 0.5
       mask_axis: true                # 탐색 때 Lens 마스크 축을 한 번 계산해 map 기준 물체 장축으로 전달
       moving: true                   # 이동 중 사진도 씀 (팔만 멈춰 있으면, 차체는 사진 받은 순간 /odom 으로 보정)
-      min_range_m: 0.30              # 이보다 가까운 것은 차체·손가락 (집을 자리 0.23 m 는 REOBSERVE 0.55 m 에서 본다)
+      min_range_m: 0.20              # 12-12 pa3: 관측 지점 낮은 자세에서 0.28 m 앞 누운 캔을 0.30 에 걸려 버림 → 0.20. self_mask_px 가 비어 있어 손가락 오탐은 거르지 않음 — 생기면 self_mask_px 를 잴 것
       max_range_m: 2.5
       max_width_m: 0.15              # 골판지 상자(≈0.3 m)를 종이팩으로 본 적이 있다 (12-05 스캔)
       max_height_m: 0.28

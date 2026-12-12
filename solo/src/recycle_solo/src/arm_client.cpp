@@ -48,7 +48,7 @@ ArmClient::ArmClient(rclcpp::Node & node)
     "arm_action", "/safety/arm/follow_joint_trajectory");
   gripper_action_name_ = node.declare_parameter<std::string>(
     "gripper_action", "/safety/gripper/follow_joint_trajectory");
-  arm_speed_ = node.declare_parameter<double>("arm_speed", 0.3);           // 게이트 상한 0.6 의 절반
+  arm_speed_ = node.declare_parameter<double>("arm_speed", 0.6);           // 게이트 상한 1.2 의 절반 (12-12 사용자: 0.3 은 느림)
   gripper_speed_ = node.declare_parameter<double>("gripper_speed", 0.015);  // 게이트 상한 0.03 의 절반
 
   arm_action_ = rclcpp_action::create_client<FollowJointTrajectory>(&node, arm_action_name_);
