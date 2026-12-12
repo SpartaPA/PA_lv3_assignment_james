@@ -1,0 +1,18 @@
+run: 20261212-141308-solo
+requested: ''
+robot: [-0.372, -0.33, 1.713]
+bins:
+  can: [-2.15, 0.72]
+  pet: [-2.15, -0.05]
+  carton: [-2.15, 0.35]
+known:
+- [-1.2, 0.21]
+lens:
+- [can, -0.938, 0.431, 1]
+- [can, -1.542, 0.517, 1]
+- [pet, -1.072, 0.101, 1]
+logged_requested_hits:
+- [can, -0.94, 0.43, true]
+- [can, -1.54, 0.52, true]
+- [pet, -1.07, 0.1, true]
+driving: []

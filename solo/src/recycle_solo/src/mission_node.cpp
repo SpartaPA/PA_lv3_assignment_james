@@ -57,6 +57,7 @@
 #include "recycle_solo/amcl_tracker.hpp"
 #include "recycle_solo/scan_matcher.hpp"
 #include "recycle_solo/instruction.hpp"
+#include "recycle_solo/target_logic.hpp"
 
 using namespace std::chrono_literals;
 using NavigateToPose = nav2_msgs::action::NavigateToPose;
@@ -805,12 +806,12 @@ private:
   // (12-13 01:27: 같은 페트가 깊이 (-0.85, 0.48)·Lens (-0.76, 0.52) 두 점으로 들어가 Lens 쪽 복사본이 긴 축 접근 자리를
   // 0.29 m 로 막아 Nav2 가 못 감). items_mutex_ 를 잡은 채 부른다
   // 수거함 입구 가운데 (bins.yaml, 지도). 못 읽으면 빈 목록
-  std::vector<std::pair<double, double>> binFronts() const
+  std::vector<Item> binFronts() const
   {
-    std::vector<std::pair<double, double>> out;
+    std::vector<Item> out;
     try {
       for (const auto & kv : YAML::LoadFile(data_ + "/bins.yaml")) {
-        out.emplace_back(kv.second[0].as<double>(), kv.second[1].as<double>());
+        out.push_back(Item{kv.second[0].as<double>(), kv.second[1].as<double>()});
       }
     } catch (const std::exception &) {
     }
@@ -819,21 +820,9 @@ private:
 
   std::vector<Item> oneItemPerObject() const
   {
-    std::vector<Item> all = known_;
-    for (const auto & o : seen_obstacles_) {  // 주행 중 본 물체 (장애물 전용)
-      if (std::none_of(all.begin(), all.end(), [&](const Item & k) {return std::hypot(k.x - o.x, k.y - o.y) < 0.15;})) {
-        all.push_back(o);
-      }
-    }
-    for (const auto * list : {&vlm_items_, &vlm_dups_}) {
-      for (const auto & v : *list) {
-        if (std::none_of(all.begin(), all.end(), [&](const Item & k) {return std::hypot(k.x - v.x, k.y - v.y) < 0.3;})) {
-          all.push_back(v);
-        }
-      }
-    }
-    return all;
+    return recycle_solo::target::oneItemPerObject(known_, seen_obstacles_, vlm_items_, vlm_dups_);
   }
+
 
   // 기억한 쓰레기(집으러 가는 대상 빼고)를 지도 좌표 점구름으로. 쓰레기마다 반지름 4 cm 원판
   void publishItems()
@@ -1386,24 +1375,9 @@ private:
   // 캔을 집으러 페트 앞에 섰다 (ACT "종류 다름") → 덩어리는 그 덩어리에서 가장 가까운 Lens-0 대상에만 붙인다
   std::optional<Item> snapToDepth(const Item & v) const
   {
-    std::optional<Item> near;
-    for (const auto & k : known_) {
-      const double d = std::hypot(k.x - v.x, k.y - v.y);
-      if (d >= vlm_snap_radius_ || (near && d >= std::hypot(near->x - v.x, near->y - v.y))) {
-        continue;
-      }
-      // 다른 Lens-0 탐지가 이 덩어리에 더 가까우면 그쪽 것. 요청 종류만이 아니라 모든 종류와 비교한다 (12-13 01:52 "캔 버려줘":
-      // 페트 탐지를 빼고 비교해, 페트 깊이 덩어리 (-1.06, 0.68) 를 0.36 m 떨어진 캔 탐지에 붙임. 페트 탐지는 0.09 m 였다)
-      bool closest = true;
-      for (const auto & o : lens_all_) {
-        closest = closest && !(std::hypot(k.x - o.x, k.y - o.y) < d - 1e-6);
-      }
-      if (closest) {
-        near = k;
-      }
-    }
-    return near;
+    return recycle_solo::target::snapToDepth(v, known_, lens_all_, vlm_snap_radius_);
   }
+
 
   // Lens-0 대상 중 다음 것 (로봇에서 가까운 순, 실패 한도 넘은 것은 뺌). 종류는 Lens-0, 위치는 근처 깊이 덩어리.
   // 12-12 pa3: Lens-0 위치(멀리서 본 상자를 바닥에 투영)가 0.5 m 틀림 — 페트 (-1.31, 0.09), 깊이 덩어리 (-0.88, 0.34) 가 진짜.
@@ -1532,11 +1506,7 @@ private:
           RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 지도 %s", hit_classes[i].c_str(), p.x, p.y, inside ? "경기장 안" : "경기장 밖 → 뺌");
           if (inside) {
             // 같은 종류가 0.3 m 안에 또 있으면 같은 물체 (12-12 22:30: 페트 하나를 0.16 m 떨어진 두 대상으로 셈 → 같은 병을 두 번 감)
-            bool same = false;
-            for (size_t k = 0; k < map_hits.size(); ++k) {
-              same = same || (map_classes[k] == hit_classes[i] && std::hypot(map_hits[k].x - p.x, map_hits[k].y - p.y) < 0.3);
-            }
-            if (same) {
+            if (recycle_solo::target::sameObject(p, hit_classes[i], map_hits, map_classes)) {
               // 집을 대상으로는 하나로 세되, 다른 병일 수도 있어 costmap 장애물로는 남긴다 (12-12 23:33: 0.18 m 옆 페트가 빠짐)
               RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 는 0.3 m 안 같은 종류와 같은 물체로 봄 (장애물로는 남김)",
                 hit_classes[i].c_str(), p.x, p.y);
@@ -2196,10 +2166,8 @@ private:
     }
     // 12-13 01:54: 수거함 상자 아래쪽을 쓰레기로 기억 → known_(집을 대상)에도 들어가 수거함 앞 (-1.95, -0.35) 을 집으러 가서
     // 수거함을 침. → 수거함 입구 앞 0.35 m 안은 버리고, 주행 중 본 것은 장애물 전용(seen_obstacles_)으로만 쓴다
-    for (const auto & [bx_, by_] : binFronts()) {
-      if (std::hypot(bx_ - p.x, by_ - p.y) < 0.35) {
-        return;
-      }
+    if (recycle_solo::target::nearBin(p, binFronts())) {
+      return;
     }
     std::lock_guard<std::mutex> lock(items_mutex_);
     if (target_ && std::hypot(target_->x - p.x, target_->y - p.y) < 0.30) {

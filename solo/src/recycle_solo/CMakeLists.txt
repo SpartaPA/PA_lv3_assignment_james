@@ -137,6 +137,13 @@ target_link_libraries(mission_node
   yaml-cpp::yaml-cpp
 )
 
+# 대상 고르기 회귀 시험 (실물 회차 데이터 test/fixtures/*.yaml): ros2 run recycle_solo target_logic_test <fixtures...>
+add_executable(target_logic_test test/target_logic_test.cpp)
+target_include_directories(target_logic_test PRIVATE include)
+target_link_libraries(target_logic_test yaml-cpp::yaml-cpp)
+install(TARGETS target_logic_test DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY test/fixtures DESTINATION share/${PROJECT_NAME}/test)
+
 install(TARGETS mission_node arena_scan_node teach_node depth_object_node camera_view_node align_node wifi_relay_node scan_filter_node
   DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
