@@ -779,6 +779,22 @@ private:
     clearItemsLayer();
   }
 
+  // 장애물로 쓸 쓰레기 목록: 물체마다 위치 하나. 깊이로 잰 위치(known_)가 있으면 그것만, 그 0.3 m 안의 Lens-0 기록은 버림
+  // (12-13 01:27: 같은 페트가 깊이 (-0.85, 0.48)·Lens (-0.76, 0.52) 두 점으로 들어가 Lens 쪽 복사본이 긴 축 접근 자리를
+  // 0.29 m 로 막아 Nav2 가 못 감). items_mutex_ 를 잡은 채 부른다
+  std::vector<Item> oneItemPerObject() const
+  {
+    std::vector<Item> all = known_;
+    for (const auto * list : {&vlm_items_, &vlm_dups_}) {
+      for (const auto & v : *list) {
+        if (std::none_of(all.begin(), all.end(), [&](const Item & k) {return std::hypot(k.x - v.x, k.y - v.y) < 0.3;})) {
+          all.push_back(v);
+        }
+      }
+    }
+    return all;
+  }
+
   // 기억한 쓰레기(집으러 가는 대상 빼고)를 지도 좌표 점구름으로. 쓰레기마다 반지름 4 cm 원판
   void publishItems()
   {
@@ -788,14 +804,7 @@ private:
     {
       std::lock_guard<std::mutex> lock(items_mutex_);
       // 12-12 사용자: 쓰레기를 자꾸 치고 감 → 깊이로 잰 쓰레기뿐 아니라 Lens-0 만 본 대상(깊이 덩어리 없음)도 장애물로
-      std::vector<Item> all = known_;
-      for (const auto * list : {&vlm_items_, &vlm_dups_}) {
-        for (const auto & v : *list) {
-          if (std::none_of(all.begin(), all.end(), [&](const Item & k) {return std::hypot(k.x - v.x, k.y - v.y) < 0.15;})) {
-            all.push_back(v);
-          }
-        }
-      }
+      const std::vector<Item> all = oneItemPerObject();
       // 12-12 23:33 pa3: 집으러 가는 대상을 costmap 에서 빼서 Nav2 가 반대편 접근 자리로 가는 길을 그 페트 위로 짜
       // 9 cm 옆을 지나며 들이받았다 → 대상도 장애물로 둔다. 접근 자리는 대상에서 approach_distance 떨어져 있어 갈 수 있고,
       // 마지막 맞춤(align_node)은 costmap 을 안 쓴다. 로봇 바로 옆(차체 안)만 빼서 출발이 막히지 않게 한다
@@ -2839,9 +2848,8 @@ private:
   std::optional<Item> itemOnPath(const RobotPose & from, double x, double y)
   {
     std::lock_guard<std::mutex> lock(items_mutex_);
-    std::vector<Item> all = known_;  // 집으러 가는 대상도 포함 (접근 자리는 대상에서 approach_distance 밖이라 직선이 대상을 안 지남)
-    all.insert(all.end(), vlm_items_.begin(), vlm_items_.end());
-    all.insert(all.end(), vlm_dups_.begin(), vlm_dups_.end());
+    // 집으러 가는 대상도 포함 (접근 자리는 대상에서 approach_distance 밖이라 직선이 대상을 안 지남). 물체마다 위치 하나
+    const std::vector<Item> all = oneItemPerObject();
     const double sx = x - from.x, sy = y - from.y, len2 = sx * sx + sy * sy;
     for (const auto & k : all) {
       const double t = len2 > 1e-9 ? std::clamp(((k.x - from.x) * sx + (k.y - from.y) * sy) / len2, 0.0, 1.0) : 0.0;
