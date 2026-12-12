@@ -31,6 +31,7 @@
 #include <thread>
 #include <vector>
 
+#include <geometry_msgs/msg/pose_stamped.hpp>
 #include <geometry_msgs/msg/pose_with_covariance_stamped.hpp>
 #include <geometry_msgs/msg/twist_stamped.hpp>
 #include <nav2_msgs/action/back_up.hpp>
@@ -329,7 +330,7 @@ public:
         costmap_ = msg;
       });
     // 기억한 쓰레기를 Nav2 costmap 의 scan_items_layer (/scan_items_cloud, 지우기 없음) 에 장애물로 알린다.
-    // 라이다보다 낮은 캔을 Nav2 가 못 보고 밀고 갔다 (12-08 미션). 집으러 가는 대상은 뺀다
+    // 라이다보다 낮은 캔을 Nav2 가 못 보고 밀고 갔다 (12-08 미션). 12-12: 집으러 가는 대상도 넣음
     items_cloud_pub_ = local.create_publisher<sensor_msgs::msg::PointCloud2>("/scan_items_cloud", 10);
     clear_global_ = local.create_client<nav2_msgs::srv::ClearCostmapExceptRegion>("/global_costmap/clear_except_global_costmap");
     clear_local_ = local.create_client<nav2_msgs::srv::ClearCostmapExceptRegion>("/local_costmap/clear_except_local_costmap");
@@ -355,6 +356,10 @@ public:
     pose_sub_ = robot.create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(
       "/amcl_pose", rclcpp::QoS(5).reliable().transient_local(),
       [this](const geometry_msgs::msg::PoseWithCovarianceStamped & msg) {tracker_->update(msg);});
+    // 12-12 사용자: 주행하면서 카메라로 보일 텐데 왜 들이받나 → 손목 깊이 탐지(depth_object_node, 미션 동안 켜 둠)를
+    // 맞춤뿐 아니라 주행에도 쓴다. 두 번 연달아 같은 자리에 보이면 기억한 쓰레기로 넣어 costmap 장애물이 되게 한다
+    object_sub_ = robot.create_subscription<geometry_msgs::msg::PoseStamped>(
+      "/solo/object", 10, [this](const geometry_msgs::msg::PoseStamped & msg) {onDepthObject(msg);});
     scan_sub_ = robot.create_subscription<sensor_msgs::msg::LaserScan>(
       "/scan", rclcpp::SensorDataQoS(), [this](const sensor_msgs::msg::LaserScan & msg) {onScan(msg);});
   }
@@ -1964,6 +1969,52 @@ private:
 
   // Nav2 로 지도 (x, y, yaw) 까지. 도착하면 true
   // 라이다 점을 지도 좌표로 담아 둔다 (스캔 시각의 로봇 위치와 라이다 위치 TF 로)
+  // 손목 깊이 탐지 한 건 (base_footprint, z = 높이). 쓰레기 높이·앞쪽 거리 안이고, 벽(costmap 치명 칸)·대상 자리가 아니며,
+  // 바로 전 탐지와 0.20 m 안이면(두 번 연달아) 기억한 쓰레기로 넣는다
+  void onDepthObject(const geometry_msgs::msg::PoseStamped & msg)
+  {
+    const double bx = msg.pose.position.x, by = msg.pose.position.y, h = msg.pose.position.z;
+    if (h < 0.03 || h > 0.25 || bx < 0.15 || bx > 0.8 || std::abs(by) > 0.4) {
+      return;
+    }
+    const auto robot = robotPose(tf2_ros::fromMsg(msg.header.stamp));
+    if (!robot) {
+      return;
+    }
+    const Item p{robot->x + std::cos(robot->yaw) * bx - std::sin(robot->yaw) * by,
+      robot->y + std::sin(robot->yaw) * bx + std::cos(robot->yaw) * by};
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      if (costmap_) {  // 벽·기둥(치명 칸)에 붙은 것은 쓰레기가 아님
+        const auto & info = costmap_->info;
+        const int u = static_cast<int>(std::floor((p.x - info.origin.position.x) / info.resolution));
+        const int v = static_cast<int>(std::floor((p.y - info.origin.position.y) / info.resolution));
+        if (u < 0 || v < 0 || u >= static_cast<int>(info.width) || v >= static_cast<int>(info.height) ||
+          costmap_->data[v * info.width + u] < 0 || costmap_->data[v * info.width + u] >= 100)
+        {
+          return;
+        }
+      }
+    }
+    // 주행 중이라 연달아 본 같은 병도 지도에서 0.16 m 까지 어긋났다 (12-12 23:33 로그 재계산) → 0.20 m 안이면 같은 것
+    const bool again = last_depth_object_ && std::hypot(last_depth_object_->x - p.x, last_depth_object_->y - p.y) < 0.20;
+    last_depth_object_ = p;
+    if (!again) {
+      return;
+    }
+    std::lock_guard<std::mutex> lock(items_mutex_);
+    if (target_ && std::hypot(target_->x - p.x, target_->y - p.y) < 0.30) {
+      return;  // 집으러 가는 대상 (이미 장애물·목표)
+    }
+    for (const auto & k : known_) {
+      if (std::hypot(k.x - p.x, k.y - p.y) < 0.15) {
+        return;  // 이미 기억함
+      }
+    }
+    known_.push_back(p);
+    RCLCPP_INFO(logger(), "  주행 중 손목 카메라로 쓰레기 (%.2f, %.2f) 를 봄 (높이 %.2f m) → 장애물로 기억", p.x, p.y, h);
+  }
+
   void onScan(const sensor_msgs::msg::LaserScan & msg)
   {
     if (!scan_pose_) {
@@ -2854,6 +2905,8 @@ private:
   std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
   std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
+  rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr object_sub_;
+  std::optional<Item> last_depth_object_;  // 바로 전 손목 깊이 탐지 (지도)
   std::optional<RobotPose> scan_pose_;           // base_footprint 에서 본 라이다
   std::vector<std::pair<double, double>> scan_points_;  // 최근 라이다 점 (지도 좌표)
   std::vector<std::pair<double, double>> scan_base_points_;
