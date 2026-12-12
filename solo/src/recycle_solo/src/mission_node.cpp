@@ -617,7 +617,8 @@ private:
         kDriverTimeout);
       stopNow();
     }
-    return driver_dead_;
+    // 12-12: Ctrl+C 뒤에도 관측 지점 재시도가 직접 주행(0.27 m)을 한 번 더 보냈다 → 정지 요청도 멈춤으로 본다
+    return driver_dead_ || g_stop_requested;
   }
 
   // Nav2 동작 결과를 seconds 까지 기다린다. 결과가 왔으면 true, 시간이 다 됐거나 드라이버가 죽었으면 false
@@ -2072,6 +2073,9 @@ private:
       RCLCPP_INFO(logger(), "%s → 관측 지점 %c (%.2f, %.2f) 로 가서 다시 스캔", why, 'A' + best, x, y);
       log_.write("viewpoint", "\"name\":\"" + std::string(1, 'A' + best) + "\",\"to\":[" + std::to_string(x) + "," +
         std::to_string(y) + "]");
+      // 관측 지점은 Nav2 도착(0.15 m 안)이면 충분하다. 직접 마무리는 costmap 을 안 봐서 12-12 pa3 가 수거함 쪽 벽
+      // 2 cm 앞까지 갔다 (AMCL 25 cm 어긋남) → 여기서는 끈다
+      no_direct_finish_ = true;
       bool moved = moveArm(carry_pose_) && navigate(x, y, yaw);
       if (!moved && !driverStopped() && !lost_) {
         RCLCPP_WARN(logger(), "관측 지점으로 못 감 → 스캔 장애물·라이다 층 비우고 한 번 더");
@@ -2079,6 +2083,7 @@ private:
         clearLidarLayers();
         moved = navigate(x, y, yaw);
       }
+      no_direct_finish_ = false;
       if (moved) {
         // 라이다보다 낮은 쓰레기는 Nav2 가 못 보고 밀고 간다. 밀린 물체는 차체 앞 스캔 사각지대(0.36 m 안)에 남으므로
         // 조금 물러나서 스캔한다 (12-08 캔, 12-12 종이팩)
@@ -2586,7 +2591,7 @@ private:
     RCLCPP_INFO(logger(), "  %s", arrived ? "도착" : "실패");
     // Nav2 는 목표 근처(xy 0.15 m·방향 0.5 rad)까지만 데려온다. 마지막 몇 cm 를 MPPI 로 맞추면 0.00x m/s 로
     // 기어가다 15 초 막힘으로 취소됐다 (12-10 미션 3 번) → 남은 거리·방향은 직접 주행으로 맞춘다
-    if (arrived) {
+    if (arrived && !no_direct_finish_) {
       const auto now = robotPose();
       if (now && (std::hypot(now->x - x, now->y - y) > 0.03 ||
         std::abs(std::remainder(now->yaw - yaw, 2 * M_PI)) > 0.05))
@@ -2613,6 +2618,7 @@ private:
   double drop_height_, drop_margin_, drop_ik_reach_;  // drop_ik_reach_: joint1 축에서 패드 가운데까지 최대 수평 거리
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
   std::vector<double> viewpoints_;
+  bool no_direct_finish_ = false;  // true 면 Nav2 도착 뒤 직접 마무리 안 함 (관측 지점)
   std::vector<bool> viewpoint_done_;
   int max_items_, max_failures_;
   double failure_radius_;
