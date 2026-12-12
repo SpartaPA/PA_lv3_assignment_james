@@ -203,6 +203,9 @@ public:
     // 집기 실패 뒤 차체 가운데에서 가장 가까운 점이 이보다 가까우면 가운데로 가서 스캔 (m)
     scan_wall_clearance_ = robot.declare_parameter<double>("scan_wall_clearance", 0.40);
     center_y_ = robot.declare_parameter<double>("center_y", 0.27);
+    // 재스캔 자리(center_x/y)에 설 때 볼 지도 방향 (deg). 비우면(nan) 예전처럼 가는 방향 그대로.
+    // 12-12 pa05: 재스캔 자리가 서쪽 벽 0.6 m 앞이라 가는 방향(서쪽)으로 서면 앞은 벽, 경기장 대부분(동쪽)이 뒤 사각지대였다
+    rescan_yaw_ = robot.declare_parameter<double>("rescan_yaw_deg", std::nan("")) * M_PI / 180.0;
     max_failures_ = robot.declare_parameter<int>("max_failures", 2);
     // 로봇 가운데에서 이 거리 안의 기억한 쓰레기는 costmap 장애물로 넣지 않는다 (m).
     // 12-11 미션: 기억한 쓰레기 (-0.91, 0.25) 가 로봇 10 cm 옆이라 Nav2 가 "Start occupied" 로 출발도 못 하고,
@@ -357,6 +360,7 @@ public:
     int cycle = 0;
     bool vlm_done = false;
     bool vlm_rescanned = false;  // 첫 판단이 부재였을 때 재스캔 자리(center_x/y)에서 한 번 더 봤는지
+    bool vlm_rear_scanned = false;  // 재스캔에서도 부재여서 180° 돌아 뒤쪽을 봤는지
     if (instructed) {
       if (log_.open(runs_dir_)) {
         setenv("SOLO_RUN_DIR", log_.dir().c_str(), 1);  // 집기 스크립트 (act_pick_action.py) 가 같은 회차 기록에 덧붙인다
@@ -426,8 +430,7 @@ public:
           vlm_rescanned = true;
           vlm_done = false;
           center_scanned = true;
-          const auto robot = robotPose();
-          const double yaw = robot ? std::atan2(center_y_ - robot->y, center_x_ - robot->x) : 0.0;
+          const double yaw = rescanYaw();
           RCLCPP_INFO(logger(), "VLM: 요청 대상이 안 보임 → 재스캔 자리 (%.2f, %.2f) 로 가서 다시 봄", center_x_, center_y_);
           log_.write("vlm_rescan", "\"to\":[" + std::to_string(center_x_) + "," + std::to_string(center_y_) + "]");
           // 12-11: 못 가면 벽 앞에서 다시 스캔하던 것을 없앰. 스캔이 남긴 장애물(틀린 투영일 수 있음)을 비우고
@@ -445,6 +448,17 @@ public:
             outcome_reason = "재스캔 자리로 주행 실패";
             RCLCPP_WARN(logger(), "%s — 그 자리에서 멈추고 보류 (새 지시를 기다림)", outcome_reason.c_str());
             break;
+          }
+          continue;
+        }
+        // 재스캔에서도 부재면 끝내기 전에 제자리 180° 돌아 뒤쪽을 한 번 더 본다 (스캔은 앞 ±120° 만, 12-12)
+        if (v == recycle_solo::Verdict::ABSENT && vlm_rescanned && !vlm_rear_scanned) {
+          vlm_rear_scanned = true;
+          vlm_done = false;
+          RCLCPP_INFO(logger(), "VLM: 재스캔에서도 안 보임 → 180° 돌아 뒤쪽을 한 번 더 봄");
+          log_.write("vlm_rear_scan", "");
+          if (!(moveArm(carry_pose_) && spinBy(M_PI))) {
+            RCLCPP_WARN(logger(), "180° 못 돎 → 지금 방향으로 한 번 더 봄");
           }
           continue;
         }
@@ -484,7 +498,7 @@ public:
           RCLCPP_WARN(logger(), "180° 못 돎 → 지금 방향으로 한 번 더 스캔");
           continue;
         }
-        const double yaw = robot ? std::atan2(center_y_ - robot->y, center_x_ - robot->x) : 0.0;
+        const double yaw = rescanYaw();
         RCLCPP_INFO(logger(), "쓰레기가 안 보임 → 경기장 가운데 (%.2f, %.2f) 에서 다시 스캔", center_x_, center_y_);
         if (moveArm(carry_pose_) && navigate(center_x_, center_y_, yaw)) {
           // 라이다보다 낮은 캔은 Nav2 가 못 보고 밀고 간다. 밀린 물체는 차체 바로 앞(카메라가 못 보는 0.2 m 안)에
@@ -1874,6 +1888,16 @@ private:
     return spinBy(bearing) && close_to_item();
   }
 
+  // 재스캔 자리에 설 방향: rescan_yaw_deg 가 있으면 그 방향, 없으면 지금 자리에서 재스캔 자리를 보는 방향 (예전 동작)
+  double rescanYaw()
+  {
+    if (std::isfinite(rescan_yaw_)) {
+      return rescan_yaw_;
+    }
+    const auto robot = robotPose();
+    return robot ? std::atan2(center_y_ - robot->y, center_x_ - robot->x) : 0.0;
+  }
+
   // Nav2 Spin (behavior_server, 충돌 확인함) 으로 angle 만큼 제자리 회전 (+ 왼쪽)
   bool spinBy(double angle)
   {
@@ -2468,6 +2492,7 @@ private:
   double approach_distance_, gripper_open_, drop_near_reach_, drop_far_reach_, max_drop_turn_;
   double bin_center_offset_, drop_tip_tolerance_, drop_tip_target_;
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
+  double rescan_yaw_ = std::nan("");  // 재스캔 자리에서 볼 방향 (rad), nan = 가는 방향
   int max_items_, max_failures_;
   double failure_radius_;
   double items_ignore_radius_;
