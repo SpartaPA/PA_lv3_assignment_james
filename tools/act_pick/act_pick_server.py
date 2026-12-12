@@ -329,6 +329,8 @@ class ActPickServer(Node):
         self.det_only = d("detect.only", False).value
         self.det_same_frame = d("detect.same_frame", False).value
         self.det_verify_carton = d("detect.verify_carton", False).value
+        # 집기 직전 Lens 상자의 종류 재확인 (act_pick_pa22 lens_server 일 때만 됨: env_mode mask_axis·env_3d 등)
+        self.verify_class = d("detect.verify_class", True).value
         self.base_frame = d("base_frame", "base_footprint").value
         self.det_score = d("detect.score", 0.9).value
         self.prompts = dict(DEFAULT_PROMPTS)
@@ -601,11 +603,19 @@ class ActPickServer(Node):
         cached_axis = target.class_name == cls and target.axis_length_m > 0
         if self.env_mode == "mask_axis" and not cached_axis:
             req["mask"] = True  # act_pick_pa22/lens_server.py: mask_axis·mask_px·mask_path (<사진>.mask.png)
+        # 찾은 상자를 잘라 종류를 한 번 더 묻는다 (act_pick_pa22/lens_server.py classify).
+        # 12-12 pa05: "페트병" 지시에 Lens-0 이 앞의 종이팩 하나를 pet 상자로 돌려줘 종이팩을 페트병 수거함에 넣었다
+        # (탐색 때 화면 아래에 잘린 상자를 bottle 로 분류). 가까이서 다른 종류로 보이면 집지 않는다
+        if self.verify_class:
+            req["verify"] = True
         with self.lens_lock:
             r = self.lens.ask(req)
-        self.log(event="lens", **{k: r.get(k) for k in ("decision", "boxes", "center", "gen_s")})
+        self.log(event="lens", **{k: r.get(k) for k in ("decision", "boxes", "center", "gen_s", "verify_class", "verify_answer")})
         if r.get("decision") != "found":
             return False, False, f"Lens-0: {r.get('decision')} (대상을 하나로 못 찾음)", math.nan
+        seen = r.get("verify_class")
+        if self.verify_class and seen in ("can", "pet", "carton") and seen != cls:
+            return False, False, f"종류 다름: {cls} 를 찾았는데 가까이 보니 {seen} — 집지 않음", math.nan
         if self.env_mode == "mask_axis" and cached_axis:
             info = self.get("info")
             if info is None or not info.width or not info.height:
