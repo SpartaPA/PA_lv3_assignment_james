@@ -217,3 +217,28 @@ TEST(ObjectMap, SeedWithoutMergeKeepsAdjacent)
   m.seed("can", {0.80, 0.07}, 3, 0.0, false);
   EXPECT_EQ(m.items().size(), 2u);
 }
+
+// 12-10 경기장 밖 탐지 버리기 (시뮬: 경기장 y ≤ 2.0 인데 y 2.45·2.55 에 가짜 페트)
+TEST(ObjectMapArena, DropsOnlyFarOutside)
+{
+  const std::vector<recycle_mission::Vec2> poly{{0.0, 0.0}, {2.0, 0.0}, {2.0, 2.0}, {0.0, 2.0}};
+  std::vector<recycle_mission::Observation> obs(4);
+  obs[0].x = 0.36; obs[0].y = 1.29;   // 안
+  obs[1].x = 0.54; obs[1].y = 2.55;   // 밖 0.55 m → 버림
+  obs[2].x = 1.00; obs[2].y = 2.05;   // 밖 0.05 m (margin 0.10 안) → 남김
+  obs[3].x = 1.01; obs[3].y = 2.45;   // 밖 0.45 m → 버림
+  EXPECT_EQ(recycle_mission::drop_outside_arena(obs, poly, 0.10), 2u);
+  ASSERT_EQ(obs.size(), 2u);
+  EXPECT_DOUBLE_EQ(obs[0].y, 1.29);
+  EXPECT_DOUBLE_EQ(obs[1].y, 2.05);
+}
+
+TEST(ObjectMapArena, NoPolygonOrNegativeMarginKeepsAll)
+{
+  std::vector<recycle_mission::Observation> obs(1);
+  obs[0].x = 9.0; obs[0].y = 9.0;
+  EXPECT_EQ(recycle_mission::drop_outside_arena(obs, {}, 0.10), 0u);
+  const std::vector<recycle_mission::Vec2> poly{{0.0, 0.0}, {2.0, 0.0}, {2.0, 2.0}};
+  EXPECT_EQ(recycle_mission::drop_outside_arena(obs, poly, -1.0), 0u);
+  EXPECT_EQ(obs.size(), 1u);
+}

@@ -49,9 +49,9 @@ safety_gate:
     gripper:
       joints: [gripper_left_joint]
       limit_margin: 0.0
-      max_velocity: 0.03       # m/s
+      max_velocity: 0.06       # m/s. 12-11: 0.03 → 0.06 (사용자 승인, 그리퍼 느림). 모터 최대 약 0.07 (46 rpm × 0.015 m/rad)
       min_first_point_time: 0.3
       max_duration: 10.0
-      stream_max_step: 0.006   # m. max_velocity 0.03 m/s × 첫 점 0.2 s
+      stream_max_step: 0.012   # m. max_velocity 0.06 m/s × 첫 점 0.2 s
       input_topic: /gripper_controller/joint_trajectory
       downstream_action: /gripper_controller/follow_joint_trajectory

@@ -12,9 +12,13 @@ act_pick_server:
     vmax: 0.4
     speed: 0.5                       # ACT 재생 배속. v6 첫 성공 확인 뒤 단계적으로 올릴 것
     ik_finish: true
+    tip_advance: 0.03                # 12-11 pa3: IK 끝점=손끝 끝, 패드 가운데는 약 3 cm 뒤 → 수평으로 3 cm 더 들어가 캔 중심을 패드 사이에
+    grip_speed: 0.055                # 12-11 사용자: 그리퍼 빠르게. Gate 상한 0.06 m/s 아래 (기본 0.025, Pi Gate 0.03 이면 거부됨)
+    grip_settle: 0.5                 # 닫은 뒤 위치 읽기 전 기다림 (기본 0.8)
     gripper_dir: -1
     gripper_limits: [-0.015, 0.020]
-    open_span: 0.024
+    open_span: 0.032                 # 12-12 pa3: 0.024 는 덜 벌어져 캔(지름 6.6 cm)에 걸림. 0.032 = 학습 때 열림(0.033)·한계(0.020) 안
+    max_cycles: 4                    # 12-12 pa3: ACT 가 5~8 주기 동안 들었다 굽혔다만 반복(정체) → 4 주기 뒤 IK 마무리로 넘김
     detect:
       enabled: true
       # 기본 수거 요청과 같은 세 종류를 번갈아 탐지한다. 관측 시간은 mission_real_papimon.yaml 에서 맞춘다.

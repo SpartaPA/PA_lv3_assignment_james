@@ -78,6 +78,7 @@ public:
     bin_max_jump_ = declare_parameter<double>("bin_max_jump", 0.10);  // 저장된 자리에서 이보다 멀면 안 받음
     // 태그가 다른 수거함 자리에서 이 안에 보이면 두 수거함이 맞바뀐 것으로 본다 (자리 사이는 0.4 m 넘게 떨어져 있음)
     bin_swap_distance_ = declare_parameter<double>("bin_swap_distance", 0.15);
+    keep_known_bins_ = declare_parameter<bool>("keep_known_bins", true);  // true 면 아는 수거함은 refresh_bins 때만 바꿈
     refresh_bins_ = declare_parameter<bool>("refresh_bins", false);  // true 면 이미 아는 수거함 자리도 새로 잰 값으로  // 태그마다 이보다 적게 잡히면 저장하지 않음
     scan_pose_ = declare_parameter<std::string>("scan_pose", "scan_high");
     poses_file_ = declare_parameter<std::string>(
@@ -515,7 +516,9 @@ private:
             name.c_str(), x, y, range, jump, bin_max_jump_);
           continue;
         }
-        if (old_range < range - 0.05) {
+        // 12-12: 미션 스캔이 0.5 m 에서 잰 값으로 넣기에 성공하던 수거함 좌표를 덮어써 (벽 너머 6~7 cm) 로봇이
+        // 수거함에 2 cm 까지 붙고 돌다 쳐서 밀었다 → 이미 아는 수거함은 refresh_bins:=true 일 때만 바꾼다
+        if (keep_known_bins_ || old_range < range - 0.05) {
           RCLCPP_INFO(
             get_logger(), "수거함 %s: 이번 x %.3f y %.3f (%.2f m 에서), 저장된 값 x %.3f y %.3f (%.2f m 에서) 를 유지",
             name.c_str(), x, y, range, old_x, old_y, old_range);
@@ -837,6 +840,7 @@ private:
   recycle_solo::ArmClient arm_;
   int min_samples_;
   double bin_max_range_;
+  bool keep_known_bins_ = true;
   bool refresh_bins_;
   double bin_min_range_ = 0.25, bin_max_jump_ = 0.10, bin_swap_distance_ = 0.15;
   std::string scan_pose_, poses_file_;

@@ -306,6 +306,13 @@ void PerceptionMaster::feed_object_map(const rclcpp::Time & stamp, const std::ve
     o.axis_yaw = 0.5 * std::atan2(std::sin(2.0 * axis), std::cos(2.0 * axis));
     in_map.push_back(o);
   }
+  // 12-10 경기장 밖 탐지는 지도에 안 넣는다 (다각형은 map 좌표 — 지도 좌표계가 map 일 때만)
+  if (p_.object_map_frame == p_.map_frame) {
+    if (const auto n = drop_outside_arena(in_map, select_step_->arena_polygon(), p_.object_map.arena_margin_m)) {
+      RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 5000, "물체 지도: 경기장 밖 관측 %zu 개 버림 (경계 밖 %.2f m 넘음)", n,
+        p_.object_map.arena_margin_m);
+    }
+  }
   // 12-09 비어 있는 자리: 지도 항목을 카메라 광학 좌표로 옮겨 영상 안 · 믿을 만한 거리면 "보여야 함"
   std::function<bool(const MapItem &)> visible;
   const auto & om = p_.object_map;

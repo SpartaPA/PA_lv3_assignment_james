@@ -77,6 +77,7 @@ def start(context):
         'use_sim': str(sim).lower(),
         'use_fake_hardware': str(mode == 'mock').lower(),
         'opencr_port': arg('opencr_port'),
+        'right_wheel_reversed': str(arg('right_wheel_reversed').lower() in ('true', '1')).lower(),
         'arm_profile_acceleration': arg('arm_profile_acceleration'),
         'arm_profile_velocity': arg('arm_profile_velocity'),
         'camera_mount_xyz': arg('camera_mount_xyz'),
@@ -179,6 +180,8 @@ def generate_launch_description():
                               description='라이다 장착 방향 (rad, 스캔 0° 가 차체 앞에서 반시계로 돈 각). '
                                           '정면 물체가 스캔 θ° 에 잡히면 (360-θ)° = 1.5708 (pa05, 90°)'),
         # 그리퍼 방향도 로봇마다 다르다. Pi 의 ~/.bashrc 에 RECYCLE_GRIPPER_REVERSED=1 로 적어 두면 매번 안 줘도 된다
+        DeclareLaunchArgument('right_wheel_reversed', default_value=os.environ.get('RECYCLE_RIGHT_WHEEL_REVERSED', 'false'),
+                              description='오른쪽 바퀴 모터 방향이 반대로 달린 로봇 (12-11 pa3). 명령·엔코더 부호를 뒤집음'),
         DeclareLaunchArgument('gripper_reversed', default_value=os.environ.get('RECYCLE_GRIPPER_REVERSED', 'false'),
                               description='true: 그리퍼 값이 커질수록 닫힘 (pa05). arm_task_server 가 읽고 보낼 때 뒤집는다. '
                                           '확인: 열기 명령(-0.014) 에 끝까지 열리면 true'),

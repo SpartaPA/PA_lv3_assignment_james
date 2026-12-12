@@ -15,17 +15,20 @@ from pathlib import Path
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import joint_zero  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 PA22_JOINTS = ("joint1", "joint2", "joint3", "joint4")
 # pa22 (lens) zero offset relative to team URDF: q_urdf = q_pa22 - PA22_ZERO.
 PA22_ZERO = np.array([-2.356, -0.788, -0.764, -0.072], dtype=float)
 # pa22 URDF limits (matches act_runner.LIMITS; SafetyGate enforces MARGIN = 0.05).
-PA22_LIMITS = {
+PA22_LIMITS = joint_zero.narrow({  # 로봇 URDF 가 더 좁으면 그쪽으로 (PICK_URDF_LIMITS)
     "joint1": (-4.7124, -1.5708),
     "joint2": (-2.95, 1.5708),
     "joint3": (-1.75, 1.3823),
     "joint4": (-1.30, 2.0420),
-}
+})
 DEFAULT_URDF = HERE.parents[1] / "models/robot/recycle_bot.urdf"  # 이 저장소의 URDF (pa22 절대 경로 대신)
 LENGTH = {"can": 0.146, "pet": 0.182, "carton": 0.137}
 # LiDAR dome center in base_footprint and minimum safe clearance for wrist/camera/tip links.

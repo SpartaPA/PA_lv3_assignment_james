@@ -17,6 +17,7 @@ from ament_index_python.packages import get_package_share_directory as share
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction, TimerAction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch_ros.actions import Node
 from launch.substitutions import LaunchConfiguration
 from nav2_common.launch import RewrittenYaml
 
@@ -73,6 +74,10 @@ def start(context):
                 'map': map_yaml, 'use_sim_time': arg('use_sim_time'), 'params_file': params,
                 'autostart': 'true', 'use_keepout_zones': 'false', 'use_speed_zones': 'false',
             }.items()),
+        # 물체 지도 (/perception/object_map) 의 바닥 물품 → costmap scan_items_layer (/scan_items_cloud). 라이다보다 낮아
+        # Nav2 가 모르던 물품 위로 지나가 밀었다 (12-10 시뮬: 캔을 6·16 cm 밂). 집어 간 물품은 지도에서 지워져 빠진다
+        Node(package='recycle_navigation', executable='scan_items', output='screen',
+             parameters=[{'use_sim_time': sim, 'source': 'topic'}]),
         # AMCL 이 뜬 뒤 초기 자세 (AMCL 은 /initialpose 를 구독)
         TimerAction(period=float(arg('initial_pose_delay')), actions=[ExecuteProcess(
             cmd=['ros2', 'topic', 'pub', '--once', '-w', '1', '/initialpose',

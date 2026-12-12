@@ -172,7 +172,7 @@ std::array<double, 2> OpenCR::get_wheel_positions()
   // OpenCR reports the cumulative signed wheel encoder counts.
   std::array<double, 2> positions = {
     ticks[0] * opencr::wheels::TICK_TO_RAD,
-    ticks[1] * opencr::wheels::TICK_TO_RAD
+    (right_wheel_reversed ? -1 : 1) * ticks[1] * opencr::wheels::TICK_TO_RAD
   };
   return positions;
 }
@@ -191,7 +191,8 @@ std::array<double, 2> OpenCR::get_wheel_velocities()
   };
 
   velocities[opencr::wheels::LEFT] = opencr::wheels::RPM_TO_MS * rpms[opencr::wheels::LEFT];
-  velocities[opencr::wheels::RIGHT] = opencr::wheels::RPM_TO_MS * rpms[opencr::wheels::RIGHT];
+  velocities[opencr::wheels::RIGHT] = (right_wheel_reversed ? -1 : 1) * opencr::wheels::RPM_TO_MS *
+    rpms[opencr::wheels::RIGHT];
 
   return velocities;
 }
@@ -204,7 +205,7 @@ bool OpenCR::set_wheel_velocities(const std::vector<double> & velocities)
   } data;
 
   double left_wheel_velocity = velocities[0] * opencr::wheels::RADIUS;
-  double right_wheel_velocity = velocities[1] * opencr::wheels::RADIUS;
+  double right_wheel_velocity = (right_wheel_reversed ? -1 : 1) * velocities[1] * opencr::wheels::RADIUS;
 
   double linear_velocity_x = (right_wheel_velocity + left_wheel_velocity) / 2.0;
   double angular_velocity_z =
