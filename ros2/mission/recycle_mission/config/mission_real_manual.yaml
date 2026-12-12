@@ -44,8 +44,8 @@ control_master:
     scan_yaw_offset_rad: 1.5708
     use_nav2: true
     use_vla_approach: false
-    # 12-10 스캔 시간 단축: 둘러보기 팔 속도 0.5 → 0.55 rad/s (기본 Safety Gate 상한 1.2 보다 낮음)
-    arm_look_speed: 0.55
+    # 12-11 둘러보기 팔 속도 0.55 → 0.9 rad/s (12-10: 0.5 → 0.55) (기본 Safety Gate 상한 1.2 보다 낮음)
+    arm_look_speed: 0.9
 
 perception_master:
   ros__parameters:
