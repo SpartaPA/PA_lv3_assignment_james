@@ -80,7 +80,7 @@ volatile std::sig_atomic_t g_stop_requested = 0;
 // 명령을 실행하고 끝날 때까지 기다린다. 성공(종료 코드 0)이면 true.
 // std::system 은 기다리는 동안 미션의 SIGINT 를 무시해서 Ctrl+C 가 사라졌다 (12-09: 정지 처리를 넣었는데도 안 꺼짐).
 // 직접 fork 해서 기다리고, Ctrl+C 가 오면 자식 묶음(스캔·맞춤·ACT 와 그 하위)에 SIGINT 를 보내고 false
-bool runCommand(const std::string & command)
+bool runCommand(const std::string & command, int * exit_code = nullptr)
 {
   const pid_t pid = fork();
   if (pid == 0) {
@@ -96,6 +96,7 @@ bool runCommand(const std::string & command)
   while (true) {
     const pid_t r = waitpid(pid, &status, WNOHANG);
     if (r == pid) {
+      if (exit_code) {*exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;}
       return WIFEXITED(status) && WEXITSTATUS(status) == 0;
     }
     if (r < 0) {
@@ -295,6 +296,10 @@ public:
     // Lens-0 위치를 깊이 덩어리로 옮길 반경 (m). 12-12 pa3: Lens-0 위치가 0.5 m 틀림 → 0.6. 옆 다른 물체에 붙는 경우
     // (12-12 캔 0.15 m 옆 종이팩)는 집기 직전 ACT 서버의 Lens-0 종류 재확인(detect.verify_class)이 거른다
     vlm_snap_radius_ = robot.declare_parameter<double>("vlm_snap_radius", 0.6);
+    // ACT 가 "too close" 로 못 재면 물러날 거리 (m, 0 = 안 물러남). 누운 물체 파지 범위 차체 앞 0.17~0.29 m 라 조금만
+    act_near_backoff_ = robot.declare_parameter<double>("act_near_backoff", 0.05);
+    // ACT 전 깊이 맞춤의 누운 물체 긴 축 허용 (°, align_node yaw_tolerance_deg). 0 이면 align_node 기본값 (15°)
+    align_yaw_tolerance_ = robot.declare_parameter<double>("align_yaw_tolerance_deg", 0.0);
     lens_script_ = robot.declare_parameter<std::string>("lens_script", recycle_solo::solo_ws() + "/scripts/lens_ask.sh");
     // VLM 판단 출처: server = 스캔하는 동안 팀 ACT 서버(act_pick_server) 의 Lens-0 탐지 /recycle/objects 를 모음
     // (scripts/vlm_watch.py, GPU 를 더 안 씀, 종류별 물체 위치까지) / sheet = 스캔 묶음 사진을 Lens-0 에 한 번 물음 (lens_script)
@@ -1021,7 +1026,8 @@ private:
     const bool check_class = !command_.empty() && !requested_.empty();
     const std::string align_command =
       std::string("ros2 run recycle_solo align_node --ros-args -p pick:=") + (use_act || check_class ? "false" : "true") +
-      " -p max_offset:=0.25";
+      " -p max_offset:=0.25" +
+      (align_yaw_tolerance_ > 0.0 ? " -p yaw_tolerance_deg:=" + std::to_string(align_yaw_tolerance_) : std::string());
     const auto load_material = [this]() {
         try {
           return YAML::LoadFile(data_ + "/last_pick.yaml")["material"].as<std::string>();
@@ -1315,7 +1321,17 @@ private:
   bool actPick(const std::string & material)
   {
     RCLCPP_INFO(logger(), "ACT 집기: %s", material.c_str());
-    if (runCommand(act_pick_script_ + " " + material)) {
+    int code = 0;
+    bool got = runCommand(act_pick_script_ + " " + material, &code);
+    // 12-12 pa3: 맞춤 뒤 누운 투명 페트병이 ACT 측정에서 깊이 점 119 개 "too close" (act_pick_action.py 종료 코드 3).
+    // ACT 서버는 미션이 물러나 다시 하길 기대한다 → act_near_backoff 만큼 물러나 한 번 더
+    if (!got && code == 3 && act_near_backoff_ > 0.0 && !driverStopped()) {
+      RCLCPP_INFO(logger(), "ACT: 물체가 너무 가까움 → %.2f m 물러나 한 번 더", act_near_backoff_);
+      if (backUp(act_near_backoff_)) {
+        got = runCommand(act_pick_script_ + " " + material, &code);
+      }
+    }
+    if (got) {
       // ACT 실행기는 쥔 뒤 팔을 앞쪽 낮은 자세에 두고 끝난다. 그대로면 라이다가 팔·물체를 5 cm 앞 장애물로 보고
       // Nav2 가 출발·후진을 못 한다 (12-09 미션 시험). 기존 집기처럼 운반 자세로 올린다
       if (!moveArm(carry_pose_)) {
@@ -2681,7 +2697,8 @@ private:
   std::vector<Item> vlm_items_;  // Lens-0(VLM) 이 고른 대상 (지도). 지시가 있으면 이 목록이 우선 (깊이 덩어리는 위치 보정용)
   std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
   double vlm_snap_radius_ = 0.6;
-  int vlm_pick_index_ = -1;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
+  int vlm_pick_index_ = -1;
+  double act_near_backoff_ = 0.05, align_yaw_tolerance_ = 0.0;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
   std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님

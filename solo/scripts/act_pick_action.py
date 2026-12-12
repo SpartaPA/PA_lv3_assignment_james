@@ -70,7 +70,10 @@ def main():
             "message": r.message, "gripper": r.gripper_position, "stages": stages, "seconds": round(time.time() - t0, 2)})
     node.destroy_node()
     rclpy.shutdown()
-    return 0 if r.success else 1
+    if r.success:
+        return 0
+    # 3 = 너무 가까워 못 잼 (act_pick_server "… (too close)"): 미션이 조금 물러나 다시 한다
+    return 3 if "(too close)" in r.message else 1
 
 
 if __name__ == "__main__":
