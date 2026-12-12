@@ -1220,6 +1220,7 @@ private:
     std::optional<Item> best;
     std::string best_cls;
     lens_class_.clear();
+    lens_index_ = SIZE_MAX;
     for (size_t i = 0; i < vlm_items_.size(); ++i) {
       const auto & v = vlm_items_[i];
       int failed = 0;
@@ -1232,6 +1233,7 @@ private:
       if (!best || (robot && std::hypot(v.x - robot->x, v.y - robot->y) < std::hypot(best->x - robot->x, best->y - robot->y))) {
         best = v;
         best_cls = i < vlm_classes_.size() ? vlm_classes_[i] : requested_;
+        lens_index_ = i;
       }
     }
     if (!best) {
@@ -1381,6 +1383,9 @@ private:
           RCLCPP_WARN(logger(), "가까이 보니 %s (처음 본 종류 %s) → %s 로 다시 집기", seen.c_str(), cls.c_str(), seen.c_str());
           std::remove((data_ + "/last_pick.yaml").c_str());
           cls = seen;
+          // 12-12: 다시 갔을 때 처음 종류(can)로 또 요청했다 → 바로잡은 종류를 대상 기억에 남긴다
+          lens_class_ = seen;
+          if (lens_index_ < vlm_classes_.size()) {vlm_classes_[lens_index_] = seen;}
           got = actPick(cls);
           if (!got) {read_last();}
         } else {
@@ -1501,6 +1506,14 @@ private:
           const bool backed = backUp(back_after_drop_);
           logSpace("넣기", drop_space, -1.0, backed ? "후진성공" : "후진실패");
           rememberBadDropSpot(drop_pose, drop_space, backed);
+          // 12-12: 넣은 뒤 후진이 막힌 채(수거함 2.4 cm) 다음 스캔·출발 회전을 해서 수거함을 쳐 밀었다.
+          // 못 물러났으면 팔을 운반 자세로 올리고 벽·수거함에서 떼어 놓은 뒤 다음으로 간다
+          if (!backed && armAlive()) {
+            moveArm(carry_pose_);
+            if (!clearFromWalls("넣은 뒤 후진 실패", align_retry_clearance_)) {
+              RCLCPP_WARN(logger(), "  넣은 뒤 수거함에서 못 뗌 — 회전하면 부딪힐 수 있음");
+            }
+          }
           return true;
         }
       }
@@ -1535,6 +1548,14 @@ private:
           const bool backed = backUp(back_after_drop_);
           logSpace("넣기", drop_space, spot->cost, backed ? "후진성공" : "후진실패");
           rememberBadDropSpot(drop_pose, drop_space, backed);
+          // 12-12: 넣은 뒤 후진이 막힌 채(수거함 2.4 cm) 다음 스캔·출발 회전을 해서 수거함을 쳐 밀었다.
+          // 못 물러났으면 팔을 운반 자세로 올리고 벽·수거함에서 떼어 놓은 뒤 다음으로 간다
+          if (!backed && armAlive()) {
+            moveArm(carry_pose_);
+            if (!clearFromWalls("넣은 뒤 후진 실패", align_retry_clearance_)) {
+              RCLCPP_WARN(logger(), "  넣은 뒤 수거함에서 못 뗌 — 회전하면 부딪힐 수 있음");
+            }
+          }
           return true;
         }
       } else {
@@ -2623,6 +2644,7 @@ private:
   std::string vlm_source_, vlm_watch_script_, vlm_watch_out_;
   std::vector<Item> vlm_items_;  // Lens-0(VLM) 이 고른 대상 (지도). 지시가 있으면 이 목록이 우선 (깊이 덩어리는 위치 보정용)
   std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
+  size_t lens_index_ = SIZE_MAX;  // 이번 Lens-0 대상의 vlm_items_ 번호 (종류를 바로잡으면 vlm_classes_ 도 고친다)
   std::string lens_class_;  // 이번 대상이 Lens-0 위치 그대로면 그 종류 (깊이 맞춤·재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
