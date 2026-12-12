@@ -229,6 +229,9 @@ public:
     viewpoint_done_.assign(viewpoints_.size() / 2, false);
     // ACT 집기가 (종류 문제 말고) 실패하면 이만큼 물러나거나(가까움) 다가가(멂) 한 번 더 집는다 (m). 0 이면 안 함
     act_retry_backup_ = robot.declare_parameter<double>("act_retry_backup", 0.06);
+    // 너무 가까워(near) 물러날 때 거리. 12-12: 0.22 m 에서 6 cm 물러나면 0.26 m 로 팔이 겨우 닿는 끝이라 2 cm 당겨
+    // 잡다가 빈손 (누운 캔·종이팩). 3 cm 면 0.25 m 근처로 당기지 않고 잡히는 범위 (누운 페트 0.233 m 성공)
+    act_retry_near_ = robot.declare_parameter<double>("act_retry_near", 0.03);
     max_failures_ = robot.declare_parameter<int>("max_failures", 2);
     // 로봇 가운데에서 이 거리 안의 기억한 쓰레기는 costmap 장애물로 넣지 않는다 (m).
     // 12-11 미션: 기억한 쓰레기 (-0.91, 0.25) 가 로봇 10 cm 옆이라 Nav2 가 "Start occupied" 로 출발도 못 하고,
@@ -1415,9 +1418,10 @@ private:
     // 누운 물체는 차체 앞 0.17~0.25 m 에서만 파지 자세가 나온다 (12-12 계산) → 0.06 m 씩 까닭 쪽으로 옮겨 한 번 더
     if (!got && !wrong_class_ && act_retry_backup_ > 0.0 && armAlive() && !driverStopped()) {
       const bool far = reason == "far";
+      const double dist = reason == "near" ? act_retry_near_ : act_retry_backup_;
       RCLCPP_WARN(logger(), "ACT 집기 실패 (%s) → %.2f m %s 한 번 더", reason.empty() ? "?" : reason.c_str(),
-        act_retry_backup_, far ? "다가가" : "물러나");
-      if (moveArm(carry_pose_) && (far ? driveStraight(act_retry_backup_) : backUp(act_retry_backup_))) {
+        dist, far ? "다가가" : "물러나");
+      if (moveArm(carry_pose_) && (far ? driveStraight(dist) : backUp(dist))) {
         got = actPick(cls);
       }
     }
@@ -2765,6 +2769,7 @@ private:
   bool drop_ik_;
   double drop_height_, drop_margin_, drop_ik_reach_;  // drop_ik_reach_: joint1 축에서 패드 가운데까지 최대 수평 거리
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
+  double act_retry_near_ = 0.03;  // 너무 가까워 물러날 때 거리 (m)
   double act_retry_backup_ = 0.06;  // ACT 실패 뒤 물러나거나 다가가는 거리 (m)
   std::vector<double> viewpoints_;
   bool no_direct_finish_ = false;  // true 면 Nav2 도착 뒤 직접 마무리 안 함 (관측 지점)
