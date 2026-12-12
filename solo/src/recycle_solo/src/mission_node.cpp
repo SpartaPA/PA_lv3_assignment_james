@@ -232,6 +232,8 @@ public:
     // 너무 가까워(near) 물러날 때 거리. 12-12: 0.22 m 에서 6 cm 물러나면 0.26 m 로 팔이 겨우 닿는 끝이라 2 cm 당겨
     // 잡다가 빈손 (누운 캔·종이팩). 3 cm 면 0.25 m 근처로 당기지 않고 잡히는 범위 (누운 페트 0.233 m 성공)
     act_retry_near_ = robot.declare_parameter<double>("act_retry_near", 0.03);
+    // 맞춤이 물체 쪽으로 못 돌았을 때 물체가 정면에서 이 각도(deg)보다 벗어나 있으면 ACT 를 하지 않는다 (12-12 벽 정면)
+    max_act_bearing_ = robot.declare_parameter<double>("max_act_bearing_deg", 30.0) * M_PI / 180.0;
     max_failures_ = robot.declare_parameter<int>("max_failures", 2);
     // 로봇 가운데에서 이 거리 안의 기억한 쓰레기는 costmap 장애물로 넣지 않는다 (m).
     // 12-11 미션: 기억한 쓰레기 (-0.91, 0.25) 가 로봇 10 cm 옆이라 Nav2 가 "Start occupied" 로 출발도 못 하고,
@@ -1060,7 +1062,22 @@ private:
       // 맞춤이 돌아 들어가다 멈추면 물체가 화면 밖이다 → ACT 전에 물체 쪽으로 다시 돈다
       // (12-12 실물: 칸막이에 막혀 58° 돌아간 채 ACT → Lens-0 "대상을 못 찾음")
       if (!aligned && !turnToItem(item, [] {return true;})) {
-        RCLCPP_WARN(logger(), "  물체 쪽으로 다시 못 돎 (0.2~0.6 m 밖이거나 회전 실패) — 지금 방향으로 ACT");
+        // 12-12: 맞춤 회전이 벽에 막혀 131° 틀어진 채 벽 정면에서 ACT → Lens-0 이 벽을 pet 으로 잡아 허공을 쥠.
+        // 물체가 정면에서 max_act_bearing 넘게 벗어나 있으면 여기서 집지 않고 실패로 센다 (기억은 남겨 다른 쪽에서)
+        const auto rp = robotPose();
+        double off = 0.0;
+        if (rp) {
+          off = std::atan2(item.y - rp->y, item.x - rp->x) - rp->yaw;
+          off = std::atan2(std::sin(off), std::cos(off));
+        }
+        if (rp && std::abs(off) > max_act_bearing_) {
+          RCLCPP_WARN(logger(), "  물체가 정면에서 %.0f° 벗어남 (한도 %.0f°) — 이 방향으로는 ACT 안 함, 다음에 다른 쪽에서",
+            off * 180.0 / M_PI, max_act_bearing_ * 180.0 / M_PI);
+          align_saw_item_ = false;
+          logSpace("집기", pick_space, -1.0, "방향틀어짐");
+          return std::nullopt;
+        }
+        RCLCPP_WARN(logger(), "  물체 쪽으로 다시 못 돎 (정면에서 %.0f°) — 지금 방향으로 ACT", off * 180.0 / M_PI);
       }
       RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 %s → ACT 로 집기", lens_class_.c_str(), aligned ? "성공" : "실패");
       const auto got_cls = actPickChecked(lens_class_);
@@ -2801,7 +2818,8 @@ private:
   bool drop_ik_;
   double drop_height_, drop_margin_, drop_ik_reach_;  // drop_ik_reach_: joint1 축에서 패드 가운데까지 최대 수평 거리
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
-  double act_retry_near_ = 0.03;  // 너무 가까워 물러날 때 거리 (m)
+  double act_retry_near_ = 0.03;
+  double max_act_bearing_ = 30.0 * M_PI / 180.0;  // rad  // 너무 가까워 물러날 때 거리 (m)
   double act_retry_backup_ = 0.06;  // ACT 실패 뒤 물러나거나 다가가는 거리 (m)
   std::vector<double> viewpoints_;
   bool no_direct_finish_ = false;  // true 면 Nav2 도착 뒤 직접 마무리 안 함 (관측 지점)
