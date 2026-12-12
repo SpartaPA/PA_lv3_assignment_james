@@ -172,6 +172,11 @@ ENV
     echo "ACT 설정: $ACT_CFG"; echo "ACT 모델: $ACT_CKPT"
     exec python3 tools/act_pick/act_pick_server.py --ros-args --params-file "$ACT_CFG" -p ckpt:="$ACT_CKPT"
     ;;
+  bin_map)
+    # data/bins.yaml 의 수거함을 경기장 지도에 그린 data/arena_bins.yaml (tools/real/make_bin_map.py). 수거함을 다시 재면 다음 실행에 반영
+    python3 "$REPO/tools/real/make_bin_map.py" --map "$SOLO_WS/install/recycle_solo/share/recycle_solo/config/nav/arena_slam.yaml" \
+      --bins "$SOLO_WS/data/bins.yaml" --out "$SOLO_WS/data/arena_bins.yaml" --approach-deg "$BIN_APPROACH_DEG"
+    ;;
   solo_hosts)
     H=${PI#*@}
     [ -n "$PI_IP" ] || { echo "Pi 주소 모름 ($H)"; exit 1; }
@@ -183,6 +188,21 @@ ENV
     ;;
   solo_nav)
     # 노트북(컨테이너) Nav2·AMCL·RViz. 출발 자리 = START_X/Y/YAW (지도 좌표)
+    # 수거함 지도 (BIN_MAP=1, 기본): Nav2 가 뜬 뒤 map_server 에 수거함을 그린 지도를 올린다 (AMCL·costmap 이 같이 받음).
+    # nav.launch.py 는 solo 코드라 지도 경로를 못 바꿔 서비스로 바꾼다. 수거함 앞 위치 점수 74~79 → 개선 목적 (12-12)
+    if [ "${BIN_MAP:-1}" = 1 ] && bash "$ME" bin_map; then
+      ( source "$HOST_ROS" >/dev/null 2>&1
+        export ROS_DOMAIN_ID=${LOCAL_DOMAIN:-56} ROS_STATIC_PEERS= ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+               FASTDDS_DEFAULT_PROFILES_FILE="$SOLO_WS/install/recycle_solo/share/recycle_solo/config/nav/fastdds_udp_only.xml"
+        for i in $(seq 40); do
+          sleep 3
+          if timeout 10 ros2 service call /map_server/load_map nav2_msgs/srv/LoadMap "{map_url: $SOLO_WS/data/arena_bins.yaml}" 2>/dev/null \
+               | grep -q "result=0"; then
+            echo "[lv3] 수거함 지도를 Nav2 에 올림: $SOLO_WS/data/arena_bins.yaml"; exit 0
+          fi
+        done
+        echo "[lv3] !! 수거함 지도를 Nav2 에 못 올림 — 원래 지도로 주행" ) &
+    fi
     cx -it -e DISPLAY="$DISPLAY" isaacRosDocker bash -c "source $SOLO_CWS/scripts/env.bash && \
       ros2 launch recycle_solo nav.launch.py x:=$SX y:=$SY yaw:=$SYAW bt_xml:=$NAV_BT"
     ;;
@@ -205,8 +225,14 @@ ENV
     ;;
   solo_mission)
     ARGS="-p pick_method:=$PICK -p act_pick_script:=$SOLO_CWS/scripts/act_pick_action.py -p act_fallback:=false \
-      -p center_x:=$RESCAN_X -p center_y:=$RESCAN_Y -p bin_approach_deg:=$BIN_APPROACH_DEG -p escape_tries:=$ESCAPE_TRIES -p turn_clearance:=$TURN_CLEARANCE -p align_retry_clearance:=$TURN_CLEARANCE \
-      -p refine_distance:=${REFINE_DIST:-9.0} -p scan_sweep_step:=${SCAN_STEP:-45.0} -p drop_near_reach:=${DROP_REACH:-0.33}"   # 12-12: 0.36 에서 넣으니 수거함 앞에 못 미쳐 떨어짐 → 3 cm 더 접근 (차체 앞~수거함 앞벽 약 1 cm)   # 12-11: 0.8 m 앞 '다시 재기'(팔 3 자세) 끔 — Lens 위치 + align 맞춤으로 충분. 켜려면 REFINE_DIST=1.0
+      -p center_x:=$RESCAN_X -p center_y:=$RESCAN_Y -p rescan_yaw_deg:=${RESCAN_YAW:-0.0} -p bin_approach_deg:=$BIN_APPROACH_DEG -p escape_tries:=$ESCAPE_TRIES -p turn_clearance:=$TURN_CLEARANCE -p align_retry_clearance:=$TURN_CLEARANCE \
+      -p refine_distance:=${REFINE_DIST:-9.0} -p scan_sweep_step:=${SCAN_STEP:-30.0} -p drop_near_reach:=${DROP_REACH:-0.33}"   # 12-12: 0.36 에서 넣으니 수거함 앞에 못 미쳐 떨어짐 → 3 cm 더 접근 (차체 앞~수거함 앞벽 약 1 cm)   # 12-11: 0.8 m 앞 '다시 재기'(팔 3 자세) 끔 — Lens 위치 + align 맞춤으로 충분. 켜려면 REFINE_DIST=1.0
+    # 재스캔 자리에서 볼 방향 RESCAN_YAW (deg, 기본 0 = 수거함 쪽 +x). 재스캔 자리가 서쪽 벽 0.6 m 앞이라
+    # 가는 방향(서쪽)으로 서면 경기장 대부분이 뒤 사각지대였다 (12-12). 지시 회차는 그래도 못 찾으면 180° 돌아 한 번 더 봄
+    # 스캔 팔 간격 30° (12-12): 45° 면 그리퍼 손가락에 가려진 물체가 옆 장에서도 시야(±34.5°) 밖이라 끝내 안 보였다
+    # (페트병이 기둥 앞에서 손가락에 가림). 30° 면 옆 장 화면 안에 들어옴. 9 장, 45° 보다 약 15 초 더. SCAN_STEP=45 로 되돌림
+    # 미션 벽 맞춤도 수거함 지도로 (BIN_MAP=0 이면 원래 지도)
+    [ "${BIN_MAP:-1}" = 1 ] && bash "$ME" bin_map >/dev/null && ARGS="$ARGS -p map_yaml:=$SOLO_CWS/data/arena_bins.yaml"
     [ -n "$COMMAND" ] && ARGS="$ARGS -p 'command:=$COMMAND' -p vlm_check:=$([ "$VLM" = 1 ] && echo true || echo false)"
     # 12-11 밤 사용자: 같은 종류가 여럿 보여도 보류하지 말고 진행 (발제 모호 시험 회차만 HOLD_AMBIG=1)
     # 12-11: 지시 회차는 높은 자세만 스캔 (낮은 자세 생략, 107 s → 약 35 s). 둘 다 하려면 SCAN_LOW=1
