@@ -128,7 +128,7 @@ def sane(axis_xy, top, npts, lying, min_x=0.17):
 
 
 def plan_grasp(P, axis_xy, top, near, grasp_height=0.07, top_margin=0.03, pitch_pref=30.0, pregrasp=0.07,
-               lying=False, lying_pitch=60.0, tip_advance=0.0, floor_z=0.03):
+               lying=False, lying_pitch=60.0, tip_advance=0.0, floor_z=0.03, pulls=(0.0, 0.02, 0.04)):
     z = min(grasp_height, top - top_margin)
     if lying:
         z, pitch_pref = max(floor_z, 0.5 * top + 0.005), lying_pitch
@@ -140,7 +140,8 @@ def plan_grasp(P, axis_xy, top, near, grasp_height=0.07, top_margin=0.03, pitch_
     # A lying object is reachable from above only 0.17-0.25 m out. The mission turns the robot to face along
     # the long axis, so a lying bottle points at the robot: if its centre is just out of reach, take it up to
     # 4 cm nearer along that axis (lying PET 0.188 m long, centre 0.256 m: no grasp, 2026-12-12 pa05)
-    for pull in ((0.0, 0.02, 0.04) if lying else (0.0,)):
+    # pulls: a lying carton is flat and wide, pulled 2 cm the fingers closed on its near edge (empty, 2026-12-12)
+    for pull in (pulls if lying else (0.0,)):
         pl = _plan_at(P, axis_xy - pull * np.array([math.cos(yaw), math.sin(yaw)]), z, yaw, near, pitch_pref,
                       pregrasp, lying, tip_advance)
         if pl is not None:

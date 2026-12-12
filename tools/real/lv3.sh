@@ -222,6 +222,17 @@ ENV
     echo "ACT 설정: $ACT_CFG"; echo "ACT 모델: $ACT_CKPT"
     exec python3 tools/act_pick/act_pick_server.py --ros-args --params-file "$ACT_CFG" -p ckpt:="$ACT_CKPT"
     ;;
+  bins)
+    # 수거함 3 개 다시 재기 (수거함을 옮겼거나 밀렸을 때). 미션 스캔은 아는 수거함 좌표를 안 바꾼다 (keep_known_bins, 12-12).
+    # 로봇을 수거함 3 개가 0.5~1.2 m 안에 정면으로 보이는 곳에 두고 실행 (Nav2·Pi 는 떠 있어야 함, 미션은 멈춘 상태).
+    # 잰 값은 data/bins.yaml (전 값은 bins.yaml.bak_<시각>), 벽 너머 값인지 화면에 확인 줄을 찍는다
+    cp "$SOLO_WS/data/bins.yaml" "$SOLO_WS/data/bins.yaml.bak_$(date +%m%d-%H%M%S)" 2>/dev/null
+    cx -it isaacRosDocker bash -c "source $SOLO_CWS/scripts/env.bash && \
+      ros2 run recycle_solo arena_scan_node --ros-args -p refresh_bins:=true -p show:=false -p return_to_base:=true"
+    echo "----- data/bins.yaml -----"; cat "$SOLO_WS/data/bins.yaml"
+    echo "벽 안쪽 면 x: can 0.031 · pet 0.011 · carton -0.029 (이보다 크면 벽 너머 = 잘못 잰 것, 다시 재기)"
+    bash "$ME" bin_map
+    ;;
   bin_map)
     # data/bins.yaml 의 수거함을 경기장 지도에 그린 data/arena_bins.yaml (tools/real/make_bin_map.py). 수거함을 다시 재면 다음 실행에 반영
     python3 "$REPO/tools/real/make_bin_map.py" --map "$SOLO_WS/install/recycle_solo/share/recycle_solo/config/nav/arena_slam.yaml" \
