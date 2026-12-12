@@ -302,8 +302,10 @@ public:
     // ACT 전 깊이 맞춤의 누운 물체 긴 축 허용 (°, align_node yaw_tolerance_deg). 0 이면 align_node 기본값 (15°).
     // 12-12 pa3: 15° 경계에서 완료돼 누운 페트 긴 축이 15° 틀어진 채 ACT → 8°
     align_yaw_tolerance_ = robot.declare_parameter<double>("align_yaw_tolerance_deg", 8.0);
-    // 맞춤 실패 뒤 ACT 전에 다가갈 물체 거리 (m, 차체 가운데 기준). 파지 범위: 누운 것 0.12~0.29, 세운 것 0.15~0.25 m
-    act_reach_ = robot.declare_parameter<double>("act_reach", 0.22);  // 세운 물체 0.15~0.25 m 의 가운데쯤 (12-12 0.25 → 0.261 m 에서 멂)
+    // 맞춤이 막히면 다른 접근 자리로 다시 가 보는 횟수, 접근 중 일찍 멈춰도 되려면 ±grasp_turn 돌 때 차체 여유 (m)
+    reapproach_tries_ = robot.declare_parameter<int>("reapproach_tries", 2);
+    grasp_room_ = robot.declare_parameter<double>("grasp_room", 0.08);  // align_node(0.05)보다 넉넉히: 12-12 녹화로 0.08·25° 에서만 구석(못 돎)과 성공 자리(돎)가 갈림
+    grasp_turn_ = robot.declare_parameter<double>("grasp_turn_deg", 25.0) * M_PI / 180.0;
     // ACT 가 "물체가 멂" 이면 다가갈 거리 (m)
     act_far_step_ = robot.declare_parameter<double>("act_far_step", 0.05);
     lens_script_ = robot.declare_parameter<std::string>("lens_script", recycle_solo::solo_ws() + "/scripts/lens_ask.sh");
@@ -989,7 +991,10 @@ private:
         }
         const double d = std::hypot(item.x - now->x, item.y - now->y);
         const double bearing = std::remainder(std::atan2(item.y - now->y, item.x - now->x) - now->yaw, 2 * M_PI);
-        return std::abs(d - approach_distance_) < 0.12 && std::abs(bearing) < 20.0 * M_PI / 180.0;
+        // 12-12 22:50 pa3: 출발 구석에서 물체까지 0.30 m 라 바로 멈췄는데 벽 옆이라 맞춤이 못 돌아 첫 집기 실패
+        // → 그 자리에서 ±grasp_turn 돌아도 차체가 grasp_room 안으로 안 닿을 때만 여기서 멈춘다. 아니면 계획한 접근 자리까지 간다
+        return std::abs(d - approach_distance_) < 0.12 && std::abs(bearing) < 20.0 * M_PI / 180.0 &&
+               roomToTurn(grasp_turn_, grasp_room_);
       };
     // 물체 앞 자리를 30° 씩 돌려 가며, 차체가 벽·장애물에 닿는 자리(Nav2 costmap·라이다)는 가 보지 않고 건너뛴다.
     // 12-08 미션: 벽에서 12 cm 인 물체의 벽 쪽 자리(지도 밖)로 60 초씩 세 번 가려다 실패했다
@@ -1048,32 +1053,23 @@ private:
     const auto pick_space = spaceNow();
     if (!lens_class_.empty() && use_act) {
       // Lens-0 이 고른 대상: 종류는 Lens-0 이 정했다. 12-12: 맞춤을 생략했더니 Lens 위치(멀리서 잰 값)가 틀려
-      // 캔이 0.38 m·누운 채로 ACT 에 넘어가 "닿는 파지 자세 없음". 깊이 맞춤으로 거리·긴 축을 먼저 맞춘다 (실패해도 ACT 는 시도)
-      const bool aligned = runCommand(align_command);
-      // 맞춤이 돌아 들어가다 멈추면 물체가 화면 밖이다 → ACT 전에 물체 쪽으로 다시 돈다
-      // (12-12 실물: 칸막이에 막혀 58° 돌아간 채 ACT → Lens-0 "대상을 못 찾음")
+      // 캔이 0.38 m·누운 채로 ACT 에 넘어가 "닿는 파지 자세 없음". 깊이 맞춤으로 거리·긴 축을 먼저 맞춘다
+      // 12-12 사용자: 잡을 거리와 잡을 공간이 있을 때만 파지한다. 맞춤(align_node)이 끝나면 물체가 집는 자리
+      // (세운 것 차체 앞 약 0.22 m, 누운 것 긴 축 정면)에 있고 돌 공간도 있었다는 뜻이다. 맞춤이 막히면 그 자리에서
+      // ACT 를 하지 않고(22:50 0.261 m·22:31 0.38 m 옆에서 헛손질) 다른 접근 자리로 주행해서 다시 맞춘다
+      bool aligned = runCommand(align_command);
+      for (int k = 0; !aligned && k < reapproach_tries_ && !driverStopped(); ++k) {
+        RCLCPP_INFO(logger(), "  맞춤 실패 → 다른 접근 자리로 주행해서 다시 맞춤 (%d/%d)", k + 1, reapproach_tries_);
+        if (!moveArm(carry_pose_) || !go_to_item(robotPose())) {
+          RCLCPP_WARN(logger(), "  다른 접근 자리로 못 감");
+          break;
+        }
+        aligned = runCommand(align_command);
+      }
       if (!aligned) {
-        const auto robot = robotPose();
-        const double far = robot ? std::hypot(item.x - robot->x, item.y - robot->y) : 1e9;
-        if (far > 0.6) {
-          // 12-12 22:31 pa3: 맞춤이 거부한 뒤 먼 병에 ACT 를 해 헛손질 → 0.6 m 넘게 멀면 ACT 안 하고 실패로 둠
-          RCLCPP_WARN(logger(), "  물체가 %.2f m 로 멂 — ACT 안 하고 실패로 둠", far);
-          logSpace("집기", pick_space, -1.0, "맞춤실패·ACT안함");
-          return std::nullopt;
-        }
-        if (!turnToItem(item, [] {return true;})) {
-          RCLCPP_WARN(logger(), "  물체 쪽으로 다시 못 돎 (0.2 m 안이거나 회전 실패) — 지금 방향으로 ACT");
-        }
-        // 누운 물체를 위에서 잡는 범위는 차체 기준 0.12~0.29 m (ik_finish, pa3 URDF). 맞춤이 앞이 막혀 멈추면
-        // 물체가 그보다 멀리 남는다 (12-12 22:30: 0.305 m → 파지 자세 없음). 장애물을 보며 act_reach 까지 다가간다
-        const auto turned = robotPose();
-        const double d = turned ? std::hypot(item.x - turned->x, item.y - turned->y) : 0.0;
-        if (d > act_reach_ + 0.01) {
-          RCLCPP_INFO(logger(), "  물체까지 %.2f m — ACT 가 닿게 %.2f m 다가감", d, d - act_reach_);
-          if (!moveBody(0.0, d - act_reach_, kDirectGoalFloor)) {
-            RCLCPP_WARN(logger(), "  다가가다 멈춤 (앞 장애물) — 지금 자리에서 ACT");
-          }
-        }
+        RCLCPP_WARN(logger(), "  잡을 거리·공간이 나오는 자리를 못 찾음 — 파지 안 하고 실패로 둠");
+        logSpace("집기", pick_space, -1.0, "맞춤실패·ACT안함");
+        return std::nullopt;
       }
       RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 %s → ACT 로 집기", lens_class_.c_str(), aligned ? "성공" : "실패");
       const bool got = actPick(lens_class_);
@@ -2447,6 +2443,26 @@ private:
     return moved;
   }
 
+  // 그 자리에서 ±turn 제자리 회전해도 차체가 라이다 점에 margin 안으로 다가가지 않나 (맞춤이 도는 공간).
+  // 12-12 22:50: 출발 구석은 차체 둘레 빈 공간 11 cm 로 성공한 자리(10~15 cm)와 거리만으로는 같았는데,
+  // +18° 돌면 뒤 모서리가 벽 5 cm 안에 들어가 맞춤이 멈췄다 → 실제로 돌려 본다 (align_node blocked() 와 같은 식)
+  bool roomToTurn(double turn, double margin)
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto & [x, y] : scan_base_points_) {
+      if (rectDistance(x, y) <= kSelfMargin) {
+        continue;  // 자기 부품
+      }
+      for (double a = -turn; a <= turn + 1e-9; a += 3.0 * M_PI / 180.0) {
+        const double bx = std::cos(a) * x + std::sin(a) * y, by = -std::sin(a) * x + std::cos(a) * y;
+        if (rectDistance(bx, by) < margin && !(bx > kFront && std::abs(by) < 0.10)) {  // 앞 물체 자리는 뺌
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
   // odom 을 보며 제자리 회전 a(rad) 뒤 직진 d(m). 움직이는 중 차체에서 점까지가 floor - 1 cm 보다 줄면 멈춘다
   bool moveBody(double a, double d, double floor)
   {
@@ -2746,7 +2762,8 @@ private:
   double vlm_snap_radius_ = 0.6;
   int vlm_pick_index_ = -1;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
   double act_near_backoff_ = 0.05, align_yaw_tolerance_ = 8.0;
-  double act_reach_ = 0.22, act_far_step_ = 0.05;
+  double act_far_step_ = 0.05, grasp_room_ = 0.08, grasp_turn_ = 25.0 * M_PI / 180.0;
+  int reapproach_tries_ = 2;
   std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
