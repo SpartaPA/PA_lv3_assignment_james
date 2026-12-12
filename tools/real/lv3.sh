@@ -132,6 +132,19 @@ quad() {   # quad <칸1 이름> <기다릴 초> ... (4 칸: 왼위·오위·왼�
   setsid terminator --no-dbus -g "$QUAD_CFG" -l lv3 >/dev/null 2>&1 &
 }
 
+# 노트북 녹화 (늘 켬): Nav2 쪽 도메인(local 56)에 Wi-Fi 중계로 들어온 가벼운 토픽만 → Pi 부담 없음 (12-12 사용자:
+# Pi 녹화는 Pi 가 못 버팀). 카메라 영상은 뺌. 위치가 틀어지는 원인(odom·IMU·AMCL·라이다)을 다시 재생해 보려는 것
+BAG_TOPICS="/odom /imu /scan /tf /tf_static /joint_states /cmd_vel /amcl_pose /plan /initialpose /particle_cloud"
+bag_start() {
+  # Nav2 와 같은 컨테이너·도메인에서 녹화 (호스트 ROS 는 컨테이너 쪽 데이터를 못 받았다, 12-12 시험). 노트북 ~/dockerWorkspace/lv3_bags
+  local out="$SOLO_CWS/../lv3_bags/$(date +%Y%m%d-%H%M%S)"
+  cx -d isaacRosDocker bash -c "source /opt/ros/lyrical/setup.bash && \
+    export ROS_DOMAIN_ID=${LOCAL_DOMAIN:-56} ROS_STATIC_PEERS= ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+      FASTDDS_DEFAULT_PROFILES_FILE=$SOLO_CWS/install/recycle_solo/share/recycle_solo/config/nav/fastdds_udp_only.xml && \
+    mkdir -p $SOLO_CWS/../lv3_bags && sleep 20 && exec ros2 bag record -o $out --topics $BAG_TOPICS > /tmp/lv3_bag.log 2>&1" \
+    && echo "[lv3] 노트북 녹화 시작 (20 초 뒤): ~/dockerWorkspace/lv3_bags/$(basename "$out")"
+}
+
 case "${1:-all}" in
   all|solo)
     # solo 흐름 (#136·#139 실물 성공 구조): Pi 는 팀 bringup 로봇 구동만 (scan_yaw 1.5708·카메라 6 fps, solo robot_up.sh),
@@ -249,6 +262,7 @@ ENV
     ;;
   solo_nav)
     # 노트북(컨테이너) Nav2·AMCL·RViz. 출발 자리 = START_X/Y/YAW (지도 좌표)
+    bag_start   # 늘 녹화 (가벼운 토픽만, 노트북)
     # 수거함 지도 (BIN_MAP=1, 기본): Nav2 가 뜬 뒤 map_server 에 수거함을 그린 지도를 올린다 (AMCL·costmap 이 같이 받음).
     # nav.launch.py 는 solo 코드라 지도 경로를 못 바꿔 서비스로 바꾼다. 수거함 앞 위치 점수 74~79 → 개선 목적 (12-12)
     if [ "${BIN_MAP:-1}" = 1 ] && bash "$ME" bin_map; then
@@ -479,6 +493,7 @@ pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py"
     ;;
   stop)
     touch "$CONSOLE/.stopping"   # 4 분할 칸이 끝나면 Enter 없이 닫히게
+    cx isaacRosDocker pkill -INT -f "ros2 bag record -o" 2>/dev/null && echo "노트북: 녹화 끝냄 (~/dockerWorkspace/lv3_bags)" && sleep 2 || true
     bash "$ME" logs
     # solo: 노트북 미션·Nav2 먼저, 그다음 Pi 로봇 구동
     cx isaacRosDocker pkill -INT -f "lib/recycle_solo/mission_node" 2>/dev/null && echo "노트북: solo 미션 종료 신호" || true
