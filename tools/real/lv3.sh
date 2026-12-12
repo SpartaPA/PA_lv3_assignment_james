@@ -508,6 +508,23 @@ pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py"
     bash "$ME" check
     bash "$ME" bags
     pkill -f "terminator --no-dbus -g $QUAD_CFG" 2>/dev/null && echo "노트북: 4 분할 창 닫음" || true
+    bash "$ME" shm_clean
+    ;;
+  shm_clean)
+    # 노트북 FastDDS 공유메모리(/dev/shm) 정리. 노드를 강제로 끄면 통신 포트 파일이 반쯤 만든 채(0 바이트) 남고,
+    # 그 뒤 켜는 노드가 그 포트를 열다가 영원히 멈춘다 (12-12 22:39~23:00: 미션이 첫 줄도 못 찍고 Ctrl+C 도 안 먹음,
+    # Pi·OpenCR 을 다시 켜도 그대로 — 원인은 0 바이트 fastdds_port7012). stop 이 끝에 부른다.
+    # Ctrl+C 에 안 꺼진 미션이 그 포트를 잡고 있으면 정리가 안 되므로 먼저 강제로 끈다
+    pkill -9 -f "lib/recycle_solo/mission_node" 2>/dev/null && echo "노트북: 안 꺼진 미션 강제 종료" || true
+    ( source /opt/ros/lyrical/setup.bash 2>/dev/null; fastdds shm clean 2>/dev/null | grep -E "cleaned" ) || true
+    # fastdds shm clean 이 못 지우는 0 바이트 포트: 아무 프로세스도 안 열고 있을 때만 지운다
+    for f in /dev/shm/fastdds_port[0-9]*; do
+      case "$f" in *_el|*_sl) continue;; esac
+      [ -f "$f" ] && [ ! -s "$f" ] || continue
+      if ! ls -l /proc/[0-9]*/fd 2>/dev/null | grep -q " $f\$"; then
+        rm -f "$f" "${f}_el" "${f}_sl" "/dev/shm/sem.$(basename "$f")_mutex" && echo "노트북: 깨진 통신 포트 정리 $(basename "$f")"
+      fi
+    done
     ;;
   bags)
     # Pi 녹화(~/recycle_bags)를 노트북 ~/lv3_logs/bags 로 옮긴다: 복사가 끝난 파일만 Pi 에서 지움 (rsync --remove-source-files).
