@@ -537,23 +537,43 @@ def place_ik(table, delta, r, z, ref=PLACE_REF):
     return None
 
 
-def place_plan(table, a, log, ref=PLACE_REF):
+def load_place_avoid(path, cls):
+    """다른 종류를 마지막으로 내려놓은 자리 [(x, y)...] (base_link). 파일 없거나 깨졌으면 빈 목록."""
+    try:
+        return [tuple(xy) for name, xy in json.loads(Path(path).read_text()).items() if name != cls]
+    except (OSError, ValueError, TypeError, AttributeError):
+        return []
+
+
+def save_place_avoid(path, cls, xy):
+    try:
+        old = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        old = {}
+    old[cls] = [float(xy[0]), float(xy[1])]
+    Path(path).write_text(json.dumps(old))
+
+
+def place_plan(table, a, log, ref=PLACE_REF, avoid=()):
     seed = time.time_ns() if a.place_seed is None else a.place_seed
     rng = random.Random(seed)
     frame = "end_effector_link"
     z = frame_pose(table, ref, frame)[2, 3] + a.place_release
     if a.floor_z > 0:
         z = max(z, a.floor_z + 0.005)
-    for tries in range(1, 21):
+    # 12-12 pa3: 무작위 자리가 다른 물체 바로 위라 내려놓다 막힘 → 다른 종류가 놓인 자리에서 place_avoid_dist 안은 버림
+    for tries in range(1, 61 if avoid else 21):
         delta, d, r, xy = sample_place_target(rng, a.place_dist_min, a.place_dist_max, a.place_j1_range)
+        if any(math.dist(xy, p) < a.place_avoid_dist for p in avoid):
+            continue
         pose = place_ik(table, delta, r, z, ref=ref)
         above = place_ik(table, delta, r, z + 0.05, ref=ref) if pose is not None else None
         if above is not None and all(frame_pose(table, q, frame)[2, 3] >= a.floor_z
                                      for q in (pose, above)):
             log(event="place", seed=seed, delta=delta, d=d, r=r, xy=xy, z=z,
-                j1=pose[0], pose=pose, above=above, tries=tries, ref=ref)
-            return pose, above
-    log(event="place", seed=seed, z=z, tries=20, status="HOLD(place_no_ik)", ref=ref)
+                j1=pose[0], pose=pose, above=above, tries=tries, ref=ref, avoid=list(avoid))
+            return pose, above, xy
+    log(event="place", seed=seed, z=z, tries=tries, status="HOLD(place_no_ik)", ref=ref, avoid=list(avoid))
     return None
 
 
@@ -834,6 +854,9 @@ def main(argv=None, servers=None):
     ap.add_argument("--place-j1-range", type=float, default=0.5)
     ap.add_argument("--place-release", type=float, default=0.015)
     ap.add_argument("--place-seed", type=int)
+    ap.add_argument("--place-avoid-file", default="",
+                    help="JSON {class: [x, y]} of where each class was last placed; place away from other classes")
+    ap.add_argument("--place-avoid-dist", type=float, default=0.10, help="m min distance to other placed objects")
     ap.add_argument("--ik-finish", action="store_true",
                     help="measure target with Lens-0 box + aligned wrist depth, then finish grasp via ik_finish_pa22 "
                          "(use --max-cycles 0 for pure Lens+Depth+IK without ACT approach cycles)")
@@ -1215,10 +1238,11 @@ def main(argv=None, servers=None):
         return 1
 
     def place_held_object(open_target, ref):
-        plan = place_plan(place_table, a, log, ref=ref)
+        avoid = load_place_avoid(a.place_avoid_file, cls) if a.place_avoid_file else []
+        plan = place_plan(place_table, a, log, ref=ref, avoid=avoid)
         if plan is None:
             return "HOLD(place_no_ik)"
-        pose, above = plan
+        pose, above, place_xy = plan
         carry_deadline = time.monotonic() + 1.0
         while True:
             if time.monotonic() - st["js_t"] >= STREAM_STALE:
@@ -1262,6 +1286,8 @@ def main(argv=None, servers=None):
         rejected, reached = set_gripper(open_target, "place_open")
         if rejected or not reached:
             return "HOLD(place_open_failed)"
+        if a.place_avoid_file:
+            save_place_avoid(a.place_avoid_file, cls, place_xy)
         failure = move(above, a.vmax, "place_raise")
         if failure:
             return failure

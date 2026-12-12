@@ -43,7 +43,9 @@ if [[ ${#tasks[@]} -eq 0 ]]; then
 fi
 
 AUTO=${PICK_AUTO:-0}
-[[ $AUTO == 1 ]] && set -- --return-to place "$@"
+# 내려놓는 자리는 다른 종류가 마지막으로 놓인 자리에서 10 cm 밖 (12-12: 캔 위에 페트를 내려놓다 막힘). 새로 시작하면 기억 지움
+PLACE_FILE=${PICK_PLACE_FILE:-$HOME/act_pick_data/place_positions.json}
+[[ $AUTO == 1 ]] && { rm -f "$PLACE_FILE"; set -- --return-to place --place-avoid-file "$PLACE_FILE" "$@"; }
 exec 3</dev/tty
 for ((i = 0; i < ${#tasks[@]}; i++)); do
   code=0
