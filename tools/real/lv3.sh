@@ -22,7 +22,7 @@ PI="${PI:-pa05@pa05.local}"
 PI_IP="${PI_IP:-$(getent ahostsv4 "${PI#*@}" 2>/dev/null | awk 'NR==1 {print $1}')}"
 LAPTOP_IP="${LAPTOP_IP:-$( [ -n "$PI_IP" ] && ip -4 route get "$PI_IP" 2>/dev/null | grep -oP 'src \K\S+')}"
 # 고정 시작 자리 (지도 좌표, yaw rad) — Pi Nav2 의 AMCL 이 켤 때 바로 쓴다 (12-09 15:25 실측, 179°)
-SX=${START_X:--0.34}; SY=${START_Y:--0.28}; SYAW=${START_YAW:-1.57}   # 12-11 밤: 실물은 지도 +y 를 봄 (수거함이 왼쪽). 3.19 는 라이다 방향(scan_yaw 0) 오류로 나온 값. 시작 자리 (사용자 표시 = 실물 놓는 자리, 미션 벽 맞춤 결과 (-0.34, -0.28, 183°) 와 같음)
+SX=${START_X:--0.55}; SY=${START_Y:-0.69}; SYAW=${START_YAW:-3.1416}   # 12-11 밤: 실물은 지도 +y 를 봄 (수거함이 왼쪽). 3.19 는 라이다 방향(scan_yaw 0) 오류로 나온 값. 시작 자리 (사용자 표시 = 실물 놓는 자리, 미션 벽 맞춤 결과 (-0.34, -0.28, 183°) 와 같음)
 RESCAN_X=${RESCAN_X:--1.65}; RESCAN_Y=${RESCAN_Y:-0.05}   # 못 찾으면 가서 다시 스캔하는 자리 (12-11 사용자 표시, 노란색)
 NAV_BT="${NAV_BT:-navigate_w_replanning_only_if_path_becomes_invalid.xml}"   # Nav2 복구(회전·대기·후진) 없음: 경로 없으면 바로 실패 (12-11)
 ESCAPE_TRIES="${ESCAPE_TRIES:-0}"
@@ -304,7 +304,7 @@ ENV
   solo_mission)
     ARGS="-p pick_method:=$PICK -p act_pick_script:=$SOLO_CWS/scripts/act_pick_action.py -p act_fallback:=false \
       -p center_x:=$RESCAN_X -p center_y:=$RESCAN_Y -p rescan_yaw_deg:=${RESCAN_YAW:-0.0} -p bin_approach_deg:=$BIN_APPROACH_DEG -p escape_tries:=$ESCAPE_TRIES -p turn_clearance:=$TURN_CLEARANCE -p align_retry_clearance:=$TURN_CLEARANCE \
-      -p refine_distance:=${REFINE_DIST:-9.0} -p scan_sweep_step:=${SCAN_STEP:-30.0} -p drop_near_reach:=${DROP_REACH:-0.33}"   # 12-12: 0.36 에서 넣으니 수거함 앞에 못 미쳐 떨어짐 → 3 cm 더 접근 (차체 앞~수거함 앞벽 약 1 cm)   # 12-11: 0.8 m 앞 '다시 재기'(팔 3 자세) 끔 — Lens 위치 + align 맞춤으로 충분. 켜려면 REFINE_DIST=1.0
+      -p scan_sweep_step:=${SCAN_STEP:-30.0} -p drop_near_reach:=${DROP_REACH:-0.33}"   # 12-12: 0.36 에서 넣으니 수거함 앞에 못 미쳐 떨어짐 → 3 cm 더 접근 (차체 앞~수거함 앞벽 약 1 cm)   # 12-11: 0.8 m 앞 '다시 재기'(팔 3 자세) 끔 — Lens 위치 + align 맞춤으로 충분. 켜려면 REFINE_DIST=1.0
     # 재스캔 자리에서 볼 방향 RESCAN_YAW (deg, 기본 0 = 수거함 쪽 +x). 재스캔 자리가 서쪽 벽 0.6 m 앞이라
     # 가는 방향(서쪽)으로 서면 경기장 대부분이 뒤 사각지대였다 (12-12). 지시 회차는 그래도 못 찾으면 180° 돌아 한 번 더 봄
     # 스캔 팔 간격 30° (12-12): 45° 면 그리퍼 손가락에 가려진 물체가 옆 장에서도 시야(±34.5°) 밖이라 끝내 안 보였다

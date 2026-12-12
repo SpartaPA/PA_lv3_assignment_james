@@ -70,9 +70,9 @@ def start(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('x', default_value='-1.86', description='출발 위치 x (m, 지도 기준). 기본 = 미션 시작 모서리 (12-07 RViz 로 맞춘 값)'),
-        DeclareLaunchArgument('y', default_value='0.82'),
-        DeclareLaunchArgument('yaw', default_value='-1.55', description='출발 방향 (rad)'),
+        DeclareLaunchArgument('x', default_value='-0.55', description='출발 위치 x (m, 지도 기준). 기본 = 발제 설치도 출발 (550, 550) mm, +X 방향 (12-13)'),
+        DeclareLaunchArgument('y', default_value='0.69'),
+        DeclareLaunchArgument('yaw', default_value='3.1416', description='출발 방향 (rad). 설치도 +X = 지도 -x (180° 돌린 지도)'),
         DeclareLaunchArgument('robot_domain', default_value=os.environ.get('ROS_DOMAIN_ID', '55')),
         DeclareLaunchArgument('local_domain', default_value='56',
                               description='노트북 안 Nav2·RViz 도메인 (22 는 다른 로봇이라 쓰지 않는다)'),

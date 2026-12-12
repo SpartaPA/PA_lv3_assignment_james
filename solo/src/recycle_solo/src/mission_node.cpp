@@ -172,8 +172,8 @@ public:
     align_retry_clearance_ = robot.declare_parameter<double>("align_retry_clearance", 0.38);
     cmd_pub_ = robot.create_publisher<geometry_msgs::msg::TwistStamped>("/cmd_vel", 10);
     // 쓰레기가 refine_distance 보다 멀면 refine_standoff 앞에서 refine_scan_pose 로 다시 잰다 (refineItem)
-    refine_distance_ = robot.declare_parameter<double>("refine_distance", 1.0);
-    refine_standoff_ = robot.declare_parameter<double>("refine_standoff", 0.8);
+    refine_distance_ = robot.declare_parameter<double>("refine_distance", 0.9);  // 12-12: 이보다 멀면 다가가 다시 잼 (Lens 대상도)
+    refine_standoff_ = robot.declare_parameter<double>("refine_standoff", 0.7);  // scan_low 바닥 0.2~1.16 m 안, ±30° 세 장
     refine_match_ = robot.declare_parameter<double>("refine_match", 0.45);
     refine_scan_pose_ = robot.declare_parameter<std::string>("refine_scan_pose", "scan_low");
     // 수거함 앞에 설 거리 (태그 ~ 로봇 중심, m)
@@ -276,9 +276,9 @@ public:
     drop_test_ = robot.declare_parameter<std::string>("drop_test", "");
     // 12-11 사용자: lv3.sh stop = 미션 멈추고 시작점(홈)으로 복귀. go_home 이면 팔 접고 home_x/y/yaw 로 가서 끝
     go_home_ = robot.declare_parameter<bool>("go_home", false);
-    home_x_ = robot.declare_parameter<double>("home_x", 0.0);
-    home_y_ = robot.declare_parameter<double>("home_y", 0.0);
-    home_yaw_ = robot.declare_parameter<double>("home_yaw", 0.0);  // 수거함 둘레 자리를 몇 곳까지 시도할지
+    home_x_ = robot.declare_parameter<double>("home_x", -0.55);  // 발제 설치도 출발 (550, 550) mm → 지도
+    home_y_ = robot.declare_parameter<double>("home_y", 0.69);
+    home_yaw_ = robot.declare_parameter<double>("home_yaw", M_PI);  // 수거함 둘레 자리를 몇 곳까지 시도할지
     back_after_drop_ = robot.declare_parameter<double>("back_after_drop", 0.15);  // 넣은 뒤 후진 (m)
     bin_approach_ = robot.declare_parameter<double>("bin_approach_deg", 0.0) * M_PI / 180.0;  // 수거함 정면 접근 방향 (지도)
     gripper_open_ = robot.declare_parameter<double>("gripper_open", -0.014);
@@ -529,7 +529,9 @@ public:
           }
         };
       // Lens-0 위치 그대로인 대상은 깊이로 다시 재지 않는다 (pa3 는 손가락이 가까운 바닥을 가려 깊이 재측정이 실패했다, 12-11)
-      const auto result = (!lens_class_.empty() || refineItem(*item)) ? pickAt(*item) : std::nullopt;
+      // 12-12 사용자: 멀리서 잡은 위치(Lens-0 0.2~0.5 m 오차, 칸막이 밑 캔은 칸막이 너머로 잡힘)로 바로 가지 않고,
+      // refine_standoff 앞 관측 자리에서 Lens-0 + 깊이로 다시 찾아 정확한 위치로 간다. 다시 봐도 없으면 그 대상은 버린다
+      const auto result = refineItem(*item) ? pickAt(*item) : std::nullopt;
       if (!result) {
         if (!armAlive()) {  // 팔이 멈춰 집기에 실패했으면 이 자리를 실패로 세지 않고 미션을 멈춘다
           ok = false;
@@ -937,14 +939,55 @@ private:
     }
     const std::string file = data_ + "/objects_refine.yaml";
     std::remove(file.c_str());
+    // Lens-0 대상이면 다시 재는 동안 팀 ACT 서버의 Lens-0 탐지도 모은다 (가까이서 본 종류·위치)
+    const bool lens_target = !lens_class_.empty() && vlm_source_ == "server";
+    const std::string watch_out = (log_.dir().empty() ? data_ + "/debug" : log_.dir()) + "/vlm_watch_refine.json";
+    pid_t watch_pid = -1;
+    if (lens_target) {
+      std::remove(watch_out.c_str());
+      watch_pid = fork();
+      if (watch_pid == 0) {
+        setpgid(0, 0);
+        execl(vlm_watch_script_.c_str(), vlm_watch_script_.c_str(), watch_out.c_str(), static_cast<char *>(nullptr));
+        std::_Exit(127);
+      }
+      std::this_thread::sleep_for(1500ms);  // 서버가 'Search 중' 을 받을 때까지
+    }
+    const auto stop_watch = [&]() {
+        if (watch_pid > 0) {
+          std::this_thread::sleep_for(2000ms);  // 마지막 각도의 탐지까지
+          kill(watch_pid, SIGINT);
+          waitpid(watch_pid, nullptr, 0);
+          watch_pid = -1;
+        }
+      };
     if (!runCommand(
         "ros2 run recycle_solo arena_scan_node --ros-args -p show:=false -p scan_pose:=" + refine_scan_pose_ +
         " -p objects_file:=" + file + " -p sweep_min_deg:=-30.0 -p sweep_max_deg:=30.0 -p return_to_base:=false" +
         " -p arm_speed:=" + std::to_string(scan_arm_speed_)))
     {
+      stop_watch();
       RCLCPP_WARN(logger(), "  다시 재는 스캔 실패 — 스캔 위치 그대로 집으러 감");
       return true;
     }
+    stop_watch();
+    std::optional<Item> lens_hit;  // 가까이서 Lens-0 가 같은 종류로 본 자리 (지도)
+    if (lens_target) {
+      for (const auto & [p, cls] : readLensWatch(watch_out)) {
+        const double d = std::hypot(p.x - item.x, p.y - item.y);
+        if (cls == lens_class_ && d < 0.6 && (!lens_hit || d < std::hypot(lens_hit->x - item.x, lens_hit->y - item.y))) {
+          lens_hit = p;
+        }
+      }
+      if (!lens_hit) {
+        RCLCPP_WARN(logger(), "  가까이서 다시 보니 %s 가 없음 (0.6 m 안) — 이 대상은 버림", lens_class_.c_str());
+        return false;
+      }
+      RCLCPP_INFO(logger(), "  가까이서 Lens-0 가 %s 를 다시 찾음: (%.2f, %.2f) → (%.2f, %.2f)", lens_class_.c_str(),
+        item.x, item.y, lens_hit->x, lens_hit->y);
+    }
+    const Item anchor = lens_hit ? *lens_hit : item;  // 깊이 덩어리는 이 자리 근처에서 찾는다
+    const double match = lens_hit ? 0.15 : refine_match_;
     std::optional<Item> best;
     try {
       for (const auto & object : YAML::LoadFile(file)) {
@@ -952,14 +995,17 @@ private:
           continue;
         }
         const Item found{object["x"].as<double>(), object["y"].as<double>()};
-        const double d = std::hypot(found.x - item.x, found.y - item.y);
-        if (d < refine_match_ && (!best || d < std::hypot(best->x - item.x, best->y - item.y))) {
+        const double d = std::hypot(found.x - anchor.x, found.y - anchor.y);
+        if (d < match && (!best || d < std::hypot(best->x - anchor.x, best->y - anchor.y))) {
           best = found;
         }
       }
     } catch (const YAML::Exception & e) {
       RCLCPP_ERROR(logger(), "%s 을 못 읽음: %s", file.c_str(), e.what());
       return true;
+    }
+    if (!best && lens_hit) {
+      best = lens_hit;  // 깊이 덩어리가 없으면(투명 페트 등) 가까이서 본 Lens-0 위치
     }
     if (!best) {
       RCLCPP_WARN(logger(), "  다시 재 보니 %.2f m 안에 쓰레기 없음", refine_match_);
@@ -974,6 +1020,12 @@ private:
         if (std::hypot(k.x - item.x, k.y - item.y) < 0.15) {
           k = *best;
         }
+      }
+    }
+    if (lens_target) {  // 고른 Lens-0 대상 자리도 고친다 (실패·성공 기록이 같은 자리에 붙게)
+      std::lock_guard<std::mutex> lock(items_mutex_);
+      if (vlm_pick_index_ >= 0 && vlm_pick_index_ < static_cast<int>(vlm_items_.size())) {
+        vlm_items_[vlm_pick_index_] = *best;
       }
     }
     item = *best;
@@ -1303,6 +1355,28 @@ private:
       }
     }
     vlm_pick_index_ = -1;
+  }
+
+  // vlm_watch.py 결과(odom)를 지도 좌표 (자리, 종류) 로. 스캔 동안 차체는 안 움직이므로 지금 두 좌표로 옮긴다
+  std::vector<std::pair<Item, std::string>> readLensWatch(const std::string & file)
+  {
+    std::vector<std::pair<Item, std::string>> out;
+    const auto m = robotPose();
+    const auto o = odomPose();
+    if (!m || !o) {
+      return out;
+    }
+    try {
+      const double dyaw = m->yaw - o->yaw;
+      for (const auto & ob : YAML::LoadFile(file)["objects"]) {
+        const double dx = ob["x"].as<double>() - o->x, dy = ob["y"].as<double>() - o->y;
+        out.push_back({Item{m->x + std::cos(dyaw) * dx - std::sin(dyaw) * dy, m->y + std::sin(dyaw) * dx + std::cos(dyaw) * dy},
+          ob["class"].as<std::string>()});
+      }
+    } catch (const std::exception & e) {
+      RCLCPP_WARN(logger(), "Lens-0 탐지 결과를 못 읽음 (%s: %s)", file.c_str(), e.what());
+    }
+    return out;
   }
 
   // VLM 판단 (server): 스캔 동안 모은 Lens-0 탐지 (vlm_watch.json, odom) 에서 요청 종류 물체 수로 판단.
