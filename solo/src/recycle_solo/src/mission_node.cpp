@@ -307,6 +307,9 @@ public:
     reapproach_tries_ = robot.declare_parameter<int>("reapproach_tries", 2);
     grasp_room_ = robot.declare_parameter<double>("grasp_room", 0.08);  // align_node(0.05)보다 넉넉히: 12-12 녹화로 0.08·25° 에서만 구석(못 돎)과 성공 자리(돎)가 갈림
     grasp_turn_ = robot.declare_parameter<double>("grasp_turn_deg", 25.0) * M_PI / 180.0;
+    // 맞춤 전 긴 축 재접근: 이 높이 밑이면 누운 것, 긴 축이 정면과 이보다 틀어지면 긴 축 방향 자리로 다시 감
+    axis_lying_height_ = robot.declare_parameter<double>("axis_lying_height", 0.09);
+    axis_turn_limit_ = robot.declare_parameter<double>("axis_turn_limit_deg", 20.0) * M_PI / 180.0;
     // ACT 가 "물체가 멂" 이면 다가갈 거리 (m)
     act_far_step_ = robot.declare_parameter<double>("act_far_step", 0.05);
     lens_script_ = robot.declare_parameter<std::string>("lens_script", recycle_solo::solo_ws() + "/scripts/lens_ask.sh");
@@ -414,11 +417,19 @@ public:
     bool rear_scanned = false;    // 쓰레기를 못 찾아 180° 돌아 뒤쪽을 다시 스캔했는지
     bool after_failure = false;   // 방금 집기에 실패했거나 쓰레기가 아니라서 건너뛰었는지
     int idle_scans = 0;           // 마지막으로 넣은 뒤 스캔한 횟수
+    bool first_pass = true;       // 첫 바퀴는 늘 스캔
     while (rclcpp::ok() && picked < max_items_ && !lost_) {
       if (!armAlive()) {
         ok = false;
         break;
       }
+      // 12-13 사용자: 이미 확인한 쓰레기가 남았으면 전체 구역을 다시 스캔하지 말고 그중 다음 것을 고른다.
+      // 스캔은 처음과, 기억한(집을 수 있는) 쓰레기가 하나도 없을 때만 (그때 넣은 뒤·실패 뒤 다시 찾음)
+      const bool reuse = !first_pass && haveKnownTarget();
+      first_pass = false;
+      if (reuse) {
+        RCLCPP_INFO(logger(), "===== 기억한 쓰레기가 남아 스캔 없이 다음 대상으로 (%d 개 넣음) =====", picked);
+      } else {
       RCLCPP_INFO(logger(), "===== 스캔 (%d 개 넣음) =====", picked);
       if (after_failure) {
         after_failure = false;
@@ -489,6 +500,7 @@ public:
         RCLCPP_WARN(logger(), "%d 번 스캔하는 동안 하나도 못 넣음 — 남은 건 못 집는 쓰레기로 보고 미션 끝 (%d 개 넣음)",
           max_idle_scans_, picked);
         break;
+      }
       }
       auto item = nearestItem();
       // 12-11 Lens-0 우선: 지시가 있고 VLM 이 대상을 골랐으면 그 대상으로 간다 (발제: VLM 선택 → 3D 위치 → 이동·조작).
@@ -865,6 +877,21 @@ private:
     }
   }
 
+  // 실패 한도 안의 기억한 쓰레기(깊이)나 Lens-0 대상이 남았나 (스캔 없이 고를 수 있나)
+  bool haveKnownTarget()
+  {
+    const auto usable = [&](const Item & it) {
+        int failed = 0;
+        for (const auto & f : failures_) {
+          failed += std::hypot(f.x - it.x, f.y - it.y) < failure_radius_;
+        }
+        return failed < max_failures_;
+      };
+    std::lock_guard<std::mutex> lock(items_mutex_);
+    return std::any_of(vlm_items_.begin(), vlm_items_.end(), usable) ||
+           std::any_of(known_.begin(), known_.end(), usable);
+  }
+
   std::optional<Item> nearestItem()
   {
     const auto robot = robotPose();
@@ -979,12 +1006,14 @@ private:
           lens_hit = p;
         }
       }
-      if (!lens_hit) {
-        RCLCPP_WARN(logger(), "  가까이서 다시 보니 %s 가 없음 (0.6 m 안) — 이 대상은 버림", lens_class_.c_str());
-        return false;
+      if (lens_hit) {
+        RCLCPP_INFO(logger(), "  가까이서 Lens-0 가 %s 를 다시 찾음: (%.2f, %.2f) → (%.2f, %.2f)", lens_class_.c_str(),
+          item.x, item.y, lens_hit->x, lens_hit->y);
+      } else {
+        // 12-13 00:49: Lens-0 가 짧은 스캔(3 장) 동안 페트를 다시 못 봐 버렸는데 깊이 덩어리는 그 자리에 있었다 →
+        // 깊이로 대상 근처(refine_match)에 있으면 진행, 둘 다 없을 때만 버린다 (아래 best 없음 → false)
+        RCLCPP_INFO(logger(), "  가까이서 Lens-0 가 %s 를 다시 못 봄 — 깊이 덩어리로 확인", lens_class_.c_str());
       }
-      RCLCPP_INFO(logger(), "  가까이서 Lens-0 가 %s 를 다시 찾음: (%.2f, %.2f) → (%.2f, %.2f)", lens_class_.c_str(),
-        item.x, item.y, lens_hit->x, lens_hit->y);
     }
     const Item anchor = lens_hit ? *lens_hit : item;  // 깊이 덩어리는 이 자리 근처에서 찾는다
     const double match = lens_hit ? 0.15 : refine_match_;
@@ -1123,6 +1152,7 @@ private:
       // 12-12 사용자: 잡을 거리와 잡을 공간이 있을 때만 파지한다. 맞춤(align_node)이 끝나면 물체가 집는 자리
       // (세운 것 차체 앞 약 0.22 m, 누운 것 긴 축 정면)에 있고 돌 공간도 있었다는 뜻이다. 맞춤이 막히면 그 자리에서
       // ACT 를 하지 않고(22:50 0.261 m·22:31 0.38 m 옆에서 헛손질) 다른 접근 자리로 주행해서 다시 맞춘다
+      approachAlongAxis(item);
       bool aligned = runCommand(align_command);
       for (int k = 0; !aligned && k < reapproach_tries_ && !driverStopped(); ++k) {
         RCLCPP_INFO(logger(), "  맞춤 실패 → 다른 접근 자리로 주행해서 다시 맞춤 (%d/%d)", k + 1, reapproach_tries_);
@@ -2048,6 +2078,17 @@ private:
   void onDepthObject(const geometry_msgs::msg::PoseStamped & msg)
   {
     const double bx = msg.pose.position.x, by = msg.pose.position.y, h = msg.pose.position.z;
+    if (bx >= 0.15 && bx <= 0.8 && h <= 0.30) {  // 누운 물체 긴 축 재접근용 (아래 필터와 따로)
+      if (const auto r = robotPose(tf2_ros::fromMsg(msg.header.stamp))) {
+        const auto & q = msg.pose.orientation;
+        const double axis = std::atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+        std::lock_guard<std::mutex> lock(mutex_);
+        last_seen_object_ = SeenObject{
+          std::chrono::steady_clock::now(),
+          Item{r->x + std::cos(r->yaw) * bx - std::sin(r->yaw) * by, r->y + std::sin(r->yaw) * bx + std::cos(r->yaw) * by},
+          r->yaw + axis, h, bx};
+      }
+    }
     if (h < 0.03 || h > 0.25 || bx < 0.15 || bx > 0.8 || std::abs(by) > 0.4) {
       return;
     }
@@ -2623,6 +2664,55 @@ private:
     return moved;
   }
 
+  // 12-13 기록 분석: 누운 물체 맞춤 25 건 중 성공 2 건, 19 건은 첫 측정부터 크게 틀어짐(회전 20° 넘음·옆 0.15 m 넘음).
+  // 접근 자리를 긴 축과 상관없이 골라 맞춤(align_node)이 후진·60~120° 회전·0.3~0.5 m 직진으로 돌아 들어가다 좁은 곳에서
+  // 막히거나 라이다가 못 보는 쓰레기를 밟았다. → 맞춤 전에 손목 깊이 탐지로 긴 축을 보고, 크게 틀어졌으면 긴 축 방향
+  // 접근 자리(둘 중 차체가 들어가는 쪽)로 Nav2 로 다시 간다 (costmap 으로 쓰레기·벽을 피함). 맞춤은 작은 보정만.
+  // 같은 날 녹화로 계산: 누운 물체 시도 7 건 모두 긴 축 방향 자리 중 하나 이상이 지도상 비어 있었다
+  void approachAlongAxis(const Item & item)
+  {
+    std::optional<SeenObject> seen;
+    for (int i = 0; i < 20 && rclcpp::ok(); ++i) {  // 2 초까지: 대상 0.3 m 안의 새 탐지 (1 s 안, Lens 위치 오차 감안)
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (last_seen_object_ && std::chrono::steady_clock::now() - last_seen_object_->when < 1s &&
+          std::hypot(last_seen_object_->at.x - item.x, last_seen_object_->at.y - item.y) < 0.3)
+        {
+          seen = last_seen_object_;
+        }
+      }
+      if (seen) {
+        break;
+      }
+      std::this_thread::sleep_for(100ms);
+    }
+    const auto robot = robotPose();
+    if (!seen || !robot || seen->height >= axis_lying_height_ || seen->range > 0.45) {
+      return;  // 안 보이거나 서 있거나 멀어 누움 판단을 못 믿음 → 맞춤이 그대로 맞춘다
+    }
+    const double off = std::remainder(seen->axis_map - robot->yaw, M_PI);  // 긴 축과 정면 차이 (-90°~90°)
+    if (std::abs(off) <= axis_turn_limit_) {
+      return;
+    }
+    // 긴 축 두 방향 중 지금 정면에 가까운 쪽부터
+    std::vector<double> headings{seen->axis_map, seen->axis_map + M_PI};
+    std::sort(headings.begin(), headings.end(), [&](double a, double b) {
+        return std::abs(std::remainder(a - robot->yaw, 2 * M_PI)) < std::abs(std::remainder(b - robot->yaw, 2 * M_PI));
+      });
+    for (const double h : headings) {
+      const double gx = seen->at.x - approach_distance_ * std::cos(h), gy = seen->at.y - approach_distance_ * std::sin(h);
+      if (!footprintCost(gx, gy, h) || spotBlocked(gx, gy, h)) {
+        continue;
+      }
+      RCLCPP_INFO(logger(), "  누운 물체 긴 축이 정면과 %.0f° 틀어짐 → 긴 축 방향 자리 (%.2f, %.2f) %.0f° 로 다시 감",
+        off * 180 / M_PI, gx, gy, h * 180 / M_PI);
+      if (moveArm(carry_pose_) && navigate(gx, gy, h, 60.0)) {
+        return;
+      }
+    }
+    RCLCPP_WARN(logger(), "  긴 축 방향 자리로 못 감 — 이 자리에서 맞춤");
+  }
+
   // 그 자리에서 ±turn 제자리 회전해도 차체가 라이다 점에 margin 안으로 다가가지 않나 (맞춤이 도는 공간).
   // 12-12 22:50: 출발 구석은 차체 둘레 빈 공간 11 cm 로 성공한 자리(10~15 cm)와 거리만으로는 같았는데,
   // +18° 돌면 뒤 모서리가 벽 5 cm 안에 들어가 맞춤이 멈췄다 → 실제로 돌려 본다 (align_node blocked() 와 같은 식)
@@ -2967,6 +3057,7 @@ private:
   double act_near_backoff_ = 0.05, align_yaw_tolerance_ = 8.0;
   double act_far_step_ = 0.05, grasp_room_ = 0.08, grasp_turn_ = 25.0 * M_PI / 180.0;
   int reapproach_tries_ = 2;
+  double axis_lying_height_ = 0.09, axis_turn_limit_ = 20.0 * M_PI / 180.0;
   std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
@@ -2981,6 +3072,15 @@ private:
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
   rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr object_sub_;
   std::optional<Item> last_depth_object_;  // 바로 전 손목 깊이 탐지 (지도)
+  struct SeenObject
+  {
+    std::chrono::steady_clock::time_point when;
+    Item at;          // 지도
+    double axis_map;  // 긴 축 방향 (지도, rad, 앞뒤 구분 없음)
+    double height;
+    double range;     // 차체 앞 거리 (m) — 0.45 m 넘으면 세운 페트도 '누워 있음' 으로 나온 적 있음 (12-12 4 건)
+  };
+  std::optional<SeenObject> last_seen_object_;  // 손목 깊이 탐지 최근 것 (mutex_)
   std::optional<RobotPose> scan_pose_;           // base_footprint 에서 본 라이다
   std::vector<std::pair<double, double>> scan_points_;  // 최근 라이다 점 (지도 좌표)
   std::vector<std::pair<double, double>> scan_base_points_;
