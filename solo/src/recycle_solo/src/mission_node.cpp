@@ -295,6 +295,8 @@ public:
     // Lens-0 위치를 깊이 덩어리로 옮길 반경 (m). 12-12 pa3: Lens-0 위치가 0.5 m 틀림 → 0.6. 옆 다른 물체에 붙는 경우
     // (12-12 캔 0.15 m 옆 종이팩)는 집기 직전 ACT 서버의 Lens-0 종류 재확인(detect.verify_class)이 거른다
     vlm_snap_radius_ = robot.declare_parameter<double>("vlm_snap_radius", 0.6);
+    // 맞춤 실패 뒤 ACT 전에 다가갈 물체 거리 (m, 차체 가운데 기준). 누운 물체 파지 범위 0.12~0.29 m 의 안쪽
+    act_reach_ = robot.declare_parameter<double>("act_reach", 0.25);
     lens_script_ = robot.declare_parameter<std::string>("lens_script", recycle_solo::solo_ws() + "/scripts/lens_ask.sh");
     // VLM 판단 출처: server = 스캔하는 동안 팀 ACT 서버(act_pick_server) 의 Lens-0 탐지 /recycle/objects 를 모음
     // (scripts/vlm_watch.py, GPU 를 더 안 씀, 종류별 물체 위치까지) / sheet = 스캔 묶음 사진을 Lens-0 에 한 번 물음 (lens_script)
@@ -1038,8 +1040,28 @@ private:
       const bool aligned = runCommand(align_command);
       // 맞춤이 돌아 들어가다 멈추면 물체가 화면 밖이다 → ACT 전에 물체 쪽으로 다시 돈다
       // (12-12 실물: 칸막이에 막혀 58° 돌아간 채 ACT → Lens-0 "대상을 못 찾음")
-      if (!aligned && !turnToItem(item, [] {return true;})) {
-        RCLCPP_WARN(logger(), "  물체 쪽으로 다시 못 돎 (0.2~0.6 m 밖이거나 회전 실패) — 지금 방향으로 ACT");
+      if (!aligned) {
+        const auto robot = robotPose();
+        const double far = robot ? std::hypot(item.x - robot->x, item.y - robot->y) : 1e9;
+        if (far > 0.6) {
+          // 12-12 22:31 pa3: 맞춤이 거부한 뒤 먼 병에 ACT 를 해 헛손질 → 0.6 m 넘게 멀면 ACT 안 하고 실패로 둠
+          RCLCPP_WARN(logger(), "  물체가 %.2f m 로 멂 — ACT 안 하고 실패로 둠", far);
+          logSpace("집기", pick_space, -1.0, "맞춤실패·ACT안함");
+          return std::nullopt;
+        }
+        if (!turnToItem(item, [] {return true;})) {
+          RCLCPP_WARN(logger(), "  물체 쪽으로 다시 못 돎 (0.2 m 안이거나 회전 실패) — 지금 방향으로 ACT");
+        }
+        // 누운 물체를 위에서 잡는 범위는 차체 기준 0.12~0.29 m (ik_finish, pa3 URDF). 맞춤이 앞이 막혀 멈추면
+        // 물체가 그보다 멀리 남는다 (12-12 22:30: 0.305 m → 파지 자세 없음). 장애물을 보며 act_reach 까지 다가간다
+        const auto turned = robotPose();
+        const double d = turned ? std::hypot(item.x - turned->x, item.y - turned->y) : 0.0;
+        if (d > act_reach_ + 0.01) {
+          RCLCPP_INFO(logger(), "  물체까지 %.2f m — ACT 가 닿게 %.2f m 다가감", d, d - act_reach_);
+          if (!moveBody(0.0, d - act_reach_, kDirectGoalFloor)) {
+            RCLCPP_WARN(logger(), "  다가가다 멈춤 (앞 장애물) — 지금 자리에서 ACT");
+          }
+        }
       }
       RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 %s → ACT 로 집기", lens_class_.c_str(), aligned ? "성공" : "실패");
       const bool got = actPick(lens_class_);
@@ -1284,6 +1306,15 @@ private:
           }
           RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 지도 %s", hit_classes[i].c_str(), p.x, p.y, inside ? "경기장 안" : "경기장 밖 → 뺌");
           if (inside) {
+            // 같은 종류가 0.3 m 안에 또 있으면 같은 물체 (12-12 22:30: 페트 하나를 0.16 m 떨어진 두 대상으로 셈 → 같은 병을 두 번 감)
+            bool same = false;
+            for (size_t k = 0; k < map_hits.size(); ++k) {
+              same = same || (map_classes[k] == hit_classes[i] && std::hypot(map_hits[k].x - p.x, map_hits[k].y - p.y) < 0.3);
+            }
+            if (same) {
+              RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 는 0.3 m 안 같은 종류와 같은 물체로 봄", hit_classes[i].c_str(), p.x, p.y);
+              continue;
+            }
             map_hits.push_back(p);
             map_classes.push_back(hit_classes[i]);
           }
@@ -2681,7 +2712,8 @@ private:
   std::vector<Item> vlm_items_;  // Lens-0(VLM) 이 고른 대상 (지도). 지시가 있으면 이 목록이 우선 (깊이 덩어리는 위치 보정용)
   std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
   double vlm_snap_radius_ = 0.6;
-  int vlm_pick_index_ = -1;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
+  int vlm_pick_index_ = -1;
+  double act_reach_ = 0.25;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
   std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님

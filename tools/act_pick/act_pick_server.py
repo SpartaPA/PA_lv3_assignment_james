@@ -833,8 +833,12 @@ class ActPickServer(Node):
             return None, "새 컬러·깊이 사진 없음"
         view = self.run / f"measure_{time.strftime('%H%M%S')}.jpg"
         view.write_bytes(img)
+        # 투명 페트는 깊이가 거의 안 잡혀 마스크도 같이 받는다 (아래 깊이 없을 때 대체)
+        req = {"image": str(view), "command": command, "think": False}
+        if cls == "pet":
+            req["mask"] = True
         with self.lens_lock:
-            r = self.lens.ask({"image": str(view), "command": command, "think": False})
+            r = self.lens.ask(req)
         if r.get("decision") != "found":
             return None, f"Lens-0 {r.get('decision')}"
         tf = self.tf_buffer.lookup_transform("camera_link", "camera_color_optical_frame", rclpy.time.Time())
@@ -845,7 +849,7 @@ class ActPickServer(Node):
         T = P.robot.fk("base_footprint", "camera_link", dict(zip(ar.JOINTS, q))) @ T_lo
         got = box_to_object(info.k, T[:3, :3], T[:3, 3], r["boxes"][0], self.det_half_depth)
         self.log(event="ray", xy=None if got is None else got[0][:2].tolist(), q_robot=list(q))  # 미션과 같은 바닥 투영
-        loc = None
+        loc, bad = None, None
         for lying in (False, True):
             got_loc = ikf.localize(d, info.k, T, r["boxes"][0], lying=lying, length=ikf.LENGTH.get(cls),
                                    radius=0.022 if cls == "carton" else 0.033)  # 앞면 → 중심
@@ -858,6 +862,17 @@ class ActPickServer(Node):
             bad = ikf.sane(axis_xy, top, npts, lying)
             if not bad:
                 break
+        # 12-12 pa3: 누운 투명 페트는 Lens 상자 안 깊이가 없거나(물체에 깊이 없음) 몇 개뿐(only 119 depth points)이라
+        # 맞춤까지 하고도 못 집었다. 사진·마스크는 멀쩡하다 → 마스크 중심을 병 축 높이(반지름) 평면에 투영해 위치로 쓴다.
+        # 같은 회차 사진으로 계산하면 상자 아래끝 투영(ray)과 2 cm 안. 깊이가 있으면 지금처럼 깊이를 쓴다
+        if cls == "pet" and (loc is None or (bad or "").startswith("only")):
+            fb = self.mask_locate(info.k, T, r.get("mask_axis"), radius=0.033)
+            if fb is not None:
+                self.log(event="mask_fallback", xy=fb.tolist(), depth=None if loc is None else bad)
+                lying, top, npts = True, 0.066, 0
+                axis_xy = fb
+                loc = (axis_xy, top, npts)
+                bad = ikf.sane(axis_xy, top, 10**6, lying)  # 점 수 대신 거리·높이만 본다
         if loc is None:
             return None, "물체에 깊이 없음"
         if not bad:
@@ -877,6 +892,14 @@ class ActPickServer(Node):
                 return None, f"{bad} (too close)"
             return None, bad
         return (pl, None) if pl is not None else (None, "닿는 파지 자세 없음 (물체가 멂)")
+
+    @staticmethod
+    def mask_locate(K, T, axis, radius):
+        """Lens mask_axis(정규화 중심) → 누운 물체 축 xy (base). 시선이 바닥 위 radius 평면과 만나는 점. 무효면 None"""
+        if not axis or len(axis) != 5 or not all(math.isfinite(v) for v in axis) or axis[4] <= 0.0:
+            return None
+        p, _ = floor_point(K, T[:3, :3], T[:3, 3], axis[0] * 640.0, axis[1] * 480.0, radius)
+        return None if p is None else p[:2]
 
     def move_timed(self, points, times, label):
         """이 로봇 값 궤적을 보냄. 거부면 사유, 아니면 None"""
