@@ -36,6 +36,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/camera_info.hpp>
 #include <sensor_msgs/msg/image.hpp>
+#include <sensor_msgs/msg/laser_scan.hpp>
 #include <tf2/LinearMath/Matrix3x3.hpp>
 #include <tf2/LinearMath/Quaternion.hpp>
 #include <tf2/LinearMath/Transform.hpp>
@@ -136,7 +137,8 @@ public:
     wall_piece_distance_ = declare_parameter<double>("wall_piece_distance", 0.15);
     pole_min_height_ = declare_parameter<double>("pole_min_height", 0.18);
     pole_distance_ = declare_parameter<double>("pole_distance", 0.10);
-    item_min_wall_ = declare_parameter<double>("item_min_wall", 0.12);  // 지도 벽에서 이보다 가까운 덩어리는 물체로 안 봄 (m)
+    item_min_wall_ = declare_parameter<double>("item_min_wall", 0.12);
+    skip_wall_m_ = declare_parameter<double>("skip_wall_m", 0.55);  // 그 방향 라이다 거리(중앙값)가 이보다 가까우면 스캔 각도 건너뜀 (0 = 끔)  // 지도 벽에서 이보다 가까운 덩어리는 물체로 안 봄 (m)
     loadMap();
 
     info_sub_ = create_subscription<sensor_msgs::msg::CameraInfo>(
@@ -146,6 +148,11 @@ public:
         info_ = msg;
       });
     // AMCL 위치는 Nav2 쪽에서 wifi_relay_node 가 로봇 도메인으로 옮겨 준다 (움직일 때만 갱신, 마지막 값 유지)
+    scan_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
+      "/scan", rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::LaserScan::ConstSharedPtr msg) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        scan_ = msg;
+      });
     pose_sub_ = create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(
       "/amcl_pose", rclcpp::QoS(5).reliable().transient_local(),
       [this](geometry_msgs::msg::PoseWithCovarianceStamped::ConstSharedPtr msg) {
@@ -204,6 +211,7 @@ public:
     if (sweep_reverse_) {
       std::reverse(angles.begin(), angles.end());
     }
+    skipWallAngles(angles, base->at(0));
     for (const double angle : angles) {
       if (!rclcpp::ok()) {
         break;
@@ -593,6 +601,73 @@ private:
     return wall_distance_.at<float>(v, u);
   }
 
+  // 12-12 pa3: 관측 지점마다 ±120° 를 다 돌아 6 장 중 3 장이 벽·기둥만 찍혔다. 그 방향 ±12° 의 라이다 거리 중앙값이
+  // skip_wall_m 보다 가까우면 (벽·칸막이가 바로 앞) 그 각도는 건너뛴다. 라이다는 지도에 없는 칸막이도 보고, 라이다 높이보다
+  // 낮은 쓰레기는 안 본다. 기둥처럼 가는 것은 중앙값이라 무시된다. 라이다가 없거나 skip_wall_m 0 이면 전부 돈다
+  void skipWallAngles(std::vector<double> & angles, double joint1_base)
+  {
+    sensor_msgs::msg::LaserScan::ConstSharedPtr scan;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      scan = scan_;
+    }
+    if (skip_wall_m_ <= 0.0 || !scan) {
+      return;
+    }
+    tf2::Transform lidar_to_base;
+    try {
+      const auto t = tf_buffer_.lookupTransform("base_footprint", scan->header.frame_id, tf2::TimePointZero).transform;
+      lidar_to_base.setOrigin({t.translation.x, t.translation.y, t.translation.z});
+      lidar_to_base.setRotation({t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w});
+    } catch (const tf2::TransformException & e) {
+      RCLCPP_WARN(get_logger(), "라이다 TF 없음 — 벽 각도를 건너뛰지 않음: %s", e.what());
+      return;
+    }
+    std::vector<std::pair<double, double>> points;  // base 기준 (방향, 거리)
+    for (size_t i = 0; i < scan->ranges.size(); ++i) {
+      const double r = scan->ranges[i];
+      if (!std::isfinite(r) || r < scan->range_min || r > scan->range_max) {
+        continue;
+      }
+      const double a = scan->angle_min + i * scan->angle_increment;
+      const tf2::Vector3 pt = lidar_to_base * tf2::Vector3(r * std::cos(a), r * std::sin(a), 0.0);
+      const double d = std::hypot(pt.x(), pt.y());
+      if (d > 0.20) {  // 차체·팔 자기 점은 뺀다
+        points.emplace_back(std::atan2(pt.y(), pt.x()), d);
+      }
+    }
+    std::vector<double> kept;
+    std::string skipped;
+    for (const double angle : angles) {
+      std::vector<double> near;
+      for (const auto & [bearing, d] : points) {
+        if (std::abs(std::remainder(bearing - (joint1_base + angle), 2 * M_PI)) < 12.0 * M_PI / 180.0) {
+          near.push_back(d);
+        }
+      }
+      if (near.empty()) {
+        kept.push_back(angle);
+        continue;
+      }
+      std::nth_element(near.begin(), near.begin() + near.size() / 2, near.end());
+      if (near[near.size() / 2] >= skip_wall_m_) {
+        kept.push_back(angle);
+      } else {
+        char buf[48];
+        std::snprintf(buf, sizeof(buf), " %+.0f°(%.2f m)", angle * 180 / M_PI, near[near.size() / 2]);
+        skipped += buf;
+      }
+    }
+    if (kept.empty()) {  // 사방이 막혔으면 예전처럼 다 돈다
+      RCLCPP_WARN(get_logger(), "모든 각도에서 벽이 %.2f m 안 — 건너뛰지 않고 다 봄", skip_wall_m_);
+      return;
+    }
+    if (!skipped.empty()) {
+      RCLCPP_INFO(get_logger(), "벽이 %.2f m 안이라 건너뜀:%s", skip_wall_m_, skipped.c_str());
+    }
+    angles = kept;
+  }
+
   // 지도 좌표가 벽에서 충분히 떨어진 빈 곳인가
   bool inOpenArea(double x, double y) const
   {
@@ -869,6 +944,9 @@ private:
   double pole_min_height_, pole_distance_;
   double map_resolution_ = 0.02, map_origin_x_ = 0.0, map_origin_y_ = 0.0;
   double item_min_wall_ = 0.12;
+  double skip_wall_m_ = 0.55;
+  sensor_msgs::msg::LaserScan::ConstSharedPtr scan_;
+  rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
   cv::Mat open_area_;  // 지도 칸마다 1 = 벽에서 충분히 떨어진 빈 곳
   cv::Mat wall_distance_;  // 지도 칸마다 가장 가까운 벽까지 거리 (m, CV_32F)
   std::vector<FloorPoint> floor_points_;
