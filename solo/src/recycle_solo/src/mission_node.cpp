@@ -1049,8 +1049,10 @@ private:
     const auto align_spot = robotPose();
     const auto pick_space = spaceNow();
     if (!lens_class_.empty() && use_act) {
-      // Lens-0 이 고른 대상: 종류는 Lens-0 이 정했고, ACT 가 Lens-0 으로 다시 찾아 조준한다 → 깊이 맞춤(align_node) 생략
-      RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 없이 ACT 로 집기", lens_class_.c_str());
+      // Lens-0 이 고른 대상: 종류는 Lens-0 이 정했다. 12-12: 맞춤을 생략했더니 Lens 위치(멀리서 잰 값)가 틀려
+      // 캔이 0.38 m·누운 채로 ACT 에 넘어가 "닿는 파지 자세 없음". 깊이 맞춤으로 거리·긴 축을 먼저 맞춘다 (실패해도 ACT 는 시도)
+      const bool aligned = runCommand(align_command);
+      RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 %s → ACT 로 집기", lens_class_.c_str(), aligned ? "성공" : "실패");
       const bool got = actPick(lens_class_);
       logSpace("집기", pick_space, -1.0, got ? "ACT성공" : "ACT실패");
       if (!got) {
