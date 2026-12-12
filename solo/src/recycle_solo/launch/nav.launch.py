@@ -70,8 +70,8 @@ def start(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('x', default_value='-0.55', description='출발 위치 x (m, 지도 기준). 기본 = 발제 설치도 출발 (550, 550) mm, +X 방향 (12-13)'),
-        DeclareLaunchArgument('y', default_value='0.69'),
+        DeclareLaunchArgument('x', default_value='-0.50', description='출발 위치 x (m, 지도 기준). 기본 = 발제 설치도 출발 (550, 550) mm 에서 실물 놓는 자리로 뒤 5 cm·오른쪽 10 cm (12-13 사용자), +X 방향'),
+        DeclareLaunchArgument('y', default_value='0.79'),
         DeclareLaunchArgument('yaw', default_value='3.1416', description='출발 방향 (rad). 설치도 +X = 지도 -x (180° 돌린 지도)'),
         DeclareLaunchArgument('robot_domain', default_value=os.environ.get('ROS_DOMAIN_ID', '55')),
         DeclareLaunchArgument('local_domain', default_value='56',

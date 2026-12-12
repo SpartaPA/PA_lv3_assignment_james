@@ -276,8 +276,8 @@ public:
     drop_test_ = robot.declare_parameter<std::string>("drop_test", "");
     // 12-11 사용자: lv3.sh stop = 미션 멈추고 시작점(홈)으로 복귀. go_home 이면 팔 접고 home_x/y/yaw 로 가서 끝
     go_home_ = robot.declare_parameter<bool>("go_home", false);
-    home_x_ = robot.declare_parameter<double>("home_x", -0.55);  // 발제 설치도 출발 (550, 550) mm → 지도
-    home_y_ = robot.declare_parameter<double>("home_y", 0.69);
+    home_x_ = robot.declare_parameter<double>("home_x", -0.50);  // 발제 설치도 출발 (550, 550) mm → 지도, 12-13 사용자: 뒤 5 cm·오른쪽 10 cm
+    home_y_ = robot.declare_parameter<double>("home_y", 0.79);
     home_yaw_ = robot.declare_parameter<double>("home_yaw", M_PI);  // 수거함 둘레 자리를 몇 곳까지 시도할지
     back_after_drop_ = robot.declare_parameter<double>("back_after_drop", 0.15);  // 넣은 뒤 후진 (m)
     bin_approach_ = robot.declare_parameter<double>("bin_approach_deg", 0.0) * M_PI / 180.0;  // 수거함 정면 접근 방향 (지도)
