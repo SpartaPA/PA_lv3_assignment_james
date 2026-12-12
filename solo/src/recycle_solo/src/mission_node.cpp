@@ -117,6 +117,10 @@ bool runCommand(const std::string & command)
 constexpr double kItemClearance = 0.12;
 // 차체 사각형 (base_footprint 기준, nav2_params.yaml footprint 와 같게)
 constexpr double kBodyRear = -0.205, kBodyFront = 0.125, kBodyHalfWidth = 0.16;
+// 팔 기구 (models/robot/recycle_bot.urdf, URDF 관절각): base_footprint 에서 joint1 축 x -0.080, joint2 높이 0.1775,
+// link3 (0.024, 0.128), link4 0.124, 손끝 end_effector_link (0.1353, -0.0016). 물건을 쥐는 패드 가운데는 손끝 3 cm 뒤
+constexpr double kArmAxisX = -0.080, kJoint2Z = 0.1775, kLink3X = 0.024, kLink3Z = 0.128, kLink4 = 0.124;
+constexpr double kPadX = 0.1353 - 0.03, kPadZ = -0.0016;
 // 넣기 전 직접 직진: 차체 사각형에서 라이다 점까지 이 값 - 1 cm 보다 가까워지면 멈춘다 (moveBody floor)
 constexpr double kDropApproachFloor = 0.03;
 // 이보다 가까운 Nav2 목표는 직접 주행 (moveBody). floor: 차체-라이다 점이 이 값 - 1 cm 보다 가까워지면 멈춤
@@ -183,6 +187,20 @@ public:
     drop_tip_tolerance_ = robot.declare_parameter<double>("drop_tip_tolerance", 0.06);  // 손끝이 입구 가운데에서 이만큼 안
     // 넣기 직전 drop_near 손끝이 입구 가운데에서 이보다 벗어나 있으면 앞뒤로 움직여 맞춘다 (adjustForDrop)
     drop_tip_target_ = robot.declare_parameter<double>("drop_tip_target", 0.02);
+    // 12-12 pa3: 넣기 자세를 그 자리에서 IK 로 계산. 저장 자세 drop_near(pa05 teach)는 캔(패드 가운데)이 로봇 중심 앞
+    // 0.19 m 에 떨어지는데, 차체는 수거함에 태그 0.355 m 보다 못 붙어 캔이 수거함 앞벽 테두리에 걸리거나 밖으로 떨어졌다.
+    // IK 는 패드 가운데를 수거함 안쪽 가운데(태그에서 bin_depth/2)에, 안 닿으면 닿는 만큼(벽에서 drop_margin 안) 보낸다
+    drop_ik_ = robot.declare_parameter<bool>("drop_ik", true);
+    drop_height_ = robot.declare_parameter<double>("drop_height", 0.25);   // 패드 가운데 높이: 수거함 15 cm + 캔 반 길이 위
+    drop_margin_ = robot.declare_parameter<double>("drop_margin", 0.045);  // 캔 반지름 3.3 cm + 1 cm
+    drop_ik_reach_ = 0.0;
+    for (double d = 0.15; d <= 0.45; d += 0.002) {
+      for (const double pitch_deg : kDropPitchesDeg) {
+        if (armPlaneIk(d, drop_height_, pitch_deg * M_PI / 180.0)) {
+          drop_ik_reach_ = d;
+        }
+      }
+    }
     // 수거함 몸통 (12-09 실측: 높이 15 cm, 앞뒤 20 cm). 태그 면에서 경기장 쪽으로 bin_depth, 옆으로 ±bin_half_width.
     // 차체 사각형이 이 몸통에서 bin_clearance 안으로 들어가는 자리에는 서지 않는다. 라이다(바닥 위 약 13 cm)가
     // 15 cm 수거함 윗부분을 놓쳐, 직접 직진이 수거함을 밀고 비볐다 (12-09 미션: 로봇 -10° 돌고 캔을 수거함 밖에 놓음)
@@ -1379,8 +1397,10 @@ private:
     tag_x_ = bx;
     tag_y_ = by;
     // 아래에서 bx, by 는 태그가 아니라 수거함 입구 가운데
-    bx -= bin_center_offset_ * std::cos(bin_approach_);
-    by -= bin_center_offset_ * std::sin(bin_approach_);
+    // IK 넣기는 수거함 안쪽 가운데 (태그에서 bin_depth/2) 를 겨눈다
+    const double center_offset = drop_ik_ ? 0.5 * bin_depth_ : bin_center_offset_;
+    bx -= center_offset * std::cos(bin_approach_);
+    by -= center_offset * std::sin(bin_approach_);
     // 수거함 정면에 똑바로 설 필요는 없다: 손끝(drop_near·drop_far)이 입구 가운데에 떨어지는 거리이고
     // joint1 로 돌릴 각도가 max_drop_turn 안이면 어디서든 넣는다. 정면 자리만 고집하면 수거함 몸통·장애물 옆에서
     // Nav2 가 진전 없이 45 초씩 헤맸다 (12-08 미션: carton 수거함 앞 19 cm 옆에서 세 자리 연속 실패)
@@ -1464,7 +1484,7 @@ private:
     std::optional<DropSpot> best;
     double best_score = 1e9;
     // 로봇에서 입구 가운데까지: drop_far·drop_near 손끝 거리와 그 사이 (멀수록 차체가 수거함에서 떨어져 Nav2 가 쉽다)
-    const double near_tip = nearTip(), far_tip = farTip();
+    const double near_tip = drop_ik_ ? ikTip() : nearTip(), far_tip = drop_ik_ ? ikTip() + 0.06 : farTip();
     for (const double r : {far_tip, 0.5 * (near_tip + far_tip), near_tip}) {
       for (int side_deg = -80; side_deg <= 80; side_deg += 10) {
         const double dir = bin_approach_ + side_deg * M_PI / 180.0;  // 로봇에서 수거함 쪽 방향
@@ -1486,7 +1506,9 @@ private:
         for (const double turn_deg : {0.0, 40.0, -40.0}) {
           const double turn = turn_deg * M_PI / 180.0;
           const double yaw = dir - turn;
-          if (spotBlocked(gx, gy, yaw) || !binClear(gx, gy, yaw)) {
+          if (spotBlocked(gx, gy, yaw) || !binClear(gx, gy, yaw) ||
+            (drop_ik_ && !planDrop(RobotPose{gx, gy, yaw})))
+          {
             continue;
           }
           const auto cost = footprintCost(gx, gy, yaw);
@@ -1572,11 +1594,85 @@ private:
   // (bx, by) = 수거함 입구 가운데
   bool canDropFrom(const RobotPose & robot, double bx, double by) const
   {
+    return (drop_ik_ && planDrop(robot)) || canDropTeach(robot, bx, by);
+  }
+  // 저장 자세(drop_near·drop_far)로 닿는가
+  bool canDropTeach(const RobotPose & robot, double bx, double by) const
+  {
     const double r = std::hypot(bx - robot.x, by - robot.y);
     const double theta = std::remainder(std::atan2(by - robot.y, bx - robot.x) - robot.yaw, 2 * M_PI);
     return tipError(r) <= drop_tip_tolerance_ && std::abs(theta) <= max_drop_turn_;
   }
   double nearTip() const {return drop_near_reach_ - bin_center_offset_;}
+  // IK 넣기에서 정면으로 설 때 로봇 중심 ~ 수거함 안 가운데 거리 (팔이 다 닿는 거리보다 1 cm 안)
+  double ikTip() const {return drop_ik_reach_ + kArmAxisX - 0.01;}
+
+  struct DropPlan
+  {
+    recycle_solo::ArmJoints joints;  // joint1 = theta
+    double theta, pitch, land_x, land_y, land_err;  // land: 패드 가운데가 떨어질 지도 좌표, land_err: 안 가운데에서 거리
+  };
+
+  // 손목 아래 각도 후보 (0 = 수평이 가장 멀리 닿음)
+  static constexpr double kDropPitchesDeg[] = {0.0, 5.0, -5.0, 10.0, 15.0, 20.0, 30.0, 40.0, -10.0};
+
+  // 팔 평면 IK: joint1 축에서 수평 d, 높이 z 에 패드 가운데, 손목이 수평에서 pitch 만큼 아래. 관절 한계(clampArm) 안 해만
+  static std::optional<std::array<double, 3>> armPlaneIk(double d, double z, double pitch)
+  {
+    const double la = std::hypot(kLink3X, kLink3Z), a0 = std::atan2(kLink3Z, kLink3X);
+    const double lp = std::hypot(kPadX, kPadZ), ap = std::atan2(kPadZ, kPadX) - pitch;
+    const double u = d - lp * std::cos(ap), w = z - kJoint2Z - lp * std::sin(ap);
+    const double c = (u * u + w * w - la * la - kLink4 * kLink4) / (2 * la * kLink4);
+    if (std::abs(c) > 1.0) {
+      return std::nullopt;
+    }
+    for (const double dl : {std::acos(c), -std::acos(c)}) {
+      const double a1 = std::atan2(w, u) - std::atan2(kLink4 * std::sin(dl), la + kLink4 * std::cos(dl));
+      const double j2 = a0 - a1, j3 = -(a1 + dl) - j2, j4 = pitch - j2 - j3;
+      const auto clamped = recycle_solo::clampArm({0.0, j2, j3, j4});
+      if (std::abs(clamped[1] - j2) < 1e-9 && std::abs(clamped[2] - j3) < 1e-9 && std::abs(clamped[3] - j4) < 1e-9) {
+        return std::array<double, 3>{j2, j3, j4};
+      }
+    }
+    return std::nullopt;
+  }
+
+  // 지도 점이 수거함 안쪽 (태그 면 ~ bin_depth, ±bin_half_width) 에서 벽까지 margin 이상 떨어져 있는가
+  bool insideBin(double x, double y, double margin) const
+  {
+    const double ax = -std::cos(bin_approach_), ay = -std::sin(bin_approach_);  // 태그 → 경기장 쪽
+    const double px = x - tag_x_, py = y - tag_y_;
+    const double u = px * ax + py * ay, v = -px * ay + py * ax;
+    return u >= margin && u <= bin_depth_ - margin && std::abs(v) <= bin_half_width_ - margin;
+  }
+
+  // 이 자리에서 IK 넣기 자세: 패드 가운데를 수거함 안 가운데로, 안 닿으면 같은 방향으로 닿는 만큼 (수거함 안쪽인 동안)
+  std::optional<DropPlan> planDrop(const RobotPose & robot) const
+  {
+    const double ax = -std::cos(bin_approach_), ay = -std::sin(bin_approach_);
+    const double cx = tag_x_ + 0.5 * bin_depth_ * ax, cy = tag_y_ + 0.5 * bin_depth_ * ay;
+    const double jx = robot.x + kArmAxisX * std::cos(robot.yaw), jy = robot.y + kArmAxisX * std::sin(robot.yaw);
+    const double theta = std::remainder(std::atan2(cy - jy, cx - jx) - robot.yaw, 2 * M_PI);
+    if (std::abs(theta) > max_drop_turn_) {
+      return std::nullopt;
+    }
+    const double dc = std::hypot(cx - jx, cy - jy);
+    for (double off = 0.0; off <= 0.12 + 1e-9; off += 0.005) {
+      for (const double d : {dc - off, dc + off}) {
+        const double lx = jx + d * std::cos(robot.yaw + theta), ly = jy + d * std::sin(robot.yaw + theta);
+        if (!insideBin(lx, ly, drop_margin_)) {
+          continue;
+        }
+        for (const double pitch_deg : kDropPitchesDeg) {
+          const double pitch = pitch_deg * M_PI / 180.0;
+          if (const auto q = armPlaneIk(d, drop_height_, pitch)) {
+            return DropPlan{{theta, (*q)[0], (*q)[1], (*q)[2]}, theta, pitch, lx, ly, std::hypot(lx - cx, ly - cy)};
+          }
+        }
+      }
+    }
+    return std::nullopt;
+  }
   double farTip() const {return drop_far_reach_ - bin_center_offset_;}
   // 입구 가운데까지 r 일 때 가까운 쪽 넣기 자세의 손끝이 가운데에서 벗어나는 거리
   double tipError(double r) const {return std::min(std::abs(r - nearTip()), std::abs(r - farTip()));}
@@ -1594,17 +1690,24 @@ private:
     const double r = std::hypot(bx - robot->x, by - robot->y);
     const double theta = std::remainder(std::atan2(by - robot->y, bx - robot->x) - robot->yaw, 2 * M_PI);
     const double side = r * std::sin(theta);
-    if (std::abs(r - nearTip()) <= drop_tip_target_ || std::abs(theta) > 50.0 * M_PI / 180.0 ||
-      std::abs(side) >= nearTip())
+    const double tip = drop_ik_ ? ikTip() : nearTip();
+    if (drop_ik_) {
+      const auto plan = planDrop(*robot);
+      if (plan && plan->land_err <= drop_tip_target_) {
+        return;  // IK 로 이미 안 가운데에 닿는다
+      }
+    }
+    if (std::abs(r - tip) <= drop_tip_target_ || std::abs(theta) > 50.0 * M_PI / 180.0 ||
+      std::abs(side) >= tip)
     {
       return;
     }
-    const double d = r * std::cos(theta) - std::sqrt(nearTip() * nearTip() - side * side);
+    const double d = r * std::cos(theta) - std::sqrt(tip * tip - side * side);
     if (std::abs(d) > 0.20) {
       return;
     }
     RCLCPP_INFO(
-      logger(), "  drop_near 손끝을 맞추려 %+.2f m 움직임 (입구까지 %.2f m → %.2f m)", d, r, nearTip());
+      logger(), "  넣기 손끝을 맞추려 %+.2f m 움직임 (입구까지 %.2f m → %.2f m)", d, r, tip);
     double go = d;
     if (go > 0) {
       // 앞으로 가며 차체가 수거함 몸통에 bin_clearance 보다 붙으면 거기까지만 간다
@@ -1679,7 +1782,31 @@ private:
     const double dx = bx - robot->x, dy = by - robot->y;
     const double r = std::hypot(dx, dy);
     const double theta = std::remainder(std::atan2(dy, dx) - robot->yaw, 2 * M_PI);
-    if (!canDropFrom(*robot, bx, by)) {
+    recycle_solo::PoseStore poses(data_ + "/poses.yaml");
+    const auto carry = poses.pose(carry_pose_);
+    if (drop_ik_ && carry) {
+      if (const auto plan = planDrop(*robot)) {
+        RCLCPP_INFO(
+          logger(), "  IK 넣기: joint1 %+.0f°, joint2~4 [%.3f, %.3f, %.3f], 손목 아래 %.0f°, 패드 높이 %.2f m", plan->theta * 180 / M_PI,
+          plan->joints[1], plan->joints[2], plan->joints[3], plan->pitch * 180 / M_PI, drop_height_);
+        RCLCPP_INFO(
+          logger(), "  로봇 (%.3f, %.3f) %.1f°, 수거함 안 가운데 (%.3f, %.3f), 패드 예상 (%.3f, %.3f) — 가운데에서 %.3f m", robot->x,
+          robot->y, robot->yaw * 180 / M_PI, bx, by, plan->land_x, plan->land_y, plan->land_err);
+        auto turned_carry = *carry;
+        turned_carry[0] += plan->theta;
+        const bool ok = moveArmTo(turned_carry) && moveArmTo(plan->joints);
+        if (ok) {
+          arm_.moveGripper(gripper_open_);
+          std::this_thread::sleep_for(500ms);
+        }
+        moveArmTo(turned_carry);
+        moveArmTo(*carry);
+        RCLCPP_INFO(logger(), "  %s", ok ? "넣음 (IK)" : "팔 이동 실패");
+        return ok;
+      }
+      RCLCPP_WARN(logger(), "  IK 넣기 자세 없음 (수거함 안에 닿지 않음) → 저장 자세로 시도");
+    }
+    if (!canDropTeach(*robot, bx, by)) {
       RCLCPP_WARN(
         logger(), "  수거함 입구가 거리 %.2f m, 방향 %+.0f° — 손끝이 %.2f m 벗어남 (손끝 %.2f / %.2f m ±%.2f, ±%.0f°)", r,
         theta * 180 / M_PI, tipError(r), nearTip(), farTip(), drop_tip_tolerance_, max_drop_turn_ * 180 / M_PI);
@@ -1696,8 +1823,6 @@ private:
     RCLCPP_INFO(
       logger(), "  로봇 (%.3f, %.3f) %.1f°, 입구 가운데 (%.3f, %.3f), 손끝 예상 (%.3f, %.3f)", robot->x, robot->y,
       robot->yaw * 180 / M_PI, bx, by, robot->x + tip * std::cos(tip_dir), robot->y + tip * std::sin(tip_dir));
-    recycle_solo::PoseStore poses(data_ + "/poses.yaml");
-    const auto carry = poses.pose(carry_pose_);
     const auto drop = poses.pose(drop_name);
     if (!carry || !drop) {
       RCLCPP_ERROR(logger(), "자세 %s 또는 %s 가 없음 (teach 로 저장)", carry_pose_.c_str(), drop_name.c_str());
@@ -2467,6 +2592,8 @@ private:
   std::string refine_scan_pose_;
   double approach_distance_, gripper_open_, drop_near_reach_, drop_far_reach_, max_drop_turn_;
   double bin_center_offset_, drop_tip_tolerance_, drop_tip_target_;
+  bool drop_ik_;
+  double drop_height_, drop_margin_, drop_ik_reach_;  // drop_ik_reach_: joint1 축에서 패드 가운데까지 최대 수평 거리
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
   int max_items_, max_failures_;
   double failure_radius_;
