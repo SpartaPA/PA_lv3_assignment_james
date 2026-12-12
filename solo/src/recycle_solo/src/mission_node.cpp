@@ -1083,6 +1083,23 @@ private:
       logSpace("집기", pick_space, -1.0, got ? "ACT성공" : "ACT실패");
       if (!got) {
         if (armAlive()) {arm_.moveGripper(gripper_open_);}
+        if (!requested_.empty() && !act_seen_class_.empty() && act_seen_class_ != requested_) {
+          // 12-12 23:13 pa3: 캔으로 알고 간 세운 페트에 두 번 찾아감 → 요청 종류가 아니면 이 자리를 그 종류로 기록하고
+          // 다시 오지 않는다 (메인 루프가 wrong_class_ 로 실패 한도를 채우고 기억에서 뺌, Lens-0 대상에서도 뺌)
+          RCLCPP_INFO(logger(), "  (%.2f, %.2f) 는 %s — 요청한 %s 가 아니라 다시 오지 않음", item.x, item.y,
+            act_seen_class_.c_str(), requested_.c_str());
+          log_.write("wrong_class", "\"at\":[" + std::to_string(item.x) + "," + std::to_string(item.y) +
+            "],\"seen\":\"" + act_seen_class_ + "\"");
+          wrong_class_ = true;
+          std::lock_guard<std::mutex> items_lock(items_mutex_);
+          if (vlm_pick_index_ >= 0 && vlm_pick_index_ < static_cast<int>(vlm_items_.size())) {
+            vlm_items_.erase(vlm_items_.begin() + vlm_pick_index_);
+            if (vlm_pick_index_ < static_cast<int>(vlm_classes_.size())) {
+              vlm_classes_.erase(vlm_classes_.begin() + vlm_pick_index_);
+            }
+            vlm_pick_index_ = -1;
+          }
+        }
         return std::nullopt;
       }
       return lens_class_;
@@ -1374,6 +1391,7 @@ private:
   bool actPick(std::string & material)
   {
     RCLCPP_INFO(logger(), "ACT 집기: %s", material.c_str());
+    act_seen_class_.clear();
     int code = 0;
     bool got = runCommand(act_pick_script_ + " " + material, &code);
     // 12-12 pa3: 맞춤 뒤 누운 투명 페트병이 ACT 측정에서 깊이 점 119 개 "too close" (act_pick_action.py 종료 코드 3).
@@ -1388,8 +1406,11 @@ private:
     // 1 cm 넘어 "물체가 멂" (종료 코드 4) → act_far_step 만큼 장애물을 보며 다가가 한 번 더
     // 12-12 23:15 pa3 "전부 수거해줘": 캔으로 알고 맞춘 물체가 가까이 보니 페트 (ACT 종류 재확인) → 그대로 집지 않고 끝냈다.
     // 전부 수거면 무엇이든 집으면 되므로 그 종류로 한 번 더 (지시가 종류를 정했으면 지금처럼 안 집음)
+    static const char * kClasses[] = {"can", "pet", "carton"};
+    if (!got && code >= 10 && code <= 12) {
+      act_seen_class_ = kClasses[code - 10];  // 종류를 정한 지시면 pickAt 이 이 자리를 다른 종류로 기록한다
+    }
     if (!got && code >= 10 && code <= 12 && requested_.empty() && !driverStopped()) {
-      static const char * kClasses[] = {"can", "pet", "carton"};
       material = kClasses[code - 10];
       RCLCPP_INFO(logger(), "ACT: 가까이 보니 %s → %s 로 다시 집음", material.c_str(), material.c_str());
       got = runCommand(act_pick_script_ + " " + material, &code);
@@ -2819,6 +2840,7 @@ private:
   std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
+  std::string act_seen_class_;  // 마지막 actPick 에서 ACT 가 가까이 보니 다르다고 한 종류 (없으면 "")
   recycle_solo::RunLog log_;
   double spot_margin_, drop_nav_timeout_, back_after_drop_, bin_approach_;
   rclcpp_action::Client<BackUp>::SharedPtr backup_;
