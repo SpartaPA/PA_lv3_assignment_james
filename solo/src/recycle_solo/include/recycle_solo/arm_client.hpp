@@ -33,6 +33,8 @@ public:
 
   // 최근 /joint_states 값. 아직 못 받았으면 nullopt
   std::optional<ArmJoints> armPosition() const;
+  // 그리퍼 값은 solo 규약(pa05 = gripper.reversed, 값이 커질수록 닫힘)으로 주고받는다.
+  // 반대 방향 로봇(pa3)이면 Pi arm_task_server 의 gripper.reversed 를 보고 URDF 한계 안에서 뒤집어 보낸다
   std::optional<double> gripperPosition() const;
   // 마지막 /joint_states 를 받은 뒤 지난 시간 (s). 못 받았으면 무한대
   double jointStateAge() const;
@@ -52,6 +54,7 @@ private:
     const std::vector<double> & from, const std::vector<double> & to,
     double speed, double min_time);
   void onJointState(const sensor_msgs::msg::JointState & msg);
+  bool mirrored() const;  // 이 로봇이 solo 규약과 반대 방향인가 (처음 한 번 Pi 에 묻는다)
 
   rclcpp::Logger logger_;
   rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_sub_;
@@ -64,7 +67,8 @@ private:
 
   mutable std::mutex mutex_;
   std::optional<ArmJoints> arm_;
-  std::optional<double> gripper_;
+  std::optional<double> gripper_;  // 로봇 값 그대로
+  mutable std::optional<bool> mirror_;
   std::optional<std::chrono::steady_clock::time_point> joint_state_time_;
 };
 
