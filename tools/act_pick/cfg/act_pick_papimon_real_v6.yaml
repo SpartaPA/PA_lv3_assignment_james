@@ -17,7 +17,8 @@ act_pick_server:
     grip_settle: 0.5                 # 닫은 뒤 위치 읽기 전 기다림 (기본 0.8)
     gripper_dir: -1
     gripper_limits: [-0.015, 0.020]
-    open_span: 0.024
+    open_span: 0.032                 # 12-12 pa3: 0.024 는 덜 벌어져 캔(지름 6.6 cm)에 걸림. 0.032 = 학습 때 열림(0.033)·한계(0.020) 안
+    max_cycles: 4                    # 12-12 pa3: ACT 가 5~8 주기 동안 들었다 굽혔다만 반복(정체) → 4 주기 뒤 IK 마무리로 넘김
     detect:
       enabled: true
       # 기본 수거 요청과 같은 세 종류를 번갈아 탐지한다. 관측 시간은 mission_real_papimon.yaml 에서 맞춘다.
