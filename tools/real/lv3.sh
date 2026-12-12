@@ -105,6 +105,33 @@ win() {
   gnome-terminal --title="$1" -- bash -c "script -q -f -c \"DOMAIN=$DOMAIN ACT=$ACT PI_IP=$PI_IP LAPTOP_IP=$LAPTOP_IP REPO='$REPO' ACT_CFG='$ACT_CFG' COMMAND='$COMMAND' VLM=$VLM PICK=$PICK bash '$ME' $2\" '$log'; echo; read -p '끝났습니다. Enter 로 창 닫기'"
 }
 
+# 4 분할 창 (QUAD=1, terminator 가 있으면 기본): Pi·ACT 서버·Nav2·명령을 한 창 2×2 로 띄운다 (12-12 사용자).
+# 칸마다 _pane 이 정해진 초만큼 기다렸다 시작한다 (예전 창 순서·간격 그대로). stop 이 .stopping 을 만들면
+# 끝난 칸은 Enter 없이 닫히고, stop 끝에 창 전체를 닫는다
+QUAD_CFG="$CONSOLE/.lv3_terminator"
+quad() {   # quad <칸1 이름> <기다릴 초> ... (4 칸: 왼위·오위·왼아래·오아래)
+  local v
+  for v in DOMAIN ACT PI_IP LAPTOP_IP REPO ACT_CFG COMMAND VLM PICK; do printf 'export %s=%q\n' "$v" "${!v}"; done > "$CONSOLE/.lv3_env"
+  rm -f "$CONSOLE/.stopping"
+  {
+    printf '[global_config]\n  suppress_multiple_term_dialog = True\n[keybindings]\n[profiles]\n  [[default]]\n'
+    printf '    scrollback_infinite = True\n    exit_action = close\n    show_titlebar = True\n'
+    printf '[layouts]\n  [[lv3]]\n    [[[root]]]\n      type = Window\n      parent = ""\n      size = 1800, 1000\n      title = lv3\n'
+    printf '    [[[vp]]]\n      type = VPaned\n      parent = root\n      order = 0\n'
+    printf '    [[[top]]]\n      type = HPaned\n      parent = vp\n      order = 0\n'
+    printf '    [[[bottom]]]\n      type = HPaned\n      parent = vp\n      order = 1\n'
+    local i=0 parent
+    while [ $# -ge 2 ]; do
+      parent=$([ $i -lt 2 ] && echo top || echo bottom)
+      printf '    [[[t%d]]]\n      type = Terminal\n      parent = %s\n      order = %d\n      profile = default\n' "$i" "$parent" $((i % 2))
+      printf '      command = bash %s _pane %s %s\n' "$ME" "$1" "$2"
+      shift 2; i=$((i + 1))
+    done
+    printf '[plugins]\n'
+  } > "$QUAD_CFG"
+  setsid terminator --no-dbus -g "$QUAD_CFG" -l lv3 >/dev/null 2>&1 &
+}
+
 case "${1:-all}" in
   all|solo)
     # solo 흐름 (#136·#139 실물 성공 구조): Pi 는 팀 bringup 로봇 구동만 (scan_yaw 1.5708·카메라 6 fps, solo robot_up.sh),
@@ -125,6 +152,14 @@ case "${1:-all}" in
       bash "$ME" stop >/dev/null 2>&1
     fi
     echo "지시: ${COMMAND:-(없음 — 찾은 것 전부)}  VLM=$VLM  집기=$PICK  출발 ($SX, $SY, $SYAW)"
+    if [ "${QUAD:-1}" = 1 ] && command -v terminator >/dev/null; then
+      # 한 창 4 분할: 왼위 Pi, 오위 ACT 서버 (15 초 뒤), 왼아래 Nav2 (40 초 뒤), 오아래 명령 (60 초 뒤)
+      if [ "${NEED_ACT:-0}" = 1 ]; then quad solo_pi 0 act_server 15 solo_nav 40 solo_cmd 60
+      else quad solo_pi 0 idle 0 solo_nav 25 solo_cmd 45; fi
+      echo "4 분할 창을 열었습니다 (칸마다 순서대로 시작). RViz 에서 빨간 스캔이 벽과 겹치는지 보고, 아니면 2D Pose Estimate."
+      echo "명령은 오른쪽 아래 칸에서. 끌 때: NO_HOME=1 bash ~/lv3.sh stop (창은 알아서 닫힘)"
+      exit 0
+    fi
     win "Pi 로봇 구동 (solo)" solo_pi
     # 팀 ACT 서버 (호스트, Lens-0 + ACT): 집기(/act_pick)와 VLM 탐지(/recycle/objects) 를 맡는다. Pi 카메라가 뜬 뒤에
     [ "${NEED_ACT:-0}" = 1 ] && { sleep 15; win "ACT·Lens 서버 (노트북)" act_server; }
@@ -132,6 +167,21 @@ case "${1:-all}" in
     win "Nav2·RViz (노트북 solo)" solo_nav
     echo "Nav2 창을 열었습니다. RViz 에서 빨간 스캔이 벽과 겹치는지 보고, 아니면 2D Pose Estimate. 20 초 뒤 미션 창..."; sleep 20
     win "명령 (solo 미션)" solo_cmd
+    ;;
+  _pane)
+    # 4 분할 창의 한 칸: _pane <이름> <기다릴 초>. 로그는 win 과 같은 곳 (~/lv3_logs/console/<시각>_<이름>.log)
+    source "$CONSOLE/.lv3_env"
+    case "$2" in
+      solo_pi) T="Pi 로봇 구동 (solo)" ;; act_server) T="ACT·Lens 서버 (노트북)" ;;
+      solo_nav) T="Nav2·RViz (노트북 solo)" ;; solo_cmd) T="명령 (solo 미션)" ;; *) T="(빈 칸)" ;;
+    esac
+    printf '\033]2;%s\007' "$T"
+    if [ "$2" = idle ]; then echo "ACT 서버 안 씀 (PICK=$PICK VLM=$VLM)"; exec bash; fi
+    [ "${3:-0}" -gt 0 ] && { echo "$T — ${3} 초 뒤 시작..."; sleep "$3"; }
+    [ -f "$CONSOLE/.stopping" ] && exit 0
+    script -q -f -c "bash '$ME' $2" "$CONSOLE/$(date +%Y%m%d-%H%M%S)_$2.log"
+    [ -f "$CONSOLE/.stopping" ] && exit 0
+    echo; read -p '끝났습니다. Enter 로 칸 닫기'
     ;;
   solo_setup)
     # 팀 저장소의 solo/ (SOLO_BRANCH) 를 ~/recycle_solo_ws 로 복사·빌드. pa3 값(scripts/robot.env)·잰 값(data/) 은 있으면 그대로 둔다
@@ -219,7 +269,10 @@ ENV
       if cx isaacRosDocker pgrep -f "lib/recycle_solo/mission_node" >/dev/null 2>&1; then
         echo "이미 다른 미션이 돌고 있음 — 먼저 bash ~/lv3.sh stop"; continue
       fi
-      COMMAND="$C" bash "$ME" solo_mission
+      # 화면에서는 FastDDS 공유 메모리 경고(RTPS_TRANSPORT_SHM, UDP 로 대신 통신해 무해)만 뺀다.
+      # 빼기 전 전체 출력은 ~/lv3_logs/console/<시각>_solo_cmd_raw.log 에 남긴다 (12-12 사용자)
+      COMMAND="$C" bash "$ME" solo_mission 2>&1 | tee -a "$CONSOLE/$(date +%Y%m%d-%H%M%S)_solo_cmd_raw.log" \
+        | grep --line-buffered -v "RTPS_TRANSPORT_SHM"
       echo "----- 미션 끝 (회차 기록: ~/dockerWorkspace/recycle_solo_ws/data/runs/) -----"
     done
     ;;
@@ -414,6 +467,7 @@ pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py"
     exec ssh "$PI" 'pgrep -af "[r]ealsense|[r]os2 launch|[r]os2_control" || echo "Pi: 남은 노드 없음"'
     ;;
   stop)
+    touch "$CONSOLE/.stopping"   # 4 분할 칸이 끝나면 Enter 없이 닫히게
     bash "$ME" logs
     # solo: 노트북 미션·Nav2 먼저, 그다음 Pi 로봇 구동
     cx isaacRosDocker pkill -INT -f "lib/recycle_solo/mission_node" 2>/dev/null && echo "노트북: solo 미션 종료 신호" || true
@@ -442,6 +496,7 @@ pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py"
     fi
     bash "$ME" check
     bash "$ME" bags
+    pkill -f "terminator --no-dbus -g $QUAD_CFG" 2>/dev/null && echo "노트북: 4 분할 창 닫음" || true
     ;;
   bags)
     # Pi 녹화(~/recycle_bags)를 노트북 ~/lv3_logs/bags 로 옮긴다: 복사가 끝난 파일만 Pi 에서 지움 (rsync --remove-source-files).
