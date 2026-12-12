@@ -175,7 +175,9 @@ public:
     cmd_pub_ = robot.create_publisher<geometry_msgs::msg::TwistStamped>("/cmd_vel", 10);
     // 쓰레기가 refine_distance 보다 멀면 refine_standoff 앞에서 refine_scan_pose 로 다시 잰다 (refineItem)
     refine_distance_ = robot.declare_parameter<double>("refine_distance", 0.9);  // 12-12: 이보다 멀면 다가가 다시 잼 (Lens 대상도)
-    refine_standoff_ = robot.declare_parameter<double>("refine_standoff", 0.7);  // scan_low 바닥 0.2~1.16 m 안, ±30° 세 장
+    refine_standoff_ = robot.declare_parameter<double>("refine_standoff", 0.5);  // scan_low 로 다시 보는 거리
+    // 12-13 02:06: 멀리(1.1 m)서 잰 Lens-0 캔 위치가 0.2 m 짧아 0.7 m 앞에서 다시 보니 캔이 0.9 m, 사진 맨 위 끝에 잘려 놓침.
+    // 0.5 m 면 그 오차여도 0.7 m 안팎 (같은 회차 Lens 가 캔을 잘 잡은 거리 0.68~0.80 m)
     refine_match_ = robot.declare_parameter<double>("refine_match", 0.45);
     refine_scan_pose_ = robot.declare_parameter<std::string>("refine_scan_pose", "scan_low");
     // 수거함 앞에 설 거리 (태그 ~ 로봇 중심, m)
@@ -1030,7 +1032,9 @@ private:
     if (!runCommand(
         "ros2 run recycle_solo arena_scan_node --ros-args -p show:=false -p scan_pose:=" + refine_scan_pose_ +
         " -p objects_file:=" + file + " -p sweep_min_deg:=-30.0 -p sweep_max_deg:=30.0 -p return_to_base:=false" +
-        " -p arm_speed:=" + std::to_string(scan_arm_speed_)))
+        " -p arm_speed:=" + std::to_string(scan_arm_speed_) +
+        // 다시 볼 때도 요청 종류가 사진 위쪽 끝에 잘리면 그 각도를 높은 자세로 한 번 더
+        (lens_target ? " -p recheck_class:=" + lens_class_ : std::string())))
     {
       stop_watch();
       RCLCPP_WARN(logger(), "  다시 재는 스캔 실패 — 스캔 위치 그대로 집으러 감");
