@@ -292,8 +292,9 @@ public:
     // 첫 스캔 사진을 Lens-0 에 물어 요청 종류가 없으면(부재)·종류 지정인데 한 사진에 2 개 이상이면(모호) 보류 → 이동·집기 안 함
     vlm_check_ = robot.declare_parameter<bool>("vlm_check", false);
     vlm_hold_ambiguous_ = robot.declare_parameter<bool>("vlm_hold_ambiguous", true);
-    // Lens-0 위치를 깊이 덩어리로 보정할 반경 (m). 12-12: 0.4 였을 때 캔 0.15 m 옆 누운 종이팩으로 옮겨 가 그 앞에서 집기 실패
-    vlm_snap_radius_ = robot.declare_parameter<double>("vlm_snap_radius", 0.1);
+    // Lens-0 위치를 깊이 덩어리로 옮길 반경 (m). 12-12 pa3: Lens-0 위치가 0.5 m 틀림 → 0.6. 옆 다른 물체에 붙는 경우
+    // (12-12 캔 0.15 m 옆 종이팩)는 집기 직전 ACT 서버의 Lens-0 종류 재확인(detect.verify_class)이 거른다
+    vlm_snap_radius_ = robot.declare_parameter<double>("vlm_snap_radius", 0.6);
     lens_script_ = robot.declare_parameter<std::string>("lens_script", recycle_solo::solo_ws() + "/scripts/lens_ask.sh");
     // VLM 판단 출처: server = 스캔하는 동안 팀 ACT 서버(act_pick_server) 의 Lens-0 탐지 /recycle/objects 를 모음
     // (scripts/vlm_watch.py, GPU 를 더 안 씀, 종류별 물체 위치까지) / sheet = 스캔 묶음 사진을 Lens-0 에 한 번 물음 (lens_script)
@@ -471,7 +472,7 @@ public:
       }
       auto item = nearestItem();
       // 12-11 Lens-0 우선: 지시가 있고 VLM 이 대상을 골랐으면 그 대상으로 간다 (발제: VLM 선택 → 3D 위치 → 이동·조작).
-      // 깊이 스캔 덩어리가 vlm_snap_radius(0.1 m) 안에 있으면 그 위치로 보정하고, 없으면 Lens-0 위치 그대로
+      // 깊이 스캔 덩어리가 vlm_snap_radius(0.6 m) 안에 있으면 그 위치로 가고, 없으면 Lens-0 위치 그대로
       if (const auto v = nextVlmItem()) {
         item = v;
       }
@@ -1168,52 +1169,68 @@ private:
     return v;
   }
 
-  // Lens-0 대상 중 다음 것 (로봇에서 가까운 순, 실패 한도 넘은 것은 뺌). 깊이 덩어리가 vlm_snap_radius 안이면 그 위치로 보정
+  // Lens-0 대상 v 의 갈 자리: vlm_snap_radius 안 가장 가까운 깊이 덩어리, 없으면 v 그대로
+  std::optional<Item> snapToDepth(const Item & v) const
+  {
+    std::optional<Item> near;
+    for (const auto & k : known_) {
+      const double d = std::hypot(k.x - v.x, k.y - v.y);
+      if (d < vlm_snap_radius_ && (!near || d < std::hypot(near->x - v.x, near->y - v.y))) {
+        near = k;
+      }
+    }
+    return near;
+  }
+
+  // Lens-0 대상 중 다음 것 (로봇에서 가까운 순, 실패 한도 넘은 것은 뺌). 종류는 Lens-0, 위치는 근처 깊이 덩어리.
+  // 12-12 pa3: Lens-0 위치(멀리서 본 상자를 바닥에 투영)가 0.5 m 틀림 — 페트 (-1.31, 0.09), 깊이 덩어리 (-0.88, 0.34) 가 진짜.
+  // 깊이 덩어리가 없을 때만 Lens-0 위치로 간다 (12-11: 깊이 0 개라 출발 못 하던 것). 옆 다른 물체에 붙으면 ACT 종류 재확인이 거름
   std::optional<Item> nextVlmItem()
   {
     const auto robot = robotPose();
     std::optional<Item> best;
+    bool best_snapped = false;
     std::string best_cls;
     lens_class_.clear();
+    vlm_pick_index_ = -1;
     for (size_t i = 0; i < vlm_items_.size(); ++i) {
-      const auto & v = vlm_items_[i];
+      const auto near = snapToDepth(vlm_items_[i]);
+      const Item t = near ? *near : vlm_items_[i];
       int failed = 0;
-      for (const auto & f : failures_) {
-        failed += std::hypot(f.x - v.x, f.y - v.y) < failure_radius_;
+      for (const auto & f : failures_) {  // 실패는 실제로 간 자리(t)에 기록된다
+        failed += std::hypot(f.x - t.x, f.y - t.y) < failure_radius_;
       }
       if (failed >= max_failures_) {
         continue;
       }
-      if (!best || (robot && std::hypot(v.x - robot->x, v.y - robot->y) < std::hypot(best->x - robot->x, best->y - robot->y))) {
-        best = v;
+      if (!best || (robot && std::hypot(t.x - robot->x, t.y - robot->y) < std::hypot(best->x - robot->x, best->y - robot->y))) {
+        best = t;
+        best_snapped = near.has_value();
         best_cls = i < vlm_classes_.size() ? vlm_classes_[i] : requested_;
+        vlm_pick_index_ = static_cast<int>(i);
       }
     }
     if (!best) {
       return std::nullopt;
     }
-    std::optional<Item> near;
-    for (const auto & k : known_) {
-      const double d = std::hypot(k.x - best->x, k.y - best->y);
-      if (d < vlm_snap_radius_ && (!near || d < std::hypot(near->x - best->x, near->y - best->y))) {
-        near = k;
-      }
-    }
-    RCLCPP_INFO(logger(), "Lens-0 대상 (%.2f, %.2f) → %s", best->x, best->y,
-      near ? "깊이 덩어리 위치로 보정" : "깊이 덩어리 없음, Lens-0 위치 그대로");
-    // 12-12: 보정해도 Lens-0 이 고른 대상이다 → 종류를 유지해 ACT 로 집는다 (지우면 align_node 집기로 빠져 VLA 를 안 씀)
+    const auto & v = vlm_items_[vlm_pick_index_];
+    RCLCPP_INFO(logger(), "Lens-0 대상 %s (%.2f, %.2f) → %s (%.2f, %.2f)", best_cls.c_str(), v.x, v.y,
+      best_snapped ? "깊이 덩어리 위치" : "깊이 덩어리 없음, Lens-0 위치 그대로", best->x, best->y);
+    // 보정해도 Lens-0 이 고른 대상이다 → 종류를 유지해 ACT 로 집는다 (지우면 align_node 집기로 빠져 VLA 를 안 씀)
     lens_class_ = best_cls;
-    return near ? near : best;
+    return best;
   }
+
 
   void dropVlmItem(const Item & done)
   {
+    // 방금 고른 대상(vlm_pick_index_)은 위치를 깊이 덩어리로 옮겼어도 지운다 (Lens-0 위치는 0.5 m 넘게 떨어질 수 있음)
     for (size_t i = vlm_items_.size(); i-- > 0;) {
-      if (std::hypot(vlm_items_[i].x - done.x, vlm_items_[i].y - done.y) < 0.4) {
+      if (static_cast<int>(i) == vlm_pick_index_ || std::hypot(vlm_items_[i].x - done.x, vlm_items_[i].y - done.y) < 0.4) {
         vlm_items_.erase(vlm_items_.begin() + i);
         if (i < vlm_classes_.size()) {vlm_classes_.erase(vlm_classes_.begin() + i);}
       }
-    }
+    }    vlm_pick_index_ = -1;
   }
 
   // VLM 판단 (server): 스캔 동안 모은 Lens-0 탐지 (vlm_watch.json, odom) 에서 요청 종류 물체 수로 판단.
@@ -2663,7 +2680,8 @@ private:
   std::string vlm_source_, vlm_watch_script_, vlm_watch_out_;
   std::vector<Item> vlm_items_;  // Lens-0(VLM) 이 고른 대상 (지도). 지시가 있으면 이 목록이 우선 (깊이 덩어리는 위치 보정용)
   std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
-  double vlm_snap_radius_ = 0.1;
+  double vlm_snap_radius_ = 0.6;
+  int vlm_pick_index_ = -1;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
   std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
