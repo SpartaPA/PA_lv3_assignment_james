@@ -286,6 +286,8 @@ public:
     // 첫 스캔 사진을 Lens-0 에 물어 요청 종류가 없으면(부재)·종류 지정인데 한 사진에 2 개 이상이면(모호) 보류 → 이동·집기 안 함
     vlm_check_ = robot.declare_parameter<bool>("vlm_check", false);
     vlm_hold_ambiguous_ = robot.declare_parameter<bool>("vlm_hold_ambiguous", true);
+    // Lens-0 위치를 깊이 덩어리로 보정할 반경 (m). 12-12: 0.4 였을 때 캔 0.15 m 옆 누운 종이팩으로 옮겨 가 그 앞에서 집기 실패
+    vlm_snap_radius_ = robot.declare_parameter<double>("vlm_snap_radius", 0.1);
     lens_script_ = robot.declare_parameter<std::string>("lens_script", recycle_solo::solo_ws() + "/scripts/lens_ask.sh");
     // VLM 판단 출처: server = 스캔하는 동안 팀 ACT 서버(act_pick_server) 의 Lens-0 탐지 /recycle/objects 를 모음
     // (scripts/vlm_watch.py, GPU 를 더 안 씀, 종류별 물체 위치까지) / sheet = 스캔 묶음 사진을 Lens-0 에 한 번 물음 (lens_script)
@@ -413,9 +415,16 @@ public:
         }
         std::this_thread::sleep_for(1500ms);  // 서버가 'Search 중' 을 받고 세 종류를 다 묻기 시작할 때까지
       }
+      // 12-12 사용자: presearch(scan_high, 수거함 태그·먼 바닥)는 미션에 한 번만. 그 뒤 스캔(경유점·재스캔)은 search(scan_low)만
+      scan_now_.clear();
+      for (const auto & pose : arena_scan_poses_) {
+        if (!(presearched_ && pose == "scan_high")) {scan_now_.push_back(pose);}
+      }
+      if (scan_now_.empty()) {scan_now_ = arena_scan_poses_;}  // scan_poses:=[scan_high] 하나면 매번 그것
+      presearched_ = true;
       // 두 번째 자세는 첫 자세가 끝난 쪽부터 반대로 돌아 팔이 한 바퀴 되돌아가는 시간을 아낀다
-      for (size_t i = 0; i < arena_scan_poses_.size() && scanned; ++i) {
-        const auto & pose = arena_scan_poses_[i];
+      for (size_t i = 0; i < scan_now_.size() && scanned; ++i) {
+        const auto & pose = scan_now_[i];
         scanned = runCommand(
           "ros2 run recycle_solo arena_scan_node --ros-args -p show:=false -p scan_pose:=" + pose +
           " -p objects_file:=" + objectsFile(pose) + " -p sweep_reverse:=" + (i % 2 ? "true" : "false") +
@@ -480,7 +489,7 @@ public:
       }
       auto item = nearestItem();
       // 12-11 Lens-0 우선: 지시가 있고 VLM 이 대상을 골랐으면 그 대상으로 간다 (발제: VLM 선택 → 3D 위치 → 이동·조작).
-      // 깊이 스캔 덩어리가 0.4 m 안에 있으면 그 위치로 보정하고, 없으면 Lens-0 위치 그대로
+      // 깊이 스캔 덩어리가 vlm_snap_radius(0.1 m) 안에 있으면 그 위치로 보정하고, 없으면 Lens-0 위치 그대로
       if (const auto v = nextVlmItem()) {
         item = v;
       }
@@ -689,7 +698,7 @@ private:
     // (12-08 미션: 종이 상자를 scan_high 는 27 × 13 cm·높이 23 cm 장애물, scan_low 는 24 × 9 cm·높이 7 cm 쓰레기로 봄)
     // → 어느 자세에서든 장애물로 본 덩어리 가운데에서 (짧은 변 / 2 + obstacle_item_margin) 안의 쓰레기는 뺀다
     std::vector<std::pair<Item, double>> obstacles;  // 가운데, 반경
-    for (const auto & pose : arena_scan_poses_) {
+    for (const auto & pose : scan_now_) {
       try {
         for (const auto & object : YAML::LoadFile(objectsFile(pose))) {
           // 낮은 장애물은 쓰레기를 가리지 않는다: scan_high 가 누운 캔을 두 각도에서 어긋나게 겹쳐 25 × 10 cm·높이 12 cm
@@ -707,7 +716,7 @@ private:
     }
     // 자세마다 찾은 쓰레기를 합친다 (0.15 m 안이면 같은 것)
     std::vector<Item> seen;
-    for (const auto & pose : arena_scan_poses_) {
+    for (const auto & pose : scan_now_) {
       try {
         for (const auto & object : YAML::LoadFile(objectsFile(pose))) {
           if (object["kind"].as<std::string>() != "item") {
@@ -1198,7 +1207,7 @@ private:
     return v;
   }
 
-  // Lens-0 대상 중 다음 것 (로봇에서 가까운 순, 실패 한도 넘은 것은 뺌). 깊이 덩어리가 0.4 m 안이면 그 위치로 보정
+  // Lens-0 대상 중 다음 것 (로봇에서 가까운 순, 실패 한도 넘은 것은 뺌). 깊이 덩어리가 vlm_snap_radius 안이면 그 위치로 보정
   std::optional<Item> nextVlmItem()
   {
     const auto robot = robotPose();
@@ -1225,17 +1234,15 @@ private:
     std::optional<Item> near;
     for (const auto & k : known_) {
       const double d = std::hypot(k.x - best->x, k.y - best->y);
-      if (d < 0.4 && (!near || d < std::hypot(near->x - best->x, near->y - best->y))) {
+      if (d < vlm_snap_radius_ && (!near || d < std::hypot(near->x - best->x, near->y - best->y))) {
         near = k;
       }
     }
     RCLCPP_INFO(logger(), "Lens-0 대상 (%.2f, %.2f) → %s", best->x, best->y,
       near ? "깊이 덩어리 위치로 보정" : "깊이 덩어리 없음, Lens-0 위치 그대로");
-    if (near) {
-      return near;
-    }
+    // 12-12: 보정해도 Lens-0 이 고른 대상이다 → 종류를 유지해 ACT 로 집는다 (지우면 align_node 집기로 빠져 VLA 를 안 씀)
     lens_class_ = best_cls;
-    return best;
+    return near ? near : best;
   }
 
   void dropVlmItem(const Item & done)
@@ -2622,6 +2629,8 @@ private:
   rclcpp::Client<nav2_msgs::srv::ClearCostmapExceptRegion>::SharedPtr clear_global_, clear_local_;
   rclcpp::TimerBase::SharedPtr items_timer_;
   std::vector<std::string> arena_scan_poses_;  // 미션 스캔 자세 이름들
+  std::vector<std::string> scan_now_;          // 이번 스캔에서 실제로 돈 자세 (presearch 뒤엔 scan_high 뺌)
+  bool presearched_ = false;                    // 이 미션에서 scan_high(presearch) 를 이미 했는지
   int max_drop_tries_;
   int drop_retries_;
   int escape_tries_;
@@ -2636,7 +2645,8 @@ private:
   std::string vlm_source_, vlm_watch_script_, vlm_watch_out_;
   std::vector<Item> vlm_items_;  // Lens-0(VLM) 이 고른 대상 (지도). 지시가 있으면 이 목록이 우선 (깊이 덩어리는 위치 보정용)
   std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
-  std::string lens_class_;  // 이번 대상이 Lens-0 위치 그대로면 그 종류 (깊이 맞춤·재측정 없이 ACT 로 집는다), 아니면 ""
+  double vlm_snap_radius_ = 0.1;
+  std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
   recycle_solo::RunLog log_;
