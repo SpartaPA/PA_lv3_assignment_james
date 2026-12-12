@@ -2684,8 +2684,10 @@ private:
     for (int i = 0; i < 20 && rclcpp::ok(); ++i) {  // 2 초까지: 대상 0.3 m 안의 새 탐지 (1 s 안, Lens 위치 오차 감안)
       {
         std::lock_guard<std::mutex> lock(mutex_);
+        // 0.45 m 넘게 먼 탐지는 건너뛰고 더 기다린다 (12-13 01:37: 도착 직후 0.534 m 탐지로 바로 포기, 0.5 s 뒤 0.413 m 가 옴)
         if (last_seen_object_ && std::chrono::steady_clock::now() - last_seen_object_->when < 1s &&
-          std::hypot(last_seen_object_->at.x - item.x, last_seen_object_->at.y - item.y) < 0.3)
+          std::hypot(last_seen_object_->at.x - item.x, last_seen_object_->at.y - item.y) < 0.3 &&
+          last_seen_object_->range <= 0.45)
         {
           seen = last_seen_object_;
         }
@@ -2696,8 +2698,8 @@ private:
       std::this_thread::sleep_for(100ms);
     }
     const auto robot = robotPose();
-    if (!seen || !robot || seen->height >= axis_lying_height_ || seen->range > 0.45) {
-      return;  // 안 보이거나 서 있거나 멀어 누움 판단을 못 믿음 → 맞춤이 그대로 맞춘다
+    if (!seen || !robot || seen->height >= axis_lying_height_) {
+      return;  // 0.45 m 안에서 안 보이거나 서 있음 → 맞춤이 그대로 맞춘다
     }
     const double off = std::remainder(seen->axis_map - robot->yaw, M_PI);  // 긴 축과 정면 차이 (-90°~90°)
     if (std::abs(off) <= axis_turn_limit_) {

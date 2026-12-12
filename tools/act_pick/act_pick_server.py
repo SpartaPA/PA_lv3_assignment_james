@@ -874,7 +874,9 @@ class ActPickServer(Node):
         # 12-12 pa3: 누운 투명 페트는 Lens 상자 안 깊이가 없거나(물체에 깊이 없음) 몇 개뿐(only 119 depth points)이라
         # 맞춤까지 하고도 못 집었다. 사진·마스크는 멀쩡하다 → 마스크 중심을 병 축 높이(반지름) 평면에 투영해 위치로 쓴다.
         # 같은 회차 사진으로 계산하면 상자 아래끝 투영(ray)과 2 cm 안. 깊이가 있으면 지금처럼 깊이를 쓴다
-        if cls == "pet" and (loc is None or (bad or "").startswith("only")):
+        # 12-13 01:39: 깊이 점 639 개인데 투명 병을 뚫고 바닥을 본 점이 섞여 윗면 0.026 m → "누운 물체로 안 보임" 거부.
+        # 같은 때 병 전체가 보인 solo 깊이 덩어리는 0.229~0.257 m·높이 0.053 m (ACT 깊이 위치 0.2025 m 는 4~5 cm 짧음) → 같이 대체
+        if cls == "pet" and (loc is None or (bad or "").startswith(("only", "top"))):
             fb = self.mask_locate(info.k, T, r.get("mask_axis"), radius=0.033)
             # 12-13 pa3: 누운 투명 페트에서 마스크 중심 투영이 0.174 m, 같은 순간 solo 맞춤(depth_object_node)은 0.224 m →
             # 앞쪽 끝이 크게 보여 마스크 중심이 로봇 쪽으로 5 cm 쏠림, 그 자리를 집어 빈손. 깊이 덩어리 결과가 최근(15 s, 병 전체)·
