@@ -35,10 +35,10 @@ if [ -n "$IP" ]; then
   done
 fi
 if [ "$PI_OK" -ne 1 ]; then
-  echo "Pi IP 확인 실패: 터미널에서 'pa22ip' 를 한 번 실행해 ~/.pa22_ip 를 갱신하세요"; exit 1
+  echo "Pi IP 확인 실패: $PI_USER@$IP hostname 이 $PI_HOSTNAME 이 아님 ($PI_IP_FILE 의 IP·ssh known_hosts 확인)"; exit 1
 fi
 set +u
-source /opt/ros/lyrical/setup.bash
+source /opt/ros/lyrical/setup.bash 2>/dev/null || source ~/ros2_lyrical/install/setup.bash   # 노트북은 소스 빌드 ROS
 source "$RECYCLE_WS/install/setup.bash"
 export ROS_DOMAIN_ID=$ROBOT_DOMAIN_ID ROS_STATIC_PEERS=$IP
 if [ -z "${FASTDDS_DEFAULT_PROFILES_FILE:-}" ] && [ -f "$HERE/fastdds_udp_4mb.xml" ]; then

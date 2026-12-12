@@ -67,8 +67,8 @@ LENS_PY = os.environ.get("LENS_PY", str(LENS_ROOT / ".venv" / "bin" / "python"))
 RUNS_DIR = Path(os.environ.get("ACT_RUNS", str(HERE / "act_runs")))
 JOINTS = ["joint1", "joint2", "joint3", "joint4"]
 # Robot URDF limits used on this robot (2026-12-03): joint1 +-90 deg, joint2 lower -2.95; Gate margin 0.05
-LIMITS = {"joint1": (-4.7124, -1.5708), "joint2": (-2.95, 1.5708),
-          "joint3": (-1.75, 1.3823), "joint4": (-1.30, 2.0420)}
+LIMITS = joint_zero.narrow({"joint1": (-4.7124, -1.5708), "joint2": (-2.95, 1.5708),
+                            "joint3": (-1.75, 1.3823), "joint4": (-1.30, 2.0420)})
 MARGIN = 0.05
 CLASSES = ["can", "pet", "carton"]
 ANY_CLASS = "any"
@@ -665,7 +665,8 @@ def split_trajectory_step(current, target, duration, min_first, vmax):
 
 
 def return_path(path, current, vmax):
-    poses = list(reversed(path))
+    # 지나온 자세라도 계획(q_pre)·측정값이 Gate 한계를 몇 mrad 넘을 수 있음 (12-12 pa3 joint3 −0.900) → 한계 안으로
+    poses = [clamp_check(q)[0] for q in reversed(path)]
     dts, prev = [], np.array(current)
     for i, pose in enumerate(poses):
         point = np.array(pose)
@@ -2582,6 +2583,10 @@ def main(argv=None, servers=None):
                         return 1
                 holding = got is not None and a.gripper_open_sign * (got - a.gripper_closed) > 0.004
                 print("HOLDING object" if holding else "EMPTY (gripper reached closed)")
+                if not holding and a.return_to == "place":
+                    # 12-12 pa3: 종이팩을 모서리로 집으면 거의 끝까지 닫혀 '빈손' 판정인데 실제로는 쥐고 있었다 → 든 채 돌아가
+                    # 다음 회차가 자기 손의 물건을 대상으로 잡음. 무인 수집에서는 그 자리(바닥)에서 열고 돌아간다
+                    gripper(open_target, "empty_release")
                 status = "DONE(holding)" if holding else "DONE(empty)"
                 if retry_supported and retry_empty(status, retries, a.retry_empty):
                     q = q_now()

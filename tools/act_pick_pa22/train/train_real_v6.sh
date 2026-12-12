@@ -22,7 +22,8 @@ MIX_DIR="${MIX_DIR:-$HOME/act_pick_data/lerobot/recycle_v6_pa3}"
 BASE_CKPT="${BASE_CKPT:-$HOME/act_models/real_v6_050000/pretrained_model}"
 LOG_FILE="${LOG_FILE:-$HOME/act_models/runs/pa3.log}"
 
-TFS='{"brightness":{"weight":1.0,"type":"ColorJitter","kwargs":{"brightness":[0.75,1.25]}},"contrast":{"weight":1.0,"type":"ColorJitter","kwargs":{"contrast":[0.75,1.25]}},"saturation":{"weight":1.0,"type":"ColorJitter","kwargs":{"saturation":[0.5,1.5]}},"hue":{"weight":1.0,"type":"ColorJitter","kwargs":{"hue":[-0.06,0.06]}},"sharpness":{"weight":1.0,"type":"SharpnessJitter","kwargs":{"sharpness":[0.5,1.5]}}}'
+# 12-12 pa3: 바닥은 경기장과 같고 바뀌는 건 조명뿐 → 밝기·대비 0.75~1.25 → 0.6~1.4 로 넓힘
+TFS='{"brightness":{"weight":1.0,"type":"ColorJitter","kwargs":{"brightness":[0.6,1.4]}},"contrast":{"weight":1.0,"type":"ColorJitter","kwargs":{"contrast":[0.6,1.4]}},"saturation":{"weight":1.0,"type":"ColorJitter","kwargs":{"saturation":[0.5,1.5]}},"hue":{"weight":1.0,"type":"ColorJitter","kwargs":{"hue":[-0.06,0.06]}},"sharpness":{"weight":1.0,"type":"SharpnessJitter","kwargs":{"sharpness":[0.5,1.5]}}}'
 
 echo "[$(date '+%F %T')] === Waiting for active pickloop / pickd client to finish ==="
 while pgrep -f "bin/pickloop|pick_loop\.sh|pickd\.py --client" >/dev/null 2>&1; do
