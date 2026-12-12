@@ -221,6 +221,12 @@ public:
     // 집기 실패 뒤 차체 가운데에서 가장 가까운 점이 이보다 가까우면 가운데로 가서 스캔 (m)
     scan_wall_clearance_ = robot.declare_parameter<double>("scan_wall_clearance", 0.40);
     center_y_ = robot.declare_parameter<double>("center_y", 0.27);
+    // 쓰레기를 못 찾으면 차례로 가서 다시 스캔하는 관측 지점 [x1, y1, x2, y2, ...] (지도, m). 12-12: 쓰레기는 무작위 위치라
+    // 경기장을 네 칸으로 나눈 칸 가운데 (설치도 A 600,550 · B 650,1350 · C 1700,750 · D 1650,1450 mm → arena_slam).
+    // 꼭짓점은 화면이 벽뿐이고, 한 자리(재스캔 자리)는 먼 칸과 차체 앞 0.36 m 를 못 본다. 가까운 곳부터, 찾으면 멈춤
+    viewpoints_ = robot.declare_parameter<std::vector<double>>(
+      "viewpoints", std::vector<double>{-0.60, 0.69, -0.65, -0.11, -1.70, 0.49, -1.65, -0.21});
+    viewpoint_done_.assign(viewpoints_.size() / 2, false);
     max_failures_ = robot.declare_parameter<int>("max_failures", 2);
     // 로봇 가운데에서 이 거리 안의 기억한 쓰레기는 costmap 장애물로 넣지 않는다 (m).
     // 12-11 미션: 기억한 쓰레기 (-0.91, 0.25) 가 로봇 10 cm 옆이라 Nav2 가 "Start occupied" 로 출발도 못 하고,
@@ -376,7 +382,6 @@ public:
     std::string outcome, outcome_reason;
     int cycle = 0;
     bool vlm_done = false;
-    bool vlm_rescanned = false;  // 첫 판단이 부재였을 때 재스캔 자리(center_x/y)에서 한 번 더 봤는지
     if (instructed) {
       if (log_.open(runs_dir_)) {
         setenv("SOLO_RUN_DIR", log_.dir().c_str(), 1);  // 집기 스크립트 (act_pick_action.py) 가 같은 회차 기록에 덧붙인다
@@ -387,7 +392,6 @@ public:
         (requested_.empty() ? std::string("all") : requested_) + "\",\"pick_method\":\"" + pick_method_ +
         "\",\"vlm_check\":" + (vlm_check_ ? "true" : "false"));
     }
-    bool center_scanned = false;  // 쓰레기를 못 찾아 가운데에서 다시 스캔했는지
     bool rear_scanned = false;    // 쓰레기를 못 찾아 180° 돌아 뒤쪽을 다시 스캔했는지
     bool after_failure = false;   // 방금 집기에 실패했거나 쓰레기가 아니라서 건너뛰었는지
     int idle_scans = 0;           // 마지막으로 넣은 뒤 스캔한 횟수
@@ -447,32 +451,10 @@ public:
       if (instructed && vlm_check_ && !vlm_done) {
         vlm_done = true;
         const auto v = vlmGate();
-        // 12-11 사용자: 못 찾으면 재스캔 자리(center_x/y)로 가서 한 번 더 둘러본 뒤 판단 (그래도 없으면 부재 보류).
+        // 못 찾으면 아직 안 간 관측 지점(viewpoints)으로 가서 다시 둘러본 뒤 판단, 다 봐도 없으면 부재 보류 (12-12).
         // 모호는 바로 보류 (더 봐도 후보가 줄지 않음)
-        if (v == recycle_solo::Verdict::ABSENT && !vlm_rescanned) {
-          vlm_rescanned = true;
+        if (v == recycle_solo::Verdict::ABSENT && goNextViewpoint("VLM: 요청 대상이 안 보임")) {
           vlm_done = false;
-          center_scanned = true;
-          const auto robot = robotPose();
-          const double yaw = robot ? std::atan2(center_y_ - robot->y, center_x_ - robot->x) : 0.0;
-          RCLCPP_INFO(logger(), "VLM: 요청 대상이 안 보임 → 재스캔 자리 (%.2f, %.2f) 로 가서 다시 봄", center_x_, center_y_);
-          log_.write("vlm_rescan", "\"to\":[" + std::to_string(center_x_) + "," + std::to_string(center_y_) + "]");
-          // 12-11: 못 가면 벽 앞에서 다시 스캔하던 것을 없앰. 스캔이 남긴 장애물(틀린 투영일 수 있음)을 비우고
-          // 한 번 더 가 보고, 그래도 못 가면 멈춰서 보류 (다음 지시는 search 부터)
-          bool moved = moveArm(carry_pose_) && navigate(center_x_, center_y_, yaw);
-          if (!moved && !driverStopped() && !lost_) {
-            RCLCPP_WARN(logger(), "재스캔 자리로 못 감 → 스캔 장애물·라이다 층 비우고 한 번 더");
-            clearItemsLayer();
-            clearLidarLayers();
-            moved = navigate(center_x_, center_y_, yaw);
-          }
-          if (!moved) {
-            stopNow();
-            outcome = "hold";
-            outcome_reason = "재스캔 자리로 주행 실패";
-            RCLCPP_WARN(logger(), "%s — 그 자리에서 멈추고 보류 (새 지시를 기다림)", outcome_reason.c_str());
-            break;
-          }
           continue;
         }
         if (v != recycle_solo::Verdict::GO) {
@@ -493,34 +475,7 @@ public:
       if (const auto v = nextVlmItem()) {
         item = v;
       }
-      if (!item && !center_scanned) {
-        // scan_high 카메라는 로봇 앞 약 0.5 m 안 바닥을 못 보고, 먼 물체는 놓치기도 한다 (12-07: 0.4 m 앞 캔을
-        // 두 번째 스캔에서 못 봐서 미션이 끝남). 끝내기 전에 경기장 가운데에서 한 번 더 스캔한다.
-        // 방금 있던 쪽의 반대(아직 덜 본 쪽, 수거함 쪽)를 본다. 스캔은 앞 ±120° 만 훑으므로 방금 있던 쪽을 보면
-        // 수거함과 경기장 동쪽 절반을 등지게 된다 (12-08)
-        const auto robot = robotPose();
-        center_scanned = true;
-        // 이미 가운데 근처에서 스캔했으면 같은 자리·같은 방향을 또 보게 된다 → 바로 180° 돌아 뒤쪽을 본다
-        // (12-10 미션: 가운데에서 두 번 스캔했지만 로봇 바로 뒤 종이팩을 못 보고 끝남)
-        if (robot && std::hypot(center_x_ - robot->x, center_y_ - robot->y) < 0.35) {
-          RCLCPP_INFO(logger(), "쓰레기가 안 보임 → 이미 가운데 근처, 180° 돌아 뒤쪽 스캔");
-          rear_scanned = true;
-          if (moveArm(carry_pose_) && spinBy(M_PI)) {
-            continue;
-          }
-          RCLCPP_WARN(logger(), "180° 못 돎 → 지금 방향으로 한 번 더 스캔");
-          continue;
-        }
-        const double yaw = robot ? std::atan2(center_y_ - robot->y, center_x_ - robot->x) : 0.0;
-        RCLCPP_INFO(logger(), "쓰레기가 안 보임 → 경기장 가운데 (%.2f, %.2f) 에서 다시 스캔", center_x_, center_y_);
-        if (moveArm(carry_pose_) && navigate(center_x_, center_y_, yaw)) {
-          // 라이다보다 낮은 캔은 Nav2 가 못 보고 밀고 간다. 밀린 물체는 차체 바로 앞(카메라가 못 보는 0.2 m 안)에
-          // 남으므로 조금 물러나서 스캔한다 (12-08 미션: 가운데로 캔을 밀고 가서 스캔에 안 보임)
-          backUp(0.25);
-          continue;
-        }
-        // 못 가도 지금 자리에서 한 번 더 스캔한다 (가운데 근처까지는 왔고, 처음 자리와 보는 쪽이 다르다)
-        RCLCPP_WARN(logger(), "가운데로 못 감 → 지금 자리에서 다시 스캔");
+      if (!item && goNextViewpoint("쓰레기가 안 보임")) {
         continue;
       }
       if (!item && !rear_scanned) {
@@ -536,7 +491,6 @@ public:
         RCLCPP_INFO(logger(), "남은 쓰레기 없음 — 미션 끝 (%d 개 넣음)", picked);
         break;
       }
-      center_scanned = false;
       rear_scanned = false;
       not_item_ = false;
       not_seen_ = false;
@@ -579,6 +533,7 @@ public:
       }
       ++picked;
       idle_scans = 0;
+      viewpoint_done_.assign(viewpoint_done_.size(), false);  // 넣은 뒤 다른 쓰레기는 처음부터 다시 찾는다
       log_cycle("success", *result, "");
       dropVlmItem(*item);
       if (instructed && !requested_.empty()) {  // 종류를 정한 지시는 하나 넣으면 끝 (다음 지시를 기다림)
@@ -2080,6 +2035,56 @@ private:
   // 뒤로 빠진 뒤(뒤가 막혔으면 앞으로) 같은 목표로 다시 경로를 찾는다 (escape_tries 번까지, 전체 timeout 안에서).
   // 12-08 미션: 상자 사이에 차체가 끼어 Nav2 가 서 있는 자리부터 충돌로 보고("Path validation failed [0]")
   // 목표마다 60 초씩 기다리기만 했다
+  // 아직 안 간 관측 지점 중 가장 가까운 곳으로 간다 (도착 방향 = 가는 방향, 뒤는 지나온 본 바닥).
+  // 0.4 m 안 지점은 지금 자리에서 본 것으로 친다. 못 가는 지점은 건너뛰고 다음. 갈 곳이 없으면 false
+  bool goNextViewpoint(const char * why)
+  {
+    while (rclcpp::ok() && !lost_ && !driverStopped()) {
+      const auto robot = robotPose();
+      int best = -1;
+      double best_d = 1e9;
+      for (size_t i = 0; i < viewpoint_done_.size(); ++i) {
+        if (viewpoint_done_[i]) {
+          continue;
+        }
+        const double d = robot ? std::hypot(viewpoints_[2 * i] - robot->x, viewpoints_[2 * i + 1] - robot->y) : 0.0;
+        if (d < 0.4) {
+          viewpoint_done_[i] = true;
+          continue;
+        }
+        if (d < best_d) {
+          best_d = d;
+          best = static_cast<int>(i);
+        }
+      }
+      if (best < 0) {
+        RCLCPP_INFO(logger(), "%s — 관측 지점을 모두 봄", why);
+        return false;
+      }
+      viewpoint_done_[best] = true;
+      const double x = viewpoints_[2 * best], y = viewpoints_[2 * best + 1];
+      const double yaw = robot ? std::atan2(y - robot->y, x - robot->x) : 0.0;
+      RCLCPP_INFO(logger(), "%s → 관측 지점 %c (%.2f, %.2f) 로 가서 다시 스캔", why, 'A' + best, x, y);
+      log_.write("viewpoint", "\"name\":\"" + std::string(1, 'A' + best) + "\",\"to\":[" + std::to_string(x) + "," +
+        std::to_string(y) + "]");
+      bool moved = moveArm(carry_pose_) && navigate(x, y, yaw);
+      if (!moved && !driverStopped() && !lost_) {
+        RCLCPP_WARN(logger(), "관측 지점으로 못 감 → 스캔 장애물·라이다 층 비우고 한 번 더");
+        clearItemsLayer();
+        clearLidarLayers();
+        moved = navigate(x, y, yaw);
+      }
+      if (moved) {
+        // 라이다보다 낮은 쓰레기는 Nav2 가 못 보고 밀고 간다. 밀린 물체는 차체 앞 스캔 사각지대(0.36 m 안)에 남으므로
+        // 조금 물러나서 스캔한다 (12-08 캔, 12-12 종이팩)
+        backUp(0.25);
+        return true;
+      }
+      RCLCPP_WARN(logger(), "관측 지점 %c 로 못 감 → 다음 지점", 'A' + best);
+    }
+    return false;
+  }
+
   bool navigate(
     double x, double y, double yaw, double timeout = 120.0,
     const std::function<bool()> & good_enough = nullptr)
@@ -2602,6 +2607,8 @@ private:
   bool drop_ik_;
   double drop_height_, drop_margin_, drop_ik_reach_;  // drop_ik_reach_: joint1 축에서 패드 가운데까지 최대 수평 거리
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
+  std::vector<double> viewpoints_;
+  std::vector<bool> viewpoint_done_;
   int max_items_, max_failures_;
   double failure_radius_;
   double items_ignore_radius_;
