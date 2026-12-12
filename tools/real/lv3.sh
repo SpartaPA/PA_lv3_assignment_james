@@ -22,7 +22,7 @@ PI="${PI:-pa05@pa05.local}"
 PI_IP="${PI_IP:-$(getent ahostsv4 "${PI#*@}" 2>/dev/null | awk 'NR==1 {print $1}')}"
 LAPTOP_IP="${LAPTOP_IP:-$( [ -n "$PI_IP" ] && ip -4 route get "$PI_IP" 2>/dev/null | grep -oP 'src \K\S+')}"
 # 고정 시작 자리 (지도 좌표, yaw rad) — Pi Nav2 의 AMCL 이 켤 때 바로 쓴다 (12-09 15:25 실측, 179°)
-SX=${START_X:--0.50}; SY=${START_Y:-0.79}; SYAW=${START_YAW:-3.1416}   # 12-11 밤: 실물은 지도 +y 를 봄 (수거함이 왼쪽). 3.19 는 라이다 방향(scan_yaw 0) 오류로 나온 값. 시작 자리 (사용자 표시 = 실물 놓는 자리, 미션 벽 맞춤 결과 (-0.34, -0.28, 183°) 와 같음)
+SX=${START_X:--0.37}; SY=${START_Y:-0.93}; SYAW=${START_YAW:-3.23}   # 12-11 밤: 실물은 지도 +y 를 봄 (수거함이 왼쪽). 3.19 는 라이다 방향(scan_yaw 0) 오류로 나온 값. 시작 자리 (사용자 표시 = 실물 놓는 자리, 미션 벽 맞춤 결과 (-0.34, -0.28, 183°) 와 같음)
 RESCAN_X=${RESCAN_X:--1.65}; RESCAN_Y=${RESCAN_Y:-0.05}   # 못 찾으면 가서 다시 스캔하는 자리 (12-11 사용자 표시, 노란색)
 NAV_BT="${NAV_BT:-navigate_w_replanning_only_if_path_becomes_invalid.xml}"   # Nav2 복구(회전·대기·후진) 없음: 경로 없으면 바로 실패 (12-11)
 ESCAPE_TRIES="${ESCAPE_TRIES:-0}"
