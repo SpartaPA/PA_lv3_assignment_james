@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 실물 미션 실행기 (노트북에서 한 명령으로 Pi·노트북 모두). 사용법:
 # 저장소 사본 (12-12 인계용). 원본은 각자 ~/lv3.sh 로 복사해 쓴다: cp tools/real/lv3.sh ~/lv3.sh
-#   bash ~/lv3.sh solo_setup   # (처음 한 번·solo 코드 바뀔 때) 팀 저장소 solo/ → ~/dockerWorkspace/recycle_solo_ws 복사, pa3 연결 설정, 컨테이너 빌드
+#   bash ~/lv3.sh solo_setup   # (처음 한 번·solo 코드 바뀔 때) 팀 저장소 solo/ → ~/dockerWorkspace/recycle_solo_ws 복사, 로봇 연결 설정, 빌드
 #   bash ~/lv3.sh          # 12-11 기본 = solo 흐름: 창 3 개 (Pi 로봇 구동 · 노트북 Nav2·RViz · 미션). 지시: COMMAND="페트병 수거해줘" bash ~/lv3.sh
 #   bash ~/lv3.sh team     # 예전 팀 3 Master 흐름 (Pi pi_all · ACT 집기 · RViz · VLM 명령 창)
 #   bash ~/lv3.sh stop     # 로그 모으고 → 전부 끄기 → Pi 남은 노드 확인
@@ -13,10 +13,10 @@
 #   bash ~/lv3.sh clean    # Pi 에 남은 ROS 노드 강제 정리 (stop 뒤에도 check 에 남아 있을 때)
 #   bash ~/lv3.sh pi | nav | act | view | cmd   # 창 하나씩 (view = 카메라 창 + RViz) (이 창에서). nav = 노트북 컨테이너 Nav2 + 위치 자동 찾기
 # 시작 자리 (Nav2 초기 자세·위치 자동 찾기 사전 위치): START_X=-0.36 START_Y=0.19 START_YAW=3.124 (지도 좌표, yaw rad) — 12-09 정한 시작 자리
-# 환경변수: DOMAIN=11 (로봇 도메인), ACT=1 (집기를 ACT 로, 0 이면 예전 VLA/수동 경로),
+# 환경변수: DOMAIN=55 (로봇 도메인, pa05), ACT=1 (집기를 ACT 로, 0 이면 예전 VLA/수동 경로),
 #           REPO (노트북 저장소, 기본 ~/git/RealPJ3/PA_lv3_assignment_james), ACT_CFG (act_pick_server 설정)
-DOMAIN="${DOMAIN:-11}"
-PI="${PI:-pa3@pa3rpi.local}"
+DOMAIN="${DOMAIN:-55}"   # pa05 로봇 도메인 (12-12 pa16 노트북). pa3 는 DOMAIN=11 PI=pa3@pa3rpi.local
+PI="${PI:-pa05@pa05.local}"
 # 서로의 주소를 직접 지정 (ROS_STATIC_PEERS): 자동 탐색만 쓰면 Pi 재부팅 뒤 노트북이 Pi 의 /odom·/scan·/tf 를 못 받았다
 # (12-09 15:02 Pi 재부팅 뒤 Nav2 시작 실패·AMCL 위치 없음·RViz 지도 없음. Pi 안에서는 정상, 노트북 컨테이너에서 0 개)
 PI_IP="${PI_IP:-$(getent ahostsv4 "${PI#*@}" 2>/dev/null | awk 'NR==1 {print $1}')}"
@@ -27,18 +27,62 @@ RESCAN_X=${RESCAN_X:--1.65}; RESCAN_Y=${RESCAN_Y:-0.05}   # 못 찾으면 가서
 NAV_BT="${NAV_BT:-navigate_w_replanning_only_if_path_becomes_invalid.xml}"   # Nav2 복구(회전·대기·후진) 없음: 경로 없으면 바로 실패 (12-11)
 ESCAPE_TRIES="${ESCAPE_TRIES:-0}"
 TURN_CLEARANCE="${TURN_CLEARANCE:-0.0}"   # 0 = solo '출발 전 벽에서 떼기'(직접 바퀴 명령, costmap 안 봄) 끔 → Nav2·costmap 만 주행 (12-11 오른쪽 벽 충돌)   # 막혀도 미션이 후진·직진으로 빠져나오지 않음 (12-11 다른 로봇 충돌). 넣은 뒤 후진은 그대로
-BIN_APPROACH_DEG=${BIN_APPROACH_DEG:-180.0}   # 수거함이 지도 왼쪽 벽 (x≈-2.05) → 로봇이 -x 쪽을 보고 넣음
+# 수거함 넣을 때 로봇이 보는 지도 방향 (deg). 손으로 주면 그 값 그대로
+if [[ $PI == *pa05* ]]; then
+  # pa05 경기장은 수거함이 x≈0 쪽 벽 (data/bins.yaml, 12-12 스캔 태그 32 (-0.03, 0.64)) → +x 쪽을 보고 넣음 (solo 기본 0).
+  # 180 이면 넣을 자리가 벽 너머라 후보가 전부 탈락했다 (12-12 회차 161431: "수거함 둘레 어느 자리에서도 넣지 못함")
+  BIN_APPROACH_DEG=${BIN_APPROACH_DEG:-0.0}
+else
+  BIN_APPROACH_DEG=${BIN_APPROACH_DEG:-180.0}   # pa3 경기장: 수거함이 지도 왼쪽 벽 (x≈-2.05) → 로봇이 -x 쪽을 보고 넣음
+fi
 ACT="${ACT:-1}"
 REPO="${REPO:-$HOME/git/RealPJ3/PA_lv3_assignment_james}"
-ACT_CFG="${ACT_CFG:-$REPO/tools/act_pick/cfg/act_pick_papimon_real_v6.yaml}"   # 팀 설정 그대로 (로봇은 모두 같음)
+[ -d "$REPO" ] || [ ! -d "$HOME/PA_lv3_assignment_james" ] || REPO="$HOME/PA_lv3_assignment_james"   # 저장소를 홈 바로 밑에 받은 노트북
+# 로봇별 ACT 설정·영점 표시 파일: pa05 는 관절 영점·그리퍼 방향이 달라 따로 (12-12)
+if [[ $PI == *pa05* ]]; then
+  ACT_CFG="${ACT_CFG:-$REPO/tools/act_pick/cfg/act_pick_pa05_real_v6.yaml}"
+  OFFSET_OK="$HOME/act_models/PA05_JOINT_OFFSET_MEASURED"   # pa05 영점(act_pick_pa05_real_v6.yaml joint_offset)을 다시 확인한 뒤 만드는 표시 파일
+else
+  ACT_CFG="${ACT_CFG:-$REPO/tools/act_pick/cfg/act_pick_papimon_real_v6.yaml}"   # 팀 설정 그대로
+  OFFSET_OK="$HOME/act_models/PA3_JOINT_OFFSET_MEASURED"   # pa3 영점 실측 뒤 만드는 표시 파일 (없으면 ACT 를 띄우지 않음)
+fi
 ACT_CKPT="${ACT_CKPT:-$HOME/act_models/real_v6_050000/pretrained_model}"   # 팀 설정의 모델 경로(/home/pa27)만 이 노트북 경로로
-OFFSET_OK="$HOME/act_models/PA3_JOINT_OFFSET_MEASURED"   # pa3 영점 실측 뒤 만드는 표시 파일 (없으면 ACT 를 띄우지 않음)
+[ -d "$ACT_CKPT" ] || [ ! -d "$HOME/real_v6_050000/pretrained_model" ] || ACT_CKPT="$HOME/real_v6_050000/pretrained_model"   # 드라이브에서 홈에 받은 노트북
+# ACT 서버가 읽는 팀 메시지(recycle_interfaces): 원래 노트북은 ~/lv3_host_ws, 없으면 이 저장소 install
+HOST_WS=~/lv3_host_ws/install/setup.bash; [ -f "$HOST_WS" ] || HOST_WS="$REPO/install/setup.bash"
 PI_REPO='~/git/PA_lv3_assignment_james'
 # ---- solo 미션 (12-11 기본): Pi 는 로봇 구동만, Nav2·미션은 노트북 (~/recycle_solo_ws) ----
 # 이 노트북 호스트에는 Nav2 가 없어 solo Nav2·미션은 컨테이너 isaacRosDocker 에서 돈다 (network host → DDS 그대로).
 # 작업공간은 호스트·컨테이너가 같이 보는 ~/dockerWorkspace (= 컨테이너 /dockerWorkspace) 에 둔다. Pi 구동 창(ssh)만 호스트
 SOLO_WS="${SOLO_WS:-$HOME/dockerWorkspace/recycle_solo_ws}"
 SOLO_CWS="/dockerWorkspace/recycle_solo_ws"   # 컨테이너 안 경로
+TEAM_WS=$TEAM_WS                            # 컨테이너 안 팀 저장소 작업공간 (recycle_interfaces 등)
+# NO_DOCKER=1: 컨테이너 없이 호스트에서 Nav2·미션 (호스트에 ros-lyrical-navigation2 가 깔린 노트북, 12-12 pa16).
+# 안 주면 자동: isaacRosDocker 컨테이너가 없고 호스트에 Nav2 가 있으면 1
+if [ -z "${NO_DOCKER:-}" ]; then
+  NO_DOCKER=0
+  if ! docker inspect isaacRosDocker >/dev/null 2>&1 && [ -d /opt/ros/lyrical/share/nav2_bringup ]; then NO_DOCKER=1; fi
+fi
+if [ "$NO_DOCKER" = 1 ]; then
+  SOLO_CWS="$SOLO_WS"
+  TEAM_WS="$REPO"
+fi
+# 호스트 ROS: 원래 노트북은 소스 빌드(~/ros2_lyrical), 없으면 apt 설치본
+HOST_ROS=~/ros2_lyrical/install/setup.bash; [ -f "$HOST_ROS" ] || HOST_ROS=/opt/ros/lyrical/setup.bash
+# docker exec 대신 쓰는 함수: 컨테이너 모드면 docker exec 그대로, NO_DOCKER 면 옵션(-it, -e)·컨테이너 이름을 떼고 호스트에서 실행
+cx() {
+  if [ "$NO_DOCKER" != 1 ]; then docker exec "$@"; return; fi
+  local kv=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -i|-t|-it) shift ;;
+      -e) [[ $2 == *=* ]] && kv+=("$2"); shift 2 ;;   # -e NAME (값 없음) 은 이미 환경에 있음
+      isaacRosDocker) shift; break ;;
+      *) break ;;
+    esac
+  done
+  env "${kv[@]}" "$@"
+}
 SOLO_BRANCH="${SOLO_BRANCH:-origin/feat/solo-vlm-instruction}"   # solo 코드를 가져올 브랜치 (지시·VLM·회차 기록 포함)
 COMMAND="${COMMAND:-}"   # 지시 (예: COMMAND="페트병 수거해줘"). 비우면 solo 기본: 찾은 것 전부, 기록 없음
 VLM="${VLM:-1}"          # 1 = 첫 스캔 동안 팀 ACT 서버의 Lens-0 탐지로 대상 판단, 부재·모호면 보류 (지시가 있을 때)
@@ -49,9 +93,9 @@ CONSOLE=~/lv3_logs/console; mkdir -p "$CONSOLE"
 # 노트북 쪽 ACT·사진 저장·명령 창 laptop_all 끄기
 local_kill() {
   pkill -INT -f "tools/act_pick/act_handover.py|tools/act_pick/act_pick_server.py|lv3_frames.py" 2>/dev/null
-  docker exec isaacRosDocker pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py|ros2 launch recycle_bringup navigation.launch.py|auto_localize" 2>/dev/null
+  cx isaacRosDocker pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py|ros2 launch recycle_bringup navigation.launch.py|auto_localize" 2>/dev/null
   sleep 3
-  docker exec isaacRosDocker pkill -KILL -f "nav2_container|auto_localize|scan_filter" 2>/dev/null
+  cx isaacRosDocker pkill -KILL -f "nav2_container|auto_localize|scan_filter" 2>/dev/null
   sleep 3
   pkill -KILL -f "tools/act_pick/act_handover.py|tools/act_pick/act_pick_server.py|lv3_frames.py|lens_server.py|act_server.py|lv3_camera_view.py|lv3_rviz.rviz" 2>/dev/null
   true
@@ -66,15 +110,17 @@ case "${1:-all}" in
     # solo 흐름 (#136·#139 실물 성공 구조): Pi 는 팀 bringup 로봇 구동만 (scan_yaw 1.5708·카메라 6 fps, solo robot_up.sh),
     # Nav2·AMCL·RViz 는 노트북 도메인 56 (Wi-Fi 중계 wifi_relay_node), 미션은 노트북 solo mission_node
     [ -f "$SOLO_WS/install/setup.bash" ] || { echo "solo 작업공간이 없음 — 먼저: bash ~/lv3.sh solo_setup"; exit 2; }
-    docker start isaacRosDocker >/dev/null || { echo "컨테이너 isaacRosDocker 를 못 켬"; exit 2; }
-    bash "$ME" solo_hosts   # Pi 주소가 바뀌었을 수 있다 (DHCP) → 컨테이너 /etc/hosts 갱신
+    if [ "$NO_DOCKER" != 1 ]; then
+      docker start isaacRosDocker >/dev/null || { echo "컨테이너 isaacRosDocker 를 못 켬"; exit 2; }
+      bash "$ME" solo_hosts
+    fi   # Pi 주소가 바뀌었을 수 있다 (DHCP) → 컨테이너 /etc/hosts 갱신
     if [ "$PICK" = act ] || [ "$VLM" = 1 ]; then
-      [ -f "$OFFSET_OK" ] || { echo "pa3 관절 영점 실측 표시($OFFSET_OK)가 없음 — ACT 서버를 못 띄움 (PICK=align VLM=0 으로 실행)"; exit 2; }
+      [ -f "$OFFSET_OK" ] || { echo "관절 영점 실측 표시($OFFSET_OK)가 없음 — ACT 서버를 못 띄움 (PICK=align VLM=0 으로 실행)"; exit 2; }
       NEED_ACT=1
     fi
     ssh -o ConnectTimeout=5 "$PI" true || { echo "Pi ($PI) 에 접속 못 함 — 전원·Wi-Fi 확인"; exit 2; }
     if ssh "$PI" 'pgrep -f "[r]os2 launch|PA_lv3_assignment_james/[i]nstall/|[r]ealsense2_camera" >/dev/null' \
-          || docker exec isaacRosDocker pgrep -f "recycle_solo" >/dev/null 2>&1; then
+          || cx isaacRosDocker pgrep -f "recycle_solo" >/dev/null 2>&1; then
       echo "앞 실행이 남긴 프로세스 정리 중..."
       bash "$ME" stop >/dev/null 2>&1
     fi
@@ -94,38 +140,47 @@ case "${1:-all}" in
     mkdir -p "$SOLO_WS"
     EX=(); [ -f "$SOLO_WS/scripts/robot.env" ] && EX+=(--exclude scripts/robot.env); [ -d "$SOLO_WS/data" ] && EX+=(--exclude data/)
     rsync -a "${EX[@]}" "$T/solo/" "$SOLO_WS/" && rm -rf "$T" && rm -f "$SOLO_WS/COLCON_IGNORE"
-    if ! grep -q "pa3rpi" "$SOLO_WS/scripts/robot.env" 2>/dev/null; then
+    # 지금 PI 와 다른 로봇 설정이면 새로 만든다. 로봇별 장착 값: pa05 = 라이다 1.5708·그리퍼 반전·손목 카메라 실측, 그 외 = Pi 기본값
+    if [[ $PI == *pa05* ]]; then R_YAW=1.5708; R_GRIP=true; R_ARGS="wrist_camera_rpy:='0.0279 0.4851 0'"; else R_YAW=; R_GRIP=; R_ARGS=; fi
+    if ! grep -q "ROBOT_HOST=${PI#*@}\$" "$SOLO_WS/scripts/robot.env" 2>/dev/null; then
       cat > "$SOLO_WS/scripts/robot.env" <<ENV
-# pa3 로봇 연결 (lv3.sh solo_setup 이 만듦). env.bash·robot_up.sh 가 읽는다
+# 로봇 연결 (lv3.sh solo_setup 이 만듦). env.bash·robot_up.sh 가 읽는다
 ROBOT_DOMAIN_ID=$DOMAIN
 ROBOT_HOST=${PI#*@}
 PI_SSH=$PI
 PI_DRIVER_WS=git/PA_lv3_assignment_james
-# 라이다·그리퍼 장착: 빈 값 = 인자를 안 넘겨 Pi 기본값 (팀 lv3 pi_all 로 돌던 pa3 와 같음). pa05 는 1.5708·true
-ROBOT_SCAN_YAW=
-ROBOT_GRIPPER_REVERSED=
+# 라이다·그리퍼 장착: 빈 값 = 인자를 안 넘겨 Pi 기본값 (pa3). pa05 는 1.5708·true
+ROBOT_SCAN_YAW=$R_YAW
+ROBOT_GRIPPER_REVERSED=$R_GRIP
+# 로봇별 추가 구동 인자 (pa05: 손목 D435 각도 실측. Pi ~/.bashrc 는 ssh 명령에서 안 읽혀 여기서 넘김)
+ROBOT_LAUNCH_ARGS="$R_ARGS"
 ENV
-      echo "pa3 연결 설정 → $SOLO_WS/scripts/robot.env"
+      echo "${PI#*@} 연결 설정 → $SOLO_WS/scripts/robot.env"
     fi
     # 컨테이너는 mDNS(pa3rpi.local) 를 못 찾음 → 컨테이너 /etc/hosts 에 지금 Pi 주소를 넣는다 (실행 때마다 갱신)
-    bash "$ME" solo_hosts
-    docker exec isaacRosDocker bash -c "cd $SOLO_CWS && source /opt/ros/lyrical/setup.bash && colcon build --symlink-install" || exit 1
+    [ "$NO_DOCKER" = 1 ] || bash "$ME" solo_hosts
+    cx isaacRosDocker bash -c "cd $SOLO_CWS && source /opt/ros/lyrical/setup.bash && colcon build --symlink-install" || exit 1
     echo "solo 준비 끝: $SOLO_WS ($SOLO_BRANCH)"
     echo "주의: data/poses.yaml·bins.yaml·targets.yaml 은 pa05 값 — pa3 에서는 teach_node 로 자세를 다시 가르칠 것 (README 1단계)"
     ;;
   act_server)
     # 팀 act_pick_server 만 (act_handover 없이): solo 미션이 /act_pick 으로 부르고, 탐지(/recycle/objects) 는 VLM 판단에 씀
-    ck="$ACT_CKPT"; source ~/ros2_lyrical/install/setup.bash && source ~/lv3_host_ws/install/setup.bash && source ~/act_pick_env/env.bash || exit 1
+    ck="$ACT_CKPT"; source "$HOST_ROS" && source "$HOST_WS" && source ~/act_pick_env/env.bash || exit 1
     ACT_CKPT="$ck"   # 12-11: env.bash 가 ACT_CKPT 를 옛 모델(환경 7 차원)로 덮어 real_v6(9 차원) 설정과 안 맞아 ACT 즉사
     export ROS_DOMAIN_ID=$DOMAIN ROS_STATIC_PEERS=$PI_IP FASTDDS_BUILTIN_TRANSPORTS=UDPv4
     cd "$REPO" || exit 1
     echo "ACT 설정: $ACT_CFG"; echo "ACT 모델: $ACT_CKPT"
     exec python3 tools/act_pick/act_pick_server.py --ros-args --params-file "$ACT_CFG" -p ckpt:="$ACT_CKPT"
     ;;
+  bin_map)
+    # data/bins.yaml 의 수거함을 경기장 지도에 그린 data/arena_bins.yaml (tools/real/make_bin_map.py). 수거함을 다시 재면 다음 실행에 반영
+    python3 "$REPO/tools/real/make_bin_map.py" --map "$SOLO_WS/install/recycle_solo/share/recycle_solo/config/nav/arena_slam.yaml" \
+      --bins "$SOLO_WS/data/bins.yaml" --out "$SOLO_WS/data/arena_bins.yaml" --approach-deg "$BIN_APPROACH_DEG"
+    ;;
   solo_hosts)
     H=${PI#*@}
     [ -n "$PI_IP" ] || { echo "Pi 주소 모름 ($H)"; exit 1; }
-    docker exec isaacRosDocker bash -c "grep -v ' $H\$' /etc/hosts > /tmp/hosts.new; echo '$PI_IP $H' >> /tmp/hosts.new; cat /tmp/hosts.new > /etc/hosts" \
+    cx isaacRosDocker bash -c "grep -v ' $H\$' /etc/hosts > /tmp/hosts.new; echo '$PI_IP $H' >> /tmp/hosts.new; cat /tmp/hosts.new > /etc/hosts" \
       && echo "컨테이너 /etc/hosts: $PI_IP $H"
     ;;
   solo_pi)
@@ -133,7 +188,22 @@ ENV
     ;;
   solo_nav)
     # 노트북(컨테이너) Nav2·AMCL·RViz. 출발 자리 = START_X/Y/YAW (지도 좌표)
-    exec docker exec -it -e DISPLAY="$DISPLAY" isaacRosDocker bash -c "source $SOLO_CWS/scripts/env.bash && \
+    # 수거함 지도 (BIN_MAP=1, 기본): Nav2 가 뜬 뒤 map_server 에 수거함을 그린 지도를 올린다 (AMCL·costmap 이 같이 받음).
+    # nav.launch.py 는 solo 코드라 지도 경로를 못 바꿔 서비스로 바꾼다. 수거함 앞 위치 점수 74~79 → 개선 목적 (12-12)
+    if [ "${BIN_MAP:-1}" = 1 ] && bash "$ME" bin_map; then
+      ( source "$HOST_ROS" >/dev/null 2>&1
+        export ROS_DOMAIN_ID=${LOCAL_DOMAIN:-56} ROS_STATIC_PEERS= ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+               FASTDDS_DEFAULT_PROFILES_FILE="$SOLO_WS/install/recycle_solo/share/recycle_solo/config/nav/fastdds_udp_only.xml"
+        for i in $(seq 40); do
+          sleep 3
+          if timeout 10 ros2 service call /map_server/load_map nav2_msgs/srv/LoadMap "{map_url: $SOLO_WS/data/arena_bins.yaml}" 2>/dev/null \
+               | grep -q "result=0"; then
+            echo "[lv3] 수거함 지도를 Nav2 에 올림: $SOLO_WS/data/arena_bins.yaml"; exit 0
+          fi
+        done
+        echo "[lv3] !! 수거함 지도를 Nav2 에 못 올림 — 원래 지도로 주행" ) &
+    fi
+    cx -it -e DISPLAY="$DISPLAY" isaacRosDocker bash -c "source $SOLO_CWS/scripts/env.bash && \
       ros2 launch recycle_solo nav.launch.py x:=$SX y:=$SY yaw:=$SYAW bt_xml:=$NAV_BT"
     ;;
   solo_cmd)
@@ -146,7 +216,7 @@ ENV
       [ "$C" = q ] && break
       # 빈 줄(Enter 실수)로 지시 없는 예전 전부-수거 미션이 몰래 돌던 일 (12-11 저녁: 옛 창 미션이 벽으로 주행)
       [ -z "${C// }" ] && continue
-      if docker exec isaacRosDocker pgrep -f "lib/recycle_solo/mission_node" >/dev/null 2>&1; then
+      if cx isaacRosDocker pgrep -f "lib/recycle_solo/mission_node" >/dev/null 2>&1; then
         echo "이미 다른 미션이 돌고 있음 — 먼저 bash ~/lv3.sh stop"; continue
       fi
       COMMAND="$C" bash "$ME" solo_mission
@@ -155,16 +225,22 @@ ENV
     ;;
   solo_mission)
     ARGS="-p pick_method:=$PICK -p act_pick_script:=$SOLO_CWS/scripts/act_pick_action.py -p act_fallback:=false \
-      -p center_x:=$RESCAN_X -p center_y:=$RESCAN_Y -p bin_approach_deg:=$BIN_APPROACH_DEG -p escape_tries:=$ESCAPE_TRIES -p turn_clearance:=$TURN_CLEARANCE -p align_retry_clearance:=$TURN_CLEARANCE \
-      -p refine_distance:=${REFINE_DIST:-9.0} -p scan_sweep_step:=${SCAN_STEP:-45.0} -p drop_near_reach:=${DROP_REACH:-0.33}"   # 12-12: 0.36 에서 넣으니 수거함 앞에 못 미쳐 떨어짐 → 3 cm 더 접근 (차체 앞~수거함 앞벽 약 1 cm)   # 12-11: 0.8 m 앞 '다시 재기'(팔 3 자세) 끔 — Lens 위치 + align 맞춤으로 충분. 켜려면 REFINE_DIST=1.0
+      -p center_x:=$RESCAN_X -p center_y:=$RESCAN_Y -p rescan_yaw_deg:=${RESCAN_YAW:-0.0} -p bin_approach_deg:=$BIN_APPROACH_DEG -p escape_tries:=$ESCAPE_TRIES -p turn_clearance:=$TURN_CLEARANCE -p align_retry_clearance:=$TURN_CLEARANCE \
+      -p refine_distance:=${REFINE_DIST:-9.0} -p scan_sweep_step:=${SCAN_STEP:-30.0} -p drop_near_reach:=${DROP_REACH:-0.33}"   # 12-12: 0.36 에서 넣으니 수거함 앞에 못 미쳐 떨어짐 → 3 cm 더 접근 (차체 앞~수거함 앞벽 약 1 cm)   # 12-11: 0.8 m 앞 '다시 재기'(팔 3 자세) 끔 — Lens 위치 + align 맞춤으로 충분. 켜려면 REFINE_DIST=1.0
+    # 재스캔 자리에서 볼 방향 RESCAN_YAW (deg, 기본 0 = 수거함 쪽 +x). 재스캔 자리가 서쪽 벽 0.6 m 앞이라
+    # 가는 방향(서쪽)으로 서면 경기장 대부분이 뒤 사각지대였다 (12-12). 지시 회차는 그래도 못 찾으면 180° 돌아 한 번 더 봄
+    # 스캔 팔 간격 30° (12-12): 45° 면 그리퍼 손가락에 가려진 물체가 옆 장에서도 시야(±34.5°) 밖이라 끝내 안 보였다
+    # (페트병이 기둥 앞에서 손가락에 가림). 30° 면 옆 장 화면 안에 들어옴. 9 장, 45° 보다 약 15 초 더. SCAN_STEP=45 로 되돌림
+    # 미션 벽 맞춤도 수거함 지도로 (BIN_MAP=0 이면 원래 지도)
+    [ "${BIN_MAP:-1}" = 1 ] && bash "$ME" bin_map >/dev/null && ARGS="$ARGS -p map_yaml:=$SOLO_CWS/data/arena_bins.yaml"
     [ -n "$COMMAND" ] && ARGS="$ARGS -p 'command:=$COMMAND' -p vlm_check:=$([ "$VLM" = 1 ] && echo true || echo false)"
     # 12-11 밤 사용자: 같은 종류가 여럿 보여도 보류하지 말고 진행 (발제 모호 시험 회차만 HOLD_AMBIG=1)
     # 12-11: 지시 회차는 높은 자세만 스캔 (낮은 자세 생략, 107 s → 약 35 s). 둘 다 하려면 SCAN_LOW=1
     [ -n "$COMMAND" ] && [ "${SCAN_LOW:-0}" != 1 ] && ARGS="$ARGS -p scan_poses:=[scan_high]"
     [ -n "$COMMAND" ] && ARGS="$ARGS -p vlm_hold_ambiguous:=$([ "${HOLD_AMBIG:-0}" = 1 ] && echo true || echo false)"
     # 팀 저장소 install (recycle_interfaces: act_pick_action.py·vlm_watch.py) 을 solo 위에 얹는다
-    exec docker exec -it -e DISPLAY="$DISPLAY" isaacRosDocker bash -c "source $SOLO_CWS/scripts/env.bash && \
-      source /root/lcy_ws/install/local_setup.bash && ros2 run recycle_solo mission_node --ros-args $ARGS"
+    cx -it -e DISPLAY="$DISPLAY" isaacRosDocker bash -c "source $SOLO_CWS/scripts/env.bash && \
+      source $TEAM_WS/install/local_setup.bash && ros2 run recycle_solo mission_node --ros-args $ARGS"
     ;;
   team)
     # 예전 팀 3 Master 흐름 (pi_all). 12-11 부터 기본은 solo
@@ -178,8 +254,8 @@ ENV
     echo "주소: Pi $PI_IP ↔ 노트북 $LAPTOP_IP (ROS_STATIC_PEERS)"
     # ROS 도우미(daemon) 새로: 낡은 노드 목록이 남아 있으면 떠 있는 것도 "없음" 으로 보였다 (12-09)
     ssh "$PI" 'source /opt/ros/lyrical/setup.bash && ros2 daemon stop' >/dev/null 2>&1
-    docker exec isaacRosDocker bash -c 'source /opt/ros/lyrical/setup.bash && ros2 daemon stop' >/dev/null 2>&1
-    (source ~/ros2_lyrical/install/setup.bash && ros2 daemon stop) >/dev/null 2>&1
+    cx isaacRosDocker bash -c 'source /opt/ros/lyrical/setup.bash && ros2 daemon stop' >/dev/null 2>&1
+    (source "$HOST_ROS" && ros2 daemon stop) >/dev/null 2>&1
     # 항상 깨끗한 상태에서 시작: 앞 실행이 남긴 것 (반쯤 죽은 pi_all, 노트북 ACT·사진 저장) 을 먼저 정리한다.
     # 남은 pi_all 을 재사용하면 Nav2 가 이미 꺼져 있어 "AMCL 위치 기다리는 중" 에서 멈췄다 (12-08 21:42·21:45)
     if ssh "$PI" 'pgrep -f "[r]os2 launch|PA_lv3_assignment_james/[i]nstall/|[r]ealsense2_camera" >/dev/null' \
@@ -222,8 +298,8 @@ echo 'pi_all 끝남 — 남은 노드 정리'; sleep 3; pkill -f 'PA_lv3_assignm
     ;;
   nav)
     # 노트북 isaacRosDocker 컨테이너에서 Nav2 (초기 자세 = 고정 시작 자리). Pi 와 같은 로봇 도메인
-    exec docker exec -it -e LANG=C.UTF-8 -e LC_ALL=C.UTF-8 -e DOMAIN="$DOMAIN" -e ROS_STATIC_PEERS="$PI_IP" -e START_X -e START_Y -e START_YAW isaacRosDocker bash -c '
-source /root/lcy_ws/install/setup.bash
+    cx -it -e LANG=C.UTF-8 -e LC_ALL=C.UTF-8 -e DOMAIN="$DOMAIN" -e ROS_STATIC_PEERS="$PI_IP" -e START_X -e START_Y -e START_YAW -e TEAM_WS="$TEAM_WS" isaacRosDocker bash -c '
+source $TEAM_WS/install/setup.bash
 export ROS_DOMAIN_ID=$DOMAIN
 SX=${START_X:--0.36}; SY=${START_Y:-0.19}; SYAW=${START_YAW:-3.124}   # 시작 자리 고정 (12-09 15:25 실측, 후보 B, 179°)
 # Nav2 시작: 평소 시작 자리를 초기 자세로 먼저 준다 (AMCL active 되자마자, 이미 위치가 있으면 안 보냄).
@@ -241,7 +317,7 @@ wait $NAV
     ;;
   view)
     # 노트북 화면: 카메라 창 (~/lv3_camera_view.py: 원본 + Lens-0 탐지) + RViz (~/lv3_rviz.rviz: 지도·라이다·경로·AMCL 위치)
-    source ~/ros2_lyrical/install/setup.bash || exit 1
+    source "$HOST_ROS" || exit 1
     export ROS_DOMAIN_ID=$DOMAIN ROS_STATIC_PEERS=$PI_IP
     # 노트북 호스트는 UDP 만: 호스트와 컨테이너가 같은 기계라 Fast DDS 가 공유 메모리로 주고받으려 하는데 /dev/shm 이 달라
     # 컨테이너의 /map·TF 가 호스트(RViz)에 안 왔다 (12-09 16:3x 확인: SHM 0 개 → UDPv4 만이면 map·tf 받음)
@@ -255,8 +331,8 @@ wait $NAV
     ;;
   act)
     # 노트북 호스트에서 ACT 집기: act_pick_server (Lens-0 + real_v6 ACT, GPU) + act_handover (미션 PICK 기다림 → /act_pick)
-    [ -f "$OFFSET_OK" ] || { echo "pa3 관절 영점 실측 전 — ACT 를 띄우지 않습니다 ($OFFSET_OK)"; exit 2; }
-    ck="$ACT_CKPT"; source ~/ros2_lyrical/install/setup.bash && source ~/lv3_host_ws/install/setup.bash && source ~/act_pick_env/env.bash || exit 1
+    [ -f "$OFFSET_OK" ] || { echo "관절 영점 실측 전 — ACT 를 띄우지 않습니다 ($OFFSET_OK)"; exit 2; }
+    ck="$ACT_CKPT"; source "$HOST_ROS" && source "$HOST_WS" && source ~/act_pick_env/env.bash || exit 1
     ACT_CKPT="$ck"   # 12-11: env.bash 가 ACT_CKPT 를 옛 모델(환경 7 차원)로 덮어 real_v6(9 차원) 설정과 안 맞아 ACT 즉사
     export ROS_DOMAIN_ID=$DOMAIN ROS_STATIC_PEERS=$PI_IP
     # 노트북 호스트는 UDP 만: 호스트와 컨테이너가 같은 기계라 Fast DDS 가 공유 메모리로 주고받으려 하는데 /dev/shm 이 달라
@@ -274,10 +350,10 @@ wait $NAV
     python3 tools/act_pick/act_handover.py
     ;;
   cmd)
-    exec docker exec -it -e LANG=C.UTF-8 -e LC_ALL=C.UTF-8 -e DOMAIN="$DOMAIN" -e ROS_STATIC_PEERS="$PI_IP" -e ACT="$ACT" -e START_X -e START_Y -e START_YAW isaacRosDocker bash -c '
-source /root/lcy_ws/install/setup.bash
-export ROS_DOMAIN_ID=$DOMAIN REAL_DOMAIN_ID=$DOMAIN REAL_WS=/root/lcy_ws
-cd /root/lcy_ws/src/PA_lv3_assignment_james || exit 1
+    cx -it -e LANG=C.UTF-8 -e LC_ALL=C.UTF-8 -e DOMAIN="$DOMAIN" -e ROS_STATIC_PEERS="$PI_IP" -e ACT="$ACT" -e START_X -e START_Y -e START_YAW -e TEAM_WS="$TEAM_WS" isaacRosDocker bash -c '
+source $TEAM_WS/install/setup.bash
+export ROS_DOMAIN_ID=$DOMAIN REAL_DOMAIN_ID=$DOMAIN REAL_WS=$TEAM_WS
+cd $TEAM_WS/src/PA_lv3_assignment_james || exit 1
 mkdir -p ~/lv3_runs
 # 준비 기다리기: 카메라 영상·Nav2 (bt_navigator active)·AMCL 위치가 모두 될 때까지 (최대 180 s) 명령 창을 열지 않는다.
 # 한 번만 확인하면 카메라 하드웨어 리셋·Nav2 시작이 덜 끝난 순간이라 "안 들어옴·준비 안 됨" 을 잘못 띄웠다 (12-09 14:47)
@@ -340,22 +416,22 @@ pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py"
   stop)
     bash "$ME" logs
     # solo: 노트북 미션·Nav2 먼저, 그다음 Pi 로봇 구동
-    docker exec isaacRosDocker pkill -INT -f "lib/recycle_solo/mission_node" 2>/dev/null && echo "노트북: solo 미션 종료 신호" || true
+    cx isaacRosDocker pkill -INT -f "lib/recycle_solo/mission_node" 2>/dev/null && echo "노트북: solo 미션 종료 신호" || true
     sleep 2
     # 12-11 사용자: stop = 멈추고 시작점(홈)으로 복귀한 뒤 끔. Nav2 가 떠 있을 때만 (NO_HOME=1 이면 바로 끔, 최대 90 초)
-    if [ "${NO_HOME:-0}" != 1 ] && docker exec isaacRosDocker pgrep -f "ros2 launch recycle_solo nav.launch.py" >/dev/null 2>&1; then
+    if [ "${NO_HOME:-0}" != 1 ] && cx isaacRosDocker pgrep -f "ros2 launch recycle_solo nav.launch.py" >/dev/null 2>&1; then
       echo "노트북: 시작점 ($SX, $SY) 으로 복귀 중 (최대 90 초, 위험하면 로봇을 드세요)"
-      timeout -s INT 90 docker exec isaacRosDocker bash -c "source $SOLO_CWS/scripts/env.bash && \
-        source /root/lcy_ws/install/local_setup.bash && ros2 run recycle_solo mission_node --ros-args \
+      NO_DOCKER=$NO_DOCKER timeout -s INT 90 bash "$ME" cx isaacRosDocker bash -c "source $SOLO_CWS/scripts/env.bash && \
+        source $TEAM_WS/install/local_setup.bash && ros2 run recycle_solo mission_node --ros-args \
         -p go_home:=true -p home_x:=$SX -p home_y:=$SY -p home_yaw:=$SYAW" 2>&1 | grep -v "RTPS_TRANSPORT_SHM\|logging was" \
         || echo "노트북: 복귀 실패·시간 초과 — 그대로 끔"
-      docker exec isaacRosDocker pkill -INT -f "lib/recycle_solo/mission_node" 2>/dev/null || true
+      cx isaacRosDocker pkill -INT -f "lib/recycle_solo/mission_node" 2>/dev/null || true
     fi
-    docker exec isaacRosDocker pkill -INT -f "ros2 launch recycle_solo nav.launch.py" 2>/dev/null && echo "노트북: solo Nav2 종료 신호" || true
+    cx isaacRosDocker pkill -INT -f "ros2 launch recycle_solo nav.launch.py" 2>/dev/null && echo "노트북: solo Nav2 종료 신호" || true
     ssh "$PI" 'pkill -INT -f "ros2 launch recycle_bringup robot.launch.py" && echo "Pi: 로봇 구동 종료 신호" || true'
     ssh "$PI" 'pkill -INT -f "recycle_bringup record.launch.py" && echo "Pi: bag 녹화 종료 신호" || true'
     ssh "$PI" 'pkill -INT -f "ros2 launch recycle_bringup pi_all" && echo "Pi: pi_all 에 종료 신호 보냄 (완전히 꺼질 때까지 10~20 초)" || echo "Pi: pi_all 없음"'
-    docker exec isaacRosDocker pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py|auto_localize" 2>/dev/null && echo "노트북: laptop_all 종료 신호 보냄" || true
+    cx isaacRosDocker pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py|auto_localize" 2>/dev/null && echo "노트북: laptop_all 종료 신호 보냄" || true
     local_kill; echo "노트북: ACT 집기·사진 저장 정리"
     pkill -f "lv3.sh' solo_cmd" 2>/dev/null && echo "노트북: 옛 명령 창 닫음" || true
     echo "20 초 뒤 남은 노드 확인..."; sleep 20
@@ -387,7 +463,7 @@ pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py"
     rsync -a "$PI:lv3_runs/" "$LOG/runs/" 2>/dev/null && echo "Pi 회차 기록 → $LOG/runs/" || echo "Pi 회차 기록 복사 실패"
     d=$(ssh "$PI" 'readlink -f ~/.ros/log/latest' 2>/dev/null)
     [ -n "$d" ] && rsync -a "$PI:$d/" "$LOG/pi_ros/$(basename "$d")/" 2>/dev/null && echo "Pi ROS 로그 → $LOG/pi_ros/$(basename "$d")/"
-    docker cp isaacRosDocker:/root/lv3_runs/. "$LOG/laptop/" 2>/dev/null && echo "노트북 명령 기록 → $LOG/laptop/"
+    { [ "$NO_DOCKER" = 1 ] || docker cp isaacRosDocker:/root/lv3_runs/. "$LOG/laptop/" 2>/dev/null; } && echo "노트북 명령 기록 → $LOG/laptop/"
     [ -d ~/lv3_runs/act_handover ] && rsync -a ~/lv3_runs/act_handover "$LOG/act/" && echo "ACT 집기 기록 → $LOG/act/"
     [ -d "$REPO/tools/act_pick/act_runs" ] && rsync -a "$REPO/tools/act_pick/act_runs/" "$LOG/act/server/" 2>/dev/null
     [ -d "$SOLO_WS/data/runs" ] && rsync -a "$SOLO_WS/data/runs/" "$LOG/solo_runs/" && echo "solo 회차 기록 → $LOG/solo_runs/"
@@ -415,10 +491,10 @@ echo \"[pano] 촬영 끝 (종료 코드 \$?)\""
     rsync -a "$PI:lv3_runs/pano/$T/" "$OUT/" || { echo "가져오기 실패"; exit 1; }
     ls "$OUT"/shot*.jpg >/dev/null 2>&1 || { echo "사진이 없음 — $OUT/robot.log 확인"; exit 1; }
     # 이어 붙이기는 컨테이너 (노트북 호스트에 OpenCV 없음)
-    tar -C "$REPO" -c tools/panorama | docker exec -i isaacRosDocker bash -c 'rm -rf /tmp/lv3_pano && mkdir -p /tmp/lv3_pano/in && tar -x -C /tmp/lv3_pano'
-    tar -C "$OUT" -c . | docker exec -i isaacRosDocker tar -x -C /tmp/lv3_pano/in
-    docker exec isaacRosDocker bash -c 'cd /tmp/lv3_pano && python3 tools/panorama/stitch.py in -o in/pano.png --coverage in/pano_coverage.png' \
-      && docker exec isaacRosDocker tar -C /tmp/lv3_pano/in -c pano.png pano_coverage.png | tar -x -C "$OUT"
+    tar -C "$REPO" -c tools/panorama | cx -i isaacRosDocker bash -c 'rm -rf /tmp/lv3_pano && mkdir -p /tmp/lv3_pano/in && tar -x -C /tmp/lv3_pano'
+    tar -C "$OUT" -c . | cx -i isaacRosDocker tar -x -C /tmp/lv3_pano/in
+    cx isaacRosDocker bash -c 'cd /tmp/lv3_pano && python3 tools/panorama/stitch.py in -o in/pano.png --coverage in/pano_coverage.png' \
+      && cx isaacRosDocker tar -C /tmp/lv3_pano/in -c pano.png pano_coverage.png | tar -x -C "$OUT"
     echo "[pano] 결과: $OUT/pano.png"
     ;;
   clean)
@@ -427,6 +503,8 @@ echo \"[pano] 촬영 끝 (종료 코드 \$?)\""
       pkill -INT -f "$P"; sleep 5; pkill -TERM -f "$P"; sleep 3; pkill -KILL -f "$P"; sleep 1
       if pgrep -af "$P" > /tmp/lv3_left; then cut -c1-100 /tmp/lv3_left; else echo "Pi: 정리 완료"; fi'
     ;;
+  cx)
+    shift; cx "$@" ;;   # timeout 같은 바깥 명령에서 cx 를 부를 때
   *)
     sed -n '2,10p' "$ME"; exit 2 ;;
 esac
