@@ -73,7 +73,10 @@ def main():
     if r.success:
         return 0
     # 3 = 너무 가까워 못 잼 (act_pick_server "… (too close)"): 미션이 조금 물러나 다시 한다
-    return 3 if "(too close)" in r.message else 1
+    # 4 = 파지 자세가 안 닿음 ("… (물체가 멂)"): 미션이 조금 다가가 다시 한다
+    if "(too close)" in r.message:
+        return 3
+    return 4 if "(물체가 멂)" in r.message else 1
 
 
 if __name__ == "__main__":

@@ -669,7 +669,9 @@ private:
     }
     tf2::Transform lidar_to_base;
     try {
-      const auto t = tf_buffer_.lookupTransform("base_footprint", scan->header.frame_id, tf2::TimePointZero).transform;
+      // 켜자마자는 tf_static 도 아직 없다 (12-12 22:49 "base_scan does not exist") → 2 초까지 기다린다
+      const auto t = tf_buffer_.lookupTransform(
+        "base_footprint", scan->header.frame_id, tf2::TimePointZero, tf2::durationFromSec(2.0)).transform;
       lidar_to_base.setOrigin({t.translation.x, t.translation.y, t.translation.z});
       lidar_to_base.setRotation({t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w});
     } catch (const tf2::TransformException & e) {

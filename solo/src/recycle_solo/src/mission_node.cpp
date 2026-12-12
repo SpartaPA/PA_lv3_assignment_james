@@ -302,8 +302,10 @@ public:
     // ACT 전 깊이 맞춤의 누운 물체 긴 축 허용 (°, align_node yaw_tolerance_deg). 0 이면 align_node 기본값 (15°).
     // 12-12 pa3: 15° 경계에서 완료돼 누운 페트 긴 축이 15° 틀어진 채 ACT → 8°
     align_yaw_tolerance_ = robot.declare_parameter<double>("align_yaw_tolerance_deg", 8.0);
-    // 맞춤 실패 뒤 ACT 전에 다가갈 물체 거리 (m, 차체 가운데 기준). 누운 물체 파지 범위 0.12~0.29 m 의 안쪽
-    act_reach_ = robot.declare_parameter<double>("act_reach", 0.25);
+    // 맞춤 실패 뒤 ACT 전에 다가갈 물체 거리 (m, 차체 가운데 기준). 파지 범위: 누운 것 0.12~0.29, 세운 것 0.15~0.25 m
+    act_reach_ = robot.declare_parameter<double>("act_reach", 0.22);  // 세운 물체 0.15~0.25 m 의 가운데쯤 (12-12 0.25 → 0.261 m 에서 멂)
+    // ACT 가 "물체가 멂" 이면 다가갈 거리 (m)
+    act_far_step_ = robot.declare_parameter<double>("act_far_step", 0.05);
     lens_script_ = robot.declare_parameter<std::string>("lens_script", recycle_solo::solo_ws() + "/scripts/lens_ask.sh");
     // VLM 판단 출처: server = 스캔하는 동안 팀 ACT 서버(act_pick_server) 의 Lens-0 탐지 /recycle/objects 를 모음
     // (scripts/vlm_watch.py, GPU 를 더 안 씀, 종류별 물체 위치까지) / sheet = 스캔 묶음 사진을 Lens-0 에 한 번 물음 (lens_script)
@@ -1364,6 +1366,16 @@ private:
       RCLCPP_INFO(logger(), "ACT: 물체가 너무 가까움 → %.2f m 물러나 한 번 더", act_near_backoff_);
       if (backUp(act_near_backoff_)) {
         got = runCommand(act_pick_script_ + " " + material, &code);
+      }
+    }
+    // 12-12 22:50 pa3: 세운 페트가 정면 0.261 m 로 깊이까지 잘 재졌는데 파지 범위(세운 것 0.15~0.25 m, tip_advance 0.03)를
+    // 1 cm 넘어 "물체가 멂" (종료 코드 4) → act_far_step 만큼 장애물을 보며 다가가 한 번 더
+    if (!got && code == 4 && act_far_step_ > 0.0 && !driverStopped()) {
+      RCLCPP_INFO(logger(), "ACT: 물체가 조금 멂 → %.2f m 다가가 한 번 더", act_far_step_);
+      if (moveBody(0.0, act_far_step_, kDirectGoalFloor)) {
+        got = runCommand(act_pick_script_ + " " + material, &code);
+      } else {
+        RCLCPP_WARN(logger(), "  앞이 막혀 못 다가감");
       }
     }
     if (got) {
@@ -2732,9 +2744,9 @@ private:
   std::vector<Item> vlm_items_;  // Lens-0(VLM) 이 고른 대상 (지도). 지시가 있으면 이 목록이 우선 (깊이 덩어리는 위치 보정용)
   std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
   double vlm_snap_radius_ = 0.6;
-  int vlm_pick_index_ = -1;
-  double act_near_backoff_ = 0.05, align_yaw_tolerance_ = 8.0;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
-  double act_reach_ = 0.25;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
+  int vlm_pick_index_ = -1;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
+  double act_near_backoff_ = 0.05, align_yaw_tolerance_ = 8.0;
+  double act_reach_ = 0.22, act_far_step_ = 0.05;
   std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
