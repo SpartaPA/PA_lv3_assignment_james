@@ -1052,6 +1052,7 @@ private:
       // Lens-0 이 고른 대상: 종류는 Lens-0 이 정했다. 12-12: 맞춤을 생략했더니 Lens 위치(멀리서 잰 값)가 틀려
       // 캔이 0.38 m·누운 채로 ACT 에 넘어가 "닿는 파지 자세 없음". 깊이 맞춤으로 거리·긴 축을 먼저 맞춘다 (실패해도 ACT 는 시도)
       const bool aligned = runCommand(align_command);
+      align_saw_item_ = aligned;
       // 맞춤이 돌아 들어가다 멈추면 물체가 화면 밖이다 → ACT 전에 물체 쪽으로 다시 돈다
       // (12-12 실물: 칸막이에 막혀 58° 돌아간 채 ACT → Lens-0 "대상을 못 찾음")
       if (!aligned && !turnToItem(item, [] {return true;})) {
@@ -1059,6 +1060,7 @@ private:
       }
       RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 %s → ACT 로 집기", lens_class_.c_str(), aligned ? "성공" : "실패");
       const auto got_cls = actPickChecked(lens_class_);
+      align_saw_item_ = false;
       const bool got = got_cls.has_value();
       const std::string cls = got ? *got_cls : lens_class_;
       logSpace("집기", pick_space, -1.0, got ? "ACT성공" : "ACT실패");
@@ -1399,6 +1401,12 @@ private:
     }
     // 손목 카메라 앞에 물체가 없으면 (Lens 가 손가락을 잡아 깊이 없음) 물러나 봐야 소용없다 → 이 자리를 기억에서 뺀다.
     // 12-12: 벽 앞 캔 자리에서 맞춤이 엉뚱한 쪽을 보고 끝나 ACT 가 두 번 "물체에 깊이 없음"
+    // 12-12: 깊이 맞춤이 바로 앞 0.22 m 누운 종이팩을 재고 끝났는데 ACT 는 "물체에 깊이 없음" (손목 카메라
+    // 0.17 m 안은 손가락으로 보고 버림) → 맞춤이 본 물체면 없는 게 아니라 너무 가까운 것으로 보고 물러난다
+    if (!got && reason == "absent" && align_saw_item_) {
+      RCLCPP_WARN(logger(), "ACT: 깊이 없음이지만 맞춤이 물체를 봤음 → 너무 가까운 것으로 보고 물러나 한 번 더");
+      reason = "near";
+    }
     if (!got && reason == "absent") {
       not_seen_ = true;
       RCLCPP_WARN(logger(), "ACT: 앞에 물체가 없음 — 이 자리는 기억에서 빼고 다시 스캔");
@@ -2806,6 +2814,7 @@ private:
   std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
   double vlm_snap_radius_ = 0.6;
   int vlm_pick_index_ = -1;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
+  bool align_saw_item_ = false;  // 이번 ACT 직전 깊이 맞춤이 물체를 재고 끝났는지 (깊이 없음 = 너무 가까움으로 봄)
   std::string lens_class_;  // 이번 대상이 Lens-0 대상이면 그 종류 (재측정 없이 ACT 로 집는다), 아니면 ""
   bool vlm_check_ = false, vlm_hold_ambiguous_ = true;
   bool wrong_class_ = false;  // 마지막 pickAt 에서 가까이 보니 요청한 종류가 아님
