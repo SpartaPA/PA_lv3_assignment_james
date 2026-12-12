@@ -1421,6 +1421,19 @@ private:
           std::remove((data_ + "/last_pick.yaml").c_str());
           if (actPick(other)) {return std::string(other);}
           read_last();
+          // 12-12: can 으로 물었더니 "가까이 보니 carton" → 그 종류로 바로 한 번 더 (예전엔 can 으로 물러나 재시도)
+          if ((seen == "can" || seen == "pet" || seen == "carton") && seen != other) {
+            RCLCPP_WARN(logger(), "가까이 보니 %s → %s 로 다시 집기", seen.c_str(), seen.c_str());
+            cls = seen;
+            lens_class_ = seen;
+            if (vlm_pick_index_ >= 0 && static_cast<size_t>(vlm_pick_index_) < vlm_classes_.size()) {
+              vlm_classes_[vlm_pick_index_] = seen;
+            }
+            std::remove((data_ + "/last_pick.yaml").c_str());
+            if (actPick(cls)) {return cls;}
+            read_last();
+            break;
+          }
           if (reason != "lens_none") {cls = other; break;}  // 찾았는데 다른 까닭으로 실패 → 그 종류로 아래 재시도
         }
       }
