@@ -115,6 +115,7 @@ public:
     position_tolerance_ = node.declare_parameter<double>("position_tolerance", 0.015);  // 누워 있음
     standing_position_tolerance_ = node.declare_parameter<double>("standing_position_tolerance", 0.007);
     yaw_tolerance_ = node.declare_parameter<double>("yaw_tolerance_deg", 15.0) * M_PI / 180.0;
+    lying_loose_yaw_ = node.declare_parameter<double>("lying_loose_yaw_deg", 25.0) * M_PI / 180.0;
     // 누운 물체에서 남은 회전이 이보다 작고 옆 어긋남도 작으면 돌지 않고 앞뒤만 맞춘다 (도).
     // 12-11 미션: 벽 옆에서 0.9° 만 남았는데 "돌면 차체가 닿을 장애물" 로 맞춤 실패 (집기 허용은 ±15°)
     skip_turn_ = node.declare_parameter<double>("skip_turn_deg", 3.0) * M_PI / 180.0;
@@ -364,7 +365,11 @@ private:
       const double yaw_error = lying && !bearing_only_ ? std::abs(wrapHalfPi(m->yaw - t.yaw)) : 0.0;
       const double tolerance = bearing_only_ ? bearing_only_tolerance_ :
         (lying ? position_tolerance_ : standing_position_tolerance_);
-      if (position_error < tolerance && yaw_error < yaw_tolerance_) {
+      // 누운 물체는 위치가 맞으면 긴 축을 lying_loose_yaw 까지 봐준다. 납작한 종이팩은 가까이서 긴 축이 ±20° 로
+      // 흔들려 보여 (12-12 23:2x: 0.224 m·옆 0.000 m·긴 축 15.3° 에서 한 바퀴 더 돌다 -19° 로 뒤집혀 6 바퀴 실패)
+      // 맞춘 자리를 버리고 다시 물러났다. 위에서 쥐는 ACT 는 joint1 로 몇 도 더 맞춘다
+      const bool loose_ok = lying && !bearing_only_ && round >= 2 && yaw_error < lying_loose_yaw_;
+      if (position_error < tolerance && (yaw_error < yaw_tolerance_ || loose_ok)) {
         RCLCPP_INFO(
           logger(), "맞춤 완료 (%d 바퀴): 목표와 위치 %.3f m, 긴 축 %.1f°",
           round, position_error, yaw_error * 180.0 / M_PI);
@@ -1003,6 +1008,7 @@ private:
   int max_rounds_, samples_;
   bool bearing_only_ = false;
   double bearing_only_tolerance_ = 0.015;
+  double lying_loose_yaw_ = 25.0 * M_PI / 180.0;  // 누운 물체 위치가 맞았을 때 봐주는 긴 축 오차 (rad)
   double bearing_only_closer_ = 0.025;
   double max_drive_, max_turn_, max_offset_;
   double linear_speed_, angular_speed_;
