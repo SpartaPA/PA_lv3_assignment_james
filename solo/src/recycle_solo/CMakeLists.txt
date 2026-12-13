@@ -142,6 +142,10 @@ add_executable(target_logic_test test/target_logic_test.cpp)
 target_include_directories(target_logic_test PRIVATE include)
 target_link_libraries(target_logic_test yaml-cpp::yaml-cpp)
 install(TARGETS target_logic_test DESTINATION lib/${PROJECT_NAME})
+# 사각지대 고르기 시험 (실물 SLAM 지도): ros2 run recycle_solo blind_spot_test $(ros2 pkg prefix recycle_solo)/share/recycle_solo/config/nav/arena_slam.pgm
+add_executable(blind_spot_test test/blind_spot_test.cpp)
+target_include_directories(blind_spot_test PRIVATE include)
+install(TARGETS blind_spot_test DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY test/fixtures DESTINATION share/${PROJECT_NAME}/test)
 
 install(TARGETS mission_node arena_scan_node teach_node depth_object_node camera_view_node align_node wifi_relay_node scan_filter_node

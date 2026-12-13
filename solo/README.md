@@ -168,7 +168,8 @@ source ~/recycle_solo_ws/scripts/env.bash && ros2 run recycle_solo mission_node 
 - `vlm_check:=true`: 첫 스캔 사진(`data/debug/objects_<자세>_*.jpg`)을 Lens-0 에 물어 (`scripts/lens_ask.sh`, `~/act_pick_env` 필요, GPU 약 4 GB)
   요청 종류가 어느 사진에도 없으면 **부재**, 종류 지정인데 한 사진에 2 개 이상이면 **모호** → 보류 (바퀴·팔 안 움직이고 끝). `vlm_hold_ambiguous:=false` 로 모호 보류만 끔
 - 기록: `data/runs/<회차 ID>/mission.jsonl` — `run_start`(지시) · `vlm_select`(사진·문장·Lens 원출력) · `vlm_verdict` · `cycle`(종류·결과·사이클 시간) · `run_end`(success/fail/hold/no_target, 넣은 수, 회차 시간). `runs_dir` 로 위치 바꿈
-- ACT 집기는 예전처럼 `-p pick_method:=act` 를 같이 준다
+- 12-13: `mission_node` 기본값이 `tools/real/lv3.sh` 가 넘기던 값과 같다 — `pick_method:=act`, `act_pick_script:=<solo>/scripts/act_pick_action.py`, `act_fallback:=false`, `vlm_check:=true`, `vlm_hold_ambiguous:=false`, `bin_approach_deg:=180`, `escape_tries:=0`, `turn_clearance:=0` (출발 전 벽에서 떼기 끔), `drop_near_reach:=0.33`, 다시 스캔 자리 `center (-1.20, 0.20)`. `nav.launch.py` 의 `bt_xml` 기본은 복구 동작 없는 트리. 인자 없이 `ros2 run recycle_solo mission_node` 로 돌려도 lv3.sh 와 같게 동작한다
+- 12-13 추가: 수거함을 드나들 때 트인 곳 `drop_via (-1.40, 0.10)` 를 거치고, 수거함 몸통(라이다가 못 보는 15 cm)을 costmap 에 장애물로 찍는다. 접근·들어가기 전 자리는 둘레 `turn_room` 0.30 m 에 돌 공간이 있을 때만. 못 찾으면 이번 스캔들이 못 본 바닥 한 곳만 가서 search (`blind_spot.hpp`, 시험 `blind_spot_test`). 막힘 판정 5 초 (넣는 중 15 초)
 
 ### VLM·VLA 를 팀 ACT 서버로 (12-11)
 - `pick_method:=act -p act_pick_script:=<solo>/scripts/act_pick_action.py`: 팀 `act_pick_server` (`/act_pick` 액션, Lens-0 + ACT) 에 집기를 맡김.
