@@ -286,6 +286,9 @@ public:
     // center (-1.65, 0.05) 는 수거함 몸통 0.30 m 라 돌 여유가 4 cm 뿐
     vlm_wall_min_ = robot.declare_parameter<double>("vlm_wall_min", 0.12);  // 바깥벽 이 거리 안 Lens-0 탐지는 맨 마지막 순서 (m)
     vlm_outside_near_ = robot.declare_parameter<double>("vlm_outside_near", 0.25);  // 경기장 밖까지 이보다 가까우면 바깥벽 (칸막이 옆 0.50)
+    // 페트는 깊이 맞춤 없이 Lens 위치에서 이 거리(로봇 가운데 ~ 물체)까지 다가가 ACT, 멀면 act_far_step 씩 pet_far_tries 번
+    pet_stand_ = robot.declare_parameter<double>("pet_stand", 0.26);
+    pet_far_tries_ = robot.declare_parameter<int>("pet_far_tries", 5);
     can_drop_inset_ = robot.declare_parameter<double>("can_drop_inset", 0.03);  // 캔 수거함 넣을 목표를 벽 쪽으로 (m)
     drop_via_x_ = robot.declare_parameter<double>("drop_via_x", -1.40);
     drop_via_y_ = robot.declare_parameter<double>("drop_via_y", 0.10);
@@ -1291,7 +1294,20 @@ private:
           }
           return runCommand(align_command);
         };
-      bool aligned = align_here();
+      // 12-14 01:58 사용자: 미션이 고른 페트를 집어야 함. 누운 투명 페트는 깊이에 거의 안 잡혀 깊이 맞춤이 0.17 m 옆 종이팩에 맞추고
+      // ACT Lens 는 페트를 못 찾음 → 페트는 깊이 맞춤을 하지 않고, Lens 가 본 페트 쪽으로 돌아 pet_stand 까지 다가간 뒤 바로 ACT
+      // (멀면 actPick 이 여러 번 다가감)
+      const bool pet_by_lens = lens_class_ == "pet";
+      if (pet_by_lens) {
+        RCLCPP_INFO(logger(), "Lens-0 대상 pet — 깊이 맞춤 없이 Lens 위치 (%.2f, %.2f) 쪽으로 %.2f m 까지 다가감", item.x, item.y,
+          pet_stand_);
+        if (const auto at = robotPose()) {
+          const double turn = std::remainder(std::atan2(item.y - at->y, item.x - at->x) - at->yaw, 2 * M_PI);
+          const double ahead = std::hypot(item.x - at->x, item.y - at->y) - pet_stand_;
+          moveBody(turn, ahead > 0.01 ? ahead : 0.0, kDirectGoalFloor);
+        }
+      }
+      bool aligned = pet_by_lens || align_here();
       for (int k = 0; !aligned && k < reapproach_tries_ && !driverStopped(); ++k) {
         RCLCPP_INFO(logger(), "  맞춤 실패 → 다른 접근 자리로 주행해서 다시 맞춤 (%d/%d)", k + 1, reapproach_tries_);
         if (!moveArm(carry_pose_) || !go_to_item(robotPose())) {
@@ -1305,7 +1321,7 @@ private:
         logSpace("집기", pick_space, -1.0, "맞춤실패·ACT안함");
         return std::nullopt;
       }
-      RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 %s → ACT 로 집기", lens_class_.c_str(), aligned ? "성공" : "실패");
+      RCLCPP_INFO(logger(), "Lens-0 대상 %s — %s → ACT 로 집기", lens_class_.c_str(), pet_by_lens ? "Lens 위치로 다가감" : "깊이 맞춤 성공");
       // 12-13 사용자: 처음 정한 대상이 우선. 맞춰 선 물체가 다른 종류면(19:15 'pet' 대상 앞의 세운 종이팩) 지금 대상을
       // 끝낸 뒤 집도록 그 자리를 그 종류의 대상으로 넣어 둔다 (전부 수거일 때만)
       const std::string aligned_class = load_material();
@@ -1711,12 +1727,14 @@ private:
       act_seen_class_ = kClasses[code - 10];  // 종류를 정한 지시면 pickAt 이 이 자리를 다른 종류로 기록한다
     }
     // 12-13 사용자: ACT 가 본 종류로 대상을 바꾸지 않는다. 처음 정한 대상을 끝낸 뒤 그 물체를 따로 집는다 (pickAt 이 기록)
-    if (!got && code == 4 && act_far_step_ > 0.0 && !driverStopped()) {
+    // 페트는 깊이 맞춤 없이 Lens 위치(5~15 cm 짧게 잡힘)로 서므로 멀면 여러 번 다가간다
+    for (int far = 0; !got && code == 4 && act_far_step_ > 0.0 && !driverStopped() && far < (material == "pet" ? pet_far_tries_ : 1); ++far) {
       RCLCPP_INFO(logger(), "ACT: 물체가 조금 멂 → %.2f m 다가가 한 번 더", act_far_step_);
       if (moveBody(0.0, act_far_step_, kDirectGoalFloor)) {
         got = runCommand(act_pick_script_ + " " + material, &code);
       } else {
         RCLCPP_WARN(logger(), "  앞이 막혀 못 다가감");
+        break;
       }
     }
     if (got) {
@@ -3311,7 +3329,8 @@ private:
   double drop_height_, drop_margin_, drop_ik_reach_;  // drop_ik_reach_: joint1 축에서 패드 가운데까지 최대 수평 거리
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
   double direct_margin_, corner_deg_, drop_via_x_, drop_via_y_, vlm_wall_min_, vlm_outside_near_;
-  double can_drop_inset_, drop_inset_ = 0.0;
+  double can_drop_inset_, drop_inset_ = 0.0, pet_stand_;
+  int pet_far_tries_;
   std::atomic<bool> in_drop_{false};  // 수거함에 넣는 중 (dropInto). publishItems 타이머도 읽음
   std::string last_bins_key_ = "-";  // costmap 에 찍은 수거함 (바뀌면 층을 비움)
   double blind_max_range_;

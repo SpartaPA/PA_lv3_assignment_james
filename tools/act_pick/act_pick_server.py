@@ -947,7 +947,8 @@ class ActPickServer(Node):
                 # (4 건 재계산: 계획·Gate 충돌 검사 모두 통과, 종이팩 1 건은 미션이 2.5 cm 다가간 뒤)
                 with self.lock:
                     shapes = list(self.st.get("solo_shape", []))
-                near = [xy for t, xy, _ in shapes if time.monotonic() - t < 2.0 and np.linalg.norm(np.asarray(xy) - axis_xy) < 0.15]
+                # 0.10 m 안만: 01:58 누운 페트 대상 옆 0.17 m 에 선 종이팩을 깊이 노드가 봄 → 다른 물체 위치로 집지 않게
+                near = [xy for t, xy, _ in shapes if time.monotonic() - t < 2.0 and np.linalg.norm(np.asarray(xy) - axis_xy) < 0.10]
                 if near:
                     self.log(event="lying_depth", lens=axis_xy.tolist(), depth=np.asarray(near[-1]).tolist())
                     axis_xy = np.asarray(near[-1], dtype=float)
