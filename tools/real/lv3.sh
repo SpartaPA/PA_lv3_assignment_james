@@ -516,6 +516,8 @@ pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py"
     cx isaacRosDocker pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py|auto_localize" 2>/dev/null && echo "노트북: laptop_all 종료 신호 보냄" || true
     local_kill; echo "노트북: ACT 집기·사진 저장 정리"
     pkill -f "lv3.sh' solo_cmd" 2>/dev/null && echo "노트북: 옛 명령 창 닫음" || true
+    # 12-13: 강제로 끈 노드가 남긴 Fast DDS 공유 메모리 잠금 때문에 다음 노드가 시작하다 멈췄다 → ROS 가 다 꺼진 뒤 지운다
+    sleep 3; cx isaacRosDocker pgrep -f "lib/recycle_solo|nav2|component_container" >/dev/null 2>&1 || cx isaacRosDocker find /dev/shm -name "*fastdds*" -delete 2>/dev/null || true
     echo "20 초 뒤 남은 노드 확인..."; sleep 20
     # Ctrl+C 신호에 안 꺼진 pi_all (노드는 죽고 launch 만 남은 경우 포함) 은 강제로 끈다.
     # 남아 있으면 다음 bash ~/lv3.sh 가 "이미 떠 있음" 으로 보고 죽은 스택을 다시 써서 시작조차 못 했다 (12-08 21:42)
