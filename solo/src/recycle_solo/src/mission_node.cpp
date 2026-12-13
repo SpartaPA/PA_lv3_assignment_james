@@ -905,9 +905,7 @@ private:
           if (in_drop_ && std::hypot(tx - tag_x_, ty - tag_y_) < 0.05) {
             continue;
           }
-          if (!in_drop_ && robot && std::hypot(tx - robot->x, ty - robot->y) < 0.45) {
-            continue;
-          }
+          // (12-14 02:43: 로봇 0.45 m 안 수거함을 빼던 규칙 때문에 넣은 직후 바로 앞 수거함을 모르고 제자리 회전하다 침 → 뺌)
           bins.emplace_back(tx, ty);
           bins_key += b.first.as<std::string>();
         }
@@ -1920,6 +1918,10 @@ private:
           logSpace("넣기", drop_space, spot->cost, backed ? "후진성공" : "후진실패");
           rememberBadDropSpot(drop_pose, drop_space, backed);
           // 12-13 21:52 bag: 캔 수거함에서 바로 다음 쓰레기로 가는 Nav2 경로가 칸막이 끝 3 cm 옆을 지나 부딪힘 → 나올 때도 트인 곳을 거친다
+          // 12-14 02:43 bag: 넣은 뒤 후진이 막혀(오른쪽 뒤 모서리 5 mm 에 물체) 수거함 바로 앞에서 98° 제자리 회전하다 그 수거함을 침
+          // (넣는 동안 지금 수거함을 costmap 에서 빼 둠) → 나오기 전에 지금 수거함을 costmap 에 되돌린다
+          in_drop_ = false;
+          std::this_thread::sleep_for(2500ms);  // publishItems 타이머(1 s)가 수거함을 다시 찍고 costmap 이 갱신될 때까지
           RCLCPP_INFO(logger(), "  넣은 뒤 트인 곳 (%.2f, %.2f) 으로 나옴", drop_via_x_, drop_via_y_);
           no_direct_finish_ = true;
           if (!navigate(drop_via_x_, drop_via_y_, std::atan2(drop_via_y_ - by, drop_via_x_ - bx))) {
