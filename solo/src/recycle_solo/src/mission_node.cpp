@@ -448,6 +448,7 @@ public:
     bool after_failure = false;   // 방금 집기에 실패했거나 쓰레기가 아니라서 건너뛰었는지
     int idle_scans = 0;           // 마지막으로 넣은 뒤 스캔한 횟수
     bool first_pass = true;       // 첫 바퀴는 늘 스캔
+    bool just_dropped = false;    // 방금 수거함에 넣었는지 (그 뒤 기억한 대상이 없으면 끝)
     while (rclcpp::ok() && picked < max_items_ && !lost_) {
       {
         std::lock_guard<std::mutex> items_lock(items_mutex_);
@@ -469,6 +470,13 @@ public:
       // 스캔은 처음과, 기억한(집을 수 있는) 쓰레기가 하나도 없을 때만 (그때 넣은 뒤·실패 뒤 다시 찾음)
       // 12-13 사용자: 집기에 실패하면 다시 search 해서 (밀려 움직였을 수 있는) 그 쓰레기를 새 위치로 다시 잡는다
       const bool reuse = !first_pass && !after_failure && haveKnownTarget();
+      // 12-14 사용자: 확인한 쓰레기를 다 넣었으면 다시 찾지 말고 끝내고 바로 시작 자리로 (00:42 회차: 3 개 넣은 뒤 스캔·사각지대 스캔
+      // 두 번에 약 100 s). 넣은 직후(실패 뒤 아님) 기억한 대상이 하나도 없을 때만
+      if (!first_pass && !after_failure && !reuse && just_dropped) {
+        RCLCPP_INFO(logger(), "확인한 쓰레기를 모두 넣음 — 다시 찾지 않고 미션 끝 (%d 개 넣음)", picked);
+        break;
+      }
+      just_dropped = false;
       first_pass = false;
       if (reuse) {
         RCLCPP_INFO(logger(), "===== 기억한 쓰레기가 남아 스캔 없이 다음 대상으로 (%d 개 넣음) =====", picked);
@@ -615,6 +623,7 @@ public:
       }
       ++picked;
       idle_scans = 0;
+      just_dropped = true;
       log_cycle("success", *result, "");
       if (instructed && !requested_.empty()) {  // 종류를 정한 지시는 하나 넣으면 끝 (다음 지시를 기다림)
         RCLCPP_INFO(logger(), "요청한 %s 하나를 넣음 — 지시 끝", requested_.c_str());
