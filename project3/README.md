@@ -12,11 +12,21 @@
 | 미션 명세서·변경 이력 | [docs/mission_spec_v1.md](../docs/mission_spec_v1.md) | [노션 링크 작성 예정] |
 | 구조·설계 | [docs/architecture.md](../docs/architecture.md) | [노션 링크 작성 예정] |
 | 시험 계획·결과표 | [docs/test_plan_v1.md](../docs/test_plan_v1.md) | [노션 링크 작성 예정] |
-| 실물 시험 보고 | [12-03](../docs/real_robot_report_20261203.md) · [12-08](../docs/real_robot_report_20261208.md) · [12-09](../docs/real_robot_report_20261209.md) | [노션 링크 작성 예정] |
-| 날짜·시간별 팀 타임라인 | [docs/team_timeline.md](../docs/team_timeline.md) | [노션 링크 작성 예정] |
-| 개인 기여 기록 | [contributions.md](../contributions.md) | [노션 링크 작성 예정] |
+| 실물 시험 보고 | [12-03](../docs/real_robot_report_20261203.md) · [12-08](../docs/real_robot_report_20261208.md) · [12-09](../docs/real_robot_report_20261209.md) | [개인 일지](https://app.notion.com/p/c8bf69e356078337821781f7993d7c0d) |
+| 날짜·시간별 팀 타임라인 | [docs/team_timeline.md](../docs/team_timeline.md) | [회의록·프로젝트 타임라인](https://app.notion.com/p/c8bf69e356078337821781f7993d7c0d) |
+| 개인 기여 기록 | [contributions.md](../contributions.md) | [개인 일지](https://app.notion.com/p/c8bf69e356078337821781f7993d7c0d) |
 | 실행·정지·초기화 방법 | [README.md](../README.md) · [docs/team_guide.md](../docs/team_guide.md) | [노션 링크 작성 예정] |
 | 알려진 문제 | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) | [노션 링크 작성 예정] |
 | 실행 영상 | — | [노션 링크 작성 예정] |
 | bag (12-08 `mission_20261208_141702`, 42 MB) | — | [노션 링크 작성 예정] |
 | 회차 기록 (`mission.jsonl`, 12-08 연습 12회) | — | [노션 링크 작성 예정] |
+
+
+## 노션 근거 페이지
+
+| 내용 | 노션 |
+|---|---|
+| 대상 판단(VLM) 모델 비교 결과 | [VLA model 결정](https://app.notion.com/p/fdbf69e356078340b087014aec40c70a) |
+| SLAM 지도 제작 | [자동 SLAM](https://app.notion.com/p/ff6f69e3560782baa68981105ffa9df4) · [자동 SLAM 준비](https://app.notion.com/p/1ebf69e35607823d8c0d81511d4a6b62) |
+| Nav2 자율주행 | [Nav2 자율주행](https://app.notion.com/p/58bf69e3560783bbbdcd81c3cfb39a47) |
+| pa3 실물 통합 (12-12) | [pa3 실물 통합](https://app.notion.com/p/435f69e356078182b567ca04114bd9b9) |
