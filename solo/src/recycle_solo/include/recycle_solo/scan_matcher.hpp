@@ -53,6 +53,17 @@ public:
 
   bool loaded() const {return !wall_distance_.empty();}
 
+  // 지도 벽까지 거리 (m). 지도 밖이면 -1
+  double wallDistance(double x, double y) const
+  {
+    const int u = static_cast<int>(std::floor((x - origin_x_) / resolution_));
+    const int v = wall_distance_.rows - 1 - static_cast<int>(std::floor((y - origin_y_) / resolution_));
+    if (u < 0 || v < 0 || u >= wall_distance_.cols || v >= wall_distance_.rows) {
+      return -1.0;
+    }
+    return wall_distance_.at<float>(v, u);
+  }
+
   // 로봇 기준 점들을 pose 에 놓았을 때의 점수 (Pose2D::score 설명).
   // 12-08 미션: 상자·다른 로봇이 많아 맞는 위치에서도 벽에 맞는 점이 42 % 뿐이었고, 37 cm 틀린 자리가 51 % 로
   // 더 높았다. 라이다는 벽을 뚫고 못 보므로 점이 벽 너머(경기장 밖)에 떨어지는 자리는 틀린 자리 → 크게 깎는다.

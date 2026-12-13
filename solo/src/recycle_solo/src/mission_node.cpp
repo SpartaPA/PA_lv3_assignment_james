@@ -282,6 +282,7 @@ public:
     corner_deg_ = robot.declare_parameter<double>("carton_corner_deg", 45.0);
     // 수거함으로 갈 때 먼저 거치는 트인 곳 (지도: 벽 0.66 m, 수거함 몸통 0.55 m, 칸막이 끝 0.67 m — 제자리로 돌 여유).
     // center (-1.65, 0.05) 는 수거함 몸통 0.30 m 라 돌 여유가 4 cm 뿐
+    vlm_wall_min_ = robot.declare_parameter<double>("vlm_wall_min", 0.12);  // 지도 벽 이 거리 안 Lens-0 탐지는 대상에서 뺌 (m)
     drop_via_x_ = robot.declare_parameter<double>("drop_via_x", -1.40);
     drop_via_y_ = robot.declare_parameter<double>("drop_via_y", 0.10);
     drop_nav_timeout_ = robot.declare_parameter<double>("drop_nav_timeout", 30.0);
@@ -1600,7 +1601,16 @@ private:
             inside = u >= 0 && v >= 0 && u < static_cast<int>(info.width) && v < static_cast<int>(info.height) &&
               costmap_->data[v * info.width + u] >= 0;
           }
-          RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 지도 %s", hit_classes[i].c_str(), p.x, p.y, inside ? "경기장 안" : "경기장 밖 → 뺌");
+          // 12-14 00:25: 북쪽 벽 8 cm 앞 탐지를 'pet' 대상으로 골라 시작하자마자 벽을 보고 맞추다 헤맴. 12-13 집은 28 개는 모두 벽 0.148 m 밖,
+          // 벽 0.10 m 안 Lens 대상 15 개는 하나도 못 집음 → 벽 vlm_wall_min 안 탐지는 뺀다 (벽 밑·벽 너머를 잘못 본 것)
+          const double wall = matcher_.loaded() ? matcher_.wallDistance(p.x, p.y) : -1.0;
+          const bool at_wall = inside && wall >= 0.0 && wall < vlm_wall_min_;
+          if (at_wall) {
+            inside = false;
+            RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 벽 %.2f m 앞 → 뺌", hit_classes[i].c_str(), p.x, p.y, wall);
+          } else {
+            RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 지도 %s", hit_classes[i].c_str(), p.x, p.y, inside ? "경기장 안" : "경기장 밖 → 뺌");
+          }
           if (inside) {
             // 같은 종류가 0.3 m 안에 또 있으면 같은 물체 (12-12 22:30: 페트 하나를 0.16 m 떨어진 두 대상으로 셈 → 같은 병을 두 번 감)
             if (recycle_solo::target::sameObject(p, hit_classes[i], map_hits, map_classes)) {
@@ -3260,7 +3270,7 @@ private:
   bool drop_ik_;
   double drop_height_, drop_margin_, drop_ik_reach_;  // drop_ik_reach_: joint1 축에서 패드 가운데까지 최대 수평 거리
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
-  double direct_margin_, corner_deg_, drop_via_x_, drop_via_y_;
+  double direct_margin_, corner_deg_, drop_via_x_, drop_via_y_, vlm_wall_min_;
   std::atomic<bool> in_drop_{false};  // 수거함에 넣는 중 (dropInto). publishItems 타이머도 읽음
   std::string last_bins_key_ = "-";  // costmap 에 찍은 수거함 (바뀌면 층을 비움)
   double blind_max_range_;
