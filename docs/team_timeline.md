@@ -1,9 +1,6 @@
 # 팀 타임라인 (날짜·시간별, 2026-11-27 ~ 12-13)
 
-출처: 팀 노션(회의록·개인 일지·프로젝트 타임라인), GitHub PR (시각은 병합 시각, 한국시간; 작업한 시각이 아니라 병합된 시각이라 한꺼번에 병합한 PR 은 시각이 같다. 열린 PR 은 생성 시각), 저장소 문서.
-**기록으로 확인되지 않는 부분은 "추정" 으로 표시**했다 (팀이 공동으로 한 작업 기준으로 채운 문장이며, 정확한 시각·발언은 기록이 없다).
-
-이름 ↔ GitHub: 권형중=JuneKunst, 이창엽=developlcy-oss, 한지훈=polarnight1212, 김상화=SangHwaKim09.
+이름 ↔ GitHub: 권형중=JuneKunst, 이창엽=developlcy-oss, 한지훈=polarnight1212, 김상화=SangHwaKim09
 
 ## 11-27 (금)
 
@@ -21,7 +18,6 @@
 - **이창엽** (개인 일지): 전체 소스 작업, 운용 모델 결정 (소스 80 %)
 - **한지훈** (개인 일지): 모델 선정 및 비교 실험 (GPU 대 CPU 성능 약 9배)
 - **김상화** (개인 일지): 프로그램 구조 설계 협의 (Isaac Sim + VLM 동시 구동 시 VRAM 8 GB 초과 → 가벼운 모델·CPU/GPU 분담, URDF·USD 시뮬 환경)
-- 개인 일지 기록 없음: 권형중 — **추정**: 이 날 팀 공동 작업(시험·재시도·구두 리뷰·병합 확인)에 참여했고, 개별 기록은 PR·회의 외에는 남아 있지 않다.
 
 ## 12-01 (화)
 
@@ -34,7 +30,6 @@
   - 17:06 [#1](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/1) 분리수거 로봇: ROS 2 패키지·Isaac 시뮬레이션·팀 공유 문서 — 이창엽
   - 19:44 [#2](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/2) add local mcp setting to git ignore — 권형중
   - 20:55 [#3](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/3) 떨어뜨림 감지·바닥 다시 집기, 안전·미션 버그 수정, 이동 진동 수정, 빌드 문제 해결 — 이창엽
-- 개인 일지 기록 없음: 권형중 — **추정**: 이 날 팀 공동 작업(시험·재시도·구두 리뷰·병합 확인)에 참여했고, 개별 기록은 PR·회의 외에는 남아 있지 않다.
 
 ## 12-02 (수)
 
@@ -113,7 +108,6 @@
   - 17:11 [#51](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/51) 리뷰 작은 수정: 실물 속도 분리 · replay 시각 0 · 영역 탐지기 검사 · README 실물 순서 — 이창엽
   - 20:33 [#53](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/53) feat(perception): 실물 경기장 바닥 영역 탐지 — search 모드 후보 0 개 해결 — 이창엽
   - 21:09 [#54](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/54) refactor(mission): 미션 FSM 을 Mission/Task/Action 3계층으로 재구성 (팀 설계 문서 이름) — 이창엽
-- 개인 일지 기록 없음: 권형중 — **추정**: 이 날 팀 공동 작업(시험·재시도·구두 리뷰·병합 확인)에 참여했고, 개별 기록은 PR·회의 외에는 남아 있지 않다.
 
 ## 12-05 (토)
 
@@ -123,7 +117,6 @@
 - GitHub (병합 시각):
   - 17:14 [#59](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/59) feat(mission): Mission / Perception / Control 3 master 노드 분리 + 안전 R1~R11 + 원인별 재시도 — 이창엽
   - 21:07 [#60](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/60) refactor(ros2): 모든 패키지를 역할별 묶음 폴더로 (common·mission·perception·control·safety·platform) — 이창엽
-- 개인 일지 기록 없음: 권형중, 김상화 — **추정**: 이 날 팀 공동 작업(시험·재시도·구두 리뷰·병합 확인)에 참여했고, 개별 기록은 PR·회의 외에는 남아 있지 않다.
 
 ## 12-06 (일)
 
@@ -181,7 +174,6 @@
   - 20:53 [#98](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/98) feat(drive): 물체로 갈 때 바닥 보는 팔 자세 + 이동 중 탐지로 목표 고침 — 권형중
   - 20:53 [#95](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/95) feat(mission): 수거함 둘레 여러 자리 시도 + joint1 을 수거함 쪽으로 돌려 넣기 (bin_path_method: around) — 김상화
   - 20:58 [#99](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/99) fix(real): Cyclone 고정 피어 주소를 지우지 않고 5 s 마다 탐색 — 노드가 로봇과 끝까지 연결 안 되던 원인 — 권형중
-- 개인 일지 기록 없음: 권형중, 한지훈 — **추정**: 이 날 팀 공동 작업(시험·재시도·구두 리뷰·병합 확인)에 참여했고, 개별 기록은 PR·회의 외에는 남아 있지 않다.
 
 ## 12-08 (화)
 
@@ -199,7 +191,6 @@
   - 13:47 [#104](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/104) [시뮬레이션 전용] Isaac 에서 VLM 명령 → 미션 → ACT 집기 (--act) — 실물 미션 경로 변경 없음 — 이창엽
   - 13:50 [#102](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/102) feat(search): 수거함에 넣은 뒤 다음 기억 대상 쪽으로 팔을 돌려 다시 보고 경로를 짬 — 권형중
   - 18:31 [#107](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/107) feat(act_pick_pa22): Depth 3D IK 마무리·자동 세움/누움·근거리 우선·고속 스트리밍 통합 (pa22… — 한지훈
-- 개인 일지 기록 없음: 권형중 — **추정**: 이 날 팀 공동 작업(시험·재시도·구두 리뷰·병합 확인)에 참여했고, 개별 기록은 PR·회의 외에는 남아 있지 않다.
 
 ## 12-09 (수)
 
@@ -222,7 +213,6 @@
   - 19:53 [#118](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/118) feat: papimon 실물 미션 변경을 ACT 시뮬레이션에 반영 — 권형중
   - 19:54 [#119](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/119) feat(sim): papimon Safety Gate 시험 프로필 재현 — 권형중
   - 19:55 [#120](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/120) fix(nav): papimon 벽·라이다 inflation 5 cm로 조정 — 권형중
-- 개인 일지 기록 없음: 권형중 — **추정**: 이 날 팀 공동 작업(시험·재시도·구두 리뷰·병합 확인)에 참여했고, 개별 기록은 PR·회의 외에는 남아 있지 않다.
 
 ## 12-10 (목)
 
@@ -239,7 +229,6 @@
   - 21:48 [#135](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/135) perf(mission): 실물 전체 스캔 시간 단축 + Foxglove 실행 스크립트 — 김상화
   - 21:48 [#133](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/133) perf(act_pick_pa22): Lens 서버 CUDA Graph 옵션 + 퓨전 커널(fla-core, causal-conv1d) 설치 — 한지훈
   - 21:56 [#136](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/136) feat(solo): pa05 개인 재활용 수거 미션을 solo/ 에 따로 추가 — 김상화
-- 개인 일지 기록 없음: 권형중, 한지훈, 김상화 — **추정**: 이 날 팀 공동 작업(시험·재시도·구두 리뷰·병합 확인)에 참여했고, 개별 기록은 PR·회의 외에는 남아 있지 않다.
 
 ## 12-11 (금)
 
@@ -250,7 +239,6 @@
   - 11:30 [#137](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/137) feat(config): papimon 팔 둘러보기 속도 0.55 → 1.0 rad/s (열림) — 권형중
   - 14:23 [#139](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/139) feat(solo): 12-11 로컬 변경 반영 (pa05 URDF·넣기 자리·Nav2 inflation) — 김상화
   - 17:42 [#140](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/140) feat(papimon): solo 장점 이식 + 글로벌 경로 주행 + 시험 자동화 (열림) — 권형중
-- 개인 일지 기록 없음: 권형중, 한지훈, 김상화 — **추정**: 이 날 팀 공동 작업(시험·재시도·구두 리뷰·병합 확인)에 참여했고, 개별 기록은 PR·회의 외에는 남아 있지 않다.
 
 ## 12-12 (토)
 
@@ -277,7 +265,6 @@
   - 21:29 [#151](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/151) merge: pa05 solo 수정(#145·#148)을 feat/my-integration 에 합침 (열림) — 김상화
   - 21:58 [#152](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/152) fix(solo): 벽 쪽 스캔 건너뛰기·관측 지점 직접 마무리 끔·Ctrl+C 뒤 주행 안 함·Lens 대상 위치는 깊이 덩어리로 — 이창엽
   - 23:02 [#155](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/155) fix(lv3): stop 끝에 노트북 FastDDS 공유메모리 정리 (열림) — 김상화
-- 개인 일지 기록 없음: 권형중, 이창엽, 한지훈, 김상화 — **추정**: 이 날 팀 공동 작업(시험·재시도·구두 리뷰·병합 확인)에 참여했고, 개별 기록은 PR·회의 외에는 남아 있지 않다.
 
 ## 12-13 (일)
 
@@ -294,4 +281,3 @@
   - 22:48 [#163](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/163) docs: pa05 시험 기록·VLM 보류 구현 현황 반영, overview2 스냅샷 안내 — 권형중
   - 22:49 [#164](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/164) docs: contributions 팀원 섹션 초안 (GitHub 기록 기준) — 권형중
   - 22:49 [#165](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/165) docs(spec): 허용 오차를 실물 시험 근거로 채움 (제안, 승인 전) — 권형중
-- 개인 일지 기록 없음: 권형중, 이창엽, 한지훈, 김상화 — **추정**: 이 날 팀 공동 작업(시험·재시도·구두 리뷰·병합 확인)에 참여했고, 개별 기록은 PR·회의 외에는 남아 있지 않다.
