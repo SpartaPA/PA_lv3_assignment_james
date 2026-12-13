@@ -764,7 +764,9 @@ class ActPickServer(Node):
                 return False, False, "IK 마무리: " + err, math.nan
         # 6) 닫기: 물체에 막혀 닫힘값보다 0.002 이상 덜 닫혔으면 잡은 것
         stage("close")
+        self.snap("close_before")  # 12-13 17:25: 닿았다 빠진 캔 — 손가락이 캔 어느 쪽에 있었는지 사진이 없어 원인 확정 못 함
         got = self.gripper(closed + self.gripper_dir * 0.004)
+        self.snap("close_after")
         # 12-13 15:59: 세운 종이팩은 눌려서 닫힘값보다 0.0035 만 덜 닫혔는데 0.004 기준에 빈손 → 놓아 버림.
         # 빈손은 0.0007 (5 번), 캔·페트 0.017~0.021 → 0.002
         holding = got is not None and self.gripper_dir * (got - closed) < -0.002
@@ -832,6 +834,14 @@ class ActPickServer(Node):
             from demo_core import Planner
             self.planner = Planner(urdf)
         return self.planner
+
+    def snap(self, name):
+        """지금 손목 사진을 회차 폴더에 남긴다 (집기 원인 분석용, 1 s 안에 새 사진이 없으면 건너뜀)"""
+        img, _ = self.fresh_frame(time.monotonic(), timeout=1.0)
+        if img is not None:
+            path = self.run / f"{name}_{time.strftime('%H%M%S')}.jpg"
+            path.write_bytes(img)
+            self.log(event="snap", path=path.name)
 
     def depth_after(self, stamp_min, timeout=8.0):
         """깊이는 잴 때만 구독 (계속 받으면 컬러가 굶는다, 12-05)"""
