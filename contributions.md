@@ -266,7 +266,7 @@ GitHub 에 남은 리뷰·댓글 기록은 없다 (`reviewed-by`·`commenter` �
 - 담당 기능: Safety Gate, 미션 3 Master, VLM 대상 선택·보류, VLA 어댑터, 회차 기록·지표
 - 받는 입력: 지시 문장(`/mission/collect`), `/recycle/objects`·`/recycle/detections_2d`, 손목 카메라 영상, `/joint_states`
 - 내보내는 출력: `/cmd_vel`·팔 궤적 (**Gate 를 거쳐서만**), `/safety/events` (accept/clip/reject/stop), `<run_id>/mission.jsonl`, `vlm_log.jsonl`
-- 회차 하나로 설명: 12-12 14:51 pa3 회차 — Lens-0 가 스캔 사진에서 캔 판단 → Nav2 로 대상 앞 → 깊이 맞춤(목표와 1~6 mm) → ACT 접근 + IK 마무리 → 닫기·들기 → 수거함 앞까지 운반 (`docs/handoff_20261212_pa3.md` §2·5). **[작성 예정] 단계별 시각·토픽 값은 `~/lv3_logs/console/*_solo_cmd.log` 와 `tools/act_pick/act_runs/server_*/log.jsonl` 에서 채울 것**
+- 회차 하나로 설명: 12-12 14:51 pa3 회차 — Lens-0 가 스캔 사진에서 캔 판단 → Nav2 로 대상 앞 → 깊이 맞춤(목표와 1~6 mm) → ACT 접근 + IK 마무리 → 닫기·들기 → 수거함 앞까지 운반 (`docs/handoff_20261212_pa3.md` §2·5). 단계별 시각·토픽 값의 원본은 `~/lv3_logs/console/*_solo_cmd.log` 와 `tools/act_pick/act_runs/server_*/log.jsonl`
 - 한계: 평가(eval) 회차·3D 위치 오차·SLAM 실측 비교·VLM 모호/부재 시험·장애물 우회 실물 시험 미수행. 누운 물체 성공 0, 넣기 IK 는 실물 미확인.
 
 ### 7. 날짜별 활동 (노션 개인 일지·PR 기준)
