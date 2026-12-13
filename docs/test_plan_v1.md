@@ -14,7 +14,8 @@
 ### 회차 ID와 기록 파일
 
 - 회차 ID: `<YYYYMMDD>-<약어>-<순번3자리>` 예) `20261205-VLMA-002`. 약어는 아래 표의 `test_type` 약어.
-- 기록 파일: `runs/<run_id>/run.yaml` [작성 예정 — 저장 위치는 팀이 확정, 대용량 bag·영상은 링크].
+- 기록 파일: 구현은 `run.yaml` 이 아니라 회차 폴더 `~/lv3_runs/<run_id>/` (`mission.jsonl`·`vlm_log.jsonl`·VLM 입력 JPEG, PR #8). 아래 yaml 은 시험표에 적을 항목의 예시. 대용량 bag·영상은 링크.
+- 구현 현황 (2026-12-13): 회차 기록·지표 계산(`tools/metrics`)·bag 재현 도구·Nav 장애물 러너(`tools/nav_test`)는 있음. 아래 "추가해야 할 것" 토픽 중 `/vla/*`·`/mission/command` 계 이름은 코드에서 확인되지 않음 — 시험표 작성 때 실제 토픽을 다시 확인할 것. 시험 결과는 [submission_index.md](submission_index.md) §2.
 
 ```yaml
 run_id: 20261205-VLMA-002
