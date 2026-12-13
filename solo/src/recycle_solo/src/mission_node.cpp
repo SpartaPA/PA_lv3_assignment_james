@@ -175,7 +175,8 @@ public:
     cmd_pub_ = robot.create_publisher<geometry_msgs::msg::TwistStamped>("/cmd_vel", 10);
     // 쓰레기가 refine_distance 보다 멀면 refine_standoff 앞에서 refine_scan_pose 로 다시 잰다 (refineItem)
     refine_distance_ = robot.declare_parameter<double>("refine_distance", 0.9);  // 12-12: 이보다 멀면 다가가 다시 잼 (Lens 대상도)
-    refine_standoff_ = robot.declare_parameter<double>("refine_standoff", 0.5);  // scan_low 로 다시 보는 거리
+    // 12-13: 0.5 로 줄였던 것(401805c)은 "Lens 가 짧다"는 틀린 판단 → 0.7 로 되돌림 (줄자: Lens 맞고 깊이가 멂)
+    refine_standoff_ = robot.declare_parameter<double>("refine_standoff", 0.7);  // scan_low 로 다시 보는 거리
     // 12-13 02:06: 멀리(1.1 m)서 잰 Lens-0 캔 위치가 0.2 m 짧아 0.7 m 앞에서 다시 보니 캔이 0.9 m, 사진 맨 위 끝에 잘려 놓침.
     // 0.5 m 면 그 오차여도 0.7 m 안팎 (같은 회차 Lens 가 캔을 잘 잡은 거리 0.68~0.80 m)
     refine_match_ = robot.declare_parameter<double>("refine_match", 0.45);
@@ -302,7 +303,9 @@ public:
     vlm_hold_ambiguous_ = robot.declare_parameter<bool>("vlm_hold_ambiguous", true);
     // Lens-0 위치를 깊이 덩어리로 옮길 반경 (m). 12-12 pa3: Lens-0 위치가 0.5 m 틀림 → 0.6. 옆 다른 물체에 붙는 경우
     // (12-12 캔 0.15 m 옆 종이팩)는 집기 직전 ACT 서버의 Lens-0 종류 재확인(detect.verify_class)이 거른다
-    vlm_snap_radius_ = robot.declare_parameter<double>("vlm_snap_radius", 0.6);
+    // 12-13 줄자 실측: Lens 위치 42.4 cm = 실제 42 cm, 깊이 53.5 cm (깊이가 거리에 따라 5~10%+ 멂) →
+    // Lens 대상을 깊이 덩어리로 옮기지 않는다 (0 = 옮기지 않음). 옮기면 목표가 물체 뒤로 가 밟고 지나갔다
+    vlm_snap_radius_ = robot.declare_parameter<double>("vlm_snap_radius", 0.0);
     // ACT 가 "too close" 로 못 재면 물러날 거리 (m, 0 = 안 물러남). 누운 물체 파지 범위 차체 앞 0.17~0.29 m 라 조금만
     act_near_backoff_ = robot.declare_parameter<double>("act_near_backoff", 0.05);
     // ACT 전 깊이 맞춤의 누운 물체 긴 축 허용 (°, align_node yaw_tolerance_deg). 0 이면 align_node 기본값 (15°).
@@ -3120,7 +3123,7 @@ private:
   std::vector<Item> vlm_dups_;
   std::vector<Item> lens_all_;
   std::vector<Item> seen_obstacles_;  // 주행 중 손목 깊이 탐지 — 장애물로만 (집을 대상 아님, items_mutex_)  // 모든 종류 Lens-0 탐지 (지도) — snapToDepth 의 덩어리 주인 비교용  // 같은 물체로 합친 Lens-0 탐지 (대상 아님, costmap 장애물로만)
-  double vlm_snap_radius_ = 0.6;
+  double vlm_snap_radius_ = 0.0;
   int vlm_pick_index_ = -1;  // nextVlmItem 이 고른 vlm_items_ 번호 (dropVlmItem 이 지움)
   double act_near_backoff_ = 0.05, align_yaw_tolerance_ = 8.0;
   double act_far_step_ = 0.05, grasp_room_ = 0.08, grasp_turn_ = 25.0 * M_PI / 180.0;
