@@ -143,6 +143,20 @@ GitHub 승인 (#59·#60) 외에, 병합된 PR 은 팀원이 **구두로 리뷰·
 | 12-11 | — | 11:30 [#137](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/137) feat(config): papimon 팔 둘러보기 속도 0.55 → 1.0 rad/s (열림)<br>17:42 [#140](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/140) feat(papimon): solo 장점 이식 + 글로벌 경로 주행 + 시험 자동화 (열림) |  |
 | 12-13 | — | 22:25 [#158](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/158) docs: 제출 자료 색인·팀 시험 기록, README·구조·명세 현황 갱신<br>22:26 [#159](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/159) develop to main<br>22:36 [#160](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/160) docs: 12-13 기준 현황 갱신 (KNOWN_ISSUES·test_plan·todo·제출 색인)<br>22:37 [#161](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/161) release: develop → main (12-13 문서 현황 갱신 반영)<br>22:37 [#162](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/162) docs: 시연 커밋 번호 e988ae7 기록 (코드 기준)<br>22:48 [#163](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/163) docs: pa05 시험 기록·VLM 보류 구현 현황 반영, overview2 스냅샷 안내<br>22:49 [#164](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/164) docs: contributions 팀원 섹션 초안 (GitHub 기록 기준)<br>22:49 [#165](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/165) docs(spec): 허용 오차를 실물 시험 근거로 채움 (제안, 승인 전) |  |
 
+### 8. 커밋·PR 집계 (git·GitHub 기준, 2026-12-13 시점)
+
+- 커밋: **141개** (병합 커밋 제외, main 기준, git 작성자 이름 JuneKunst, Hyeongjung Kwon)
+- PR: 작성 **79개** — 병합 75, 닫힘 2, 열림 2
+- 병합 기간: 2026-12-01 ~ 2026-12-13
+- 위 §2 표에 없는 PR:
+  - [#170](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/170) (병합) docs: 12-08 bag 분석값 추가
+  - [#169](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/169) (병합) docs: 노션 내용·링크로 빈 칸 채움
+  - [#168](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/168) (병합) docs: 대상 판단 결과·SLAM 지도 반영
+  - [#167](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/167) (병합) docs: project3/README.md 제출 링크 모음
+  - [#166](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/166) (병합) docs: contributions 4인 섹션·날짜별 활동, 팀 타임라인 (#164 후속)
+  - [#58](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/58) (닫힘) feat(tools): 맥 ↔ 리눅스 PC 원격 작업 도구 (tmux·맥 MPS 학습·동기화)
+  - [#39](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/39) (닫힘) turtlebot3_manipulation_bringup 을 recycle_bringup 으로 합치기 (패키지 삭제)
+
 ---
 
 ## 팀원: 김상화 (GitHub: SangHwaKim09)
@@ -208,6 +222,12 @@ GitHub 에 남은 리뷰·댓글 기록은 없다 (`reviewed-by`·`commenter` �
 | 12-10 | — | 21:48 [#135](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/135) perf(mission): 실물 전체 스캔 시간 단축 + Foxglove 실행 스크립트<br>21:56 [#136](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/136) feat(solo): pa05 개인 재활용 수거 미션을 solo/ 에 따로 추가 | 팀 회의 |
 | 12-11 | — | 14:23 [#139](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/139) feat(solo): 12-11 로컬 변경 반영 (pa05 URDF·넣기 자리·Nav2 inflation) |  |
 | 12-12 | — | 17:46 [#143](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/143) feat(pa05): 수거함 지도·스캔 30°·재스캔 방향·집기 직전 종류 재확인<br>19:19 [#144](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/144) feat(pa05): 누운 물체 파지 범위·4분할 실행 창·stop 자동 닫기<br>19:19 [#145](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/145) feat(solo): ACT 집기 실패 뒤처리 — 종류 바로잡기·이유별 재시도·맞춤 실패 ACT·물체 없음<br>21:11 [#138](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/138) perf(mission): 둘러보기 팔 속도 0.9 rad/s + 팀원 노트북 실행 체크리스트<br>21:12 [#147](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/147) feat(pa05): 누운 물체 측정 보완·종이팩 당기기 제외·수거함 재측정 명령<br>21:12 [#148](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/148) feat(solo): 넣은 뒤 갇히면 떼고 출발·수거함 좌표 고정·바로잡은 종류 기억<br>21:29 [#151](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/151) merge: pa05 solo 수정(#145·#148)을 feat/my-integration 에 합침 (열림)<br>23:02 [#155](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/155) fix(lv3): stop 끝에 노트북 FastDDS 공유메모리 정리 (열림) |  |
+
+### 8. 커밋·PR 집계 (git·GitHub 기준, 2026-12-13 시점)
+
+- 커밋: **43개** (병합 커밋 제외, main 기준, git 작성자 이름 SangHwaKim09)
+- PR: 작성 **16개** — 병합 14, 닫힘 0, 열림 2
+- 병합 기간: 2026-12-03 ~ 2026-12-12
 
 ---
 
@@ -289,6 +309,15 @@ GitHub 에 남은 리뷰·댓글 기록은 없다 (`reviewed-by`·`commenter` �
 | 12-12 | — | 17:46 [#127](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/127) fix(act): 가로로 누운 물체 중심을 9 cm 가깝게 잡던 ik_finish 수정<br>17:46 [#128](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/128) fix(control): Pick ALIGN 첫 구간이 차체 뒤면 180° 돌지 않고 후진<br>17:46 [#129](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/129) feat(mission): presearch 뒤 중앙 관측 자리로 한 번 (center_view_once)<br>17:46 [#130](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/130) feat(nav): 물체 지도의 바닥 물품을 Nav2 장애물로<br>17:46 [#131](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/131) feat(perception): 경기장 밖 탐지는 물체 지도에 넣지 않음<br>17:46 [#132](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/132) feat(mission): 집기 실패 재시도를 근처 다시 보기(Search)로 (재관측 없는 설정)<br>17:46 [#134](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/134) feat(mission): 전체 스캔 팔 각도를 한 방향으로 훑기 (search 시간 단축)<br>17:46 [#141](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/141) feat(pa3): 실물 통합 — 무인 ACT 데이터 수집·학습 환경, 바퀴 반전·그리퍼·IK 보정 (Draft #127~#134 포함)<br>19:18 [#142](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/142) feat(solo): 수거함 넣기 IK·presearch 한 번만·Lens-0 대상 ACT 집기 (pa3)<br>21:11 [#146](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/146) fix(hardware): OpenCR 통신 한 번 실패로 컨트롤러가 전부 꺼지지 않게 — 연속 실패만 ERROR<br>21:12 [#149](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/149) feat(solo): 관측 지점 4곳 재스캔 + 누운 물체 맞춤 충돌 줄이기<br>21:26 [#150](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/150) chore: develop 반영 — #149 관측 지점 4곳 재스캔·맞춤 실패 뒤 ACT, #138 스캔 속도<br>21:58 [#152](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/152) fix(solo): 벽 쪽 스캔 건너뛰기·관측 지점 직접 마무리 끔·Ctrl+C 뒤 주행 안 함·Lens 대상 위치는 깊이 덩어리로 |  |
 | 12-13 | — | 19:25 [#153](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/153) fix(solo): too close 재시도·긴 축 허용, pa3 전용 값을 팀 기본값으로, 노트북 가벼운 녹화<br>19:25 [#154](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/154) fix(act): 누운 투명 페트는 깊이 없으면 마스크로 위치 · 맞춤 실패 뒤 먼 물체는 다가가서 ACT · Lens 중복 합침<br>19:32 [#157](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/157) revert(map): 칸막이 끝 연장 되돌림 (열림) |  |
 
+### 8. 커밋·PR 집계 (git·GitHub 기준, 2026-12-13 시점)
+
+- 커밋: **103개** (병합 커밋 제외, main 기준, git 작성자 이름 LCY)
+- PR: 작성 **66개** — 병합 65, 닫힘 1, 열림 0
+- 병합 기간: 2026-12-01 ~ 2026-12-13
+- 위 §2 표에 없는 PR:
+  - [#171](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/171) (병합) 수정분 커밋
+  - [#156](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/156) (닫힘) docs(handoff): 다른 컴퓨터에서 Claude 작업 이어가기
+
 ---
 
 ## 팀원: 한지훈 (GitHub: polarnight1212)
@@ -349,6 +378,12 @@ GitHub 에 남은 리뷰·댓글 기록은 없다 (`reviewed-by`·`commenter` �
 | 12-08 | 실물 데이터 자동화 공정 (10~15 cm 랜덤 위치 pick & place 반복) | 18:31 [#107](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/107) feat(act_pick_pa22): Depth 3D IK 마무리·자동 세움/누움·근거리 우선·고속 스트리밍 통합 (pa22… | 팀 회의 |
 | 12-09 | Lens-0 + ACT 추론 형식 변경·버그 수정 (진행 중) | 15:26 [#116](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/116) feat(act_pick): support real_v7c 9D env_3d, mask-shape grasp check, a… | 팀 회의 |
 | 12-10 | — | 21:48 [#133](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/133) perf(act_pick_pa22): Lens 서버 CUDA Graph 옵션 + 퓨전 커널(fla-core, causal-conv1d) 설치 | 팀 회의 |
+
+### 8. 커밋·PR 집계 (git·GitHub 기준, 2026-12-13 시점)
+
+- 커밋: **10개** (병합 커밋 제외, main 기준, git 작성자 이름 Jihoon)
+- PR: 작성 **10개** — 병합 10, 닫힘 0, 열림 0
+- 병합 기간: 2026-12-04 ~ 2026-12-10
 
 ---
 
