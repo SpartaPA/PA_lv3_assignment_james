@@ -1319,15 +1319,20 @@ private:
       // 다시 집을 때도 ACT 가 Lens 로 그 종류를 확인하므로 틀린 종류면 안 집는다
       const std::string close_class = !act_seen_class_.empty() ? act_seen_class_ :
         (aligned_class == "can" || aligned_class == "pet" || aligned_class == "carton" ? aligned_class : std::string());
+      // 12-14 01:58 사용자: 맞춰 선 물체가 대상 자리에서 0.18 m 라 '다른 물체' 로 미루고 안 집음 (Lens 위치가 10~15 cm 짧은 일이 잦음)
+      // → 전부 수거에서는 거리와 상관없이 앞에 맞춘 물체를 가까이 본 종류로 바로 집는다. 0.15 m 넘게 떨어졌으면 다른 물체일 수 있어
+      // 원래 대상은 지운 뒤 다음 바퀴에 다시 넣는다 (deferred_)
       if (!got && requested_.empty() && !close_class.empty() && close_class != target_class && here) {
         const double fx = here->x + std::cos(here->yaw) * 0.22, fy = here->y + std::sin(here->yaw) * 0.22;
-        if (std::hypot(item.x - fx, item.y - fy) < 0.15) {
-          RCLCPP_INFO(logger(), "  대상 자리의 물체를 가까이 보니 %s (스캔은 %s) — 같은 물체라 %s 로 집음",
-            close_class.c_str(), target_class.c_str(), close_class.c_str());
-          std::string seen = close_class;
-          got = actPick(seen);
-          if (got) {
-            lens_class_ = seen;  // 넣을 수거함도 가까이 본 종류로
+        const bool same = std::hypot(item.x - fx, item.y - fy) < 0.15;
+        RCLCPP_INFO(logger(), "  앞에 맞춘 물체를 가까이 보니 %s (스캔 대상은 %s, %.2f m) — %s 로 바로 집음",
+          close_class.c_str(), target_class.c_str(), std::hypot(item.x - fx, item.y - fy), close_class.c_str());
+        std::string seen = close_class;
+        got = actPick(seen);
+        if (got) {
+          lens_class_ = seen;  // 넣을 수거함도 가까이 본 종류로
+          if (!same) {
+            deferred_.emplace_back(item, target_class);  // 원래 대상은 나중에 다시
           }
         }
       }
