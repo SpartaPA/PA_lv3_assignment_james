@@ -312,7 +312,7 @@ class ActPickServer(Node):
         self.carton_approach_speed = float(d("carton_approach_speed", 0.04).value)  # m/s (기본 0.08)
         # 12-13 22:36 before_ik 사진: 서 있던 캔이 IK 마무리 중 넘어짐. pregrasp 0.07 이면 들어가기 전 손끝이 물체 앞면
         # -0.6~0.9 cm (오늘 29 건) — 이미 닿은 자리로 관절 보간해 가며 쳤다. 0.12 면 3.7~5.2 cm 앞, 29 건 모두 계획 나옴
-        self.pregrasp = float(d("pregrasp", 0.10).value)  # 서 있는 물체는 수평으로 뒤 (ik_finish._plan_at)
+        self.pregrasp = float(d("pregrasp", 0.12).value)
         self.carton_assume_held = bool(d("carton_assume_held", True).value)  # 세운 종이팩은 위치로 쥠 판단 못 함 → 쥔 것으로
         # 그리퍼 속도 (m/s) 와 멈춘 뒤 기다림 (s). Gate gripper.max_velocity 0.03 을 넘으면 거부되므로 그 아래로
         self.grip_speed = min(float(d("grip_speed", 0.025).value), 0.058)  # 12-11 Gate 0.06

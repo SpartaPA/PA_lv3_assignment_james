@@ -160,9 +160,7 @@ def _plan_at(P, axis_xy, z, yaw, near, pitch_pref, pregrasp, lying, tip_advance)
         # 12-11 pa3: 수평으로만 더 들어간다 (접근 방향 d 로 가면 30° 에서 2 cm 당 1 cm 내려가 바닥을 찍음).
         # IK 끝점(end_effector_link)은 손끝 끝이라 패드 가운데는 약 3 cm 뒤 → 캔 중심에 손끝을 두면 앞 가장자리를 집어 튕긴다
         grasp = np.array([axis_xy[0] + math.cos(yaw) * tip_advance, axis_xy[1] + math.sin(yaw) * tip_advance, z])
-        # 12-13 23:29: 서 있는 물체는 같은 높이에서 수평으로 뒤 (pregrasp 0.12 를 30° 접근 방향으로 빼면 들어가기 전 손끝이
-        # 물체 윗면보다 최대 3 cm 높아 종이팩 윗모서리를 눌러 엎음). 수평 0.10 이면 앞면 3.3~4.8 cm 앞, 윗면 3~7 cm 아래 (35 건 재계산)
-        pre = grasp - (d * pregrasp if lying else np.array([math.cos(yaw), math.sin(yaw), 0.0]) * pregrasp)
+        pre = grasp - d * pregrasp
         qg = P.ik(grasp, p, near)
         qp = P.ik(pre, p, near) if qg is not None else None
         if (qg is not None and qp is not None and gate_ok(P, qg) and gate_ok(P, qp)
