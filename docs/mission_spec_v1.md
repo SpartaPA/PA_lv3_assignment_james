@@ -73,7 +73,7 @@
 | 2 | VLM_SELECT | 반사 필터(아크릴 벽) → 번호 상자 영상(set-of-mark) + 지시 → VLM 최초 판단 `select` / `ambiguous` / `absent` / `unmarked` | `select` | **모호·부재·VLM 오류·필터 충돌 → HOLD: 이동·팔 명령을 보내지 않고 멈춰 새 지시 또는 정지를 기다림. 회차 결과 `hold` (중단 아님)** |
 | 3 | LOCATE_3D | 선택 영역 깊이 → 카메라 3D 점 → 촬영 시각 TF 로 map 위치 | 유효 깊이 점 | 무효 → 재관측 1회 |
 | 4 | NAV_TO_OBJECT | 물품 위치로 계산한 접근 자리로 Nav2 이동 | Nav2 성공 + 접근 자리 거리 ≤ [제안 0.05 m] | 실패 → 목표 재전송 1회 |
-| 5 | REOBSERVE | 도착 후 근거리 재관측(같은 물품인지 위치 대조) | 위치 차 ≤ [TBD] | 대상 놓침 → 실패 |
+| 5 | REOBSERVE | 도착 후 근거리 재관측(같은 물품인지 위치 대조) | 위치 차 ≤ 0.35 m (실물 papimon `reobserve_match_radius_m`, 먼 거리 위치가 20 cm 넘게 어긋나 가까이서 다시 잼 — 12-08). 시뮬 기본 0.15 m [코드 값] | 대상 놓침 → 실패 |
 | 6 | VLA_APPROACH | VLA 원출력 → 어댑터 검사 → 유효 후보만 Gate 로 전송 | 접근 완료(9절) | 시간 초과 → 재시도 1회 |
 | 7 | PICK | 기존 제어로 집기·들어 올리기, 그리퍼 폭으로 파지 확인 | 파지 확인 | 빈손 → 재시도 1회 |
 | 8 | NAV_TO_BIN | 수거함 앞 고정 자세로 Nav2 이동 (물품 든 채) | Nav2 성공 | 낙하 감지 → 실패 |
@@ -110,7 +110,7 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 ## 8. VLA 담당 동작과 허용 범위
 
 - 담당: **접근** — 관측 자세에서 집기 직전 자세(pre-grasp)까지 팔을 옮긴다. 집기·놓기는 기존 제어 [확정].
-- 접근 완료: `end_effector_link` 가 pre-grasp 목표(물품 중심 기준 오프셋 [TBD])에서 위치 오차 ≤ **80 mm [시험 근거 제안, 12-13: 15 mm 에서 변경 — 변경 이력 참고]**, 시간 ≤ **[제안 20 s]**. 나머지 거리는 IK 마무리가 보정한다 (집기는 계산 제어, 8-1 참고).
+- 접근 완료: `end_effector_link` 가 pre-grasp 목표(물품 중심 기준 오프셋 `pregrasp_offset` 0.06 m, 집기 시작은 손끝이 pre-grasp 에서 0.02 m 안일 때 — `manipulation.yaml` [코드 값])에서 위치 오차 ≤ **80 mm [시험 근거 제안, 12-13: 15 mm 에서 변경 — 변경 이력 참고]**, 시간 ≤ **[제안 20 s]**. 나머지 거리는 IK 마무리가 보정한다 (집기는 계산 제어, 8-1 참고).
 - 평가 회차에서는 VLA 실패 시 계산 기반 접근으로 **대신하지 않는다** (모델 출력이 동작을 결정했음을 보이기 위함).
 
 | 검사 항목 | 허용 범위 | 비고 |
@@ -122,7 +122,7 @@ Task·Action 이름은 팀 설계 문서 (`recycling_robot_master_state_task_arc
 | joint4 | −1.250 ~ 1.992 rad | |
 | 한 걸음 변화량 | 관절마다 현재값 대비 ≤ [제안 0.1 rad] | Gate `stream_max_step` 0.1 rad 와 같게 |
 | 명령 주기 | [제안 5 Hz], 관측 나이 ≤ [제안 0.5 s] | 오래된 관측·느린 추론 결과는 버림 |
-| 작업 공간 | 그리퍼 끝이 base_link 기준 상자 x [TBD], y [TBD], z ≥ 바닥 + 0.01 m | 차체·카메라 충돌 상자 밖 |
+| 작업 공간 | 그리퍼 끝이 base_link 기준 z ≥ 바닥 + 0.02 m (손끝 `tip_floor_clearance`, 링크 `floor_clearance` 0.01 m, `safety_gate.yaml`). x·y 는 별도 상자 없이 관절 한계(URDF 안쪽 0.05 rad)와 keepout(base_link 상자, margin 0.02 m)으로 제한 [코드 값] | 차체·카메라 충돌 상자 밖 |
 | 그리퍼 | 접근 중 열림 유지 — 닫기 후보는 거부 | |
 | 바퀴 (`cmd_vel`) | 접근 단계에서는 **모두 거부** | upstream VLA 는 바퀴 명령도 냄 |
 | 값 | NaN·무한대·관절 개수 불일치 거부 | |
