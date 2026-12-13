@@ -437,6 +437,18 @@ public:
     int idle_scans = 0;           // 마지막으로 넣은 뒤 스캔한 횟수
     bool first_pass = true;       // 첫 바퀴는 늘 스캔
     while (rclcpp::ok() && picked < max_items_ && !lost_) {
+      {
+        std::lock_guard<std::mutex> items_lock(items_mutex_);
+        for (const auto & [p, cls] : deferred_) {
+          if (std::none_of(vlm_items_.begin(), vlm_items_.end(),
+            [&](const Item & v) {return std::hypot(v.x - p.x, v.y - p.y) < 0.15;}))
+          {
+            vlm_items_.push_back(p);
+            vlm_classes_.push_back(cls);
+          }
+        }
+        deferred_.clear();
+      }
       if (!armAlive()) {
         ok = false;
         break;
@@ -1238,7 +1250,24 @@ private:
         return std::nullopt;
       }
       RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 %s → ACT 로 집기", lens_class_.c_str(), aligned ? "성공" : "실패");
+      // 12-13 사용자: 처음 정한 대상이 우선. 맞춰 선 물체가 다른 종류면(19:15 'pet' 대상 앞의 세운 종이팩) 지금 대상을
+      // 끝낸 뒤 집도록 그 자리를 그 종류의 대상으로 넣어 둔다 (전부 수거일 때만)
+      const std::string aligned_class = load_material();
+      const auto here = robotPose();
+      const std::string target_class = lens_class_;
       const bool got = actPick(lens_class_);
+      std::string other = aligned_class != target_class ? aligned_class : std::string();
+      if (other.empty() && !act_seen_class_.empty() && act_seen_class_ != target_class) {
+        other = act_seen_class_;
+      }
+      if (requested_.empty() && !other.empty() && here) {
+        const Item spot{here->x + std::cos(here->yaw) * 0.22, here->y + std::sin(here->yaw) * 0.22};
+        if (!(got && std::hypot(item.x - spot.x, item.y - spot.y) < 0.10)) {
+          deferred_.emplace_back(spot, other);  // 지금 대상이 끝난 뒤(메인 루프 다음 바퀴) 대상 목록에 넣는다
+          RCLCPP_INFO(logger(), "  앞에 맞춘 물체는 %s (대상은 %s) — 지금 대상을 끝낸 뒤 (%.2f, %.2f) 를 %s 로 집음",
+            other.c_str(), target_class.c_str(), spot.x, spot.y, other.c_str());
+        }
+      }
       logSpace("집기", pick_space, -1.0, got ? "ACT성공" : "ACT실패");
       if (!got) {
         if (armAlive()) {arm_.moveGripper(gripper_open_);}
@@ -1583,11 +1612,7 @@ private:
     if (!got && code >= 10 && code <= 12) {
       act_seen_class_ = kClasses[code - 10];  // 종류를 정한 지시면 pickAt 이 이 자리를 다른 종류로 기록한다
     }
-    if (!got && code >= 10 && code <= 12 && requested_.empty() && !driverStopped()) {
-      material = kClasses[code - 10];
-      RCLCPP_INFO(logger(), "ACT: 가까이 보니 %s → %s 로 다시 집음", material.c_str(), material.c_str());
-      got = runCommand(act_pick_script_ + " " + material, &code);
-    }
+    // 12-13 사용자: ACT 가 본 종류로 대상을 바꾸지 않는다. 처음 정한 대상을 끝낸 뒤 그 물체를 따로 집는다 (pickAt 이 기록)
     if (!got && code == 4 && act_far_step_ > 0.0 && !driverStopped()) {
       RCLCPP_INFO(logger(), "ACT: 물체가 조금 멂 → %.2f m 다가가 한 번 더", act_far_step_);
       if (moveBody(0.0, act_far_step_, kDirectGoalFloor)) {
@@ -3164,6 +3189,7 @@ private:
   std::string vlm_source_, vlm_watch_script_, vlm_watch_out_;
   std::vector<Item> vlm_items_;  // Lens-0(VLM) 이 고른 대상 (지도). 지시가 있으면 이 목록이 우선 (깊이 덩어리는 위치 보정용)
   std::vector<std::string> vlm_classes_;  // vlm_items_ 와 같은 순서의 종류
+  std::vector<std::pair<Item, std::string>> deferred_;  // 대상과 충돌해 미뤄 둔 물체 (지금 대상이 끝나면 vlm_items_ 로)
   std::vector<Item> vlm_dups_;
   std::vector<Item> lens_all_;
   std::vector<Item> seen_obstacles_;  // 주행 중 손목 깊이 탐지 — 장애물로만 (집을 대상 아님, items_mutex_)  // 모든 종류 Lens-0 탐지 (지도) — snapToDepth 의 덩어리 주인 비교용  // 같은 물체로 합친 Lens-0 탐지 (대상 아님, costmap 장애물로만)
