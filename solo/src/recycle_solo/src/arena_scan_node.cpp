@@ -22,6 +22,7 @@
 #include <mutex>
 #include <optional>
 #include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,7 @@
 #include <sensor_msgs/msg/camera_info.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
+#include <std_msgs/msg/string.hpp>
 #include <tf2/LinearMath/Matrix3x3.hpp>
 #include <tf2/LinearMath/Quaternion.hpp>
 #include <tf2/LinearMath/Transform.hpp>
@@ -147,6 +149,15 @@ public:
         info_ = msg;
       });
     // AMCL 위치는 Nav2 쪽에서 wifi_relay_node 가 로봇 도메인으로 옮겨 준다 (움직일 때만 갱신, 마지막 값 유지)
+    recheck_class_ = declare_parameter<std::string>("recheck_class", "");  // 미션이 찾는 종류 (빈 값 = 다시 보기 안 함)
+    clipped_sub_ = create_subscription<std_msgs::msg::String>(
+      "/recycle/objects_clipped", 10, [this](std_msgs::msg::String::ConstSharedPtr msg) {
+        // act_pick_server 는 사진을 찍은 뒤 팔이 안 움직였을 때만 낸다 (still_since) → 탐지가 1 초쯤 늦게 와도 팔은 아직 그 각도
+        if (!recheck_class_.empty() && sweeping_ && msg->data.find("\"" + recheck_class_ + "\"") != std::string::npos) {
+          std::lock_guard<std::mutex> lock(mutex_);
+          clipped_angles_.insert(sweep_angle_);
+        }
+      });
     scan_sub_ = create_subscription<sensor_msgs::msg::LaserScan>(
       "/scan", rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::LaserScan::ConstSharedPtr msg) {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -210,13 +221,10 @@ public:
     if (sweep_reverse_) {
       std::reverse(angles.begin(), angles.end());
     }
-    skipWallAngles(angles, base->at(0));
-    for (const double angle : angles) {
-      if (!rclcpp::ok()) {
-        break;
-      }
-      auto target = *base;
-      target[0] = base->at(0) + angle;
+    // 한 각도: 팔을 pose + angle 로 두고 dwell 동안 모은다. 팔 이동이 끝내 안 되면 false
+    const auto look = [&](const recycle_solo::ArmJoints & pose, double angle) -> bool {
+      auto target = pose;
+      target[0] = pose[0] + angle;
       // 게이트가 가끔 거부한다: Pi 가 바빠 joint_states 가 0.5 s 넘게 늦으면 "joint_states 가 오래됨"
       // (12-08 Pi 부하 4.6, controller_manager overrun). 1 초 간격으로 세 번까지 다시 보낸다
       bool moved = arm_.moveArm(target);
@@ -228,7 +236,7 @@ public:
         // 그래도 안 되면 남은 각도는 건너뛰고 지금까지 모은 것으로 저장한다.
         // 예전에는 저장 없이 끝나서 미션이 지난 objects.yaml 을 읽었다 (12-08: 11 각도 모은 바닥 점을 버림)
         RCLCPP_ERROR(get_logger(), "팔 이동 실패 — 남은 각도는 건너뛰고 지금까지 모은 것으로 저장");
-        break;
+        return false;
       }
       // Wi-Fi 로 늦게 도착하는, 팔이 움직이던 때 찍힌 영상이 지나가게 (아래 TF 도 영상 찍힌 시각으로 읽는다)
       std::this_thread::sleep_for(std::chrono::duration<double>(settle_));
@@ -259,7 +267,17 @@ public:
         stats_.frames.load(), stats_.tf_fail.load(), stats_.few_points.load(), stats_.no_floor.load(),
         stats_.kept.load(), stats_.outside.load());
       total_frames += stats_.frames.load();
+      return true;
+    };
+    skipWallAngles(angles, base->at(0));
+    sweeping_ = true;  // 이 동안 온 "위쪽 끝에 잘림" 알림만 각도로 기록
+    for (const double angle : angles) {
+      if (!rclcpp::ok() || !look(*base, angle)) {
+        break;
+      }
     }
+    sweeping_ = false;
+    recheckClipped(store, look);
     if (total_frames == 0) {
       // 카메라가 끊기면 영상이 하나도 안 와서 "물체 0 개" 로 저장하고, 미션은 쓰레기가 없다고 끝냈다
       // (12-08: 스캔 시작 8 초 만에 Pi 에서 "The device has been disconnected!"). 저장하지 않고 실패로 끝낸다
@@ -598,22 +616,62 @@ private:
     return wall_distance_.at<float>(v, u);
   }
 
+  // 12-12 pa3: 관측 지점(낮은 자세)에서 먼 캔이 사진 위쪽 끝에 얇게 잘려 Lens 탐지가 버려졌다 (act_pick_server sliver).
+  // 그 각도에서 요청 종류(recheck_class)가 잘려 보였으면, 그 각도만 높은 자세(scan_high)로 다시 본다
+  template<typename Look>
+  void recheckClipped(recycle_solo::PoseStore & store, const Look & look)
+  {
+    std::vector<double> again;
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      again.assign(clipped_angles_.begin(), clipped_angles_.end());
+    }
+    if (again.empty() || recheck_class_.empty() || scan_pose_ == "scan_high") {
+      return;
+    }
+    const auto high = store.pose("scan_high");
+    if (!high) {
+      return;
+    }
+    std::string list;
+    for (const double a : again) {list += " " + std::to_string(static_cast<int>(std::lround(a * 180 / M_PI))) + "°";}
+    RCLCPP_INFO(get_logger(), "%s 가 사진 위쪽 끝에 잘려 보인 각도를 높은 자세로 다시 봄:%s", recheck_class_.c_str(), list.c_str());
+    for (const double a : again) {
+      if (!rclcpp::ok() || !look(*high, a)) {
+        break;
+      }
+    }
+  }
+
   // 12-12 pa3: 관측 지점마다 ±120° 를 다 돌아 6 장 중 3 장이 벽·기둥만 찍혔다. 그 방향 ±12° 의 라이다 거리 중앙값이
   // skip_wall_m 보다 가까우면 (벽·칸막이가 바로 앞) 그 각도는 건너뛴다. 라이다는 지도에 없는 칸막이도 보고, 라이다 높이보다
   // 낮은 쓰레기는 안 본다. 기둥처럼 가는 것은 중앙값이라 무시된다. 라이다가 없거나 skip_wall_m 0 이면 전부 돈다
   void skipWallAngles(std::vector<double> & angles, double joint1_base)
   {
-    sensor_msgs::msg::LaserScan::ConstSharedPtr scan;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      scan = scan_;
+    if (skip_wall_m_ <= 0.0) {
+      return;
     }
-    if (skip_wall_m_ <= 0.0 || !scan) {
+    // 켜자마자 스캔을 시작하면 라이다가 아직 한 장도 안 와 있다 (12-12 22:11: 조용히 전부 돎) → 3 초까지 기다린다
+    sensor_msgs::msg::LaserScan::ConstSharedPtr scan;
+    for (int i = 0; i < 30 && rclcpp::ok(); ++i) {
+      {
+        std::lock_guard<std::mutex> lock(mutex_);
+        scan = scan_;
+      }
+      if (scan) {
+        break;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    if (!scan) {
+      RCLCPP_WARN(get_logger(), "라이다(/scan)를 3 초 동안 못 받음 — 벽 각도를 건너뛰지 않고 다 봄");
       return;
     }
     tf2::Transform lidar_to_base;
     try {
-      const auto t = tf_buffer_.lookupTransform("base_footprint", scan->header.frame_id, tf2::TimePointZero).transform;
+      // 켜자마자는 tf_static 도 아직 없다 (12-12 22:49 "base_scan does not exist") → 2 초까지 기다린다
+      const auto t = tf_buffer_.lookupTransform(
+        "base_footprint", scan->header.frame_id, tf2::TimePointZero, tf2::durationFromSec(2.0)).transform;
       lidar_to_base.setOrigin({t.translation.x, t.translation.y, t.translation.z});
       lidar_to_base.setRotation({t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w});
     } catch (const tf2::TransformException & e) {
@@ -941,6 +999,10 @@ private:
   double map_resolution_ = 0.02, map_origin_x_ = 0.0, map_origin_y_ = 0.0;
   double item_min_wall_ = 0.12;
   double skip_wall_m_ = 0.55;
+  std::string recheck_class_;
+  std::set<double> clipped_angles_;
+  std::atomic<bool> sweeping_{false};  // 요청 종류가 위쪽 끝에 잘려 보인 각도 (rad)
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr clipped_sub_;
   sensor_msgs::msg::LaserScan::ConstSharedPtr scan_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
   cv::Mat open_area_;  // 지도 칸마다 1 = 벽에서 충분히 떨어진 빈 곳

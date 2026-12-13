@@ -87,3 +87,25 @@ def test_stored_world_axis_behind_the_camera_is_rejected():
     R, t = camera_looking_down(0.4, math.radians(45))
     assert s.projected_axis_feature(
         K, R, t, [-1.0, 0.0, 0.0], math.pi / 2, 0.1, [265, 228, 375, 252], (640, 480)) is None
+
+
+def test_lying_center_along_and_across_the_view():
+    """12-13 17:29: 카메라 쪽을 향해 누운 캔을 앞 끝으로 집음 → 가운데를 쓴다"""
+    R, t = camera_looking_down(0.30, math.radians(40))
+    K_ = np.array(K)
+
+    def px(p):
+        c = R.T @ (np.asarray(p, float) - t)
+        return K_[0] * c[0] / c[2] + K_[2], K_[4] * c[1] / c[2] + K_[5]
+
+    r = 0.033
+    # 시선 방향으로 누운 캔: 축 x 0.30~0.446, 중심 0.373
+    u, vb = px([0.30, 0.0, 0.0])
+    _, vt = px([0.446, 0.0, 2 * r])
+    c = s.lying_center(K, R, t, [u - 30, vt, u + 30, vb], r)
+    assert c[0] == pytest.approx(0.373, abs=0.01) and abs(c[1]) < 1e-6
+    # 가로로 누운 캔: 축 x 0.35, 앞 바닥 0.317, 윗면 가운데 0.35 → 0.334 (r/2 앞)
+    u, vb = px([0.317, 0.0, 0.0])
+    _, vt = px([0.35, 0.0, 2 * r])
+    c = s.lying_center(K, R, t, [u - 70, vt, u + 70, vb], r)
+    assert c[0] == pytest.approx(0.334, abs=0.01)
