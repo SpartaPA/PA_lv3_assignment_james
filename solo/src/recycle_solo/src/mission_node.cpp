@@ -1237,17 +1237,6 @@ private:
         logSpace("집기", pick_space, -1.0, "맞춤실패·ACT안함");
         return std::nullopt;
       }
-      // 12-13 19:15 전부 수거: 'pet' 대상으로 가서 앞 0.2 m 의 세운 종이팩에 맞췄는데(맞춤 판단 carton) ACT 가 Lens 에게
-      // 페트를 찾게 해 뒤쪽 먼 페트병을 찾고 '물체가 멂' 두 번 → 종이팩을 안 집음. 전부 수거면 맞춘 물체의 종류(모양 판단,
-      // 오늘 실물 5 번 모두 맞음)로 집는다. 종류를 정한 지시는 그대로 (ACT 가 다르다고 하면 wrong_class 처리)
-      if (requested_.empty()) {
-        const auto aligned_class = load_material();
-        if (!aligned_class.empty() && aligned_class != lens_class_) {
-          RCLCPP_INFO(logger(), "  맞춘 물체는 %s (Lens 대상은 %s) — 전부 수거라 %s 로 집음", aligned_class.c_str(),
-            lens_class_.c_str(), aligned_class.c_str());
-          lens_class_ = aligned_class;
-        }
-      }
       RCLCPP_INFO(logger(), "Lens-0 대상 %s — 깊이 맞춤 %s → ACT 로 집기", lens_class_.c_str(), aligned ? "성공" : "실패");
       const bool got = actPick(lens_class_);
       logSpace("집기", pick_space, -1.0, got ? "ACT성공" : "ACT실패");
