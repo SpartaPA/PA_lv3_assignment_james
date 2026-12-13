@@ -859,7 +859,10 @@ class ActPickServer(Node):
         got = box_to_object(info.k, T[:3, :3], T[:3, 3], r["boxes"][0], self.det_half_depth)
         self.log(event="ray", xy=None if got is None else got[0][:2].tolist(), q_robot=list(q))  # 미션과 같은 바닥 투영
         loc, bad = None, None
-        for lying in (False, True):
+        # 12-13: 누운 물체는 깊이가 바닥 잡음에 묻혀(누운 캔 윗면 0.025 m 로 재짐) 위치가 틀린다 → 누움이면 깊이를 안 쓰고 Lens 위치
+        lying_hint, why_posture = self.posture(None if got is None else got[0][:2], r["boxes"][0])
+        self.log(event="posture", lying=lying_hint, why=why_posture)
+        for lying in (() if lying_hint else (False,)):
             got_loc = ikf.localize(d, info.k, T, r["boxes"][0], lying=lying, length=ikf.LENGTH.get(cls),
                                    radius=0.022 if cls == "carton" else 0.033)  # 앞면 → 중심
             # 12-12 pa05: 누운 종이팩(높이 4.5 cm)은 세운 물체로 재면 점이 없어 None 인데, 바로 "깊이 없음" 으로
@@ -871,26 +874,7 @@ class ActPickServer(Node):
             bad = ikf.sane(axis_xy, top, npts, lying)
             if not bad:
                 break
-        # 12-12 pa3: 누운 투명 페트는 Lens 상자 안 깊이가 없거나(물체에 깊이 없음) 몇 개뿐(only 119 depth points)이라
-        # 맞춤까지 하고도 못 집었다. 사진·마스크는 멀쩡하다 → 마스크 중심을 병 축 높이(반지름) 평면에 투영해 위치로 쓴다.
-        # 같은 회차 사진으로 계산하면 상자 아래끝 투영(ray)과 2 cm 안. 깊이가 있으면 지금처럼 깊이를 쓴다
-        # 12-13 01:39: 깊이 점 639 개인데 투명 병을 뚫고 바닥을 본 점이 섞여 윗면 0.026 m → "누운 물체로 안 보임" 거부.
-        # 같은 때 병 전체가 보인 solo 깊이 덩어리는 0.229~0.257 m·높이 0.053 m (ACT 깊이 위치 0.2025 m 는 4~5 cm 짧음) → 같이 대체
-        if cls == "pet" and (loc is None or (bad or "").startswith(("only", "top"))):
-            fb = self.mask_locate(info.k, T, r.get("mask_axis"), radius=0.033)
-            # 12-13 pa3: 누운 투명 페트에서 마스크 중심 투영이 0.174 m, 같은 순간 solo 맞춤(depth_object_node)은 0.224 m →
-            # 앞쪽 끝이 크게 보여 마스크 중심이 로봇 쪽으로 5 cm 쏠림, 그 자리를 집어 빈손. 깊이 덩어리 결과가 최근(15 s, 병 전체)·
-            # 마스크 자리 0.12 m 안이면 그것을 쓴다 (세운 페트 회차: 맞춤 0.255 m ↔ ACT 깊이 0.261 m 로 맞았음)
-            obj = self.recent_solo_object(15.0)  # 맞춤이 끝난 뒤 ACT 측정까지 차체는 그대로 (약 13 s)
-            if fb is not None and obj is not None and float(np.linalg.norm(obj - fb)) < 0.12:
-                self.log(event="solo_object_fallback", xy=obj.tolist(), mask_xy=fb.tolist())
-                fb = obj
-            if fb is not None:
-                self.log(event="mask_fallback", xy=fb.tolist(), depth=None if loc is None else bad)
-                lying, top, npts = True, 0.066, 0
-                axis_xy = fb
-                loc = (axis_xy, top, npts)
-                bad = ikf.sane(axis_xy, top, 10**6, lying)  # 점 수 대신 거리·높이만 본다
+        # 누운 투명 페트의 마스크·solo 덩어리 대체(12-12~13)는 뺐다: 누움이면 위에서 깊이를 안 쓰고 아래 Lens 위치로 간다
         if loc is None or bad:
             # 12-13 pa3: 캔 0.19~0.23 m 에서 깊이 점 47 개·0 개(D435 최소 거리 근처) → 집기를 안 함. Lens 바닥 시선은 줄자로
             # 맞았다 (42.4 vs 42 cm) → 깊이가 안 되면 상자 모양(세움/누움)과 Lens 위치로 무조건 집는다
@@ -902,7 +886,7 @@ class ActPickServer(Node):
             got = box_to_object(info.k, T[:3, :3], T[:3, 3], box, rad)
             if got is None:
                 return None, "물체에 깊이 없음"
-            lying = (box[3] - box[1]) < 1.3 * (box[2] - box[0])
+            lying = lying_hint
             axis_xy = np.asarray(got[0][:2], dtype=float)
             self.log(event="ray_fallback", xy=axis_xy.tolist(), lying=lying, depth=None if loc is None else bad)
             top, npts, bad = (2 * rad if lying else ikf.LENGTH.get(cls, 0.12)), 0, None
@@ -931,28 +915,24 @@ class ActPickServer(Node):
                                               np.array([m.pose.position.x, m.pose.position.y]))
 
     def on_solo_object_size(self, m):
-        # 병 전체가 보인 탐지만 (긴 변 0.12 m 이상). 12-13: ACT 시작 자세에서는 병 일부(3.7~7 cm)만 보여 위치가
-        # 0.216~0.284 m 로 흔들렸고, 전체가 보인 것(0.14~0.16 m)은 0.229~0.233 m 로 맞춤(0.224 m)과 맞았다
+        # 높이(z)를 세움/누움 판단에 쓴다 (posture). ACT 시작 자세에서는 일부만 보여 낮게 잴 수 있어 최근 것을 다 모아 둔다
         with self.lock:
             p = self.st.get("solo_object_pending")
-            if p and p[0] == (m.header.stamp.sec, m.header.stamp.nanosec) and max(m.vector.x, m.vector.y) >= 0.12:
-                self.st["solo_object"] = (time.monotonic(), p[1])
+            if p and p[0] == (m.header.stamp.sec, m.header.stamp.nanosec):
+                now = time.monotonic()
+                self.st["solo_shape"] = [x for x in self.st.get("solo_shape", []) if now - x[0] < 15.0] + [(now, p[1], float(m.vector.z))]
 
-    def recent_solo_object(self, max_age):
-        """solo depth_object_node 가 전체를 본 최근 물체 xy (base_footprint) 또는 None"""
+    def posture(self, ray_xy, box):
+        """(누움?, 근거). 1) solo depth_object_node 가 맞춤 때 잰 높이 (15 s 안, Lens 위치 8 cm 안 — 다른 물체 값 아님)
+        2) 상자 세로/가로 < 2.2 (12-13 기록: 세움 2.33~3.02, 카메라 쪽을 향해 누운 병 2.12)"""
         with self.lock:
-            got = self.st.get("solo_object")
-        if got is None or time.monotonic() - got[0] > max_age:
-            return None
-        return got[1]
-
-    @staticmethod
-    def mask_locate(K, T, axis, radius):
-        """Lens mask_axis(정규화 중심) → 누운 물체 축 xy (base). 시선이 바닥 위 radius 평면과 만나는 점. 무효면 None"""
-        if not axis or len(axis) != 5 or not all(math.isfinite(v) for v in axis) or axis[4] <= 0.0:
-            return None
-        p, _ = floor_point(K, T[:3, :3], T[:3, 3], axis[0] * 640.0, axis[1] * 480.0, radius)
-        return None if p is None else p[:2]
+            shapes = list(self.st.get("solo_shape", []))
+        if ray_xy is not None:
+            hs = [h for t, xy, h in shapes if time.monotonic() - t < 15.0 and np.linalg.norm(xy - np.asarray(ray_xy)) < 0.08]
+            if hs:  # 한 번이라도 높게 보였으면 세움 (누운 물체는 0.075 m 를 안 넘었다, 12-13 로그)
+                return max(hs) < 0.09, f"solo 높이 최대 {max(hs):.3f} m ({len(hs)} 번)"
+        ratio = (box[3] - box[1]) / max(1.0, box[2] - box[0])
+        return ratio < 2.2, f"상자 세로/가로 {ratio:.2f}"
 
     def move_timed(self, points, times, label):
         """이 로봇 값 궤적을 보냄. 거부면 사유, 아니면 None"""
