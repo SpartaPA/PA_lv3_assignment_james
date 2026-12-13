@@ -507,6 +507,8 @@ pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py"
         || echo "노트북: 복귀 실패·시간 초과 — 그대로 끔"
       cx isaacRosDocker pkill -INT -f "lib/recycle_solo/mission_node" 2>/dev/null || true
     fi
+    # 12-13: 끝난 mission_node 가 남아 다음 명령을 막던 일 → 남은 것은 강제로 끈다
+    sleep 2; cx isaacRosDocker pkill -KILL -f "lib/recycle_solo/mission_node" 2>/dev/null && echo "노트북: 남은 solo 미션 강제 종료" || true
     cx isaacRosDocker pkill -INT -f "ros2 launch recycle_solo nav.launch.py" 2>/dev/null && echo "노트북: solo Nav2 종료 신호" || true
     ssh "$PI" 'pkill -INT -f "ros2 launch recycle_bringup robot.launch.py" && echo "Pi: 로봇 구동 종료 신호" || true'
     ssh "$PI" 'pkill -INT -f "recycle_bringup record.launch.py" && echo "Pi: bag 녹화 종료 신호" || true'

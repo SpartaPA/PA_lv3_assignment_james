@@ -3216,11 +3216,10 @@ int main(int argc, char ** argv)
 
   const bool ok = mission.run();
 
-  robot_executor.cancel();
-  local_executor.cancel();
-  robot_thread.join();
-  local_thread.join();
-  local_context->shutdown("끝");
-  rclcpp::shutdown();
-  return ok ? 0 : 1;
+  // 12-13: 끝난 뒤 executor·context 정리에서 멈춰(futex) 프로세스가 남았다 → lv3.sh 가 "이미 다른 미션이 돌고 있음"
+  // 으로 다음 명령을 막음 (홈 복귀 mission_node 가 stop 할 때마다 하나씩 쌓임). 바퀴 정지만 보내고 바로 끝낸다
+  mission.stopNow();
+  std::this_thread::sleep_for(300ms);
+  fflush(nullptr);
+  std::_Exit(ok ? 0 : 1);
 }
