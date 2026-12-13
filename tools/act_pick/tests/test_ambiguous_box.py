@@ -41,3 +41,11 @@ assert red_share(pic, [10, 10, 90, 90]) > 0.9
 pic[:] = (20, 210, 240)  # 노랑
 assert red_share(pic, [10, 10, 90, 90]) == 0.0
 print("ok5")
+
+from types import SimpleNamespace
+from act_pick_server import ActPickServer
+lim = SimpleNamespace(det_min_range=0.2, det_max_range=2.5, det_max_width=0.15, det_max_height=0.28)
+assert ActPickServer.reject_reason(lim, 0.54, 0.159, 0.086, "pet") == ""      # 12-13 누운 페트 (가로)
+assert ActPickServer.reject_reason(lim, 1.44, 0.295, 0.1, "pet") == "wide"    # 골판지 크기는 계속 버림
+assert ActPickServer.reject_reason(lim, 0.33, 0.200, 0.311, "can") == "wide"  # 화면 반을 덮는 상자
+print("ok6")
