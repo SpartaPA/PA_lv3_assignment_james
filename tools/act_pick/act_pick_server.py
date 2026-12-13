@@ -891,8 +891,18 @@ class ActPickServer(Node):
                 axis_xy = fb
                 loc = (axis_xy, top, npts)
                 bad = ikf.sane(axis_xy, top, 10**6, lying)  # 점 수 대신 거리·높이만 본다
-        if loc is None:
-            return None, "물체에 깊이 없음"
+        if loc is None or bad:
+            # 12-13 pa3: 캔 0.19~0.23 m 에서 깊이 점 47 개·0 개(D435 최소 거리 근처) → 집기를 안 함. Lens 바닥 시선은 줄자로
+            # 맞았다 (42.4 vs 42 cm) → 깊이가 안 되면 상자 모양(세움/누움)과 Lens 위치로 무조건 집는다
+            box = r["boxes"][0]
+            rad = 0.022 if cls == "carton" else 0.033
+            got = box_to_object(info.k, T[:3, :3], T[:3, 3], box, rad)
+            if got is None:
+                return None, "물체에 깊이 없음"
+            lying = (box[3] - box[1]) < 1.3 * (box[2] - box[0])
+            axis_xy = np.asarray(got[0][:2], dtype=float)
+            self.log(event="ray_fallback", xy=axis_xy.tolist(), lying=lying, depth=None if loc is None else bad)
+            top, npts, bad = (2 * rad if lying else ikf.LENGTH.get(cls, 0.12)), 0, None
         if not bad:
             yaw = math.atan2(axis_xy[1] - P.j1[1], axis_xy[0] - P.j1[0])
             axis_xy = axis_xy + self.finish_lateral * np.array([-math.sin(yaw), math.cos(yaw)])
