@@ -309,10 +309,11 @@ class ActPickServer(Node):
         self.tip_advance = float(d("tip_advance", 0.0).value)
         # 12-13 종이팩: 면이 정면이면 손가락 끝이 면을 밀어내 4/4 빈손 → 세운 종이팩은 더 깊이(패드 안쪽까지), 더 천천히 들어간다
         self.carton_extra_advance = float(d("carton_extra_advance", 0.015).value)  # m
-        self.carton_approach_speed = float(d("carton_approach_speed", 0.04).value)  # m/s (기본 0.08)
-        # 12-13 22:36 before_ik 사진: 서 있던 캔이 IK 마무리 중 넘어짐. pregrasp 0.07 이면 들어가기 전 손끝이 물체 앞면
-        # -0.6~0.9 cm (오늘 29 건) — 이미 닿은 자리로 관절 보간해 가며 쳤다. 0.12 면 3.7~5.2 cm 앞, 29 건 모두 계획 나옴
-        self.pregrasp = float(d("pregrasp", 0.12).value)
+        self.carton_approach_speed = float(d("carton_approach_speed", 0.08).value)  # m/s. 12-14: 0.04 면 IK 12 s 동안 종이팩을 밀어 엎음 → 0.08 (5~7 s)
+        # 12-13 22:36 before_ik 사진: 서 있던 캔이 IK 마무리 중 넘어짐 — pregrasp 0.07 이면 들어가기 전 손끝이 물체 앞면 -0.6~0.9 cm.
+        # 0.12 는 30° 로 빼서 종이팩 윗면보다 최대 +0.8 cm 높아 윗모서리를 눌러 엎음 (23:29). 수평으로 빼면 Gate 가 손목-몸체 충돌로 거부 (23:41).
+        # 0.10 (비스듬): 앞면 2.0~3.5 cm 앞, 실제 키보다 0.2~9.6 cm 아래, Gate 와 같은 충돌 검사 36/36 통과 (12-13 기록 재계산)
+        self.pregrasp = float(d("pregrasp", 0.10).value)
         self.carton_assume_held = bool(d("carton_assume_held", True).value)  # 세운 종이팩은 위치로 쥠 판단 못 함 → 쥔 것으로
         # 그리퍼 속도 (m/s) 와 멈춘 뒤 기다림 (s). Gate gripper.max_velocity 0.03 을 넘으면 거부되므로 그 아래로
         self.grip_speed = min(float(d("grip_speed", 0.025).value), 0.058)  # 12-11 Gate 0.06
@@ -795,6 +796,7 @@ class ActPickServer(Node):
                                         math.atan2(-T[2, 0], math.hypot(T[0, 0], T[1, 0])), 0.06, q, vmax=self.vmax)
             if up is not None and not self.move_timed(up[0], up[1], "lift"):
                 path.append(self.q_now())
+            self.snap("after_lift")  # 12-14: 종이팩은 끝까지 닫혀 위치로 쥠을 못 가림 → 들어 올린 뒤 사진으로 판정 기준을 정하려고 남김
         # 7) 지나온 자세를 거슬러 운반 자세로 (접힌 영역 앞에서 끊고 CARRY_POSE)
         stage("return")
         back = list(reversed(path))
