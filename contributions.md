@@ -99,7 +99,7 @@
 | [#120](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/120) | papimon 벽·라이다 inflation 5 cm 로 조정 | 12-09 보고서 (계산 3/3 성공) |
 
 ### 3. 직접 시험한 회차
-실험·재시도는 **팀이 함께 한 것**이라 전체 표는 [docs/submission_index.md](docs/submission_index.md) §2 에 있고, 여기는 본인이 직접 수행·분석한 회차만 적는다. 모든 회차가 **연습(practice)** 이라 평가 지표에 넣지 않는다. 원본은 pa27 `~/lv3_runs/<회차>/` (`mission.jsonl`, `run.yaml`), 영상·bag 링크는 아직 연결 전 → **[작성 예정]**.
+실험·재시도는 **팀이 함께 한 것**이라 전체 표는 [docs/submission_index.md](docs/submission_index.md) §2 에 있고, 여기는 본인이 직접 수행·분석한 회차만 적는다. 모든 회차가 **연습(practice)** 이라 평가 지표에 넣지 않는다. 원본은 pa27 `~/lv3_runs/<회차>/` (`mission.jsonl`, `run.yaml`), 영상·bag 링크는 아직 연결 전 → 원본에서 확인한다.
 | 회차 ID | run_kind | test_type | env | 실행 전 기대 결과 | 실제 결과 | 영상 · bag 링크 |
 |---|---|---|---|---|---|---|
 | 20261208-212453-practice-1 | practice | 전체 공정 (대상 1개) | real | 대상 1개 수거함 투입 | success, 222 s, 1 사이클 | 링크 없음 — 원본 `~/lv3_runs/<회차 ID>/` (제출 시 링크로 교체) |
@@ -111,7 +111,7 @@
 ### 4. 다른 팀원 PR 리뷰
 | PR (작성자) | 검토한 코드와 변경 목적 | 남긴 의견 또는 직접 검증 결과 | 반영 확인 |
 |---|---|---|---|
-| [#59](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/59) (developlcy-oss) | Mission/Perception/Control 3 master 분리 | 승인. "변경량이 방대해 실물로 돌려봐야 한다" → 이후 12-08 실물 시험으로 확인 | [작성 예정] 리뷰 댓글 링크 |
+| [#59](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/59) (developlcy-oss) | Mission/Perception/Control 3 master 분리 | 승인. "변경량이 방대해 실물로 돌려봐야 한다" → 이후 12-08 실물 시험으로 확인 | 리뷰 댓글 링크 없음 (구두 리뷰) |
 | [#60](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/60) (developlcy-oss) | 패키지를 역할별 묶음 폴더로 이동 | 승인, 실물 테스트 예고 | 링크 없음 — 원본 `~/lv3_runs/<회차 ID>/` (제출 시 링크로 교체) |
 | [#47](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/47#issuecomment-7403307751) (polarnight1212) | Lens-0 + ACT 자연어 집기 | 댓글만 (내용 없음) — 약함 | |
 | [#74~#79](https://github.com/SpartaPA/PA_lv3_assignment_james/pull/79#issuecomment-7471268612) (polarnight1212) | pa22 집기 시리즈 | #77 `act_server.py` 중복 제거(diff 0), #78 `pick.sh` 동시 실행 차단, #79 README 팀 운영 규칙 — 직접 수정 push | #80 에서 develop 반영 |
@@ -125,7 +125,7 @@ GitHub 승인 (#59·#60) 외에, 병합된 PR 은 팀원이 **구두로 리뷰·
 - 담당 기능: papimon 실물 미션의 **주행(Nav2)·ACT 집기 연결·수거함 관측**
 - 받는 입력: `/recycle/detections_2d`·`/recycle/objects` (물체 map 좌표, m), `/scan`, `/odom`, 수거함 AprilTag (`bin_source: live`), 손목 D435 컬러·깊이
 - 내보내는 출력: Nav2 목표 (map, m·rad) → `/cmd_vel` (Safety Gate 경유), 팔 관절 궤적 (Gate 경유), `/recycle/buzzer`
-- 실제 회차 하나로 설명: `20261208-212453-practice-1` — 둘러보기 → 후보 등록 (ObjectMap #71) → 대상 선택 → Nav2 로 물체 앞 (#112) → 정렬 → ACT 집기 + 깊이 IK 마무리 (#110) → 수거함 주행 → 놓기 → 다음 대상 없음으로 종료 (222 s, 1 사이클). **[작성 예정] 단계별 시각·토픽 값은 `mission.jsonl` 을 열어 채울 것** (이 저장소에 원본이 없어 지금 쓰지 않음)
+- 실제 회차 하나로 설명: `20261208-212453-practice-1` — 둘러보기 → 후보 등록 (ObjectMap #71) → 대상 선택 → Nav2 로 물체 앞 (#112) → 정렬 → ACT 집기 + 깊이 IK 마무리 (#110) → 수거함 주행 → 놓기 → 다음 대상 없음으로 종료 (222 s, 1 사이클). 단계별 시각·토픽 값의 원본은 pa27 `~/lv3_runs/<회차 ID>/mission.jsonl`
 - 한계: 수거함에 넣는 단계는 12-09 에도 안정적이지 않았다. 수거함 앞 48 cm 에서 3분간 속도 0 (원인 미확인), 우유팩 앞에서 안 보임 (원인 미확인). 3D 위치는 1.2 m 에서 21 cm 차이를 봤으나 실측 대비 오차는 측정하지 않았다.
 
 ### 7. 날짜별 활동 (노션 개인 일지·PR 기준)
@@ -330,7 +330,7 @@ GitHub 에 남은 리뷰·댓글 기록은 없다 (`reviewed-by`·`commenter` �
 - 담당 기능: Lens-0 탐지 + ACT 집기 (`act_pick_pa22`, 팀 `act_pick_server` 로 미션에 연결)
 - 받는 입력: 손목 D435 컬러·깊이 (compressed 토픽), 자연어 대상 ("종이팩을 집어"), 관절 상태
 - 내보내는 출력: 팔·그리퍼 궤적 (`/arm_controller/joint_trajectory`, Safety Gate 경유), 실행 기록 `log.jsonl`, 성공 라벨
-- 회차 하나로 설명: 12-04 10:09 "종이팩을 집어" — Lens-0 가 화면에서 종이팩 박스 판단 (3.1 s, 12 반복) → joint1 조준 → ACT 가 팔 궤적 생성 → 그리퍼 닫기 → 지나온 경로를 거슬러 운반 자세 복귀 → 집기 성공 (`tools/act_pick/README.md`). **[작성 예정] 12-08 `DONE(holding)` 회차(20:56 종이팩·21:00 캔)의 단계별 값은 `act_runs/server_*/log.jsonl` 로**
+- 회차 하나로 설명: 12-04 10:09 "종이팩을 집어" — Lens-0 가 화면에서 종이팩 박스 판단 (3.1 s, 12 반복) → joint1 조준 → ACT 가 팔 궤적 생성 → 그리퍼 닫기 → 지나온 경로를 거슬러 운반 자세 복귀 → 집기 성공 (`tools/act_pick/README.md`). 12-08 `DONE(holding)` 회차(20:56 종이팩·21:00 캔)의 단계별 값의 원본은 `act_runs/server_*/log.jsonl`
 - 한계: ACT 는 정면 위주로 학습돼 옆 물체로 잘 못 감 (12-04), 캔은 오프라인 평가에서 개선 거의 없음, 누운 물체는 pa3 수집에서 성공 0.
 
 ### 7. 날짜별 활동 (노션 개인 일지·PR 기준)
