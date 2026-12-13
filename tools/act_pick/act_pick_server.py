@@ -558,7 +558,10 @@ class ActPickServer(Node):
         self.log(event="result", success=res.success, holding=res.holding, message=res.message,
                  gripper=res.gripper_position)
         if self.buzz_pub is not None:  # 1 = 올라감(성공) · 0 = 내려감(취소) · 3 = ERROR(실패)
-            self.buzz_pub.publish(self._UInt8(data=0 if gh.is_cancel_requested else 1 if res.success else 3))
+            # 미션이 다가가거나 물러나 다시 하는 실패(멂·too close)는 에러음을 안 낸다 (12-13 첫 페트 "물체가 멂" 뒤 재시도 성공)
+            retry = "멂" in res.message or "too close" in res.message
+            if not retry or res.success:
+                self.buzz_pub.publish(self._UInt8(data=0 if gh.is_cancel_requested else 1 if res.success else 3))
         if gh.is_cancel_requested:
             gh.canceled()
         elif res.success:
@@ -748,10 +751,12 @@ class ActPickServer(Node):
             err = self.move_timed(bt[0], bt[1], "ik_finish")
             if err:
                 return False, False, "IK 마무리: " + err, math.nan
-        # 6) 닫기: 물체에 막혀 닫힘값보다 0.004 이상 덜 닫혔으면 잡은 것
+        # 6) 닫기: 물체에 막혀 닫힘값보다 0.002 이상 덜 닫혔으면 잡은 것
         stage("close")
         got = self.gripper(closed + self.gripper_dir * 0.004)
-        holding = got is not None and self.gripper_dir * (got - closed) < -0.004
+        # 12-13 15:59: 세운 종이팩은 눌려서 닫힘값보다 0.0035 만 덜 닫혔는데 0.004 기준에 빈손 → 놓아 버림.
+        # 빈손은 0.0007 (5 번), 캔·페트 0.017~0.021 → 0.002
+        holding = got is not None and self.gripper_dir * (got - closed) < -0.002
         self.log(event="close", got=got, closed=closed, holding=holding)
         if plan is not None and holding and self.lift_z > 0:  # 수직으로 먼저 들어야 끌리지 않는다
             q = self.q_robot()
