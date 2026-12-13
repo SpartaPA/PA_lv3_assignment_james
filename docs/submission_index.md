@@ -24,7 +24,7 @@
 | 시스템 구조도·공정 상태도 | `docs/architecture.md`, `docs/mission_spec_v1.md` 7·7-1절 | 있음. Lens 공유·ACT 상주 반영은 §3 참고 |
 | 좌표계·지도·설정 파일 | `ros2/platform/recycle_bringup/config/`, `ros2/control/recycle_navigation/config/`, `docs/navigation_notes.md` | 있음. 3° 기울어진 지도 교체 남음 (12-09) |
 | 실행 코드·README | `README.md`, `docs/team_guide.md`, `docs/real_robot_test.md`, `docs/handoff_20261212_pa3.md` | README 의 실물 현황 문구 갱신 필요 (§5) |
-| 대상 판단 단위 시험표 (정상·모호·부재) | `docs/test_plan_v1.md` | **미수행** (12-08 연습 회차는 VLM 대상 선택이 꺼져 있었음). 12-12 `HOLD_AMBIG` 보류 옵션만 구현 |
+| 대상 판단 단위 시험표 (정상·모호·부재) | `docs/test_plan_v1.md` | **시험 결과 없음** (12-08 연습 회차는 VLM 대상 선택이 꺼져 있었음). 구현은 있음: pa05 `solo/` 가 부재·모호 보류와 `mission.jsonl` 기록 (`solo/README.md` "지시·VLM 보류·회차 기록"), pa3 `HOLD_AMBIG`. 정상·모호·부재 장면별 회차 기록은 **[작성 예정]** |
 | 3D 위치 측정 | — | **미수행.** 1.2 m 에서 21 cm 차이를 관찰했으나 실측 대비 오차 측정 없음 (12-08) |
 | SLAM 실측 비교 | — | **미수행** (기준점 3쌍 이상 필요) |
 | 목표 주행·장애물 대응 | `tools/nav_test`, `docs/nav2_commands.md` | 러너·도구는 있음. 정지→우회→재개 **실물 단위 시험 결과 없음** |
@@ -46,6 +46,7 @@
 | 12-10 | 실물 + 시뮬 58회 | Pi 부하로 heartbeat 끊김 → Gate 가 복구 자세 거부 확인 | 수정 후 단위 시험 55개 통과 | 개인 일지, PR #121~#126 |
 | 12-11 | papimon | 주행·AMCL·관측·집기 수정 후 시험 | 항목별 ✅/🔧 는 `docs/work_summary_20261211.md`. 같은 날 회차 192506 에서 집기 직전 재판정 4회 포기 | `docs/work_summary_20261211.md`, `docs/debug_guide_papimon.md` |
 | 12-12 | pa3 | "캔 버려줘" 전체 | 14:51 캔 1개 집기 성공 → can 수거함 앞 운반. **넣기는 수거함 앞에서 떨어짐** | `docs/handoff_20261212_pa3.md` §5·6 |
+| 12-08 | pa05 (`solo/`, 개인 미션) | 바닥 수거 연습 | 원인만 기록 (성공·실패 횟수 **없음**): 장애물이 많아 AMCL 이 틀린 자리를 고름(맞는 자리 42 %, 37 cm 틀린 자리 51 %), 후진 주행이 안쪽 벽에 닿음, 상자 사이에 끼어 목표마다 60 초 대기 → 위치 보정·전진 선호·탈출 동작 추가 | `solo/README.md` (12-08 표기 부분), PR #136 |
 | 12-12 | pa3, ACT 데이터 수집 | 무인 수집 | `DONE(placed)` 12개 (캔 7·페트 4·종이팩 1, 전부 세움). **누운 물체 성공 0** | `docs/handoff_20261212_pa3.md` §8 |
 
 ### 재시도·실패 원인 (팀 전체, 로봇 공통)
