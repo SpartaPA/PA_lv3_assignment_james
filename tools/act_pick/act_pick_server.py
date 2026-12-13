@@ -942,6 +942,15 @@ class ActPickServer(Node):
                 mid = lying_center(info.k, T[:3, :3], T[:3, 3], box, rad)
                 if mid is not None:
                     axis_xy = mid
+                # 12-14: 누운 물체 4 번 모두 빈손 — Lens 위치가 깊이 노드(depth_object_node, 같은 base_footprint)가 잰 가운데보다
+                # 4.7~9.2 cm 짧아 물체 앞 바닥에서 닫힘. 최근 2 s 깊이 노드 위치(Lens 위치 0.15 m 안)가 있으면 그걸 쓴다
+                # (4 건 재계산: 계획·Gate 충돌 검사 모두 통과, 종이팩 1 건은 미션이 2.5 cm 다가간 뒤)
+                with self.lock:
+                    shapes = list(self.st.get("solo_shape", []))
+                near = [xy for t, xy, _ in shapes if time.monotonic() - t < 2.0 and np.linalg.norm(np.asarray(xy) - axis_xy) < 0.15]
+                if near:
+                    self.log(event="lying_depth", lens=axis_xy.tolist(), depth=np.asarray(near[-1]).tolist())
+                    axis_xy = np.asarray(near[-1], dtype=float)
             self.log(event="ray_fallback", xy=axis_xy.tolist(), lying=lying, depth=None if loc is None else bad)
             top, npts, bad = (2 * rad if lying else ikf.LENGTH.get(cls, 0.12)), 0, None
         if not bad:
