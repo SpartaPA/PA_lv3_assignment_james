@@ -4,7 +4,7 @@
   1) /act_pick 액션 (recycle_interfaces/action/ActPick): act_runner.py --execute --return-to carry 와 같은 집기.
      접힌 시작 자세 → 그리퍼 닫힘값 측정 → Lens-0 로 대상 찾기 → joint1 조준 → 그리퍼 열기 → ACT → 닫기 → 운반 자세.
   2) 탐지기: 손목 카메라 사진에서 Lens-0 로 물품 상자를 찾아 바닥 평면에 투영 → /recycle/objects (odom).
-     mission_manager 의 SEARCH·REOBSERVE·VERIFY 입력. 상자가 있을 때만 깊이 한 장으로 바닥·위치를 잰다 (12-13).
+     mission_manager 의 SEARCH·REOBSERVE·VERIFY 입력. 깊이(Wi-Fi 로 무거움)를 쓰지 않는다.
      Pi·노트북 시계가 0.5~1 s 어긋나 있어 촬영 시각의 TF 대신, 촬영부터 판정 끝까지 로봇(odom)과 팔이
      멈춰 있었던 사진만 최신 TF 로 계산한다 (미션은 멈춰서 관측한다).
 
@@ -1115,23 +1115,6 @@ class ActPickServer(Node):
             now_xy = np.array([bt.transform.translation.x, bt.transform.translation.y, 0.0])
             R = Rz @ R
             t = Rz @ (t - now_xy) + np.array([x0, y0, 0.0])
-        # 12-13 pa3: 팔 FK 의 카메라 기울기가 3~6° 틀려 바닥 시선 위치가 거리에 비례해 짧았다 (0.6 m 7~10 cm, 1.3 m 24~28 cm)
-        # → 깊이 한 장의 바닥으로 R·t 를 바로잡고, 위치는 상자 안 깊이 점으로. 깊이가 없으면(투명 페트) 바로잡은 바닥 시선
-        depth, floor = None, None
-        all_boxes = [b for _, r in responses for b in (r.get("boxes") or [])]
-        if all_boxes:
-            depth = self.depth_after(0.0, timeout=3.0)  # 구독 뒤 첫 장 (Pi·노트북 시계 차 무관). 잴 때만 받음 (컬러가 굶음)
-            if depth is not None and self.still_since(ref, require_base_still=True):  # 차체·팔이 사진 때 그대로여야 같은 자세
-                T = np.eye(4)
-                T[:3, :3], T[:3, 3] = R, t
-                floor = ikf.floor_level(depth, info.k, T, all_boxes)
-            if floor is not None:
-                R0, t0 = R, t  # 바로잡기 전 (로그 비교용)
-                R, t = floor[0][:3, :3], floor[0][:3, 3]
-                self.log(event="floor_level", tilt_deg=round(floor[1], 2), inliers=floor[2])
-            else:
-                depth = None
-                self.log(event="floor_level", tilt_deg=None)
         robot = np.array(ref[0][:2])
         out = DetectedObjectArray()
         out.header.frame_id = self.odom_frame
@@ -1158,16 +1141,6 @@ class ActPickServer(Node):
                     vis.append((box, False, "horizon", None))
                     continue
                 c, w, h, _ = got
-                src = "ray_level" if floor is not None else "ray"
-                if depth is not None:
-                    T = np.eye(4)
-                    T[:3, :3], T[:3, 3] = R, t
-                    loc = ikf.localize(depth, info.k, T, box, radius=0.022 if cls == "carton" else 0.033)
-                    if loc is not None and loc[2] >= 20 and 0.03 <= loc[1] <= 0.30:  # 깊이가 물체에 맺힘 (투명 병은 바닥까지 뚫림)
-                        c, src = loc[0], "depth"
-                if floor is not None:  # 예전 방식 위치를 같이 남긴다 (12-13 바로잡기 검증)
-                    old = box_to_object(info.k, R0, t0, box, self.det_half_depth)
-                    src = [src] + ([] if old is None else [round(float(old[0][0]), 3), round(float(old[0][1]), 3)])
                 rng = float(np.linalg.norm(c - robot))
                 why = self.reject_reason(rng, w, h, cls)
                 if why:
@@ -1217,7 +1190,7 @@ class ActPickServer(Node):
                 o.u_min, o.v_min, o.u_max, o.v_max = (int(v) for v in box)
                 out.objects.append(o)
                 kept.append([round(float(c[0]), 3), round(float(c[1]), 3), round(w, 3), round(rng, 2),
-                             [int(v) for v in box], round(float(o.axis_yaw_rad), 3), round(float(o.length_m), 3), src])
+                             [int(v) for v in box], round(float(o.axis_yaw_rad), 3), round(float(o.length_m), 3)])
             self.log(event="detect", frame=img_t, cls=cls, decision=r.get("decision"), gen_s=r.get("gen_s"), kept=kept,
                      dropped=[[list(map(int, b)), why] for b, why in dropped])
         if self.picking.is_set() or not self.still_since(ref, require_base_still=require_base_still):

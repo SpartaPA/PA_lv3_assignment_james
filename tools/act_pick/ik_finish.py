@@ -84,58 +84,6 @@ def localize(d, K, T_base_opt, box, radius=0.033, lying=False, length=None):
     return axis_xy, float(np.percentile(W[:, 2], 95)), len(W)
 
 
-def floor_level(d, K, T, boxes=(), step=8, seed=0):
-    """Fit the floor in one depth image and return (T', tilt_deg, inliers) with T' = C @ T levelling that floor to z = 0,
-    or None. T: frame (odom or base_footprint) <- optical. The camera pitch from arm FK is 3-6 deg off on pa3
-    (2026-12-13, sag grows with arm extension), which put floor-ray positions 7-28 cm short; one frame's floor
-    removes it whatever the error is. C rotates about the camera (no yaw) and shifts z."""
-    h_img, w_img = d.shape[:2]
-    V, U = np.mgrid[0:h_img:step, 0:w_img:step]
-    keep = np.ones(U.shape, bool)
-    for x1, y1, x2, y2 in boxes:  # objects are not floor
-        keep &= ~((U >= x1) & (U <= x2) & (V >= y1) & (V <= y2))
-    Z = d[V, U]
-    ok = keep & (Z > 0.2) & (Z < 2.5)
-    P = np.stack([(U[ok] - K[2]) * Z[ok] / K[0], (V[ok] - K[5]) * Z[ok] / K[4], Z[ok], np.ones(ok.sum())])
-    W = (T @ P)[:3].T
-    W = W[np.abs(W[:, 2]) < 0.15]  # floor is within 15 cm of z = 0 even 6 deg off at 1.4 m
-    if len(W) < 200:
-        return None
-    rng = np.random.default_rng(seed)
-    best, best_n = None, 0
-    for _ in range(80):
-        a, b, c = W[rng.choice(len(W), 3, replace=False)]
-        n = np.cross(b - a, c - a)
-        if np.linalg.norm(n) < 1e-9:
-            continue
-        n /= np.linalg.norm(n)
-        if abs(n[2]) < math.cos(math.radians(15)):
-            continue
-        inl = np.abs((W - a) @ n) < 0.012
-        if inl.sum() > best_n:
-            best, best_n = inl, int(inl.sum())
-    if best is None or best_n < 150:
-        return None
-    F = W[best]
-    m = F.mean(axis=0)
-    n = np.linalg.svd(F - m)[2][2]
-    n = n if n[2] > 0 else -n
-    z = np.array([0.0, 0.0, 1.0])
-    ax = np.cross(n, z)
-    s, cth = np.linalg.norm(ax), float(n @ z)
-    if s < 1e-9:
-        Rc = np.eye(3)
-    else:
-        kx = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]]) / s
-        Rc = np.eye(3) + s * kx + (1 - cth) * kx @ kx
-    cam = T[:3, 3]
-    C = np.eye(4)
-    C[:3, :3] = Rc
-    C[:3, 3] = cam - Rc @ cam
-    C[2, 3] -= (C[:3, :3] @ m + C[:3, 3])[2]  # floor point to z = 0
-    return C @ T, math.degrees(math.acos(min(1.0, cth))), best_n
-
-
 JOINTS = ("joint1", "joint2", "joint3", "joint4")
 
 
