@@ -26,9 +26,9 @@
 | 시스템 구조도·공정 상태도 | `docs/architecture.md`, `docs/mission_spec_v1.md` 7·7-1절 | 있음. Lens 공유·ACT 상주 반영은 §3 참고 |
 | 좌표계·지도·설정 파일 | `ros2/platform/recycle_bringup/config/`, `ros2/control/recycle_navigation/config/`, `docs/navigation_notes.md` | 있음. 3° 기울어진 지도 교체 남음 (12-09) |
 | 실행 코드·README | `README.md`, `docs/team_guide.md`, `docs/real_robot_test.md`, `docs/handoff_20261212_pa3.md` | README 의 실물 현황 문구 갱신 필요 (§5) |
-| 대상 판단 단위 시험표 (정상·모호·부재) | `docs/test_plan_v1.md` | **시험 결과 없음** (12-08 연습 회차는 VLM 대상 선택이 꺼져 있었음). 구현은 있음: pa05 `solo/` 가 부재·모호 보류와 `mission.jsonl` 기록 (`solo/README.md` "지시·VLM 보류·회차 기록"), pa3 `HOLD_AMBIG`. 정상·모호·부재 장면별 회차 기록은 **[작성 예정]** |
-| 3D 위치 측정 | — | **미수행.** 1.2 m 에서 21 cm 차이를 관찰했으나 실측 대비 오차 측정 없음 (12-08) |
-| SLAM 실측 비교 | — | **미수행** (기준점 3쌍 이상 필요) |
+| 대상 판단 단위 시험표 (정상·모호·부재) | `docs/test_plan_v1.md` | 모델 비교 결과(사진 3장·5케이스·10회, 정상 select·부재 hold)는 팀 노션 "VLA model 결정" 에 있음 — 한지훈 gemma 4 e4b: GPU·thinking 켬 10/10, 6.4 s / 김상화 qwen3.5:4b: GPU·thinking 켬 10/10, 8.2 s. **모호 장면(후보 2개 이상) 시험 결과 없음**, 실물 회차 기록 아님 (12-08 연습 회차는 VLM 대상 선택이 꺼져 있었음). 구현은 있음: pa05 `solo/` 가 부재·모호 보류와 `mission.jsonl` 기록 (`solo/README.md` "지시·VLM 보류·회차 기록"), pa3 `HOLD_AMBIG`. 정상·모호·부재 장면별 회차 기록은 **[작성 예정]** |
+| 3D 위치 측정 | — | 노션에 오차 측정 기록 없음. 1.2 m 에서 21 cm 차이를 관찰했으나(12-08) 실측 대비 값 아님. 실측값 **[팀 제공 대기]** |
+| SLAM 실측 비교 | `ros2/control/recycle_navigation/config/real/map/arena_slam.yaml` (해상도 0.020 m) | 팀 확인: 실제 오차 최대 1 cm, 현재 사용 지도와 동일. 기준점 쌍별 실측값·측정 위치 **[팀 제공 대기]** |
 | 목표 주행·장애물 대응 | `tools/nav_test`, `docs/nav2_commands.md` | 러너·도구는 있음. 정지→우회→재개 **실물 단위 시험 결과 없음** |
 | VLA 실행·거부 로그 | `docs/vla_interface.md`, `/safety/events`, ACT 서버 `log.jsonl` | 로그 구조는 있음. 세움/눕힘 비교 회차 정리 **없음** (§2 눕힘 성공 0) |
 | 전체 공정 결과표 | §2 | 연습 회차만. 평가 회차 **없음** |
