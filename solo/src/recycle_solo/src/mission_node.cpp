@@ -282,6 +282,8 @@ public:
     corner_deg_ = robot.declare_parameter<double>("carton_corner_deg", 45.0);
     // 수거함으로 갈 때 먼저 거치는 트인 곳 (지도: 벽 0.66 m, 수거함 몸통 0.55 m, 칸막이 끝 0.67 m — 제자리로 돌 여유).
     // center (-1.65, 0.05) 는 수거함 몸통 0.30 m 라 돌 여유가 4 cm 뿐
+    vlm_wall_min_ = robot.declare_parameter<double>("vlm_wall_min", 0.12);  // 바깥벽 이 거리 안 Lens-0 탐지는 맨 마지막 순서 (m)
+    vlm_outside_near_ = robot.declare_parameter<double>("vlm_outside_near", 0.25);  // 경기장 밖까지 이보다 가까우면 바깥벽 (칸막이 옆 0.50)
     drop_via_x_ = robot.declare_parameter<double>("drop_via_x", -1.40);
     drop_via_y_ = robot.declare_parameter<double>("drop_via_y", 0.10);
     drop_nav_timeout_ = robot.declare_parameter<double>("drop_nav_timeout", 30.0);
@@ -446,6 +448,7 @@ public:
     bool after_failure = false;   // 방금 집기에 실패했거나 쓰레기가 아니라서 건너뛰었는지
     int idle_scans = 0;           // 마지막으로 넣은 뒤 스캔한 횟수
     bool first_pass = true;       // 첫 바퀴는 늘 스캔
+    bool just_dropped = false;    // 방금 수거함에 넣었는지 (그 뒤 기억한 대상이 없으면 끝)
     while (rclcpp::ok() && picked < max_items_ && !lost_) {
       {
         std::lock_guard<std::mutex> items_lock(items_mutex_);
@@ -467,6 +470,13 @@ public:
       // 스캔은 처음과, 기억한(집을 수 있는) 쓰레기가 하나도 없을 때만 (그때 넣은 뒤·실패 뒤 다시 찾음)
       // 12-13 사용자: 집기에 실패하면 다시 search 해서 (밀려 움직였을 수 있는) 그 쓰레기를 새 위치로 다시 잡는다
       const bool reuse = !first_pass && !after_failure && haveKnownTarget();
+      // 12-14 사용자: 확인한 쓰레기를 다 넣었으면 다시 찾지 말고 끝내고 바로 시작 자리로 (00:42 회차: 3 개 넣은 뒤 스캔·사각지대 스캔
+      // 두 번에 약 100 s). 넣은 직후(실패 뒤 아님) 기억한 대상이 하나도 없을 때만
+      if (!first_pass && !after_failure && !reuse && just_dropped) {
+        RCLCPP_INFO(logger(), "확인한 쓰레기를 모두 넣음 — 다시 찾지 않고 미션 끝 (%d 개 넣음)", picked);
+        break;
+      }
+      just_dropped = false;
       first_pass = false;
       if (reuse) {
         RCLCPP_INFO(logger(), "===== 기억한 쓰레기가 남아 스캔 없이 다음 대상으로 (%d 개 넣음) =====", picked);
@@ -613,6 +623,7 @@ public:
       }
       ++picked;
       idle_scans = 0;
+      just_dropped = true;
       log_cycle("success", *result, "");
       if (instructed && !requested_.empty()) {  // 종류를 정한 지시는 하나 넣으면 끝 (다음 지시를 기다림)
         RCLCPP_INFO(logger(), "요청한 %s 하나를 넣음 — 지시 끝", requested_.c_str());
@@ -1479,11 +1490,22 @@ private:
   // Lens-0 대상 중 다음 것 (로봇에서 가까운 순, 실패 한도 넘은 것은 뺌). 종류는 Lens-0, 위치는 근처 깊이 덩어리.
   // 12-12 pa3: Lens-0 위치(멀리서 본 상자를 바닥에 투영)가 0.5 m 틀림 — 페트 (-1.31, 0.09), 깊이 덩어리 (-0.88, 0.34) 가 진짜.
   // 깊이 덩어리가 없을 때만 Lens-0 위치로 간다 (12-11: 깊이 0 개라 출발 못 하던 것). 옆 다른 물체에 붙으면 ACT 종류 재확인이 거름
+  // 바깥벽 앞: 지도 벽 vlm_wall_min 안이고 경기장 밖(벽 너머)까지 vlm_outside_near 안. 안쪽 칸막이 옆(밖까지 0.49 m)은 아님.
+  // 12-14 00:24·00:33: 북쪽·동쪽 바깥벽 앞 Lens-0 오탐 3 개 (벽 너머·벽 밑을 페트로 봄)
+  bool atOuterWall(const Item & p) const
+  {
+    if (!matcher_.loaded()) {
+      return false;
+    }
+    const double wall = matcher_.wallDistance(p.x, p.y), outside = matcher_.outsideDistance(p.x, p.y);
+    return wall >= 0.0 && wall < vlm_wall_min_ && outside >= 0.0 && outside < vlm_outside_near_;
+  }
+
   std::optional<Item> nextVlmItem()
   {
     const auto robot = robotPose();
     std::optional<Item> best;
-    bool best_snapped = false;
+    bool best_snapped = false, best_last = false;
     std::string best_cls;
     lens_class_.clear();
     vlm_pick_index_ = -1;
@@ -1497,7 +1519,12 @@ private:
       if (failed >= max_failures_) {
         continue;
       }
-      if (!best || (robot && std::hypot(t.x - robot->x, t.y - robot->y) < std::hypot(best->x - robot->x, best->y - robot->y))) {
+      // 바깥벽 앞 탐지는 다른 대상이 다 끝난 뒤에만 (오탐이 많음, 12-14). 같은 쪽끼리는 가까운 것부터
+      const bool last = atOuterWall(vlm_items_[i]);
+      const bool closer = best && robot &&
+        std::hypot(t.x - robot->x, t.y - robot->y) < std::hypot(best->x - robot->x, best->y - robot->y);
+      if (!best || (best_last && !last) || (best_last == last && closer)) {
+        best_last = last;
         best = t;
         best_snapped = near.has_value();
         best_cls = i < vlm_classes_.size() ? vlm_classes_[i] : requested_;
@@ -1600,7 +1627,14 @@ private:
             inside = u >= 0 && v >= 0 && u < static_cast<int>(info.width) && v < static_cast<int>(info.height) &&
               costmap_->data[v * info.width + u] >= 0;
           }
-          RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 지도 %s", hit_classes[i].c_str(), p.x, p.y, inside ? "경기장 안" : "경기장 밖 → 뺌");
+          // 12-14 00:25: 북쪽 바깥벽 8 cm 앞 탐지를 'pet' 대상으로 골라 시작하자마자 벽을 보고 맞추다 헤맴 (벽 너머를 잘못 본 것).
+          // 바깥벽 앞(atOuterWall) 탐지는 빼지 않고 맨 마지막 순서로 미룬다 (nextVlmItem). 깊이로는 못 가림: 바깥벽 앞에서
+          // 손목 깊이가 벽 밑동·기둥 받침을 높이 3~25 cm 물체로 57 번 봄. 벽에 붙은 진짜 쓰레기는 마지막에 집으러 간다 (12-14 사용자)
+          if (inside && atOuterWall(p)) {
+            RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 바깥벽 앞 → 맨 마지막 순서", hit_classes[i].c_str(), p.x, p.y);
+          } else {
+            RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 지도 %s", hit_classes[i].c_str(), p.x, p.y, inside ? "경기장 안" : "경기장 밖 → 뺌");
+          }
           if (inside) {
             // 같은 종류가 0.3 m 안에 또 있으면 같은 물체 (12-12 22:30: 페트 하나를 0.16 m 떨어진 두 대상으로 셈 → 같은 병을 두 번 감)
             if (recycle_solo::target::sameObject(p, hit_classes[i], map_hits, map_classes)) {
@@ -3260,7 +3294,7 @@ private:
   bool drop_ik_;
   double drop_height_, drop_margin_, drop_ik_reach_;  // drop_ik_reach_: joint1 축에서 패드 가운데까지 최대 수평 거리
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
-  double direct_margin_, corner_deg_, drop_via_x_, drop_via_y_;
+  double direct_margin_, corner_deg_, drop_via_x_, drop_via_y_, vlm_wall_min_, vlm_outside_near_;
   std::atomic<bool> in_drop_{false};  // 수거함에 넣는 중 (dropInto). publishItems 타이머도 읽음
   std::string last_bins_key_ = "-";  // costmap 에 찍은 수거함 (바뀌면 층을 비움)
   double blind_max_range_;

@@ -360,7 +360,10 @@ private:
       // 물체 둘레를 크게 돌아야 해서 P 가 멀어진다 (12-07 실물: 물체는 1 cm 옆, 63° 돌아 있는데 P 0.26 m)
       // 같은 거리를 아래 완료 판단(position_error)에도 쓴다
       const double offset = std::hypot(m->x - t.x, m->y - t.y);
-      if (offset > max_offset_) {
+      // 12-14 00:43: Lens 위치가 짧아 Nav2 가 0.54 m 앞에서 멈췄고, 정면(옆 3.5 cm) 그 종이팩을 "다른 물체" 로 거부해 집기 실패.
+      // 정면 ±8 cm 로 곧게 더 먼 물체는 같은 대상으로 보고 다가간다 (12-13~14 거부 21 건 중 4 건, 옆 15~22 cm 다른 물체는 그대로 거부)
+      const bool straight_ahead = std::abs(m->y - t.y) < 0.08 && m->x > t.x && m->x - t.x < max_offset_ + 0.15;
+      if (offset > max_offset_ && !straight_ahead) {
         RCLCPP_ERROR(
           logger(), "물체가 예상 자리에서 %.2f m 떨어짐 (한도 %.2f m) — 다른 물체를 본 것 같아 움직이지 않음",
           offset, max_offset_);
