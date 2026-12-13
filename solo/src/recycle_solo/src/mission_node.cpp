@@ -1619,6 +1619,12 @@ private:
     // "no valid path". 쥐고 있는 동안은 주행 중 탐지를 장애물로 넣지 않는다
     holding_ = true;
     struct Release {std::atomic<bool> & f; ~Release() {f = false;}} release{holding_};
+    {
+      // 집는 동안(ACT 들어 올림) 쥔 물체를 본 것도 지운다: 16:58 에 로봇 0.1 m 앞 (-1.17, 0.47) 이 장애물로 남았다.
+      // 주행 중 탐지는 덤 장애물이라 지워도 스캔으로 기억한 쓰레기는 그대로다
+      std::lock_guard<std::mutex> lock(items_mutex_);
+      seen_obstacles_.clear();
+    }
     for (int retry = 0;; ++retry) {
       if (dropInto(material)) {
         return true;
