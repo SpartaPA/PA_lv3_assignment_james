@@ -112,23 +112,47 @@ def _line(P, pre, grasp, pitch, q_pre, n):
 
 def sane(axis_xy, top, npts, lying, min_x=0.17):
     """None if the measurement looks like a real object, else the reason (then do not move)."""
-    if npts < 300:  # half the object behind a finger in view still gives ~390 good points (2026-12-05)
+    # half the object behind a finger in view still gives ~390 good points (2026-12-05).
+    # A lying carton (4 cm high) at 0.23 m gave only 209 points (2026-12-12 pa05) -> lower bar when lying
+    if npts < (150 if lying else 300):
         return f"only {npts} depth points"
-    if axis_xy[0] < min_x:
+    # standing needs 3 cm more: a lying carton 0.169 m away read as standing (top 0.128) and the finish
+    # ran the fingers into base_link (2026-12-12 pa05) -> call it too close so the mission backs off
+    if axis_xy[0] < (min_x if lying else min_x + 0.03):
         return f"object {axis_xy[0]:.3f} m in front of the base: too close (fingers in view?)"
     if lying and not 0.035 <= top <= 0.095:
         return f"top {top:.3f} m does not look like a lying object"
-    if not lying and not 0.09 <= top <= 0.25:
+    # standing: depth points + distance are enough. 12-13 20:16 a standing carton read top 0.087 (all six held
+    # cartons read 0.090-0.093) and was thrown out for the Lens ray, 4 cm short -> empty hand. Only reject wall-tall
+    if not lying and top > 0.25:
         return f"top {top:.3f} m does not look like a standing object"
     return None
 
 
 def plan_grasp(P, axis_xy, top, near, grasp_height=0.07, top_margin=0.03, pitch_pref=30.0, pregrasp=0.07,
-               lying=False, lying_pitch=60.0, tip_advance=0.0, floor_z=0.03):
+               lying=False, lying_pitch=60.0, tip_advance=0.0, floor_z=0.03, pulls=(0.0, 0.02, 0.04)):
     z = min(grasp_height, top - top_margin)
     if lying:
         z, pitch_pref = max(floor_z, 0.5 * top + 0.005), lying_pitch
+        # tip_advance centres a standing can between the pads on a near-level approach. A lying object is taken
+        # from above (45-80 deg), where 3 cm further out was out of reach: lying PET at 0.233 m had no grasp
+        # with 0.03, but one at 55 deg with 0 (2026-12-12 pa05)
+        tip_advance = 0.0
     yaw = math.atan2(axis_xy[1] - P.j1[1], axis_xy[0] - P.j1[0])
+    # A lying object is reachable from above only 0.17-0.25 m out. The mission turns the robot to face along
+    # the long axis, so a lying bottle points at the robot: if its centre is just out of reach, take it up to
+    # 4 cm nearer along that axis (lying PET 0.188 m long, centre 0.256 m: no grasp, 2026-12-12 pa05)
+    # pulls: a lying carton is flat and wide, pulled 2 cm the fingers closed on its near edge (empty, 2026-12-12)
+    for pull in (pulls if lying else (0.0,)):
+        pl = _plan_at(P, axis_xy - pull * np.array([math.cos(yaw), math.sin(yaw)]), z, yaw, near, pitch_pref,
+                      pregrasp, lying, tip_advance)
+        if pl is not None:
+            pl["pull"] = pull
+            return pl
+    return None
+
+
+def _plan_at(P, axis_xy, z, yaw, near, pitch_pref, pregrasp, lying, tip_advance):
     # lying: only steep approaches; a shallow one runs the fingers into the near half of the body
     for pd in sorted(range(45 if lying else 0, 81, 5), key=lambda p: abs(p - pitch_pref)):
         p = math.radians(pd)
@@ -136,7 +160,9 @@ def plan_grasp(P, axis_xy, top, near, grasp_height=0.07, top_margin=0.03, pitch_
         # 12-11 pa3: 수평으로만 더 들어간다 (접근 방향 d 로 가면 30° 에서 2 cm 당 1 cm 내려가 바닥을 찍음).
         # IK 끝점(end_effector_link)은 손끝 끝이라 패드 가운데는 약 3 cm 뒤 → 캔 중심에 손끝을 두면 앞 가장자리를 집어 튕긴다
         grasp = np.array([axis_xy[0] + math.cos(yaw) * tip_advance, axis_xy[1] + math.sin(yaw) * tip_advance, z])
-        pre = grasp - d * pregrasp
+        # 12-13 23:29: 서 있는 물체는 같은 높이에서 수평으로 뒤 (pregrasp 0.12 를 30° 접근 방향으로 빼면 들어가기 전 손끝이
+        # 물체 윗면보다 최대 3 cm 높아 종이팩 윗모서리를 눌러 엎음). 수평 0.10 이면 앞면 3.3~4.8 cm 앞, 윗면 3~7 cm 아래 (35 건 재계산)
+        pre = grasp - (d * pregrasp if lying else np.array([math.cos(yaw), math.sin(yaw), 0.0]) * pregrasp)
         qg = P.ik(grasp, p, near)
         qp = P.ik(pre, p, near) if qg is not None else None
         if (qg is not None and qp is not None and gate_ok(P, qg) and gate_ok(P, qp)

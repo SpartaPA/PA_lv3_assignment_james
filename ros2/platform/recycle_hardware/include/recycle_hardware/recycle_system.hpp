@@ -125,6 +125,9 @@ private:
   // 기동 때 읽은 팔 자세 (끌 때 여기로 돌아간다)
   ArmPose start_joint_positions_{};
   bool has_start_pose_{false};
+  int max_comm_failures_{25};  // OpenCR 읽기·쓰기 연속 실패 이만큼이면 ERROR (그 전엔 경고만)
+  int read_failures_{0};
+  int write_failures_{0};
 
   // 기동 때 살짝 들기 (하드웨어 파라미터 startup_lift*)
   bool lift_enabled_{false};
