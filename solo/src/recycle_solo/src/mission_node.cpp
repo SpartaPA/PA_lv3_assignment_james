@@ -890,11 +890,16 @@ private:
     // costmap 에 없다 → 수거함 몸통도 같은 층에 장애물로 찍는다. 넣는 중이거나 로봇이 그 태그 0.45 m 안이면 뺀다 (넣기·출발이 막히지 않게)
     std::vector<std::pair<double, double>> bins;
     std::string bins_key;
-    if (!in_drop_) {
+    // 12-14 01:37: 넣는 동안 수거함 셋을 다 빼서 종이팩 넣을 자리가 페트·종이팩 수거함 사이(틈 0.28 m, 차체 0.32 m)로 잡히고
+    // Nav2 도 옆 수거함을 몰라 그 사이에서 돌다 끼임 → 넣는 동안에는 지금 넣을 수거함만 뺀다
+    {
       try {
         for (const auto & b : YAML::LoadFile(data_ + "/bins.yaml")) {
           const double tx = b.second[0].as<double>(), ty = b.second[1].as<double>();
-          if (robot && std::hypot(tx - robot->x, ty - robot->y) < 0.45) {
+          if (in_drop_ && std::hypot(tx - tag_x_, ty - tag_y_) < 0.05) {
+            continue;
+          }
+          if (!in_drop_ && robot && std::hypot(tx - robot->x, ty - robot->y) < 0.45) {
             continue;
           }
           bins.emplace_back(tx, ty);
@@ -1807,6 +1812,8 @@ private:
     // 따라가다 실제로는 칸막이 끝에 닿음. 수거함 쪽은 칸막이 사이로 가므로 출발 전에 위치부터 맞춘다
     // 12-13 21:37: 넣기는 원래 벽·수거함 가까이 들어가는 일이라 새로 넣은 직접 주행 8 cm 검사·5 초 막힘이 넣기를 막음
     // (세 번 다 수거함 앞 MPPI 5 초 멈춤으로 취소). 넣는 동안은 예전대로 (검사 없음, 막힘 15 초)
+    tag_x_ = bx;  // publishItems 가 넣는 동안 이 수거함만 costmap 에서 뺀다 (옆 수거함은 남김)
+    tag_y_ = by;
     in_drop_ = true;
     struct Reset {std::atomic<bool> & f; ~Reset() {f = false;}} reset_drop{in_drop_};
     relocalize("수거함으로 출발 전");
