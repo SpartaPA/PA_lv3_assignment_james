@@ -1,6 +1,6 @@
 # PA_lv3_assignment_james — 분리수거 로봇
 
-TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3)에 놓인 **알루미늄 캔 · 빈 페트병(500 ml) · 우유 종이팩**을
+TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장 **바닥**에 놓인 **알루미늄 캔 · 빈 페트병 · 우유 종이팩**을
 찾아 집고 종류별 수거함에 넣는 ROS 2 Lyrical 프로젝트입니다. 말로 지시합니다 ("종이팩 수거해줘").
 로봇 모델(팀 URDF 12-02, 손목 D435)·모터/LiDAR 드라이버·컨트롤러 설정까지 이 저장소 하나에 들어 있고 (따로 받을 저장소 없음),
 그 위에 Safety Gate · 팔 작업 · 인지 · VLM · 미션을 얹습니다.
@@ -9,7 +9,8 @@ TurtleBot3 Waffle + OpenManipulator-X 로 발제 경기장의 받침대(Space1~3
 > **팀원 사용 안내**: [docs/team_guide.md](docs/team_guide.md) — 미션 4 패키지 폴더 구조, 3 Master 로 나뉜 뒤 바뀐 것 (공지),
 > 실물 터미널별 실행 순서, 미션 ↔ VLM ↔ VLA 연동, 실물 전에 막혀 있는 것.
 > 실물 로봇을 켜기 전에 [KNOWN_ISSUES.md](KNOWN_ISSUES.md) 와 [docs/real_robot_test.md](docs/real_robot_test.md) 를 읽어 주세요.
-> 현재 검증: Isaac Sim 에서 종이팩 수거 성공 (캔·페트병은 아직 실패, 원인은 todo.md 15절). **실물 로봇은 미시험.**
+> 현재 상태 (2026-12-13): **실물 시험 진행 중** (papimon·pa3·pa05). 대상 1개 자율 완주 1회 (12-08 종이팩), 캔 집기·수거함 앞 운반 성공 (12-12 pa3).
+> 수거함 투입은 아직 안정적이지 않고, 누운 물체 집기·평가(eval) 회차·bag 재현은 미수행입니다. 회차별 결과와 한계는 [docs/submission_index.md](docs/submission_index.md).
 
 ## 폴더
 
@@ -137,8 +138,8 @@ python3 tools/metrics/replay_check.py <bag> <회차 뿌리> --by <재현자> --o
 
 ## 실물 로봇 (Pi)
 
-Ubuntu 26.04 arm64 + ROS 2 Lyrical. **빌드는 2026-12-01 Pi 에서 확인** (15 패키지, 약 11 분). 실행은 아직 Pi 에서 검증하지 않았습니다
-(노트북 Lyrical 컨테이너에서 mock 실행만). 패키지 가용성(특히 `realsense2_camera` arm64)은 Pi 에서 확인이 필요합니다.
+Ubuntu 26.04 arm64 + ROS 2 Lyrical. 빌드 (2026-12-01, 15 패키지, 약 11 분)와 실물 구동 (12-03 이후 papimon·pa3·pa05) 을 Pi 에서 확인했습니다.
+로봇마다 PC·`ROS_DOMAIN_ID` 가 다르니 [docs/handoff_20261212_pa3.md](docs/handoff_20261212_pa3.md) 3절과 [docs/debug_guide_papimon.md](docs/debug_guide_papimon.md) 를 참고하세요.
 실물 첫 시험 전에 [KNOWN_ISSUES.md](KNOWN_ISSUES.md) 와 [docs/real_robot_test.md](docs/real_robot_test.md) 를 읽어 주세요.
 
 ### 1. ROS 2 Lyrical
