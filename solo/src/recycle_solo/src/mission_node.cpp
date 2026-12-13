@@ -443,7 +443,8 @@ public:
       }
       // 12-13 사용자: 이미 확인한 쓰레기가 남았으면 전체 구역을 다시 스캔하지 말고 그중 다음 것을 고른다.
       // 스캔은 처음과, 기억한(집을 수 있는) 쓰레기가 하나도 없을 때만 (그때 넣은 뒤·실패 뒤 다시 찾음)
-      const bool reuse = !first_pass && haveKnownTarget();
+      // 12-13 사용자: 집기에 실패하면 다시 search 해서 (밀려 움직였을 수 있는) 그 쓰레기를 새 위치로 다시 잡는다
+      const bool reuse = !first_pass && !after_failure && haveKnownTarget();
       first_pass = false;
       if (reuse) {
         RCLCPP_INFO(logger(), "===== 기억한 쓰레기가 남아 스캔 없이 다음 대상으로 (%d 개 넣음) =====", picked);
@@ -451,6 +452,8 @@ public:
       RCLCPP_INFO(logger(), "===== 스캔 (%d 개 넣음) =====", picked);
       if (after_failure) {
         after_failure = false;
+        // 놓친 쓰레기는 바로 앞에 있는데 search 자세는 차체 앞 0.36 m 안을 못 본다 → 조금 물러나서 본다 (12-13)
+        backUp(0.25);
         moveToCenterIfNearWall();
       }
       relocalize("스캔 전");
@@ -579,6 +582,7 @@ public:
           forget(*item);
         }
         after_failure = true;
+        vlm_done = false;  // 다시 search 할 때 Lens-0 탐지도 새로 모아 대상 위치를 갱신한다
         continue;
       }
       forget(*item);
