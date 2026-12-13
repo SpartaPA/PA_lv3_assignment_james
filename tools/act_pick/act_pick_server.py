@@ -212,6 +212,17 @@ def box_to_object(K, R, t, box, half_depth):
     return center, float(width), float(height), dist
 
 
+def lying_center(K, R, t, box, radius):
+    """누운 물체 중심 xy: 상자 아래 가운데 = 바닥(z 0)에 닿은 앞 끝, 상자 위 가운데 = 윗면(z 2r)의 먼 끝 → 두 점의 가운데.
+    시선을 따라 누우면 길이의 가운데, 가로로 누우면 축에서 r/2 앞. 길이가 0.30 m 를 넘으면(위가 잘림 등) None"""
+    x1, y1, x2, y2 = box
+    near, _ = floor_point(K, R, t, (x1 + x2) / 2.0, y2)
+    far, _ = floor_point(K, R, t, (x1 + x2) / 2.0, y1, 2.0 * radius)
+    if near is None or far is None or np.linalg.norm(far[:2] - near[:2]) > 0.30:
+        return None
+    return (near[:2] + far[:2]) / 2.0
+
+
 def mask_axis_to_ground(K, R, t, axis):
     """Lens mask_axis(image PCA) -> floor major-axis yaw and length, or None.
 
@@ -893,6 +904,10 @@ class ActPickServer(Node):
                 return None, "물체에 깊이 없음"
             lying = lying_hint
             axis_xy = np.asarray(got[0][:2], dtype=float)
+            if lying:  # 12-13 17:29: 카메라 쪽을 향해 누운 캔의 앞 끝(+반지름)을 집어 빈손 → 앞 끝과 먼 끝의 가운데
+                mid = lying_center(info.k, T[:3, :3], T[:3, 3], box, rad)
+                if mid is not None:
+                    axis_xy = mid
             self.log(event="ray_fallback", xy=axis_xy.tolist(), lying=lying, depth=None if loc is None else bad)
             top, npts, bad = (2 * rad if lying else ikf.LENGTH.get(cls, 0.12)), 0, None
         if not bad:
