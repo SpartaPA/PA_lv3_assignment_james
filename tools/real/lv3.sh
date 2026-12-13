@@ -23,7 +23,7 @@ PI_IP="${PI_IP:-$(getent ahostsv4 "${PI#*@}" 2>/dev/null | awk 'NR==1 {print $1}
 LAPTOP_IP="${LAPTOP_IP:-$( [ -n "$PI_IP" ] && ip -4 route get "$PI_IP" 2>/dev/null | grep -oP 'src \K\S+')}"
 # 고정 시작 자리 (지도 좌표, yaw rad) — Pi Nav2 의 AMCL 이 켤 때 바로 쓴다 (12-09 15:25 실측, 179°)
 SX=${START_X:--0.37}; SY=${START_Y:-0.93}; SYAW=${START_YAW:-3.23}   # 12-11 밤: 실물은 지도 +y 를 봄 (수거함이 왼쪽). 3.19 는 라이다 방향(scan_yaw 0) 오류로 나온 값. 시작 자리 (사용자 표시 = 실물 놓는 자리, 미션 벽 맞춤 결과 (-0.34, -0.28, 183°) 와 같음)
-RESCAN_X=${RESCAN_X:--1.65}; RESCAN_Y=${RESCAN_Y:-0.05}   # 못 찾으면 가서 다시 스캔하는 자리 (12-11 사용자 표시, 노란색)
+RESCAN_X=${RESCAN_X:--1.20}; RESCAN_Y=${RESCAN_Y:-0.20}   # 못 찾으면 가서 다시 스캔하는 자리 (12-13 사용자: 수거함에서 떨어지게, 벽 0.62·수거함 앞면 0.75 m)
 NAV_BT="${NAV_BT:-navigate_w_replanning_only_if_path_becomes_invalid.xml}"   # Nav2 복구(회전·대기·후진) 없음: 경로 없으면 바로 실패 (12-11)
 ESCAPE_TRIES="${ESCAPE_TRIES:-0}"
 TURN_CLEARANCE="${TURN_CLEARANCE:-0.0}"   # 0 = solo '출발 전 벽에서 떼기'(직접 바퀴 명령, costmap 안 봄) 끔 → Nav2·costmap 만 주행 (12-11 오른쪽 벽 충돌)   # 막혀도 미션이 후진·직진으로 빠져나오지 않음 (12-11 다른 로봇 충돌). 넣은 뒤 후진은 그대로
@@ -83,7 +83,7 @@ cx() {
   done
   env "${kv[@]}" "$@"
 }
-SOLO_BRANCH="${SOLO_BRANCH:-origin/feat/solo-drop-ik}"   # solo 코드를 가져올 브랜치 (지시·VLM·회차 기록 + 12-12 IK 넣기)
+SOLO_BRANCH="${SOLO_BRANCH:-origin/feat/my-integration}"   # solo 코드를 가져올 브랜치 (12-13: 통합 브랜치)
 COMMAND="${COMMAND:-}"   # 지시 (예: COMMAND="페트병 수거해줘"). 비우면 solo 기본: 찾은 것 전부, 기록 없음
 VLM="${VLM:-1}"          # 1 = 첫 스캔 동안 팀 ACT 서버의 Lens-0 탐지로 대상 판단, 부재·모호면 보류 (지시가 있을 때)
 PICK="${PICK:-act}"      # act = 팀 ACT 서버 /act_pick (Lens-0 + ACT, 발제 VLA) · align = 가르친 자세로 집기

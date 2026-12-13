@@ -77,7 +77,7 @@ def generate_launch_description():
         DeclareLaunchArgument('local_domain', default_value='56',
                               description='노트북 안 Nav2·RViz 도메인 (22 는 다른 로봇이라 쓰지 않는다)'),
         DeclareLaunchArgument('rviz', default_value='true'),
-        DeclareLaunchArgument('bt_xml', default_value='',
+        DeclareLaunchArgument('bt_xml', default_value='navigate_w_replanning_only_if_path_becomes_invalid.xml',  # lv3.sh 값: 복구 동작 없음
                               description='Nav2 행동 트리 파일 이름 (예: navigate_w_replanning_only_if_path_becomes_invalid.xml). 비우면 기본'),
         OpaqueFunction(function=start),
     ])

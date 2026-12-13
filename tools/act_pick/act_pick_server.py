@@ -307,6 +307,13 @@ class ActPickServer(Node):
         self.floor_z = float(d("floor_z", 0.03).value)
         # 12-11 pa3: 손끝을 물체 중심에 맞추면 패드가 앞쪽에서 닫혀 캔을 밀었다 → 접근 방향으로 이만큼 더 들어감 (m)
         self.tip_advance = float(d("tip_advance", 0.0).value)
+        # 12-13 종이팩: 면이 정면이면 손가락 끝이 면을 밀어내 4/4 빈손 → 세운 종이팩은 더 깊이(패드 안쪽까지), 더 천천히 들어간다
+        self.carton_extra_advance = float(d("carton_extra_advance", 0.015).value)  # m
+        self.carton_approach_speed = float(d("carton_approach_speed", 0.04).value)  # m/s (기본 0.08)
+        # 12-13 22:36 before_ik 사진: 서 있던 캔이 IK 마무리 중 넘어짐. pregrasp 0.07 이면 들어가기 전 손끝이 물체 앞면
+        # -0.6~0.9 cm (오늘 29 건) — 이미 닿은 자리로 관절 보간해 가며 쳤다. 0.12 면 3.7~5.2 cm 앞, 29 건 모두 계획 나옴
+        self.pregrasp = float(d("pregrasp", 0.12).value)
+        self.carton_assume_held = bool(d("carton_assume_held", True).value)  # 세운 종이팩은 위치로 쥠 판단 못 함 → 쥔 것으로
         # 그리퍼 속도 (m/s) 와 멈춘 뒤 기다림 (s). Gate gripper.max_velocity 0.03 을 넘으면 거부되므로 그 아래로
         self.grip_speed = min(float(d("grip_speed", 0.025).value), 0.058)  # 12-11 Gate 0.06
         self.grip_settle = float(d("grip_settle", 0.8).value)
@@ -756,7 +763,11 @@ class ActPickServer(Node):
                     break
         if plan is not None:
             stage("ik_finish")
-            bt = ikf.blend(self.planner, plan, self.q_robot(), vmax=self.vmax, clamp=ar.clamp_check)
+            self.snap("before_ik")  # 12-13 22:10: 세운 캔이 손이 닫히기 전에 넘어짐 — ACT 단계인지 IK 단계인지 가르려고
+            # 세운 캔도 천천히 (12-13 22:10 캔이 들어가는 손에 넘어짐, 위치·계획은 성공한 캔과 같음)
+            slow = cls in ("carton", "can") and not plan.get("lying")
+            bt = ikf.blend(self.planner, plan, self.q_robot(), vmax=self.vmax, clamp=ar.clamp_check,
+                           approach_speed=self.carton_approach_speed if slow else 0.08)
             if bt is None:
                 return False, False, "IK 마무리 궤적 없음", math.nan
             err = self.move_timed(bt[0], bt[1], "ik_finish")
@@ -770,6 +781,12 @@ class ActPickServer(Node):
         # 12-13 15:59: 세운 종이팩은 눌려서 닫힘값보다 0.0035 만 덜 닫혔는데 0.004 기준에 빈손 → 놓아 버림.
         # 빈손은 0.0007 (5 번), 캔·페트 0.017~0.021 → 0.002
         holding = got is not None and self.gripper_dir * (got - closed) < -0.002
+        # 12-13 22:17 사용자: 세운 종이팩을 잘 쥐었는데 빈손 판정 → 그리퍼를 열어 놓아 버림. 종이팩은 눌려서 빈손과 똑같이
+        # 끝까지 닫힌다 (빈손 판정 5 건 모두 닫힘 기준 ±0.0012, 빈손 캔 -0.0007). effort 는 안 온다(nan) → 위치로는 구분 못 함.
+        # 세운 종이팩은 끝까지 닫혀도 쥔 것으로 본다 (빈손이었으면 수거함에서 빈손으로 넣고 다음 스캔에서 다시 찾음)
+        if got is not None and not holding and cls == "carton" and not (plan or {}).get("lying") and self.carton_assume_held:
+            holding = True
+            self.log(event="carton_assume_held", got=got, closed=closed)
         self.log(event="close", got=got, closed=closed, holding=holding)
         if plan is not None and holding and self.lift_z > 0:  # 수직으로 먼저 들어야 끌리지 않는다
             q = self.q_robot()
@@ -901,6 +918,10 @@ class ActPickServer(Node):
             if not bad:
                 break
         # 누운 투명 페트의 마스크·solo 덩어리 대체(12-12~13)는 뺐다: 누움이면 위에서 깊이를 안 쓰고 아래 Lens 위치로 간다
+        # 12-13 20:23 페트: 깊이로 0.200 m "너무 가까움" 인데 Lens 앞면 위치(0.163)로 대신 집으려다 손가락이 차체에 닿아 Gate 거부
+        # → 깊이가 가깝다고 했으면 대체하지 않고 미션이 물러나게 한다
+        if bad and "too close" in bad:
+            return None, f"{bad} (too close)"
         if loc is None or bad:
             # 12-13 pa3: 캔 0.19~0.23 m 에서 깊이 점 47 개·0 개(D435 최소 거리 근처) → 집기를 안 함. Lens 바닥 시선은 줄자로
             # 맞았다 (42.4 vs 42 cm) → 깊이가 안 되면 상자 모양(세움/누움)과 Lens 위치로 무조건 집는다
@@ -923,9 +944,14 @@ class ActPickServer(Node):
         if not bad:
             yaw = math.atan2(axis_xy[1] - P.j1[1], axis_xy[0] - P.j1[0])
             axis_xy = axis_xy + self.finish_lateral * np.array([-math.sin(yaw), math.cos(yaw)])
-        pl = None if bad else ikf.plan_grasp(P, axis_xy, top, q, lying=lying, floor_z=self.floor_z,
-                                                 tip_advance=self.tip_advance,
-                                                 pulls=(0.0,) if cls == "carton" else (0.0, 0.02, 0.04))
+        # 세운 종이팩은 더 깊이 먼저, 팔이 안 닿으면 (가운데 약 0.235 m 넘음) 예전 깊이로
+        advances = [self.tip_advance + self.carton_extra_advance] if cls == "carton" and not lying else []
+        pl = None
+        for adv in ([] if bad else advances + [self.tip_advance]):
+            pl = ikf.plan_grasp(P, axis_xy, top, q, lying=lying, floor_z=self.floor_z, tip_advance=adv, pregrasp=self.pregrasp,
+                                pulls=(0.0,) if cls == "carton" else (0.0, 0.02, 0.04))
+            if pl is not None:
+                break
         if pl is not None:
             pl["lying"] = bool(lying)
         self.log(event="measure", box=r["boxes"][0], axis_xy=axis_xy.tolist(), top=top, npts=npts, lying=lying,

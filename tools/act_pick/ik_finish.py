@@ -122,7 +122,9 @@ def sane(axis_xy, top, npts, lying, min_x=0.17):
         return f"object {axis_xy[0]:.3f} m in front of the base: too close (fingers in view?)"
     if lying and not 0.035 <= top <= 0.095:
         return f"top {top:.3f} m does not look like a lying object"
-    if not lying and not 0.09 <= top <= 0.25:
+    # standing: depth points + distance are enough. 12-13 20:16 a standing carton read top 0.087 (all six held
+    # cartons read 0.090-0.093) and was thrown out for the Lens ray, 4 cm short -> empty hand. Only reject wall-tall
+    if not lying and top > 0.25:
         return f"top {top:.3f} m does not look like a standing object"
     return None
 
