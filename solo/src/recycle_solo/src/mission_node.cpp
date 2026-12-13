@@ -329,7 +329,9 @@ public:
     act_near_backoff_ = robot.declare_parameter<double>("act_near_backoff", 0.05);
     // ACT 전 깊이 맞춤의 누운 물체 긴 축 허용 (°, align_node yaw_tolerance_deg). 0 이면 align_node 기본값 (15°).
     // 12-12 pa3: 15° 경계에서 완료돼 누운 페트 긴 축이 15° 틀어진 채 ACT → 8°
-    align_yaw_tolerance_ = robot.declare_parameter<double>("align_yaw_tolerance_deg", 8.0);
+    // 12-14: 8 → 12°. 위에서 집을 때 손가락 사이 폭 = 지름 / cos(틀어짐): 손가락 벌림 7.5 cm(여유 5 mm)면 캔 19.5°·페트 21.8° 까지
+    // 들어감 (12° 캔 6.75 cm). 12-12 의 15° 실패는 그때 집는 위치가 5~9 cm 짧던 탓일 수 있으나 확정 못 해 15° 까지는 안 풂
+    align_yaw_tolerance_ = robot.declare_parameter<double>("align_yaw_tolerance_deg", 12.0);
     // 맞춤이 막히면 다른 접근 자리로 다시 가 보는 횟수, 접근 중 일찍 멈춰도 되려면 ±grasp_turn 돌 때 차체 여유 (m)
     reapproach_tries_ = robot.declare_parameter<int>("reapproach_tries", 2);
     grasp_room_ = robot.declare_parameter<double>("grasp_room", 0.08);  // align_node(0.05)보다 넉넉히: 12-12 녹화로 0.08·25° 에서만 구석(못 돎)과 성공 자리(돎)가 갈림
