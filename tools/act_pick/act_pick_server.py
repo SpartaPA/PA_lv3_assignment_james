@@ -578,7 +578,8 @@ class ActPickServer(Node):
                  gripper=res.gripper_position)
         if self.buzz_pub is not None:  # 1 = 올라감(성공) · 0 = 내려감(취소) · 3 = ERROR(실패)
             # 미션이 다가가거나 물러나 다시 하는 실패(멂·too close)는 에러음을 안 낸다 (12-13 첫 페트 "물체가 멂" 뒤 재시도 성공)
-            retry = "멂" in res.message or "too close" in res.message
+            # 12-14 사용자: 가까이 보니 종류가 달라 안 집은 경우(미션이 그 종류로 다시 집음)도 경고음을 끈다
+            retry = "멂" in res.message or "too close" in res.message or "종류 다름" in res.message
             if not retry or res.success:
                 self.buzz_pub.publish(self._UInt8(data=0 if gh.is_cancel_requested else 1 if res.success else 3))
         if gh.is_cancel_requested:

@@ -279,7 +279,9 @@ public:
     // 직접 주행(경로 계산 없음) 가는 길·마지막 회전에서 차체가 벽·장애물과 이만큼은 떨어져야 직접 간다. 아니면 Nav2
     // (12-13 20:45 지도로 재 보니 칸막이 끝 옆 넣기 앞 자리에서 돌 때 4.1 cm 까지 붙음, 실물은 오도메트리로 4 cm 더 감)
     direct_margin_ = robot.declare_parameter<double>("direct_margin", 0.08);
-    corner_deg_ = robot.declare_parameter<double>("carton_corner_deg", 45.0);
+    // 12-14 01:24: 종이팩 윗면(6.8 × 4.9 cm)이 정사각형에 가까워 긴 축이 67→52→24→36° 로 흔들려 모서리 맞춤이 6 바퀴씩 두 번 안 끝남
+    // (약 4 분 뒤 실패) → 끔. 스캔된 대로 정면에서 집는다 (0 = 끔)
+    corner_deg_ = robot.declare_parameter<double>("carton_corner_deg", 0.0);
     // 수거함으로 갈 때 먼저 거치는 트인 곳 (지도: 벽 0.66 m, 수거함 몸통 0.55 m, 칸막이 끝 0.67 m — 제자리로 돌 여유).
     // center (-1.65, 0.05) 는 수거함 몸통 0.30 m 라 돌 여유가 4 cm 뿐
     vlm_wall_min_ = robot.declare_parameter<double>("vlm_wall_min", 0.12);  // 바깥벽 이 거리 안 Lens-0 탐지는 맨 마지막 순서 (m)
