@@ -48,21 +48,21 @@ public:
     cv::distanceTransform(not_wall, wall_distance_, cv::DIST_L2, 3);
     wall_distance_ *= resolution_;
     inside_ = map >= 250;  // 빈 칸(254) = 경기장 안. 모름(205) = 벽 너머 밖
+    // 경기장 밖(모르는 칸·지도 가장자리)까지 거리: 바깥벽과 안쪽 칸막이를 가르는 데 쓴다
+    const cv::Mat known = (map >= 250) | (map < 50);
+    cv::Mat padded, dist;
+    cv::copyMakeBorder(known, padded, 1, 1, 1, 1, cv::BORDER_CONSTANT, cv::Scalar(0));
+    cv::distanceTransform(padded, dist, cv::DIST_L2, 3);
+    outside_distance_ = dist(cv::Rect(1, 1, map.cols, map.rows)).clone() * resolution_;
 
   }
 
   bool loaded() const {return !wall_distance_.empty();}
 
   // 지도 벽까지 거리 (m). 지도 밖이면 -1
-  double wallDistance(double x, double y) const
-  {
-    const int u = static_cast<int>(std::floor((x - origin_x_) / resolution_));
-    const int v = wall_distance_.rows - 1 - static_cast<int>(std::floor((y - origin_y_) / resolution_));
-    if (u < 0 || v < 0 || u >= wall_distance_.cols || v >= wall_distance_.rows) {
-      return -1.0;
-    }
-    return wall_distance_.at<float>(v, u);
-  }
+  double wallDistance(double x, double y) const {return lookup(wall_distance_, x, y);}
+  // 경기장 밖(벽 너머 모르는 칸·지도 가장자리)까지 거리 (m). 바깥벽 앞이면 작고, 안쪽 칸막이 옆이면 크다. 지도 밖이면 -1
+  double outsideDistance(double x, double y) const {return lookup(outside_distance_, x, y);}
 
   // 로봇 기준 점들을 pose 에 놓았을 때의 점수 (Pose2D::score 설명).
   // 12-08 미션: 상자·다른 로봇이 많아 맞는 위치에서도 벽에 맞는 점이 42 % 뿐이었고, 37 cm 틀린 자리가 51 % 로
@@ -124,7 +124,17 @@ private:
     }
   }
 
+  double lookup(const cv::Mat & m, double x, double y) const
+  {
+    const int u = static_cast<int>(std::floor((x - origin_x_) / resolution_));
+    const int v = m.rows - 1 - static_cast<int>(std::floor((y - origin_y_) / resolution_));
+    if (u < 0 || v < 0 || u >= m.cols || v >= m.rows) {
+      return -1.0;
+    }
+    return m.at<float>(v, u);
+  }
   cv::Mat wall_distance_;  // CV_32F, m
+  cv::Mat outside_distance_;  // CV_32F, m
   cv::Mat inside_;         // CV_8U, 경기장 안 빈 칸이면 255
   double resolution_ = 0.02, origin_x_ = 0.0, origin_y_ = 0.0;
   double hit_distance_ = 0.05;

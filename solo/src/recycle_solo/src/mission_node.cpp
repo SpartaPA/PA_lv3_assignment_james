@@ -282,7 +282,8 @@ public:
     corner_deg_ = robot.declare_parameter<double>("carton_corner_deg", 45.0);
     // 수거함으로 갈 때 먼저 거치는 트인 곳 (지도: 벽 0.66 m, 수거함 몸통 0.55 m, 칸막이 끝 0.67 m — 제자리로 돌 여유).
     // center (-1.65, 0.05) 는 수거함 몸통 0.30 m 라 돌 여유가 4 cm 뿐
-    vlm_wall_min_ = robot.declare_parameter<double>("vlm_wall_min", 0.12);  // 지도 벽 이 거리 안 Lens-0 탐지는 대상에서 뺌 (m)
+    vlm_wall_min_ = robot.declare_parameter<double>("vlm_wall_min", 0.12);  // 바깥벽 이 거리 안 Lens-0 탐지는 대상에서 뺌 (m)
+    vlm_outside_near_ = robot.declare_parameter<double>("vlm_outside_near", 0.25);  // 경기장 밖까지 이보다 가까우면 바깥벽 (칸막이 옆 0.50)
     drop_via_x_ = robot.declare_parameter<double>("drop_via_x", -1.40);
     drop_via_y_ = robot.declare_parameter<double>("drop_via_y", 0.10);
     drop_nav_timeout_ = robot.declare_parameter<double>("drop_nav_timeout", 30.0);
@@ -1601,13 +1602,16 @@ private:
             inside = u >= 0 && v >= 0 && u < static_cast<int>(info.width) && v < static_cast<int>(info.height) &&
               costmap_->data[v * info.width + u] >= 0;
           }
-          // 12-14 00:25: 북쪽 벽 8 cm 앞 탐지를 'pet' 대상으로 골라 시작하자마자 벽을 보고 맞추다 헤맴. 12-13 집은 28 개는 모두 벽 0.148 m 밖,
-          // 벽 0.10 m 안 Lens 대상 15 개는 하나도 못 집음 → 벽 vlm_wall_min 안 탐지는 뺀다 (벽 밑·벽 너머를 잘못 본 것)
+          // 12-14 00:25: 북쪽 바깥벽 8 cm 앞 탐지를 'pet' 대상으로 골라 시작하자마자 벽을 보고 맞추다 헤맴 (벽 너머를 잘못 본 것).
+          // 바깥벽 앞(벽 vlm_wall_min 안 + 경기장 밖 vlm_outside_near 안)만 대상에서 뺀다. 00:33: 안쪽 칸막이 6 cm 옆 종이팩까지 빼서
+          // (경기장 밖까지 0.50 m) 장애물로도 안 남아 밀고 감 → 칸막이 옆은 그대로 두고, 뺀 탐지도 장애물로는 남긴다
           const double wall = matcher_.loaded() ? matcher_.wallDistance(p.x, p.y) : -1.0;
-          const bool at_wall = inside && wall >= 0.0 && wall < vlm_wall_min_;
+          const double outside = matcher_.loaded() ? matcher_.outsideDistance(p.x, p.y) : -1.0;
+          const bool at_wall = inside && wall >= 0.0 && wall < vlm_wall_min_ && outside >= 0.0 && outside < vlm_outside_near_;
           if (at_wall) {
-            inside = false;
-            RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 벽 %.2f m 앞 → 뺌", hit_classes[i].c_str(), p.x, p.y, wall);
+            RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 바깥벽 %.2f m 앞 → 대상에서 뺌 (장애물로는 남김)", hit_classes[i].c_str(), p.x, p.y, wall);
+            dups.push_back(p);
+            continue;
           } else {
             RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 지도 %s", hit_classes[i].c_str(), p.x, p.y, inside ? "경기장 안" : "경기장 밖 → 뺌");
           }
@@ -3270,7 +3274,7 @@ private:
   bool drop_ik_;
   double drop_height_, drop_margin_, drop_ik_reach_;  // drop_ik_reach_: joint1 축에서 패드 가운데까지 최대 수평 거리
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
-  double direct_margin_, corner_deg_, drop_via_x_, drop_via_y_, vlm_wall_min_;
+  double direct_margin_, corner_deg_, drop_via_x_, drop_via_y_, vlm_wall_min_, vlm_outside_near_;
   std::atomic<bool> in_drop_{false};  // 수거함에 넣는 중 (dropInto). publishItems 타이머도 읽음
   std::string last_bins_key_ = "-";  // costmap 에 찍은 수거함 (바뀌면 층을 비움)
   double blind_max_range_;
