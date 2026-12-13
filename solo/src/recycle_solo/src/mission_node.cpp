@@ -3157,16 +3157,19 @@ private:
     // 차체가 3.5 cm 앞까지 감 (직접 주행은 경로 계산 없이 라이다로 4 cm 앞에서만 섬). 가는 길·마지막 회전 자리에서
     // 차체(+spot_margin)가 costmap 벽·장애물에 닿으면 직접 가지 않고 Nav2 (경로 계산) 에 맡긴다
     const double line_yaw = robot->yaw + turn;
-    for (double s = 0.05; !in_drop_ && s < std::abs(d) + 1e-9; s += 0.05) {
+    // 넣는 중에는 여유 3 cm (8 cm 는 수거함 앞 진입을 막았음, 21:37). 넣는 동안에도 옆 수거함은 costmap 에 있어 스치지 않게 본다
+    // (12-14: 정면 넣을 자리는 회전 여유 7.9 cm 이상, 비스듬한 자리 몇 곳은 회전 중 옆 수거함·칸막이 0~3.9 cm)
+    const double margin = in_drop_ ? spot_margin_ : direct_margin_;
+    for (double s = 0.05; s < std::abs(d) + 1e-9; s += 0.05) {
       const double k = s / dist;
-      if (!footprintCost(robot->x + k * dx, robot->y + k * dy, line_yaw, direct_margin_)) {
+      if (!footprintCost(robot->x + k * dx, robot->y + k * dy, line_yaw, margin)) {
         RCLCPP_INFO(logger(), "  직접 주행 길 %.2f m 지점이 벽·장애물에 가까움 — 직접 안 감", s);
         return false;
       }
     }
     const double end_turn = std::remainder(yaw - line_yaw, 2 * M_PI);
-    for (int i = 1; !in_drop_ && i <= 6; ++i) {
-      if (!footprintCost(x, y, line_yaw + end_turn * i / 6, direct_margin_)) {
+    for (int i = 1; i <= 6; ++i) {
+      if (!footprintCost(x, y, line_yaw + end_turn * i / 6, margin)) {
         RCLCPP_INFO(logger(), "  도착 자리에서 %.0f° 돌면 벽·장애물에 닿음 — 직접 안 감", end_turn * i / 6 * 180 / M_PI);
         return false;
       }
