@@ -286,6 +286,7 @@ public:
     // center (-1.65, 0.05) 는 수거함 몸통 0.30 m 라 돌 여유가 4 cm 뿐
     vlm_wall_min_ = robot.declare_parameter<double>("vlm_wall_min", 0.12);  // 바깥벽 이 거리 안 Lens-0 탐지는 맨 마지막 순서 (m)
     vlm_outside_near_ = robot.declare_parameter<double>("vlm_outside_near", 0.25);  // 경기장 밖까지 이보다 가까우면 바깥벽 (칸막이 옆 0.50)
+    can_drop_inset_ = robot.declare_parameter<double>("can_drop_inset", 0.03);  // 캔 수거함 넣을 목표를 벽 쪽으로 (m)
     drop_via_x_ = robot.declare_parameter<double>("drop_via_x", -1.40);
     drop_via_y_ = robot.declare_parameter<double>("drop_via_y", 0.10);
     drop_nav_timeout_ = robot.declare_parameter<double>("drop_nav_timeout", 30.0);
@@ -1812,6 +1813,8 @@ private:
     // 따라가다 실제로는 칸막이 끝에 닿음. 수거함 쪽은 칸막이 사이로 가므로 출발 전에 위치부터 맞춘다
     // 12-13 21:37: 넣기는 원래 벽·수거함 가까이 들어가는 일이라 새로 넣은 직접 주행 8 cm 검사·5 초 막힘이 넣기를 막음
     // (세 번 다 수거함 앞 MPPI 5 초 멈춤으로 취소). 넣는 동안은 예전대로 (검사 없음, 막힘 15 초)
+    // 12-14 사용자: 캔 수거함은 손끝이 입구 쪽에 치우쳐 캔이 튕겨 나옴 → 캔만 수거함 안쪽(벽 쪽)으로 더 넣는다
+    drop_inset_ = material == "can" ? can_drop_inset_ : 0.0;
     tag_x_ = bx;  // publishItems 가 넣는 동안 이 수거함만 costmap 에서 뺀다 (옆 수거함은 남김)
     tag_y_ = by;
     in_drop_ = true;
@@ -2129,7 +2132,8 @@ private:
   std::optional<DropPlan> planDrop(const RobotPose & robot) const
   {
     const double ax = -std::cos(bin_approach_), ay = -std::sin(bin_approach_);
-    const double cx = tag_x_ + 0.5 * bin_depth_ * ax, cy = tag_y_ + 0.5 * bin_depth_ * ay;
+    // drop_inset_: 수거함 안 가운데에서 벽 쪽(입구 반대)으로 더 넣는 거리 (캔 수거함만, dropInto 가 정함)
+    const double cx = tag_x_ + (0.5 * bin_depth_ - drop_inset_) * ax, cy = tag_y_ + (0.5 * bin_depth_ - drop_inset_) * ay;
     const double jx = robot.x + kArmAxisX * std::cos(robot.yaw), jy = robot.y + kArmAxisX * std::sin(robot.yaw);
     const double theta = std::remainder(std::atan2(cy - jy, cx - jx) - robot.yaw, 2 * M_PI);
     if (std::abs(theta) > max_drop_turn_) {
@@ -3307,6 +3311,7 @@ private:
   double drop_height_, drop_margin_, drop_ik_reach_;  // drop_ik_reach_: joint1 축에서 패드 가운데까지 최대 수평 거리
   double center_x_, center_y_, seen_min_range_, seen_max_range_;
   double direct_margin_, corner_deg_, drop_via_x_, drop_via_y_, vlm_wall_min_, vlm_outside_near_;
+  double can_drop_inset_, drop_inset_ = 0.0;
   std::atomic<bool> in_drop_{false};  // 수거함에 넣는 중 (dropInto). publishItems 타이머도 읽음
   std::string last_bins_key_ = "-";  // costmap 에 찍은 수거함 (바뀌면 층을 비움)
   double blind_max_range_;
