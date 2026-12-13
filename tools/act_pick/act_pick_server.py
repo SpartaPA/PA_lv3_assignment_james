@@ -895,6 +895,9 @@ class ActPickServer(Node):
             # 12-13 pa3: 캔 0.19~0.23 m 에서 깊이 점 47 개·0 개(D435 최소 거리 근처) → 집기를 안 함. Lens 바닥 시선은 줄자로
             # 맞았다 (42.4 vs 42 cm) → 깊이가 안 되면 상자 모양(세움/누움)과 Lens 위치로 무조건 집는다
             box = r["boxes"][0]
+            # 12-13 15:38: 사진 왼쪽 끝에 잘린 누운 캔 상자 [3, 158, 210, 236] 로 집어 엉뚱한 자리로 팔을 뻗음 → 잘린 상자는 위치를 모른다
+            if box[0] <= 4 or box[2] >= info.width - 4:
+                return None, "상자가 사진 옆에 잘림 (위치 모름)"
             rad = 0.022 if cls == "carton" else 0.033
             got = box_to_object(info.k, T[:3, :3], T[:3, 3], box, rad)
             if got is None:
