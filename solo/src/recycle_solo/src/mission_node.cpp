@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <iomanip>
 #include <filesystem>
 #include <fstream>
@@ -1614,6 +1615,10 @@ private:
   // 12-10 미션: 캔을 쥐고 가다 경로가 17 초 막힌 뒤 넣을 자리가 하나도 안 나와, 쓰레기 2 개를 남기고 미션이 끝남
   bool dropWithRetry(const std::string & material)
   {
+    // 12-13 16:58: 쥔 캔을 손목 카메라가 바닥 물체로 봐 지나온 길마다 장애물로 기억 → 로봇을 에워싸 수거함·가운데 모두
+    // "no valid path". 쥐고 있는 동안은 주행 중 탐지를 장애물로 넣지 않는다
+    holding_ = true;
+    struct Release {std::atomic<bool> & f; ~Release() {f = false;}} release{holding_};
     for (int retry = 0;; ++retry) {
       if (dropInto(material)) {
         return true;
@@ -2130,6 +2135,9 @@ private:
   // 바로 전 탐지와 0.20 m 안이면(두 번 연달아) 기억한 쓰레기로 넣는다
   void onDepthObject(const geometry_msgs::msg::PoseStamped & msg)
   {
+    if (holding_) {
+      return;
+    }
     const double bx = msg.pose.position.x, by = msg.pose.position.y, h = msg.pose.position.z;
     if (bx >= 0.15 && bx <= 0.8 && h <= 0.30) {  // 누운 물체 긴 축 재접근용 (아래 필터와 따로)
       if (const auto r = robotPose(tf2_ros::fromMsg(msg.header.stamp))) {
@@ -3128,6 +3136,7 @@ private:
   double act_near_backoff_ = 0.05, align_yaw_tolerance_ = 8.0;
   double act_far_step_ = 0.05, grasp_room_ = 0.08, grasp_turn_ = 25.0 * M_PI / 180.0;
   bool return_home_ = true;
+  std::atomic<bool> holding_{false};  // 쥔 물체를 넣으러 가는 중 (주행 중 탐지를 장애물로 안 넣음)
   int reapproach_tries_ = 2;
   std::optional<Item> tried_for_;      // tried_spots_ 가 어느 물체의 것인지
   std::vector<Item> tried_spots_;      // 그 물체에서 맞춤이 막혔던 자리들
