@@ -1719,11 +1719,15 @@ private:
         std::hypot(bx - spot->x, by - spot->y), spot->turn * 180 / M_PI, spot->cost);
       // 먼저 그 자리 뒤 staging_distance 에 같은 방향으로 선 뒤 앞으로 곧게 들어간다. 바로 가면 수거함 사이 비용 높은 곳에서
       // 옆으로 20 cm 를 못 옮겨 30 초씩 멈췄다 (12-08 넣기 시험: 페트·캔 수거함 사이). 정면일 필요는 없고 그 자리의 방향이면 된다
-      const double sx = spot->x - staging_distance_ * std::cos(spot->yaw);
-      const double sy = spot->y - staging_distance_ * std::sin(spot->yaw);
-      if (!reachable() && footprintCost(sx, sy, spot->yaw) && !spotBlocked(sx, sy, spot->yaw)) {
-        RCLCPP_INFO(logger(), "  들어가기 전 자리 (%.2f m 뒤)", staging_distance_);
-        navigate(sx, sy, spot->yaw, drop_nav_timeout_, reachable);
+      // 12-13 18:11: 0.30 m 뒤 자리가 막혀 바로 가다가 수거함 벽을 따라 돌며 페트 수거함을 들이받음 → 0.50 m 뒤도 본다
+      for (const double back : {staging_distance_, 0.50}) {
+        const double sx = spot->x - back * std::cos(spot->yaw);
+        const double sy = spot->y - back * std::sin(spot->yaw);
+        if (!reachable() && footprintCost(sx, sy, spot->yaw) && !spotBlocked(sx, sy, spot->yaw)) {
+          RCLCPP_INFO(logger(), "  들어가기 전 자리 (%.2f m 뒤)", back);
+          navigate(sx, sy, spot->yaw, drop_nav_timeout_, reachable);
+          break;
+        }
       }
       if (reachable() || navigate(spot->x, spot->y, spot->yaw, drop_nav_timeout_, reachable) || reachable()) {
         const auto drop_space = spaceNow();
@@ -1873,6 +1877,12 @@ private:
   // (bx, by) = 수거함 입구 가운데
   bool canDropFrom(const RobotPose & robot, double bx, double by) const
   {
+    // 12-13 18:11: 페트 수거함에 부딪혀 위치가 틀어진 뒤 '충분히 가까워' 옆(joint1 -47°)으로 넣어 밖에 떨어뜨림.
+    // 옆으로 넣으면 방향 오차가 그대로 커진다 → 수거함이 정면 25° 안일 때만 지금 자리에서 넣는다 (아니면 넣을 자리로 감)
+    const double theta = std::remainder(std::atan2(by - robot.y, bx - robot.x) - robot.yaw, 2 * M_PI);
+    if (std::abs(theta) > 25.0 * M_PI / 180.0) {
+      return false;
+    }
     return (drop_ik_ && planDrop(robot)) || canDropTeach(robot, bx, by);
   }
   // 저장 자세(drop_near·drop_far)로 닿는가
