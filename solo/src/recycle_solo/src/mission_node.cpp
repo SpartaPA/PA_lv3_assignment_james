@@ -1294,20 +1294,24 @@ private:
           }
           return runCommand(align_command);
         };
+      bool aligned = align_here();
       // 12-14 01:58 사용자: 미션이 고른 페트를 집어야 함. 누운 투명 페트는 깊이에 거의 안 잡혀 깊이 맞춤이 0.17 m 옆 종이팩에 맞추고
-      // ACT Lens 는 페트를 못 찾음 → 페트는 깊이 맞춤을 하지 않고, Lens 가 본 페트 쪽으로 돌아 pet_stand 까지 다가간 뒤 바로 ACT
-      // (멀면 actPick 이 여러 번 다가감)
-      const bool pet_by_lens = lens_class_ == "pet";
+      // ACT Lens 는 페트를 못 찾음 → 페트인데 깊이 맞춤이 실패했거나 페트가 아닌 물체에 맞췄으면, Lens 가 본 페트 쪽으로 돌아
+      // pet_stand 까지 다가간 뒤 바로 ACT (멀면 actPick 이 여러 번 다가감). 세운 페트처럼 깊이 맞춤이 페트로 끝나면 예전 그대로
+      const std::string first_class = load_material();
+      const bool pet_by_lens = lens_class_ == "pet" &&
+        (!aligned || (!first_class.empty() && first_class != "pet"));
       if (pet_by_lens) {
-        RCLCPP_INFO(logger(), "Lens-0 대상 pet — 깊이 맞춤 없이 Lens 위치 (%.2f, %.2f) 쪽으로 %.2f m 까지 다가감", item.x, item.y,
-          pet_stand_);
+        RCLCPP_INFO(logger(), "Lens-0 대상 pet — 깊이 맞춤이 %s → Lens 위치 (%.2f, %.2f) 쪽으로 %.2f m 까지 다가감",
+          aligned ? (first_class + " 에 맞춤").c_str() : "실패", item.x, item.y, pet_stand_);
+        std::remove((data_ + "/last_pick.yaml").c_str());  // 옆 물체에 맞춘 종류를 남기지 않음
         if (const auto at = robotPose()) {
           const double turn = std::remainder(std::atan2(item.y - at->y, item.x - at->x) - at->yaw, 2 * M_PI);
           const double ahead = std::hypot(item.x - at->x, item.y - at->y) - pet_stand_;
           moveBody(turn, ahead > 0.01 ? ahead : 0.0, kDirectGoalFloor);
         }
       }
-      bool aligned = pet_by_lens || align_here();
+      aligned = aligned || pet_by_lens;
       for (int k = 0; !aligned && k < reapproach_tries_ && !driverStopped(); ++k) {
         RCLCPP_INFO(logger(), "  맞춤 실패 → 다른 접근 자리로 주행해서 다시 맞춤 (%d/%d)", k + 1, reapproach_tries_);
         if (!moveArm(carry_pose_) || !go_to_item(robotPose())) {
