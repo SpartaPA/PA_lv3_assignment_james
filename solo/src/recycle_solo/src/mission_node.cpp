@@ -1632,6 +1632,19 @@ private:
     // 17:42: 목록만 비우면 scan_items_layer 에 이미 찍힌 점은 남는다 (그 층은 스스로 안 지움) → 수거함 쪽 26 cm 앞 장애물이
     // 그대로 남아 Nav2 가 '진행 못 함'. 층을 비우면 남은 쓰레기만 다음 발행(타이머)에 다시 찍힌다
     clearItemsLayer();
+    // 12-13 18:37: 캔을 보던 방향(153°)으로 출발해 MPPI 가 경로(서쪽)보다 25 cm 위로 비스듬히 가다 칸막이 끝에 부딪힘
+    // → 수거함 쪽으로 먼저 제자리에서 돈다 (35° 넘게 틀어졌을 때만)
+    try {
+      const auto bin = YAML::LoadFile(data_ + "/bins.yaml")[material];
+      if (const auto robot = robotPose()) {
+        const double turn = std::remainder(
+          std::atan2(bin[1].as<double>() - robot->y, bin[0].as<double>() - robot->x) - robot->yaw, 2 * M_PI);
+        if (std::abs(turn) > 35.0 * M_PI / 180.0) {
+          spinBy(turn);
+        }
+      }
+    } catch (const YAML::Exception &) {
+    }
     for (int retry = 0;; ++retry) {
       if (dropInto(material)) {
         return true;
