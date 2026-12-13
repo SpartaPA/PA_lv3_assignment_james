@@ -282,7 +282,7 @@ public:
     corner_deg_ = robot.declare_parameter<double>("carton_corner_deg", 45.0);
     // 수거함으로 갈 때 먼저 거치는 트인 곳 (지도: 벽 0.66 m, 수거함 몸통 0.55 m, 칸막이 끝 0.67 m — 제자리로 돌 여유).
     // center (-1.65, 0.05) 는 수거함 몸통 0.30 m 라 돌 여유가 4 cm 뿐
-    vlm_wall_min_ = robot.declare_parameter<double>("vlm_wall_min", 0.12);  // 바깥벽 이 거리 안 Lens-0 탐지는 대상에서 뺌 (m)
+    vlm_wall_min_ = robot.declare_parameter<double>("vlm_wall_min", 0.12);  // 바깥벽 이 거리 안 Lens-0 탐지는 맨 마지막 순서 (m)
     vlm_outside_near_ = robot.declare_parameter<double>("vlm_outside_near", 0.25);  // 경기장 밖까지 이보다 가까우면 바깥벽 (칸막이 옆 0.50)
     drop_via_x_ = robot.declare_parameter<double>("drop_via_x", -1.40);
     drop_via_y_ = robot.declare_parameter<double>("drop_via_y", 0.10);
@@ -1481,11 +1481,22 @@ private:
   // Lens-0 대상 중 다음 것 (로봇에서 가까운 순, 실패 한도 넘은 것은 뺌). 종류는 Lens-0, 위치는 근처 깊이 덩어리.
   // 12-12 pa3: Lens-0 위치(멀리서 본 상자를 바닥에 투영)가 0.5 m 틀림 — 페트 (-1.31, 0.09), 깊이 덩어리 (-0.88, 0.34) 가 진짜.
   // 깊이 덩어리가 없을 때만 Lens-0 위치로 간다 (12-11: 깊이 0 개라 출발 못 하던 것). 옆 다른 물체에 붙으면 ACT 종류 재확인이 거름
+  // 바깥벽 앞: 지도 벽 vlm_wall_min 안이고 경기장 밖(벽 너머)까지 vlm_outside_near 안. 안쪽 칸막이 옆(밖까지 0.49 m)은 아님.
+  // 12-14 00:24·00:33: 북쪽·동쪽 바깥벽 앞 Lens-0 오탐 3 개 (벽 너머·벽 밑을 페트로 봄)
+  bool atOuterWall(const Item & p) const
+  {
+    if (!matcher_.loaded()) {
+      return false;
+    }
+    const double wall = matcher_.wallDistance(p.x, p.y), outside = matcher_.outsideDistance(p.x, p.y);
+    return wall >= 0.0 && wall < vlm_wall_min_ && outside >= 0.0 && outside < vlm_outside_near_;
+  }
+
   std::optional<Item> nextVlmItem()
   {
     const auto robot = robotPose();
     std::optional<Item> best;
-    bool best_snapped = false;
+    bool best_snapped = false, best_last = false;
     std::string best_cls;
     lens_class_.clear();
     vlm_pick_index_ = -1;
@@ -1499,7 +1510,12 @@ private:
       if (failed >= max_failures_) {
         continue;
       }
-      if (!best || (robot && std::hypot(t.x - robot->x, t.y - robot->y) < std::hypot(best->x - robot->x, best->y - robot->y))) {
+      // 바깥벽 앞 탐지는 다른 대상이 다 끝난 뒤에만 (오탐이 많음, 12-14). 같은 쪽끼리는 가까운 것부터
+      const bool last = atOuterWall(vlm_items_[i]);
+      const bool closer = best && robot &&
+        std::hypot(t.x - robot->x, t.y - robot->y) < std::hypot(best->x - robot->x, best->y - robot->y);
+      if (!best || (best_last && !last) || (best_last == last && closer)) {
+        best_last = last;
         best = t;
         best_snapped = near.has_value();
         best_cls = i < vlm_classes_.size() ? vlm_classes_[i] : requested_;
@@ -1603,15 +1619,10 @@ private:
               costmap_->data[v * info.width + u] >= 0;
           }
           // 12-14 00:25: 북쪽 바깥벽 8 cm 앞 탐지를 'pet' 대상으로 골라 시작하자마자 벽을 보고 맞추다 헤맴 (벽 너머를 잘못 본 것).
-          // 바깥벽 앞(벽 vlm_wall_min 안 + 경기장 밖 vlm_outside_near 안)만 대상에서 뺀다. 00:33: 안쪽 칸막이 6 cm 옆 종이팩까지 빼서
-          // (경기장 밖까지 0.50 m) 장애물로도 안 남아 밀고 감 → 칸막이 옆은 그대로 두고, 뺀 탐지도 장애물로는 남긴다
-          const double wall = matcher_.loaded() ? matcher_.wallDistance(p.x, p.y) : -1.0;
-          const double outside = matcher_.loaded() ? matcher_.outsideDistance(p.x, p.y) : -1.0;
-          const bool at_wall = inside && wall >= 0.0 && wall < vlm_wall_min_ && outside >= 0.0 && outside < vlm_outside_near_;
-          if (at_wall) {
-            RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 바깥벽 %.2f m 앞 → 대상에서 뺌 (장애물로는 남김)", hit_classes[i].c_str(), p.x, p.y, wall);
-            dups.push_back(p);
-            continue;
+          // 바깥벽 앞(atOuterWall) 탐지는 빼지 않고 맨 마지막 순서로 미룬다 (nextVlmItem). 깊이로는 못 가림: 바깥벽 앞에서
+          // 손목 깊이가 벽 밑동·기둥 받침을 높이 3~25 cm 물체로 57 번 봄. 벽에 붙은 진짜 쓰레기는 마지막에 집으러 간다 (12-14 사용자)
+          if (inside && atOuterWall(p)) {
+            RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 바깥벽 앞 → 맨 마지막 순서", hit_classes[i].c_str(), p.x, p.y);
           } else {
             RCLCPP_INFO(logger(), "VLM: %s (%.2f, %.2f) 지도 %s", hit_classes[i].c_str(), p.x, p.y, inside ? "경기장 안" : "경기장 밖 → 뺌");
           }
