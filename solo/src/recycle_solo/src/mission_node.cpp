@@ -586,6 +586,7 @@ public:
         continue;
       }
       forget(*item);
+      dropVlmItem(*item);  // 쥔 쓰레기의 Lens-0 대상도 지금 지운다 (넣기 끝까지 남아 장애물로 찍혔다)
       if (!dropWithRetry(*result)) {
         log_cycle("fail", *result, "drop_failed");
         ok = false;
@@ -595,7 +596,6 @@ public:
       idle_scans = 0;
       viewpoint_done_.assign(viewpoint_done_.size(), false);  // 넣은 뒤 다른 쓰레기는 처음부터 다시 찾는다
       log_cycle("success", *result, "");
-      dropVlmItem(*item);
       if (instructed && !requested_.empty()) {  // 종류를 정한 지시는 하나 넣으면 끝 (다음 지시를 기다림)
         RCLCPP_INFO(logger(), "요청한 %s 하나를 넣음 — 지시 끝", requested_.c_str());
         break;
@@ -1629,6 +1629,9 @@ private:
       std::lock_guard<std::mutex> lock(items_mutex_);
       seen_obstacles_.clear();
     }
+    // 17:42: 목록만 비우면 scan_items_layer 에 이미 찍힌 점은 남는다 (그 층은 스스로 안 지움) → 수거함 쪽 26 cm 앞 장애물이
+    // 그대로 남아 Nav2 가 '진행 못 함'. 층을 비우면 남은 쓰레기만 다음 발행(타이머)에 다시 찍힌다
+    clearItemsLayer();
     for (int retry = 0;; ++retry) {
       if (dropInto(material)) {
         return true;
