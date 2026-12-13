@@ -1,0 +1,29 @@
+# act_pick_server.py 설정 — papimon (2026-12-07, act_pick_pa05.yaml 에서 로봇 값만 바꿈)
+#   python3 tools/act_pick/act_pick_server.py --ros-args --params-file tools/act_pick/cfg/act_pick_papimon.yaml
+act_pick_server:
+  ros__parameters:
+    # ckpt: 비우면 $ACT_CKPT (~/act_pick_env/env.bash)
+    # 학습 로봇(papimon) 대비 관절 영점 차이 (12-04 실측). 이 값을 joint_states 에 더하면 학습 로봇 기준 값
+    joint_offset: [0.822, -0.788, -0.764, -0.072]
+    gripper_dir: -1                  # papimon 은 열수록 값이 커진다 (표준 OMX, 학습 로봇과 반대, 12-04 실측)
+    gripper_limits: [-0.015, 0.020]  # URDF 한계. 닫힘 기준값은 집을 때마다 상한 − 0.001 로 끝까지 닫아 읽는다
+    open_span: 0.024                 # papimon 12-05 실물 집기 성공 값 (act_runner --open-span 0.024)
+    ik_finish: true                  # 마지막은 깊이로 잰 자리로 IK 이동 + 수직 들기 (12-08, ACT 단독은 종이팩을 앞으로 밂)
+    detect:
+      enabled: true
+      # 기본 수거 요청과 같은 세 종류를 번갈아 탐지한다. 관측 시간은 mission_real_papimon.yaml 에서 맞춘다.
+      classes: [carton, pet, can]
+      same_frame: true               # 정지 탐색에서 같은 사진으로 세 종류를 각각 조회
+      verify_carton: false           # 12-08 발제 변경: 벽 상자는 주행 중 장애물로만 나옴 → 종이팩/골판지 재확인 생략
+      period_s: 0.5
+      mask_axis: true                # 탐색 때 Lens 마스크 축을 한 번 계산해 map 기준 물체 장축으로 전달
+      moving: true                   # 이동 중 사진도 씀 (팔만 멈춰 있으면, 차체는 사진 받은 순간 /odom 으로 보정)
+      min_range_m: 0.30              # 이보다 가까운 것은 차체·손가락 (집을 자리 0.23 m 는 REOBSERVE 0.55 m 에서 본다)
+      max_range_m: 2.5
+      max_width_m: 0.15              # 골판지 상자(≈0.3 m)를 종이팩으로 본 적이 있다 (12-05 스캔)
+      max_height_m: 0.28
+      half_depth_m: 0.02             # 상자 아래 가운데(앞 가장자리) → 물체 중심. 에몽 종이팩 45×33 mm
+      # 손목 카메라 오른쪽 아래에 늘 찍히는 그리퍼 손가락 (12-05: 상자 (574,242)-(640,422) 로 매번 종이팩 오탐,
+      # 로봇에서 늘 0.40 m → 돌 때마다 후보가 생기고 재관측 실패 반복). 상자 넓이 60 % 이상이 이 안이면 버림
+      # 12-07 20:20: 그리퍼 0.012 로 연 둘러보기·이동 자세에서 손가락이 오른쪽 아래 (330~640, 235~480) 를 가림 → 둘째 영역
+      self_mask_px: [560, 230, 640, 480, 330, 235, 640, 480]   # pa05 값 그대로 (papimon 손가락 위치 미확인 — 오탐이 늘 같은 자리에 뜨면 고칠 것)

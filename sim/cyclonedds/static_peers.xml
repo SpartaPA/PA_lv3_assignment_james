@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- PC↔로봇 Cyclone (ROS_STATIC_PEERS) 공용 설정. 로봇 Pi 의 ~/lv3_ws/config/cyclonedds.xml 도 같은 Discovery 값으로 (12-07).
+     원인 (12-07 20:50 추적 로그로 확인): 새 노드는 시작할 때 고정 피어(Pi)의 참가자 포트 0..MaxAutoParticipantIndex 로
+     SPDP 를 보내는데, Wi-Fi 에서 이 첫 패킷들이 유실되면 InitialLocatorPruneDelay (기본 30 s) 뒤 Pi 주소를 전부 지운다
+     ("spdp: prune loc udp/<Pi>:14160 ..."). Pi 쪽도 이미 PC 주소를 지운 뒤라 서로 다시 찾지 않고, 이 Wi-Fi 에서는
+     멀티캐스트 탐색도 안 된다 → 그 노드만 끝까지 로봇 데이터를 못 받음 (control_master "/odom 없음", bin_tags "사진 0").
+     해결: 고정 피어 주소를 지우지 않고 (inf) SPDP 를 5 s 마다 보내 유실돼도 몇 초 안에 다시 연결.
+     참가자 포트 32 개 × 5 s 마다 = 노드당 약 6 패킷/s (300 B) — Wi-Fi 부담 작음. -->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain Id="any">
+    <Internal>
+      <SocketReceiveBufferSize min="10MB"/>
+    </Internal>
+    <Discovery>
+      <MaxAutoParticipantIndex>32</MaxAutoParticipantIndex>
+      <InitialLocatorPruneDelay>inf</InitialLocatorPruneDelay>
+      <SPDPInterval>5 s</SPDPInterval>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

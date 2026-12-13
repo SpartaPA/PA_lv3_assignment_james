@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 자동 SLAM용 Fast DDS 설정 (노트북·시뮬 공통)
+     1) 공유 메모리(SHM)를 쓰지 않고 UDP만 쓴다.
+        같은 PC 안의 노드가 한꺼번에 뜰 때 SHM 쪽에서 일부 연결을 못 찾는 일이 반복됐고
+        (Nav2 활성화 실패, 2026-12-01~02), 강제 종료된 노드가 SHM 찌꺼기를 남겨 더 나빠졌다.
+        SLAM은 카메라 영상을 쓰지 않아 UDP만으로 충분하다.
+     2) ROS_STATIC_PEERS로 지정한 상대(Pi)의 참여자 번호 0~31까지 찾아본다 (기본 0~3). -->
+<dds xmlns="http://www.eprosima.com">
+  <profiles>
+    <transport_descriptors>
+      <transport_descriptor>
+        <transport_id>udp_only</transport_id>
+        <type>UDPv4</type>
+        <maxInitialPeersRange>32</maxInitialPeersRange>
+      </transport_descriptor>
+    </transport_descriptors>
+    <participant profile_name="slam_udp_only" is_default_profile="true">
+      <rtps>
+        <userTransports>
+          <transport_id>udp_only</transport_id>
+        </userTransports>
+        <useBuiltinTransports>false</useBuiltinTransports>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

@@ -1,0 +1,30 @@
+# Perception master: 제자리 관측으로 확인 (바퀴는 움직이지 않는다. 보는 자세로 가는 것은 mission/control).
+#   TARGET      Pick 첫 단계: target 근처 재관측 (reobserve_*) → 위치 흔들림 검사 → use_vlm 이면 VLM 종류 확인 (/recycle/vlm_check)
+#   SPOT_EMPTY  놓은 뒤 원위치(target)를 봐서 물체가 없어졌는지 (verify_*)
+#   IN_BIN      수거함 영역 탐지 (/recycle/bin_objects) 에서 bin_region 이 과반 프레임에 보이는지
+uint8 TARGET = 0
+uint8 SPOT_EMPTY = 1
+uint8 IN_BIN = 2
+string run_id
+uint32 cycle
+uint32 seq
+float64 lease_s
+uint8 mode
+ObjectTarget target            # TARGET·SPOT_EMPTY: 볼 물체 (odom)
+string[] requested             # TARGET: 지시에서 요청한 종류 (비지 않으면 VLM 답이 target 종류와 같아야 통과)
+string bin_region              # IN_BIN: 수거함 영역 이름 (클래스 bin_region = 탐지 source_label)
+---
+bool success                   # 확인 통과 (TARGET: 위치 확정 + VLM 통과, SPOT_EMPTY: 비었음, IN_BIN: 들어감)
+uint16 code                    # FailureCode (TARGET_MOVED · UNOBSERVED · VLM_REJECTED · VLM_ERROR · NOT_IN_BIN ...)
+string reason
+string failed_step
+StepTrace[] steps
+ObjectTarget refined           # TARGET: 재관측 평균 (위치를 확정했으면, VLM 거부여도 채움)
+bool refined_valid
+uint32 frames                  # 받은 관측 프레임 수
+uint32 hits                    # 맞은 프레임 수 (TARGET: 재관측 매칭, SPOT_EMPTY: 원위치에 보임, IN_BIN: 영역 보임)
+string vlm_answer              # TARGET use_vlm: VLM 답 (can | pet | carton | other | error), 안 물었으면 ""
+float64 vlm_latency_s
+---
+string step                    # REOBSERVE | VLM_CHECK | OBSERVE
+string detail

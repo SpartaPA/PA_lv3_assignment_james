@@ -1,0 +1,23 @@
+# Control master: 놓기 (control_master PlaceServer). [인터록: 바퀴 0·odom 정지] → 팔 PLACE:
+#   MOVE_ARM_TO_PLACE_POSE → OPEN_GRIPPER → RETRACT_ARM → CHECK_RELEASE_SUCCESS.
+# 놓은 뒤 확인 자세로 가기는 mission 이 Drive(VIEW) 로 따로 부른다.
+# place_pose 가 비면 target 점에 놓는다 (팔 IK 로 joint1 이 그 점 쪽으로 돈다) — mission bin_path_method: around
+string run_id
+uint32 cycle
+uint32 seq
+float64 lease_s
+string class_name
+string place_pose                    # ArmTask place_pose (클래스 place_pose, 예: drop | bin). 비면 target
+geometry_msgs/PointStamped target    # place_pose 가 빌 때 놓을 점 (손끝 end_effector_link, 아무 frame)
+float64 approach_pitch_rad           # target 에 놓을 때 손 기울기 (0 = 수평, pi/2 = 수직 아래)
+---
+bool success
+uint16 code
+string reason
+string failed_step
+StepTrace[] steps
+float64 gripper_position
+bool holding
+---
+string step                          # Place 의 Action 이름
+string detail

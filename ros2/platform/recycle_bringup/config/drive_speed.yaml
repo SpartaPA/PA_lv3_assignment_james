@@ -1,0 +1,25 @@
+# 주행 속도 — 이 파일 하나에서 정한다.
+#   robot.launch.py      → Safety Gate 바퀴 상한 (base.max_linear 등, safety_gate.yaml 값을 덮어씀)
+#   navigation.launch.py → Nav2 MPPI·복구 동작 한계 (vx_max, wz_max, ax_max, az_max)
+#   mission.launch.py, sim/make_mission_params.py → control_master 정밀 이동·운반 비율
+# 하드웨어 상한: TurtleBot3 Waffle 0.26 m/s, 1.82 rad/s (upstream diff_drive). 이 값을 넘기면 노드가 시작을 거부한다.
+# ⚠️ 아래 기본값은 시뮬레이션 기준 (2026-12-01, 이전 대비 약 2배). 실물(robot mode:=hardware, use_sim_time:=false)은
+#    real: 의 값으로 덮어쓴다. 실물 시험으로 확인한 뒤 real: 값을 올릴 것.
+drive_speed:
+  max_linear: 0.26          # m/s   Nav2 최대 전진 = Gate 상한 (이전 0.15)
+  max_angular: 1.0          # rad/s Nav2 최대 회전 = Gate 상한 (이전 Nav2 0.5 / Gate 0.8)
+  max_linear_accel: 1.5     # m/s²  Gate·Nav2 가감속, 빈손 (12-03 실물: 0.5 → 1.5 로 같은 코스 −12 %, 정지 거리 93 → 47 mm)
+  max_angular_accel: 2.0    # rad/s² Gate 상한
+  nav_angular_accel: 1.0    # rad/s² Nav2 MPPI·spin 각가속 (Gate 보다 낮게)
+  precise_linear: 0.20      # m/s   미션 odom 정밀 이동 (받침대·수거함 앞, 이전 0.10)
+  precise_angular: 1.0      # rad/s (이전 0.5)
+  carry_scale: 0.5          # 물품을 든 동안 위 속도들에 곱하는 비율 (미션 odom + Nav2 /speed_limit)
+  carry_angular_accel: 0.5  # rad/s² 물품을 든 동안 각가속 (미션 odom 회전 + Nav2 MPPI az_max 를 이 값으로 바꿈)
+                            #   캔이 수거함으로 출발하는 제자리 회전 중 빠졌다 (todo.md 15-2). nav_angular_accel 이하
+  carry_linear_accel: 0.5   # m/s²  물품을 든 동안 직진 가속 (미션 odom 직진 가속 + Nav2 MPPI ax_max/ax_min 을 이 값으로 바꿈)
+                            #   이전 max_linear_accel 0.5 가 "물품이 빠지지 않게" 정한 값 → 운반 중에만 유지. max_linear_accel 이하
+  real:                     # 실물에서만 위 값을 덮어씀 (12-10: 정밀 이동을 sim 값으로 올림)
+    max_linear: 0.26        # m/s   (sim 0.26)
+    precise_linear: 0.20    # m/s   (sim 0.20, 이전 0.10. 감속 1.5 m/s² 에서 정지 거리 약 13 mm)
+    max_angular: 1.0        # rad/s (sim 1.0)
+    precise_angular: 1.0    # rad/s (sim 1.0, 이전 0.5)

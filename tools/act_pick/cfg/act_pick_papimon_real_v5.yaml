@@ -1,0 +1,33 @@
+# act_pick_server.py 설정 — papimon + pa22 real_v5 ACT 모델 (2026-12-07, act_pick_papimon.yaml 에서 모델 값만 바꿈)
+#   source ~/act_pick_env/env.bash
+#   python3 tools/act_pick/act_pick_server.py --ros-args --params-file tools/act_pick/cfg/act_pick_papimon_real_v5.yaml
+# real_v5 = pa22 실물 손 시연 91 개 (Drive 1_필수/model_real_v5_030000.tar, act_pick_pa22/docs/DATASET.md).
+# 입력 state 5 (관절 4 + 그리퍼 열린 만큼), env 9 (one-hot 3 + 마스크 중심축 5 + 0), 출력 20 × 5 (관절 4 + 그리퍼)
+act_pick_server:
+  ros__parameters:
+    ckpt: /home/pa27/models/real_v5_030000/pretrained_model   # model_real_v5_030000.tar 압축 해제 (sha256 확인함)
+    env_mode: mask_axis              # Lens 는 act_pick_pa22/lens_server.py (마스크 → mask_axis)
+    gripper_state: relative          # real_v5 학습 그리퍼 = open_sign × (raw − 닫힘값): 0 닫힘, + 열림
+    # joint_offset 은 papimon 실측 그대로 (recycle_v2 와 같은 pa22 기준). real_v5 는 pa22 joint1 재조립(12-04) 뒤
+    # 데이터라 모델 입출력에서만 joint1 −π (정규화 통계 joint1 평균 recycle_v2 0.792 → real_v5 −2.354, joint2~4 같은 범위)
+    joint_offset: [0.822, -0.788, -0.764, -0.072]
+    act_offset: [-3.14159265, 0.0, 0.0, 0.0]
+    # 시작 자세 = pa22 휴식 자세 [−2.36, −2.85, 0.73, 0.65] (real_v5 시연 시작) 을 이 서버 기준(joint1 +π)으로.
+    # papimon 실제 값 ≈ [−0.04, −2.06, 1.49, 0.72]. recycle_v2 기본값 [0.89, −2.581, 0.63, 0.712] 보다 joint2 가 0.27 rad 더 접힘
+    start_pose_model: [0.782, -2.85, 0.73, 0.65]
+    gripper_dir: -1                  # papimon 은 열수록 값이 커진다 (표준 OMX, 학습 로봇과 반대, 12-04 실측)
+    gripper_limits: [-0.015, 0.020]  # URDF 한계. 닫힘 기준값은 집을 때마다 상한 − 0.001 로 끝까지 닫아 읽는다
+    open_span: 0.024                 # papimon 12-05 실물 집기 성공 값 (act_runner --open-span 0.024)
+    detect:
+      enabled: true
+      mask_axis: true               # 탐색에서 저장한 장축은 ACT 입력 형식으로 다시 투영해 사용
+      classes: [carton, pet, can]   # Lens-0 가 세 종류를 번갈아 조회
+      same_frame: true              # 정지 탐색에서 같은 사진으로 세 종류를 각각 조회
+      verify_carton: true
+      period_s: 0.5
+      min_range_m: 0.30              # 이보다 가까운 것은 차체·손가락 (집을 자리 0.23 m 는 REOBSERVE 0.55 m 에서 본다)
+      max_range_m: 2.5
+      max_width_m: 0.15              # 골판지 상자(≈0.3 m)를 종이팩으로 본 적이 있다 (12-05 스캔)
+      max_height_m: 0.28
+      half_depth_m: 0.02             # 상자 아래 가운데(앞 가장자리) → 물체 중심. 에몽 종이팩 45×33 mm
+      self_mask_px: [560, 230, 640, 480]   # act_pick_papimon.yaml 과 같음

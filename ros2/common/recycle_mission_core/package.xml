@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>recycle_mission_core</name>
+  <version>0.1.0</version>
+  <description>분리수거 3 Master (mission·perception·control) 공통 라이브러리 (ROS 노드 없음): 미션 상태기계 순수 로직 (logic/), 파라미터 (params/), VLM 대상 선택 (select/), 회차·사이클 기록 (record/)</description>
+  <maintainer email="developlcy@gmail.com">James</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>geometry_msgs</depend>
+  <depend>tf2_ros</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>recycle_interfaces</depend>
+  <depend>recycle_kinematics</depend>
+  <depend>recycle_manipulation</depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

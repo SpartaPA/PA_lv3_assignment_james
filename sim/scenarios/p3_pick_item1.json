@@ -1,0 +1,7 @@
+{
+  "description": "팔 단독 시험: round_001 Item1 can (공간2, 누움) 을 바닥에서 위로 집는 자세에서 시작 (물품 중심 = grasp_cell, 축 = 팔 방향, p3_assets.floor_grasp_pose)",
+  "world": "project3",
+  "round": "usd/rounds/round_001.json",
+  "obstacle": "none",
+  "robot_start": "grasp:Item1"
+}

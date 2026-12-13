@@ -1,0 +1,15 @@
+# VLA 실행 창 열기/닫기 (recycle_vla vla_adapter). 창이 열려 있을 때만 VLA 원출력을 검사해 Gate 로 보낸다.
+# 창 밖의 원출력은 기록만 한다 (verdict "window_closed"). 기준: docs/mission_spec_v1.md §8
+string run_id                         # 기록 묶음 이름 (비면 어댑터가 만든다)
+string instruction                    # VLA 지시문 (비면 어댑터 기본값 policy_instruction).
+                                      # 실행 중인 ros_policy 의 지시문과 다르면 거부 (require_instruction_match)
+string role                           # approach (joint1~4 만, 실물은 이것만) | grasp (sim 전용) — vla_adapter.yaml roles
+geometry_msgs/Point pregrasp_target   # pre-grasp 목표: end_effector_link 위치 [m], base_footprint 기준
+bool has_pregrasp_target              # approach 는 true 필수 (완료 판정 = 목표까지 오차 ≤ pos_tolerance_m)
+float64 pos_tolerance_m               # 0 이하면 기본값 (yaml default_pos_tolerance_m, spec 15 mm)
+float64 timeout_s                     # 0 이하면 기본값 (yaml default_timeout_s, spec 20 s), max_window_s 로 상한
+bool enable                           # false 면 열린 창을 닫는다 (결과 "stopped")
+---
+bool success
+string message
+string run_id                         # 실제로 쓰는 run_id

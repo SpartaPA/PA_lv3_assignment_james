@@ -1,0 +1,573 @@
+#usda 1.0
+(
+    defaultPrim = "CommonMap"
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "CommonMap" (
+    doc = "Project 3 common map: closed perimeter and two internal walls (static colliders)."
+    kind = "component"
+)
+{
+    def "Looks"
+    {
+        def Material "Wall"
+        {
+            token outputs:surface.connect = </CommonMap/Looks/Wall/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.85, 0.85, 0.82)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.6
+                token outputs:surface
+            }
+        }
+
+        def Material "Floor"
+        {
+            token outputs:surface.connect = </CommonMap/Looks/Floor/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.55, 0.55, 0.55)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.9
+                token outputs:surface
+            }
+        }
+
+        def Material "WallPhysics" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 0.4
+            float physics:restitution = 0
+            float physics:staticFriction = 0.5
+        }
+
+        def Material "FloorPhysics" (
+            prepend apiSchemas = ["PhysicsMaterialAPI"]
+        )
+        {
+            float physics:dynamicFriction = 0.7
+            float physics:restitution = 0
+            float physics:staticFriction = 0.8
+        }
+
+        def Material "Tape"
+        {
+            token outputs:surface.connect = </CommonMap/Looks/Tape/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.98, 0.88, 0.15)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.6
+                token outputs:surface
+            }
+        }
+
+        def Material "StartZone"
+        {
+            token outputs:surface.connect = </CommonMap/Looks/StartZone/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.3, 0.6, 0.95)
+                float inputs:metallic = 0
+                float inputs:opacity = 0.35
+                float inputs:roughness = 0.6
+                token outputs:surface
+            }
+        }
+    }
+
+    def Cube "Floor" (
+        prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+    )
+    {
+        rel material:binding = </CommonMap/Looks/Floor>
+        rel material:binding:physics = </CommonMap/Looks/FloorPhysics> (
+            bindMaterialAs = "weakerThanDescendants"
+        )
+        double size = 1
+        float3 xformOp:scale = (3.4, 3, 0.02)
+        double3 xformOp:translate = (1.2, 1, -0.01)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "TapeSouth" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </CommonMap/Looks/Tape>
+        double size = 1
+        float3 xformOp:scale = (2.4, 0.02, 0.001)
+        double3 xformOp:translate = (1.2, 0.01, 0.0005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "TapeNorth" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </CommonMap/Looks/Tape>
+        double size = 1
+        float3 xformOp:scale = (2.4, 0.02, 0.001)
+        double3 xformOp:translate = (1.2, 1.99, 0.0005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "TapeWest" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </CommonMap/Looks/Tape>
+        double size = 1
+        float3 xformOp:scale = (0.02, 2, 0.001)
+        double3 xformOp:translate = (0.01, 1, 0.0005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "TapeEast" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </CommonMap/Looks/Tape>
+        double size = 1
+        float3 xformOp:scale = (0.02, 2, 0.001)
+        double3 xformOp:translate = (2.39, 1, 0.0005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Scope "Walls"
+    {
+        def Cube "S1" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "S1: (75, 45) -> (825, 45) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.72, 0.003, 0.38)
+            double3 xformOp:translate = (0.45, 0.045, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "S2" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "S2: (825, 45) -> (1575, 45) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.72, 0.003, 0.38)
+            double3 xformOp:translate = (1.2, 0.045, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "S3" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "S3: (1575, 45) -> (2325, 45) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.72, 0.003, 0.38)
+            double3 xformOp:translate = (1.95, 0.045, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "N1" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "N1: (75, 1955) -> (825, 1955) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.72, 0.003, 0.38)
+            double3 xformOp:translate = (0.45, 1.955, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "N2" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "N2: (825, 1955) -> (1575, 1955) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.72, 0.003, 0.38)
+            double3 xformOp:translate = (1.2, 1.955, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "N3" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "N3: (1575, 1955) -> (2325, 1955) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.72, 0.003, 0.38)
+            double3 xformOp:translate = (1.95, 1.955, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "W1" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "W1: (75, 45) -> (75, 795) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.003, 0.72, 0.38)
+            double3 xformOp:translate = (0.075, 0.42, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "W2" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "W2: (75, 795) -> (75, 1205) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.003, 0.38, 0.38)
+            double3 xformOp:translate = (0.075, 1, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "W3" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "W3: (75, 1205) -> (75, 1955) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.003, 0.72, 0.38)
+            double3 xformOp:translate = (0.075, 1.58, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "E1" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "E1: (2325, 45) -> (2325, 795) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.003, 0.72, 0.38)
+            double3 xformOp:translate = (2.325, 0.42, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "E2" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "E2: (2325, 795) -> (2325, 1205) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.003, 0.38, 0.38)
+            double3 xformOp:translate = (2.325, 1, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "E3" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "E3: (2325, 1205) -> (2325, 1955) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.003, 0.72, 0.38)
+            double3 xformOp:translate = (2.325, 1.58, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "I1" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "I1: (1575, 45) -> (1575, 455) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.003, 0.38, 0.38)
+            double3 xformOp:translate = (1.575, 0.25, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "I2" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+            doc = "I2: (825, 1545) -> (825, 1955) mm centre line"
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.003, 0.38, 0.38)
+            double3 xformOp:translate = (0.8250000000000001, 1.75, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def "Posts"
+    {
+        def Cube "P1" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (0.075, 0.045, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P2" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (0.075, 0.795, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P3" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (0.075, 1.205, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P4" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (0.075, 1.955, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P5" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (0.8250000000000001, 0.045, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P6" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (0.8250000000000001, 1.545, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P7" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (0.8250000000000001, 1.955, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P8" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (1.575, 0.045, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P9" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (1.575, 0.455, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P10" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (1.575, 1.955, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P11" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (2.325, 0.045, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P12" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (2.325, 0.795, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P13" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (2.325, 1.205, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "P14" (
+            prepend apiSchemas = ["MaterialBindingAPI", "PhysicsCollisionAPI"]
+        )
+        {
+            rel material:binding = </CommonMap/Looks/Wall>
+            rel material:binding:physics = </CommonMap/Looks/WallPhysics> (
+                bindMaterialAs = "weakerThanDescendants"
+            )
+            double size = 1
+            float3 xformOp:scale = (0.03, 0.03, 0.38)
+            double3 xformOp:translate = (2.325, 1.955, 0.19)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+    }
+
+    def Cube "StartZone" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </CommonMap/Looks/StartZone>
+        double size = 1
+        float3 xformOp:scale = (0.65, 0.8, 0.001)
+        double3 xformOp:translate = (0.425, 0.5, 0.0005)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+}
+

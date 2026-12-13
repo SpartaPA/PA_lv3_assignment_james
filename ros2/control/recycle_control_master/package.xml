@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>recycle_control_master</name>
+  <version>0.1.0</version>
+  <description>분리수거 control_master: 주행·팔·VLA action 서버 (/control/drive · pick · place · recover), /cmd_vel · /safety/heartbeat 유일 발행자, 안전 R1~R11. 컴포넌트 recycle_mission::ControlMaster + 실행 파일 control_master</description>
+  <maintainer email="developlcy@gmail.com">James</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>recycle_mission_core</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>rclcpp_components</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>nav2_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>trajectory_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>tf2_geometry_msgs</depend>
+  <depend>recycle_interfaces</depend>
+  <depend>recycle_kinematics</depend>
+  <depend>recycle_manipulation</depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

@@ -1,0 +1,41 @@
+# Control master: 베이스 이동 (control_master DriveServer, /cmd_vel 유일 발행자). 팔 goal·VLA 창이 있으면 REJECT (R3·R8),
+# carrying 이 /manipulation/holding 과 다르면 REJECT (R9). 전방 장애물·odom/scan 끊김·운반 중 낙하는 바퀴 루프 안에서 판단.
+#   OBJECT   물체 앞 standoff_m 대기점 (현재 위치→물체 방향)
+#   BIN      수거함 bin_pose (target, bin_frame). final_pose 가 있으면 Nav2 로 target(수거함 앞) → AMCL 재보정 → odom 직선 final_pose
+#   HEADING  제자리 회전 (target.pose 의 yaw. frame 이 base_footprint 면 지금 방향 기준 상대 yaw) — Search 방향 바꾸기
+#   VIEW     원위치·수거함을 보는 자세. view_max_m > 0: target 을 바라보며 거리 [view_min_m, view_max_m]
+#            (odom 직선), view_max_m <= 0: target 자세 (bin_verify_pose, map) 로 가서 AMCL 재보정
+uint8 OBJECT = 0
+uint8 BIN = 1
+uint8 HEADING = 2
+uint8 VIEW = 3
+uint8 ARM_LOOK = 4                   # 팔 둘러보기 (바퀴 안 움직임): joint1 을 target.pose 의 yaw [rad] 로, joint2~4 는 보는 자세.
+                                     #   look_restore=true 면 첫 ARM_LOOK 전 팔 자세로 되돌림 — Search 방향 바꾸기
+string run_id
+uint32 cycle
+uint32 seq
+float64 lease_s
+uint8 drive_target
+geometry_msgs/PoseStamped target     # 목표 (OBJECT·VIEW 는 물체 위치, BIN 은 수거함 자세, HEADING 은 yaw)
+geometry_msgs/PoseStamped final_pose # BIN nav2_approach 의 마지막 odom 직선 목표 (frame_id 비면 없음)
+float64 standoff_m                   # OBJECT
+string object_class                  # OBJECT: 이동 중 보정은 이 종류만 사용
+float64 object_axis_yaw_rad          # OBJECT: odom 기준 물체 장축 (axis_length_m > 0 일 때만 유효, 방향은 ±동일)
+float64 object_axis_length_m         # OBJECT: 장축 길이. >0 이면 양끝 접근 후보 중 안전한 쪽을 고름
+float64 view_min_m                   # VIEW (물체를 바라보는 거리 범위)
+float64 view_max_m
+bool look_restore                    # ARM_LOOK: 둘러보기 전 자세로 되돌리기
+bool look_keep_pose                  # ARM_LOOK: joint2~4 는 지금 값 그대로 (가까운 바닥을 보는 자세로 근처 다시 보기)
+bool carrying                        # 물품을 든 채 이동 (운반 속도 비율·가속·footprint). /manipulation/holding 과 다르면 REJECT
+---
+bool success
+uint16 code
+string reason
+string failed_step
+StepTrace[] steps
+geometry_msgs/PoseStamped final_pose_reached   # 끝난 차체 자세 (odom)
+string route                         # ODOM | NAV2 | NAV2_APPROACH
+---
+string step                          # SET_DRIVE_GOAL | PLAN_PATH | PATH_CHECK | FOLLOW_PATH | RELOCALIZE | ARRIVE_CHECK
+string detail
+bool blocked                         # 전방 장애물로 멈춰 기다리는 중

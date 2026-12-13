@@ -1,0 +1,46 @@
+arm_task_server:
+  ros__parameters:
+    carry_pose: [0.0, -1.0, 0.7, 0.3]   # SRDF home 과 같은 접힌 자세
+    pregrasp_offset: 0.06   # mission VLA 접근 목표도 이 값을 쓴다 (mission 이 이 노드 파라미터를 읽음)
+    # ArmTask start_from_pregrasp (VLA 접근 뒤 집기): 현재 손끝이 계산한 pregrasp 에서 이 안이어야 내려간다.
+    # VLA 완료 판정(어댑터 pos_tolerance 15 mm, spec §8) 보다 약간 넓게. 넘으면 움직이지 않고 PICK 실패
+    pregrasp_start_tolerance: 0.02          # m
+    pregrasp_start_max_axis_err_deg: 20.0   # 도구 축이 계산한 접근 방향과 이보다 다르면 실패 (정렬 이동이 크게 돌지 않게)
+    pregrasp_align_max_joint_step: 0.25     # rad, 정렬 이동(현재 → pregrasp IK) 관절마다 |Δq| 상한. 넘으면 IK 가지 바뀜 → 실패
+    lift_height: 0.08
+    max_speed: 1.0          # rad/s (Safety Gate 상한 1.2 보다 낮게)
+    min_segment_time: 1.0
+    limit_margin: 0.06      # Gate 0.05 보다 안쪽
+    # 충돌 근사 여유 (recycle_kinematics ArmKinematics::collision, Gate 와 같은 함수).
+    # 아래 다섯 값은 safety_gate.yaml arm.* 과 같게 둔다 — 계획이 통과한 자세를 Gate 가 거부하지 않도록
+    floor_clearance: 0.01         # link2~link5 원점
+    tip_floor_clearance: 0.02     # end_effector_link (grasp_depth 로 내린 목표가 이보다 낮으면 IK 해 없음 처리)
+    finger_floor_clearance: 0.005 # 손가락 윤곽 점 (근거는 safety_gate.yaml)
+    finger_keepout_margin: 0.01   # 손가락 윤곽(표면)과 keepout 상자 원래 크기 사이
+    wrist_floor_clearance: 0.01   # 손목 D435·브라켓 윤곽 점 (근거는 safety_gate.yaml)
+    wrist_keepout_margin: 0.01
+    segment_step: 0.01            # 링크 선분·손가락 윤곽 샘플 간격
+    keepout_links: [base_link]   # 손목 D435: camera_link 는 팔에 달림 (safety_gate.yaml keepout.links 와 같게)
+    keepout_margin: 0.025
+    gripper:
+      time: 1.5             # 0.029 m / 1.5 s ≈ 0.019 m/s (Gate 상한 0.03)
+      empty_threshold: 0.004
+      # 빈손으로 끝까지 닫으면 실제로 멈추는 관절값 (2026-12-03 실측: -0.010 에서 안쪽 간격 18 mm, URDF 하한 -0.015 까지 못 감).
+      # 폭을 모를 때의 빈손 판정 기준 = 이 값 + empty_threshold
+      empty_closed_position: -0.010
+    # /manipulation/holding (std_msgs/Bool, transient_local): PICK 성공 → true, 그리퍼 열기·PICK 실패 → false
+    holding_debounce: 3               # 운반 중 빈손 판정이 연속 이 횟수(10 Hz, ≈0.3 s)면 false
+    holding_joint_state_timeout: 0.5  # s, 그리퍼 joint_states 가 이보다 오래되면 판정 보류 (마지막 값 유지)
+    # 놓기 자세: [x, y, z, pitch_deg] (base_footprint). 차체 왼쪽 옆 수거함 위를 가정.
+    # 수거함 높이·위치가 정해지면 바꾼다 (todo.md)
+    place_poses: [drop, bin, front]
+    place:
+      # 발제 경기장 수거함: 로봇 왼쪽 0.30 m 에 수거함 중심, 앞 턱(25 mm) 위로 수평으로 넣는다 (벽 160 mm)
+      bin: [0.0, 0.30, 0.25, 0.0]
+      # 정면 수거함 (2026-12-05): 로봇이 수거함을 바라보고 선 채 앞으로 놓는다. 수거함 중심이 차체 중심 앞 0.22 m
+      # (차체 앞 끝 0.07 m 에서 15 cm), 깊이 0.195 m 면 앞벽이 차체 앞 5 cm.
+      # ACT 는 종이팩을 위에서 ≈63° 기울여 잡는다(12-05 실물) → 수평으로 놓을 때 종이팩이 앞·아래로 ≈27° 비스듬히 나와
+      # 가장 낮은 점 ≈ 0.20 m (벽 160 mm 위), 앞 끝 x ≈ 0.29 m. mock 에서 경로 확인: 수거함 위(x > 0.12)에서 손끝 z ≥ 0.26
+      # 정면은 수평(pitch 0)만 닿는다: mock IK 검사에서 x 0.16~0.25 m·z ≤ 0.30 m 가능, 30°·60° 는 대부분 IK 해 없음
+      front: [0.22, 0.0, 0.26, 0.0]
+      drop: [0.0, 0.24, 0.20, 60.0]   # 60°: 45° 에서는 상자가 손가락 사이에 끼어 안 떨어졌다 (Isaac)

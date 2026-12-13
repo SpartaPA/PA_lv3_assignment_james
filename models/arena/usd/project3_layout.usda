@@ -1,0 +1,135 @@
+#usda 1.0
+(
+    defaultPrim = "Project3"
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "Project3" (
+    doc = "Floor pickup field + bins + items. No physics scene or lights: reference this into a stage that already has them (see project3_world.usda and sim/project3_scene.py)."
+)
+{
+    def Xform "CommonMap" (
+        prepend references = @./arena/common_map.usda@
+    )
+    {
+        float xformOp:rotateZ = 0
+        double3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+    }
+
+    def Scope "Bins"
+    {
+        def Xform "BinCan" (
+            prepend references = @./props/recycle_bin.usda@
+            variants = {
+                string binType = "can"
+            }
+        )
+        {
+            float xformOp:rotateZ = 180
+            double3 xformOp:translate = (2.2, 0.5, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "BinPet" (
+            prepend references = @./props/recycle_bin.usda@
+            variants = {
+                string binType = "pet"
+            }
+        )
+        {
+            float xformOp:rotateZ = 180
+            double3 xformOp:translate = (2.2, 1, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "BinPaper" (
+            prepend references = @./props/recycle_bin.usda@
+            variants = {
+                string binType = "paper"
+            }
+        )
+        {
+            float xformOp:rotateZ = 180
+            double3 xformOp:translate = (2.2, 1.5, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+    }
+
+    def Scope "Items"
+    {
+        def Xform "Item1" (
+            prepend references = @./props/can_slim.usda@
+        )
+        {
+            float xformOp:rotateZ = 0
+            double3 xformOp:translate = (0.8, 0.9500000000000001, 0.0005)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Item2" (
+            prepend references = @./props/pet_bottle.usda@
+        )
+        {
+            float xformOp:rotateZ = 0
+            double3 xformOp:translate = (1.1500000000000001, 1.43, 0.0005)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+
+        def Xform "Item3" (
+            prepend references = @./props/paper_pack.usda@
+        )
+        {
+            float xformOp:rotateZ = 0
+            double3 xformOp:translate = (1.35, 0.79, 0.0005)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+        }
+    }
+
+    def Xform "Obstacles" (
+        variants = {
+            string obstacle = "none"
+        }
+        prepend variantSets = "obstacle"
+    )
+    {
+        variantSet "obstacle" = {
+            "blocking" {
+                def Xform "Box" (
+                    prepend references = @./props/obstacle_box.usda@
+                )
+                {
+                    float xformOp:rotateZ = 90
+                    double3 xformOp:translate = (1.92, 1, 0.0005)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                }
+
+            }
+            "bypass" {
+                def Xform "Box" (
+                    prepend references = @./props/obstacle_box.usda@
+                )
+                {
+                    float xformOp:rotateZ = 0
+                    double3 xformOp:translate = (1.6300000000000001, 1.08, 0.0005)
+                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+                }
+
+            }
+            "none" {
+
+            }
+        }
+    }
+
+    def Xform "RobotStart" (
+        doc = "Robot start pose: base_footprint at (0.55, 0.55, 0), facing +X."
+    )
+    {
+        double3 xformOp:translate = (0.55, 0.55, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+}
+

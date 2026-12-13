@@ -1,0 +1,55 @@
+# 분리수거 대상 물체와 파지 후보.
+# measured: false 인 치수는 일반적인 제품 값으로 넣은 추정치다. 실제 쓰는 물체를 재서 바꾼다.
+#
+# grasps[].approach_pitch_deg: 그리퍼 접근 방향이 수평 아래로 기운 각도 (0 = 옆에서, 90 = 위에서)
+# grasps[].height_m:          파지점(end_effector_link 원점) 의 바닥 기준 높이
+# grasps[].width_m:           손가락 사이에 들어갈 물체 폭
+
+gripper:
+  # 손가락 관절 프레임 간격은 URDF 에서 계산한다. 아래 값은 URDF 에 없는 실측 항목.
+  finger_inner_offset_m: 0.0180   # 관절 프레임 → 손가락 안쪽 면 (한쪽). 2026-12-03 실측 그리퍼 표본 3개로 check_measurements 가 계산
+  required_margin_m: 0.010      # 물체 폭 + 여유 ≤ 최대 개구 폭
+  payload_kg: 0.5               # ROBOTIS OpenManipulator-X 공개 사양 (권장 가반하중)
+
+# 수거함 위치는 아직 정하지 않았다 (지도 좌표 / AprilTag 등).
+bins:
+  can_bin:   {label: 캔·알루미늄 수거함, pose: null}
+  pet_bin:   {label: 페트병 수거함,       pose: null}
+  paper_bin: {label: 종이팩 수거함,       pose: null}
+
+objects:
+  can_355ml:
+    label: 코카콜라 캔 250ml (키 이름은 이전 355ml 가정 그대로)
+    bin: can_bin
+    measured: true     # 2026-12-03 실측 지름 50 x 높이 130 (이전 66 x 122). 무게는 미측정
+    diameter_m: 0.050
+    height_m: 0.130
+    mass_kg: 0.015
+    grasps:
+      - {name: standing_side, approach_pitch_deg: 0,  height_m: 0.065, width_m: 0.050}
+      - {name: lying_top,     approach_pitch_deg: 90, height_m: 0.025, width_m: 0.050}
+
+  pet_500ml_empty:
+    label: 포켓몬 몬스터볼 소다 220ml (키 이름은 이전 500ml 가정 그대로)
+    bin: pet_bin
+    measured: true     # 2026-12-03 실측 몸통 48, 몸통 높이 약 120, 전체 170, 흰 링 25, 빨간 뚜껑 28 (이전 65 x 205). 무게 미측정
+    diameter_m: 0.048
+    height_m: 0.170
+    mass_kg: 0.020
+    grasps:
+      - {name: standing_cap_top, approach_pitch_deg: 90, height_m: 0.160, width_m: 0.028}   # 꼭대기 10 mm 아래 빨간 뚜껑
+      - {name: standing_side,    approach_pitch_deg: 0,  height_m: 0.060, width_m: 0.048}   # 몸통(약 120) 가운데
+      - {name: lying_neck_top,   approach_pitch_deg: 90, height_m: 0.024, width_m: 0.025}   # 흰 링 (누우면 몸통 축 높이)
+      - {name: lying_body_top,   approach_pitch_deg: 90, height_m: 0.024, width_m: 0.048}
+
+  milk_carton_200ml:
+    label: 초코에몽 종이팩 190ml (키 이름은 이전 200ml 가정 그대로)
+    bin: paper_bin
+    measured: true     # 2026-12-03 실측 45 x 33 x 120 (이전 60 x 60 x 100). 무게 미측정
+    width_m: 0.045
+    depth_m: 0.033
+    height_m: 0.120
+    mass_kg: 0.012
+    grasps:
+      - {name: standing_side, approach_pitch_deg: 0,  height_m: 0.060, width_m: 0.045}
+      - {name: lying_top,     approach_pitch_deg: 90, height_m: 0.022, width_m: 0.045}    # 중심 16.5 는 손끝 바닥 여유(20 mm) 아래

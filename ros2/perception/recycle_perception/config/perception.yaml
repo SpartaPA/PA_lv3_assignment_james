@@ -1,0 +1,67 @@
+# 인식 파이프라인 기본 파라미터. launch 인자로 준 값이 이 파일보다 우선한다.
+# 2D 탐지기는 아직 정하지 않았다 (todo.md #3). 시뮬레이션에서는 sim_color_detector 를 쓴다.
+sim_color_detector:
+  ros__parameters:
+    image_topic: /camera/color/image_raw
+    min_area_px: 120.0
+    max_rate_hz: 5.0
+    # "클래스:h_lo,s_lo,v_lo,h_hi,s_hi,v_hi" (OpenCV HSV). sim/scenarios 의 물체 색과 맞춘다.
+    color_ranges: ["can:0,120,60,8,255,255", "can:172,120,60,180,255,255",
+                   "pet:100,120,60,125,255,255", "carton:20,120,80,35,255,255"]
+
+vlm_verifier:
+  ros__parameters:
+    ollama_url: http://localhost:11434
+    model: qwen3-vl:4b          # vision 지원 모델이어야 한다 (ollama show <model> 의 capabilities)
+    request_timeout_s: 45.0
+    keep_alive: 10m
+    enforce: true              # false 면 판단을 기록만 하고 항상 통과
+    crop_size_m: 0.25
+    image_topic: /camera/color/image_raw
+    use_compressed: false      # perception.launch.py 가 덮어씀 (vlm_compressed:=auto → 실물 true · 시뮬 false). 노드 단독 실행 때만 이 값
+    camera_info_topic: /camera/color/camera_info
+    save_crops_dir: ""         # 예: ~/.ros/recycle_logs/vlm_crops (예전 방식. 회차별 기록은 아래 log_dir)
+    # ---- 대상 선택 /recycle/vlm_select (Nav 전, set-of-mark) ----
+    # 후보마다 번호 상자를 영상에 그리고 지시에 맞는 번호를 고르게 한다. 모호·부재·unmarked·오류면 mission 이 보류(HOLD).
+    # 문구·설명은 여기 한 곳에만 둔다 (코드 기본값 없음. 비면 모든 선택이 error → 보류). 바꾸면 VLM 단위 시험을 다시 한다.
+    select_service: /recycle/vlm_select
+    select_model: qwen3-vl:4b   # 비우면 model 과 같음
+    select_seed: 42             # Ollama options.seed (temperature 0 과 함께 재현성)
+    select_image_buffer: 30     # 촬영 시각 맞춤용 최근 컬러 영상 수 (30 Hz 기준 약 1 s)
+    select_stamp_tolerance_s: 0.1   # 요청 capture_stamp 와 영상 시각 차 허용. 넘으면 error (보류)
+    select_box_size_m: 0.20     # 탐지 상자가 없을 때 위치를 투영해 그릴 상자 크기 [m]
+    select_box_min_px: 40
+    select_box_max_px: 300
+    select_box_color_bgr: [0, 255, 255]
+    select_font_scale: 0.8
+    select_jpeg_quality: 90
+    # 문구 자리 표시: <INSTRUCTION> 지시 원문, <REQUESTED> 요청 종류, <CANDIDATES> "번호: 탐지기 종류", <WALL_NOTE>
+    select_prompt: "You are the target selector of a recycling robot. The image is from the robot camera. Some detected objects are marked with numbered boxes; the detector may have missed real objects.\nInstruction: <INSTRUCTION>\nRequested object type: <REQUESTED>\nMarked candidates (number: detector guess, may be wrong): <CANDIDATES>\n<WALL_NOTE>\nFirst look at the whole image and count the REAL objects that satisfy the instruction, marked or not. Then answer:\n- \"select\": exactly one real object satisfies the instruction and it has a number box. Give that number as \"id\".\n- \"ambiguous\": two or more real objects satisfy the instruction (marked or not), so one cannot be chosen.\n- \"absent\": no real object satisfies the instruction.\n- \"unmarked\": a real object that satisfies the instruction is visible but has no number box.\nDo not pick a number just because it is the only box. Do not select an object you are unsure about.\nReply with JSON only: {\"verdict\": \"<select|ambiguous|absent|unmarked>\", \"id\": <number, 0 if not select>, \"reason\": \"<short reason>\"}"
+    # 아크릴 벽 반사 안내 (mission 의 반사 필터와 별도로 모델에도 알림)
+    select_wall_note: "The arena walls are transparent acrylic. Objects reflected in the walls or seen through them are not real objects; ignore them."
+    # 전부 수거 (요청 종류 없음) 일 때 <REQUESTED> 문구
+    select_all_text: "any recyclable object (can, pet, or carton). Several matching objects is NOT ambiguous here: select any one of them"
+    # 요청 종류 설명 "종류:설명"
+    select_class_text: ["can:can (aluminum or steel beverage can)", "pet:pet (plastic PET drink bottle)",
+                        "carton:carton (paper milk or juice carton)"]
+    tf_timeout_s: 0.5           # 위치 → 카메라 TF 기다림 (vlm_check 자르기·vlm_select 상자)
+    # log_dir: 모델에 보낸 입력 JPEG·vlm_log.jsonl 을 <log_dir>/<회차 ID>/ 에 남긴다.
+    #   여기 적지 않으면 $LV3_RUN_DIR 또는 ~/lv3_runs. "" 로 적으면 끔. launch 인자 vlm_log_dir 로도 준다.
+
+object_localizer:
+  ros__parameters:
+    detections_topic: /recycle/detections_2d
+    depth_topic: /camera/aligned_depth_to_color/image_raw
+    camera_info_topic: /camera/color/camera_info
+    target_frame: odom
+    roi_scale: 0.5             # bbox 중앙 50% 영역의 깊이 중앙값
+    min_valid_ratio: 0.2
+    min_depth_m: 0.2           # D435 640x480 최소거리 실측 후 조정 (tools/analysis/d435.yaml)
+    max_depth_m: 3.0
+    depth_unit_m: 0.001
+    # 표면 → 중심 보정 (누운 원기둥·상자를 옆에서 볼 때 반지름·반폭). tools/analysis/objects.yaml 치수와 맞춘다.
+    center_offsets: ["can:0.025", "pet:0.024", "carton:0.0165"]        # 16UC1 한 단위 (realsense 기본 1 mm)
+    # ↑ 2026-12-03 실측 반지름·두께/2 (이전 can 0.033, pet 0.0325, carton 0.03)
+    tf_timeout_s: 0.1
+    sync_queue_size: 30        # 깊이 30 Hz 기준 약 1 초
+    sync_max_interval_s: 0.1

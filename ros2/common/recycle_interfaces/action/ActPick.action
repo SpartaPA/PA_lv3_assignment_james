@@ -1,0 +1,13 @@
+# Lens-0(말로 물체 찾기) + ACT(학습한 집기 동작)로 집는다. tools/act_pick/act_pick_server.py 가 제공한다.
+# 팔은 접힌 시작 자세 → joint1 조준 → ACT → 그리퍼 닫기 → 운반 자세(물체를 든 채) 순서로 움직인다.
+# 모든 궤적은 recycle_safety_gate 를 거친다 (ACT 궤적 때문에 충돌 검사를 끈 Gate 설정이 필요).
+string command        # 자연어 명령 (Lens-0 입력), 예: "종이팩을 집어". 비면 class_name 으로 만든다
+string class_name     # can | pet | carton (ACT 입력). 비면 command 에서 추정
+ObjectTarget target_geometry  # 미션에서 관측한 목표. 장축은 탐색에서 저장한 바닥 방향과 길이
+---
+bool success          # true = 집음 (holding)
+bool holding          # 그리퍼가 물체에 막혀 덜 닫힘
+string message
+float64 gripper_position   # 닫은 뒤 그리퍼 관절 값 [m] (joint_states 그대로)
+---
+string stage          # start_pose | lens | aim | open | act | close | return

@@ -1,0 +1,17 @@
+# sim/make_map.py 가 발제 에셋 좌표로 생성. 직접 고치지 말 것 (에셋이 바뀌면 다시 생성).
+region_item_detector:
+  ros__parameters:
+    map_frame: map
+    output_frame: odom
+    # 이름:stand|bin|floor:cx,cy,yaw_deg,half_x,half_y,surface_z (map)
+    regions:
+      - "Arena:floor:1.2000,1.0000,0,1.0750,0.9050,0.0"
+      - "BinCan:bin:2.2000,0.5000,0,0.0700,0.0950,0.003"
+      - "BinPet:bin:2.2000,1.0000,0,0.0700,0.0950,0.003"
+      - "BinPaper:bin:2.2000,1.5000,0,0.0700,0.0950,0.003"
+    # 클래스:최저:최고 [m] (위에서부터 첫 구간). 누운 캔 Ø53·누운 페트 Ø65·세운 종이팩 95·세운 캔 134·세운 페트 210 mm
+    # (에셋 props). 누운 종이팩 55 는 누운 캔과 구분 못 해 can 으로 나감 (sim/make_map.py FLOOR_HEIGHT_CLASSES)
+    height_classes: ["can:0.035:0.059", "pet:0.059:0.080", "carton:0.080:0.115", "can:0.115:0.170", "pet:0.170:0.240"]
+    # 바닥에서 이 높이 위 점만 물체 (누운 캔 윗면 53 mm 가 남도록), 이 높이까지 (세운 페트 210 mm + 여유)
+    min_height_m: 0.020
+    floor_max_height_m: 0.25

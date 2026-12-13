@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>recycle_bringup</name>
+  <version>0.1.0</version>
+  <description>분리수거 로봇 실행 구성 (Pi 로봇 / mock / 인식 / 미션 / 기록)</description>
+  <maintainer email="developlcy@gmail.com">James</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>recycle_description</exec_depend>
+  <exec_depend>recycle_hardware</exec_depend>
+  <exec_depend>coin_d4_driver</exec_depend>
+  <exec_depend>recycle_navigation</exec_depend>  <!-- 실물 SLAM 지도 (navigation.launch.py 기본) -->
+  <exec_depend>realsense2_camera</exec_depend>
+  <exec_depend>compressed_image_transport</exec_depend>  <!-- realsense /camera/color/image_raw/compressed (VLM·VLA 가 Wi-Fi 로 받음) -->
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>ros2_controllers</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>rosbag2</exec_depend>
+  <exec_depend>foxglove_bridge</exec_depend>  <!-- robot.launch foxglove:=true -->
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>      <!-- teleop -->
+  <exec_depend>trajectory_msgs</exec_depend>
+  <exec_depend>recycle_safety_gate</exec_depend>
+  <exec_depend>recycle_manipulation</exec_depend>
+  <!-- pi_all·laptop_all.launch.py 가 부르는 launch (이 세 패키지는 recycle_bringup 에 의존하지 않음 → 순환 없음.
+       그쪽 launch 가 recycle_bringup 설정을 읽지만 package.xml 에는 없음 — 넣으면 순환이 되므로 넣지 말 것) -->
+  <exec_depend>recycle_mission</exec_depend>
+  <exec_depend>recycle_perception</exec_depend>
+  <exec_depend>recycle_vla</exec_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

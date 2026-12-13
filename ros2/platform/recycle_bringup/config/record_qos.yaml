@@ -1,0 +1,24 @@
+# ros2 bag record --qos-profile-overrides-path (record.launch.py).
+# 발행자가 transient_local (래치) 인 토픽: 기록을 늦게 시작해도 마지막 값을 받게 transient_local 로 구독한다.
+# 발행자가 volatile 인 토픽을 여기 넣으면 QoS 가 맞지 않아 기록되지 않으니, 발행자 QoS 를 확인하고 넣을 것.
+# (/amcl_pose 는 발행자 QoS 를 소스로 확인하지 못해 넣지 않음 — rosbag2 가 발행자 QoS 에 맞춰 구독한다)
+/map:                     # nav2 map_server
+  history: keep_last
+  depth: 1
+  reliability: reliable
+  durability: transient_local
+/robot_description:       # robot_state_publisher
+  history: keep_last
+  depth: 1
+  reliability: reliable
+  durability: transient_local
+/mission/instruction:     # mission_master (회차 시작 지시)
+  history: keep_last
+  depth: 1
+  reliability: reliable
+  durability: transient_local
+/manipulation/holding:    # arm_task_server
+  history: keep_last
+  depth: 1
+  reliability: reliable
+  durability: transient_local

@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>recycle_vla</name>
+  <version>0.1.0</version>
+  <description>VLA 원출력을 Safety Gate 와 같은 검사로 판정해 Gate 로만 보내는 어댑터</description>
+  <maintainer email="developlcy@gmail.com">James</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>trajectory_msgs</depend>
+  <depend>control_msgs</depend>
+  <depend>recycle_interfaces</depend>
+  <depend>recycle_kinematics</depend>
+  <depend>recycle_safety_gate</depend>
+  <depend>ament_index_cpp</depend>
+  <!-- vla_recompute (기록 재계산) 용. 없으면 그 도구만 빌드하지 않음 -->
+  <depend>nlohmann-json-dev</depend>
+  <depend>yaml-cpp</depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>ament_cmake_ros</test_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>ament_index_python</test_depend>
+  <test_depend>rclpy</test_depend>
+  <test_depend>std_srvs</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>
