@@ -20,9 +20,9 @@
 
 | 발제 제출 자료 | 근거 파일 | 상태 |
 |---|---|---|
-| 팀 후보 도면·선정 도면, 경기장 사진 | `models/arena/README.md`, `docs/img/` | 도면 버전·시작 사진 **[작성 예정]** |
+| 팀 후보 도면·선정 도면, 경기장 사진 | `models/arena/README.md`, `docs/img/` | 도면: 12-02 자동 SLAM 지도 `models/arena/maps/auto_slam-20261202-211815`, 구성·벽판 수량은 `models/arena/README.md` ([자동 SLAM](https://app.notion.com/p/ff6f69e3560782baa68981105ffa9df4)). 시작 사진은 노션에 없음 |
 | 미션 명세서·변경 이력 | `docs/mission_spec_v1.md` (끝의 변경 이력) | v1-draft. 허용 오차·시작 좌표 등 TBD 남음 (§4) |
-| 회차별 시작 배치 | 회차 폴더 `~/lv3_runs/<회차>/` | 사진 연결 **[작성 예정]** |
+| 회차별 시작 배치 | 회차 폴더 `~/lv3_runs/<회차>/` | 시작 배치는 회차 `mission.jsonl` 의 `run_start` 에 기록 (사진 없음) |
 | 시스템 구조도·공정 상태도 | `docs/architecture.md`, `docs/mission_spec_v1.md` 7·7-1절 | 있음. Lens 공유·ACT 상주 반영은 §3 참고 |
 | 좌표계·지도·설정 파일 | `ros2/platform/recycle_bringup/config/`, `ros2/control/recycle_navigation/config/`, `docs/navigation_notes.md` | 있음. 3° 기울어진 지도 교체 남음 (12-09) |
 | 실행 코드·README | `README.md`, `docs/team_guide.md`, `docs/real_robot_test.md`, `docs/handoff_20261212_pa3.md` | README 의 실물 현황 문구 갱신 필요 (§5) |
@@ -33,7 +33,7 @@
 | VLA 실행·거부 로그 | `docs/vla_interface.md`, `/safety/events`, ACT 서버 `log.jsonl` | 로그 구조는 있음. 세움/눕힘 비교 회차 정리 **없음** (§2 눕힘 성공 0) |
 | 전체 공정 결과표 | §2 | 연습 회차만. 평가 회차 **없음** |
 | bag·재생 방법·재현 결과표 | `tools/metrics/README.md`, Pi `~/bags/`, 회차별 bag | **다른 팀원의 재계산 결과 없음** |
-| 개인 기여 | `contributions.md` | 팀원별 섹션 작성됨. 코드 리뷰는 구두로 하고 확인 후 병합 (GitHub 리뷰 기록은 거의 없음), 이름·링크·구두 리뷰 일시 **[작성 예정]** |
+| 개인 기여 | `contributions.md` | 팀원별 섹션 작성됨. 코드 리뷰는 구두로 하고 확인 후 병합 (GitHub 리뷰 기록은 거의 없음), 구두 리뷰 일시는 회의일(12-01~12-04, 12-07~12-10) |
 
 ## 2. 팀 공동 시험·재시도 기록 (실물, 모두 연습)
 

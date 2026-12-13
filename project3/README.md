@@ -8,18 +8,18 @@
 
 | 제출 항목 | GitHub | 팀 노션 |
 |---|---|---|
-| 제출 목록 ↔ 근거 파일 (색인) | [docs/submission_index.md](../docs/submission_index.md) | [노션 링크 작성 예정] |
-| 미션 명세서·변경 이력 | [docs/mission_spec_v1.md](../docs/mission_spec_v1.md) | [노션 링크 작성 예정] |
-| 구조·설계 | [docs/architecture.md](../docs/architecture.md) | [노션 링크 작성 예정] |
-| 시험 계획·결과표 | [docs/test_plan_v1.md](../docs/test_plan_v1.md) | [노션 링크 작성 예정] |
+| 제출 목록 ↔ 근거 파일 (색인) | [docs/submission_index.md](../docs/submission_index.md) | [C팀_James](https://app.notion.com/p/c8bf69e356078337821781f7993d7c0d) |
+| 미션 명세서·변경 이력 | [docs/mission_spec_v1.md](../docs/mission_spec_v1.md) | [1127 회의록](https://app.notion.com/p/dadf69e3560783d3abdf81a78d85b9d7) · [1207 회의록](https://app.notion.com/p/5bcf69e35607829895170159fb0db5a8) |
+| 구조·설계 | [docs/architecture.md](../docs/architecture.md) | [미션 3 Master 분리와 패키지 재구성](https://app.notion.com/p/1a9f69e35607828b8668010bdf4061bb) · [미션 3계층 상태 머신 설계](https://app.notion.com/p/42df69e3560782bf9d2a011cc91876f7) |
+| 시험 계획·결과표 | [docs/test_plan_v1.md](../docs/test_plan_v1.md) | [VLA model 결정](https://app.notion.com/p/fdbf69e356078340b087014aec40c70a) · [실물 ACT 미션 시험](https://app.notion.com/p/960f69e35607825e8b3581b589174fc5) |
 | 실물 시험 보고 | [12-03](../docs/real_robot_report_20261203.md) · [12-08](../docs/real_robot_report_20261208.md) · [12-09](../docs/real_robot_report_20261209.md) | [개인 일지](https://app.notion.com/p/c8bf69e356078337821781f7993d7c0d) |
 | 날짜·시간별 팀 타임라인 | [docs/team_timeline.md](../docs/team_timeline.md) | [회의록·프로젝트 타임라인](https://app.notion.com/p/c8bf69e356078337821781f7993d7c0d) |
 | 개인 기여 기록 | [contributions.md](../contributions.md) | [개인 일지](https://app.notion.com/p/c8bf69e356078337821781f7993d7c0d) |
-| 실행·정지·초기화 방법 | [README.md](../README.md) · [docs/team_guide.md](../docs/team_guide.md) | [노션 링크 작성 예정] |
-| 알려진 문제 | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) | [노션 링크 작성 예정] |
-| 실행 영상 | — | [노션 링크 작성 예정] |
-| bag (12-08 `mission_20261208_141702`, 42 MB) | — | [노션 링크 작성 예정] |
-| 회차 기록 (`mission.jsonl`, 12-08 연습 12회) | — | [노션 링크 작성 예정] |
+| 실행·정지·초기화 방법 | [README.md](../README.md) · [docs/team_guide.md](../docs/team_guide.md) | [실물 ACT 미션 시험과 실행·로그 수집 체계](https://app.notion.com/p/960f69e35607825e8b3581b589174fc5) |
+| 알려진 문제 | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) | [1202 회의록](https://app.notion.com/p/01df69e356078368b8938156083c6c0f) · [1203 회의록](https://app.notion.com/p/e9df69e3560783ed89c281023886357c) |
+| 실행 영상 | — | 노션에 영상 없음 (팀 노션: [C팀_James](https://app.notion.com/p/c8bf69e356078337821781f7993d7c0d)) |
+| bag (12-08 `mission_20261208_141702`, 42 MB) | — | 노션에 없음 — 로컬 `~/Downloads/recycle_solo_ws/bags/` 보관 |
+| 회차 기록 (`mission.jsonl`, 12-08 연습 12회) | — | 노션에 없음 — 로컬 `~/papimon_runs/` 보관 |
 
 
 ## 노션 근거 페이지
