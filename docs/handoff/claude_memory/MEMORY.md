@@ -1,0 +1,47 @@
+- [분리수거 로봇 목표·아키텍처](recycling-robot-goal.md) — 캔·페트·종이팩, C++ 제어/Python AI, 공식 요구사항
+- [환경·저장소·컨테이너](recycling-robot-env.md) — HW, Pi 26.04, 메인=RealPJ3/PA_lv3_assignment_james (이전 PJ3_James), isaacRosDocker·isaac-lab-base, 빌드
+- [사용자 확정 사항](recycling-robot-decisions.md) — VLM=Lens-0 만 (Qwen 안 씀), DOMAIN 11, upstream main, 손목 카메라 추후, VLA 순서, 속도 파일, 시작 구역 출발
+- [현재 상태](recycle-robot-project3.md) — 2026-12-01 종이팩 성공·캔/페트 실패 원인, overview2.html 링크, 다음 후보
+- [작업 규칙](recycling-robot-rules.md) — 드라이버 재사용, 관절 추측 금지, mock≠실물, 파괴적 git 금지
+- [사용자 선호](recycle-robot-user-prefs.md) — docker 없는 팀원 기준 문서, HTML 갱신, 실제 위치로 확인, 진행 메시지
+- [운영 교훈](recycle-robot-ops-lessons.md) — run.sh PID 로 끄기, 실행 중 스크립트 교체, GPU 비우기, AMCL 시작 가정
+- [기존 코드 안전 위험](recycling-robot-safety-findings.md) — upstream 토크 OFF 낙하, 클램프·E-stop 없음, 한계 확장
+- [upstream learning/ VLA](upstream-learning-vla.md) — 기준선에 VLA 있음(놓쳤던 일), '없다' 쓰기 전 upstream 전체 확인
+- [저장소 폴더 옮기지 않기](feedback-no-moving-repos.md) — mv 안내로 Pi 원본이 지워짐, 경로는 설정으로 맞출 것
+- [메인은 VLM, 하드코딩 지양](feedback-vlm-main-no-hardcoding.md) — 지시는 VLM 명령만, 스크립트가 순서대로 지시 금지, 값은 yaml
+- [환경 미확정](env-not-final.md) — URDF·미로 미확정, 받침대 없어질 수 있음 → 환경 무관 작업 우선
+- [프로젝트 3 발제](project3-brief.md) — 12/2 공개, 손목 D435·바닥 세움/눕힘·VLA 필수·SLAM 지도·bag 재현, 12/13 마감
+- [실물 팔 OpenCR 진단 12/02](real-arm-opencr-diagnosis.md) — 통신·ID 정상, arm_controller unconfigured (j2/j3 URDF 범위 밖), 원인 미확정, 재영점 단정 금지
+- [PR #15 손목 D435·내재화](pr15-wrist-d435-vendored.md) — 팀 URDF·로봇 패키지 저장소 포함·vcs 제거, 받침대 측면 파지 시험 2건 실패
+- [실측 안내 방식](feedback-measure-step-by-step.md) — 브링업 필요 여부부터, 자세 명령→측정→위치(cm)→보낼 것 순, 카메라 따로 켜지 않기
+- [12-04 리뷰·진행 상태](review-1204-state.md) — vlm_verifier 수정 미커밋, 남은 13건과 순서 (다음 세션 시작점)
+- [3계층 State Machine 설계](three-layer-sm-design.md) — 상위4·중위7(Verify 없음)·하위 Action, 지금 FSM 대응, 그림 위치, 코드 미반영
+- [검토자 1명](feedback-token-budget-reviewers.md) — 토큰 절약: 검토는 1명(DA 겸임), 병렬 여러 명 금지
+- [실물 미션 실행기·로그](real-mission-runner-logs.md) — ~/lv3.sh 로 실행, 로그는 ~/lv3_logs 에 모아 회차마다 분석
+- [12-08 실물 ACT 미션 상태](real-act-mission-1208-state.md) — 브랜치·고친 것·Nav2 노트북 이전(미확인), 다음 세션 시작점
+- [넘기기 전 검증](feedback-verify-before-handoff.md) — 고친 동작은 컨테이너에서 재현·검증 뒤 실물 시험 맡김 (12-09 지적)
+- [12-09 실물 모습 시뮬·pa3 상태](sim-real-look-1209-state.md) — sim/pa3-bin-tags 푸시, real_look 미검증 항목, Pi 에 8490259 미적용 (다음 세션 시작점)
+- [12-10 상태: one-cycle·D435 리셋 PR](state-1210-one-cycle-d435.md) — develop 기준 전환, PR #121, lv3.sh 팀 ACT 설정, 실물 실패 원인 (다음 세션 시작점)
+- [작업트리 구성](worktree-layout.md) — 실물=메인 폴더, 시뮬=~/git/RealPJ3/lv3_sim worktree, 세션 분리
+- [12-10 시뮬 세션 설정](sim-session-setup-1210.md) — lv3_sim·sim/pa3-bin-tags 계속, 컨테이너 경로 분리, real_v6 ACT 시뮬 미지원
+- [시뮬→코드 세션 지시](feedback-sim-to-code-session.md) — 노드 수정 필요하면 "미션 노드 코드 세션"에 SendMessage, 보내기 전 필요성 재검토
+- [시뮬 세션 작업 지시](feedback-sim-session-work-orders.md) — develop 기준 새 브랜치→작업→push→PR까지 상시 허락 (merge 안 함)
+- [미션 흐름 확정 12-10](mission-flow-spec-1210.md) — presearch(팔만) → 항상 중앙 → search → 집기 → 수거함 → 다음 명령은 search 부터
+- [draft PR·시뮬 검증 규칙](feedback-draft-pr-sim-verify.md) — 코드 세션은 draft PR, 시뮬 세션이 검증 끝내고 문제없음 알림
+- [발제 맞춤 상시](feedback-align-with-brief.md) — 모든 코드 작업은 project3overview.md 요구사항 기준으로 판단·보고 (12-11)
+- [12-11 solo 실물 전환 상태](state-1211-solo-run.md) — lv3.sh 기본=solo, right_wheel_reversed, 밤: 유령 미션 수정·출발 주머니 막힘(내부 벽 확인 대기)·미커밋 todo.md/angles_repo (다음 세션 시작점)
+- [빌드 안내는 노트북/Pi 나눠서](feedback-build-split-laptop-pi.md) — 변경마다 어디를 빌드할지(필요 없음 포함) 따로 적기 (12-11)
+- [미로 설치도 ↔ SLAM 지도](arena-layout-map.md) — 지도는 도면 180° 회전, 수거함 왼쪽 벽 위→아래 캔·페트·종이팩, 실물 출발은 도면과 반대
+- [박기 전 사용자가 로봇 들기](feedback-user-lifts-robot.md) — 들면 위치 어긋남, 로그는 들기 직전까지로 원인 판단, 다시 놓으면 새로 시작 (12-11)
+- [재실측 요구 금지](feedback-no-remeasure.md) — pa3 영점 12-08 실측 끝(PA3_JOINT_OFFSET_MEASURED), 실측 제안 전 이미 했는지 확인 (12-12)
+- [12-12 코드 상태](code-state-1212.md) — feat/my-integration dba9014 push 됨, 커밋 흐름·인계 문서·미커밋 파일 (다음 세션 시작점)
+- [환경은 다를 수 있음](feedback-env-may-differ.md) — 계정은 다른 사람 것, 메모리의 경로·IP·설치는 실행 전 실제 확인 (12-12)
+- [서브 환경: 현재 사용자](env-sub-current-user.md) — pa3rpi·IP 조회·~/ros2_lyrical·자기 로봇 실측 영점, 메인과 다르면 이쪽 우선
+- [12-12 저녁 인계: IK 넣기](state-1212-handoff-drop-ik.md) — feat/solo-drop-ik PR #142, PR #141, 수집 12 개, 누운 0, 다음 할 일 (다음 세션 시작점)
+- [12-12 시뮬 james 맞춤 상태](sim-align-1212-state.md) — lv3_sim 작업트리=feat/solo-drop-ik(커밋 없음), solo 시뮬 실행법, 실물 끝나면 회차 대기 (다음 시뮬 세션 시작점)
+- [브랜치는 feat/my-integration 에서](feedback-branch-from-my-integration.md) — 새 브랜치·PR base 모두 feat/my-integration, develop 아님 (12-12)
+- [값은 저장소 기본값에](feedback-settings-in-repo-not-lv3.md) — 동작 값을 ~/lv3.sh 인자로만 넣지 말 것, 팀원에 반영 안 됨 (12-12)
+- [머지 금지](feedback-never-merge.md) — PR 은 Draft·push 까지, 머지는 사용자만 (12-12)
+- [12-13 회귀 시험·상태](state-1213-regression-test.md) — PR #154 8f42984, target_logic_test 73/0, 미검증 목록 (다음 세션 시작점)
+- [인식 파이프라인 먼저 점검](feedback-pipeline-audit-first.md) — 땜질 중단, RGB→Lens→Depth→좌표→mission→Nav2 한 물체 추적, 원인 확정 전 수정 금지 (12-13)
+- [12-13 저녁 인계](state-1213-evening-handoff.md) — PR #154 머지(사용자 요청), 깊이가 멂·Lens 맞음, 수거함 좌표, 남은 문제, docs/handoff 인계 (다음 세션 시작점)
