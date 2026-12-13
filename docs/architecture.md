@@ -21,6 +21,11 @@
 > 폴더 = 설계 Task (예: SEARCH → `recycle_mission/src/tasks/search` → `recycle_perception_master/src/search`). 표는 각 패키지 `README.md`.
 > `colcon build --packages-up-to recycle_mission` 이 네 패키지를 모두 빌드한다.
 
+> **실물 집기 경로 (papimon·pa3, 12-08 이후)**: 노트북의 `act_pick_server` (`tools/act_pick/`) 가 **Lens-0 서버(VLM 탐지)와 ACT 서버를 상주**시킨다.
+> 탐지(Search)와 집기가 Lens 하나를 **공유**하고 (PR #111, 종류별 3회 질문 → 한 번 질문 + 분류), 집기 팔 명령은 ACT 접근 → 깊이 IK 마무리 → 닫기 → 들기 순이며
+> 모두 Safety Gate 를 지난다. 로봇별 설정은 `tools/act_pick/cfg/`, 팀 집기 코드는 `tools/act_pick_pa22/` (PR #107·#110).
+> pa3·pa05 는 `solo/` 미션 (Pi 는 드라이버만, Nav2 는 노트북 컨테이너) — `docs/handoff_20261212_pa3.md`.
+
 > Pi 와 노트북에 노드가 나뉘므로 **시계 동기화(chrony)가 필요**하다. localizer 가 탐지 stamp 로 깊이·TF 를 맞춘다.
 
 ## 토픽 · 액션 · 서비스
