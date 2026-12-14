@@ -1,0 +1,50 @@
+2026-12-14 07:54:18+09:00에 스크립트 시작 [COMMAND="bash '/home/pa3/lv3.sh' act_server" TERM="xterm-256color" TTY="/dev/pts/5" COLUMNS="88" LINES="18"]
+ACT 설정: /home/pa3/git/RealPJ3/PA_lv3_assignment_james/tools/act_pick/cfg/act_pick_papimon_real_v6.yaml
+ACT 모델: /home/pa3/act_models/real_v6_050000/pretrained_model
+[INFO] [1797202458.978727248] [act_pick_server]: ACT 서버 시작 중 ...
+Loading weights from local directory
+[INFO] [1797202461.848678328] [act_pick_server]: Lens-0 서버 시작 중 ...
+The fast path is not available because one of the required library is not installed. Falling back to torch implementation. To install follow https://github.com/fla-org/flash-linear-attention#installation and https://github.com/Dao-AILab/causal-conv1d
+Loading weights:   0%|                                         | 0/749 [00:00<?, ?it/s]Loading weights:   4%|█                              | 27/749 [00:00<00:03, 194.79it/s]Loading weights:   9%|██▊                            | 67/749 [00:00<00:02, 298.80it/s]Loading weights:  17%|█████                         | 126/749 [00:00<00:01, 416.71it/s]Loading weights:  26%|███████▊                      | 194/749 [00:00<00:01, 512.93it/s]Loading weights:  34%|██████████                    | 252/749 [00:00<00:00, 533.83it/s]Loading weights:  42%|████████████▋                 | 317/749 [00:00<00:00, 568.35it/s]Loading weights:  51%|███████████████▎              | 383/749 [00:00<00:00, 593.82it/s]Loading weights:  59%|█████████████████▋            | 443/749 [00:00<00:00, 572.99it/s]Loading weights: 100%|██████████████████████████████| 749/749 [00:00<00:00, 798.32it/s]
+LENS_FAST kernels_available={'chunk_gated_delta_rule': False, 'fused_recurrent_gated_delta_rule': False, 'causal_conv1d_fn': False, 'causal_conv1d_update': False} graph=off
+[INFO] [1797202466.542918363] [act_pick_server]: 준비: /act_pick, 탐지 켬 ['carton', 'pet', 'can'], joint_offset [0.822, -0.788, -0.764, -0.072], 기록 /home/pa3/git/RealPJ3/PA_lv3_assignment_james/tools/act_pick/act_runs/server_20261214_075418
+[INFO] [1797202466.543397048] [act_pick_server]: env mask_axis, gripper_state relative, act_offset [-3.178, 0.0, 0.0, 0.0], ckpt /home/pa3/act_models/real_v6_050000/pretrained_model
+[INFO] [1797202640.378389887] [act_pick_server]: [pet] start_pose
+[INFO] [1797202645.086457552] [act_pick_server]: [pet] lens
+`use_return_dict` is deprecated! Use `return_dict` instead!
+PatchSelfAttention flash path disabled (flash_attn not importable); falling back to SDPA
+[INFO] [1797202744.252533393] [act_pick_server]: [can] start_pose
+[INFO] [1797202748.913733914] [act_pick_server]: [can] lens
+[INFO] [1797202753.354953424] [act_pick_server]: [can] aim
+[INFO] [1797202753.355252977] [act_pick_server]: [can] measure
+[INFO] [1797202755.742463497] [act_pick_server]: [can] open
+[INFO] [1797202756.826283782] [act_pick_server]: [can] act
+[INFO] [1797202769.078613310] [act_pick_server]: [can] ik_finish
+[INFO] [1797202778.975376207] [act_pick_server]: [can] close
+[INFO] [1797202782.853278131] [act_pick_server]: [can] return
+[INFO] [1797202936.393305029] [act_pick_server]: [carton] start_pose
+[INFO] [1797202941.034981914] [act_pick_server]: [carton] lens
+[INFO] [1797202945.188742810] [act_pick_server]: [carton] aim
+[INFO] [1797202945.189078984] [act_pick_server]: [carton] measure
+[INFO] [1797202947.380949954] [act_pick_server]: [carton] open
+[INFO] [1797202948.463125849] [act_pick_server]: [carton] act
+[INFO] [1797202960.334289280] [act_pick_server]: [carton] ik_finish
+[INFO] [1797202973.232803941] [act_pick_server]: [carton] close
+[INFO] [1797202977.128535237] [act_pick_server]: [carton] return
+[INFO] [1797203175.123844403] [act_pick_server]: [pet] start_pose
+[INFO] [1797203179.854349717] [act_pick_server]: [pet] lens
+[INFO] [1797203183.758939151] [act_pick_server]: [pet] aim
+[INFO] [1797203183.760254137] [act_pick_server]: [pet] measure
+[INFO] [1797203187.424102495] [act_pick_server]: [pet] start_pose
+[INFO] [1797203189.185405714] [act_pick_server]: [pet] lens
+[INFO] [1797203193.294142511] [act_pick_server]: [pet] aim
+[INFO] [1797203193.294424693] [act_pick_server]: [pet] measure
+[INFO] [1797203195.735652239] [act_pick_server]: [pet] open
+[INFO] [1797203196.818588759] [act_pick_server]: [pet] act
+[INFO] [1797203208.739186386] [act_pick_server]: [pet] ik_finish
+[INFO] [1797203218.933791904] [act_pick_server]: [pet] close
+[INFO] [1797203222.840215885] [act_pick_server]: [pet] return
+[WARN] [1797203495.201166762] [act_pick_server]: 탐지 실패 (can): server closed
+Failed to publish log message to rosout: publisher's context is invalid, at /home/pa3/ros2_lyrical/src/ros2/rcl/rcl/src/rcl/publisher.c:427
+
+2026-12-14 08:11:35+09:00에 스크립트 끝남 [COMMAND_EXIT_CODE="0"]

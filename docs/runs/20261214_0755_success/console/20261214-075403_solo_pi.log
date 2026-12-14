@@ -1,0 +1,720 @@
+2026-12-14 07:54:03+09:00에 스크립트 시작 [COMMAND="bash '/home/pa3/lv3.sh' solo_pi" TERM="xterm-256color" TTY="/dev/pts/1" COLUMNS="88" LINES="18"]
+Pi(10.2.170.56) 드라이버 켜기, 노트북 10.2.170.80, 도메인 11, 녹화 0
+[INFO] [launch]: All log files can be found below /home/pa3/.ros/log/2026-12-14-07-54-07-628350-pa3rpi-6453
+[INFO] [launch]: Default logging verbosity is set to INFO
+Warning: Parameter 'camera_profile' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'scan_yaw' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'right_wheel_reversed' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'mode' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'opencr_port' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'arm_profile_acceleration' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'arm_profile_velocity' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'lidar_port' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'camera' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'camera_jpeg_quality' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'camera_initial_reset' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'camera_mount_xyz' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'camera_mount_rpy' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'gripper_reversed' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'manual_grasp' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'wrist_d435' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'require_heartbeat' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'drive_speed' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'safety_stream_hardware' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'safety_stream' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'hide_controller_actions' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'safety_params' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'manipulation_params' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'foxglove' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'foxglove_port' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'foxglove_image_hz' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+Warning: Parameter 'global_params' is not supported. Supported parameters are:
+['accel_fps', 'accelerate_gpu_with_glsl', 'align_depth.enable', 'angular_velocity_cov', 'base_frame_id', 'camera_name', 'camera_namespace', 'clip_distance', 'colorizer.enable', 'config_file', 'decimation_filter.enable', 'decimation_filter.filter_magnitude', 'depth_mapping_camera.labeled_point_cloud_profile', 'depth_mapping_camera.occupancy_profile', 'depth_module.color_format', 'depth_module.color_profile', 'depth_module.depth_format', 'depth_module.depth_profile', 'depth_module.enable_auto_exposure', 'depth_module.exposure', 'depth_module.exposure.1', 'depth_module.exposure.2', 'depth_module.gain', 'depth_module.gain.1', 'depth_module.gain.2', 'depth_module.hdr_enabled', 'depth_module.infra1_format', 'depth_module.infra2_format', 'depth_module.infra_format', 'depth_module.infra_profile', 'depth_module.inter_cam_sync_mode', 'device_type', 'diagnostics_period', 'disparity_filter.enable', 'enable_accel', 'enable_color', 'enable_depth', 'enable_gyro', 'enable_infra', 'enable_infra1', 'enable_infra2', 'enable_labeled_point_cloud', 'enable_motion', 'enable_occupancy', 'enable_rgbd', 'enable_safety', 'enable_sync', 'gyro_fps', 'hdr_merge.enable', 'hole_filling_filter.enable', 'initial_reset', 'json_file_path', 'linear_accel_cov', 'log_level', 'motion_fps', 'occupancy_max_range', 'output', 'pointcloud.allow_no_texture_points', 'pointcloud.enable', 'pointcloud.ordered_pc', 'pointcloud.stream_filter', 'pointcloud.stream_index_filter', 'publish_tf', 'reconnect_timeout', 'rgb_camera.color_format', 'rgb_camera.color_profile', 'rgb_camera.enable_auto_exposure', 'rosbag_filename', 'rosbag_loop', 'rotation_filter.enable', 'rotation_filter.rotation', 'safety_camera.safety_mode', 'serial_no', 'spatial_filter.enable', 'temporal_filter.enable', 'tf_prefix', 'tf_publish_rate', 'unite_imu_method', 'usb_port_id', 'wait_for_device_timeout']
+[INFO] [launch.user]: 🚀 Launching as Normal ROS Node
+[INFO] [realsense2_camera_node-7]: process started with pid [6471]
+[INFO] [robot_state_publisher-1]: process started with pid [6465]
+[INFO] [gripper_linkage_state-2]: process started with pid [6466]
+[INFO] [ros2_control_node-3]: process started with pid [6467]
+[INFO] [safety_gate-4]: process started with pid [6468]
+[INFO] [arm_task_server-5]: process started with pid [6469]
+[INFO] [single_coin_d4_node-6]: process started with pid [6470]
+[INFO] [spawner-8]: process started with pid [6472]
+[robot_state_publisher-1] [INFO] [1797202448.617694414] [robot_state_publisher]: Robot initialized
+[single_coin_d4_node-6] [INFO] [1797202448.776706444] [lidar_node]: version M1CT_TOF
+[single_coin_d4_node-6] [INFO] [1797202448.778142828] [lidar_node]: Lidar port: /dev/ttyUSB0
+[single_coin_d4_node-6] [INFO] [1797202448.995137826] [lidar_node]: Activated lidar grab thread for port /dev/ttyUSB0
+[single_coin_d4_node-6] [INFO] [1797202448.995527825] [lidar_node]: Activated lidar publish thread for port /dev/ttyUSB0
+[single_coin_d4_node-6] [INFO] [1797202448.996064879] [lidar_node]: Lidar status changed for /dev/ttyUSB0 : 0 -> 1
+[ros2_control_node-3] [INFO] [1797202449.346745846] [controller_manager]: Using Steady (Monotonic) clock for triggering controller manager cycles.
+[safety_gate-4] [INFO] [1797202449.494717322] [safety_gate]: Safety Gate 시작: 바퀴 ≤ 0.26 m/s, 1.00 rad/s / heartbeat 선택
+[ros2_control_node-3] [INFO] [1797202449.506258097] [controller_manager]: Subscribing to '/robot_description' topic for robot description.
+[ros2_control_node-3] [INFO] [1797202449.506655022] [controller_manager]: update rate is 50 Hz
+[ros2_control_node-3] [INFO] [1797202449.506748095] [controller_manager]: Overruns handling is : enabled
+[ros2_control_node-3] [INFO] [1797202449.506778669] [controller_manager]: Spawning controller_manager RT thread with scheduler priority: 50
+[ros2_control_node-3] [WARN] [1797202449.511260432] [controller_manager]: Could not enable FIFO RT scheduling policy: with error number <1>(Operation not permitted). See [https://control.ros.org/master/doc/ros2_control/controller_manager/doc/userdoc.html] for details on how to enable realtime scheduling.
+[ros2_control_node-3] [INFO] [1797202449.523018521] [controller_manager]: Received robot description from topic.
+[ros2_control_node-3] [INFO] [1797202449.523245965] [controller_manager]: Enforcing command limits is enabled...
+[safety_gate-4] [INFO] [1797202449.553060548] [safety_gate]: joint1 안전 한계 [-2.777, 2.777] rad, 속도 ≤ 1.20
+[safety_gate-4] [INFO] [1797202449.553241936] [safety_gate]: joint2 안전 한계 [-2.100, 1.521] rad, 속도 ≤ 1.20
+[safety_gate-4] [INFO] [1797202449.553295955] [safety_gate]: joint3 안전 한계 [-0.892, 1.600] rad, 속도 ≤ 1.20
+[safety_gate-4] [INFO] [1797202449.553338788] [safety_gate]: joint4 안전 한계 [-1.250, 1.992] rad, 속도 ≤ 1.20
+[ros2_control_node-3] [INFO] [1797202449.592326266] [controller_manager]: Using JointLimiter for joint 'gripper_right_joint' in hardware 'RecycleSystem' : '  has position limits: true [-0.015, 0.02]
+[ros2_control_node-3]   has velocity limits: true [0.1]
+[ros2_control_node-3]   has acceleration limits: false [nan]
+[ros2_control_node-3]   has deceleration limits: false [nan]
+[ros2_control_node-3]   has jerk limits: false [nan]
+[ros2_control_node-3]   has effort limits: true [1]
+[ros2_control_node-3]   angle wraparound: false'
+[ros2_control_node-3] [INFO] [1797202449.592520783] [controller_manager]: Creating JointSaturationLimiter for joint 'gripper_right_joint' in hardware 'RecycleSystem'
+[ros2_control_node-3] [INFO] [1797202449.592622968] [controller_manager]: Using JointLimiter for joint 'joint3' in hardware 'RecycleSystem' : '  has position limits: true [-0.942478, 1.65]
+[ros2_control_node-3]   has velocity limits: true [4.8]
+[ros2_control_node-3]   has acceleration limits: false [nan]
+[ros2_control_node-3]   has deceleration limits: false [nan]
+[ros2_control_node-3]   has jerk limits: false [nan]
+[ros2_control_node-3]   has effort limits: true [1]
+[ros2_control_node-3]   angle wraparound: false'
+[ros2_control_node-3] [INFO] [1797202449.592666153] [controller_manager]: Creating JointSaturationLimiter for joint 'joint3' in hardware 'RecycleSystem'
+[ros2_control_node-3] [INFO] [1797202449.592718727] [controller_manager]: Using JointLimiter for joint 'joint2' in hardware 'RecycleSystem' : '  has position limits: true [-2.15, 1.5708]
+[ros2_control_node-3]   has velocity limits: true [4.8]
+[ros2_control_node-3]   has acceleration limits: false [nan]
+[ros2_control_node-3]   has deceleration limits: false [nan]
+[ros2_control_node-3]   has jerk limits: false [nan]
+[ros2_control_node-3]   has effort limits: true [1]
+[ros2_control_node-3]   angle wraparound: false'
+[ros2_control_node-3] [INFO] [1797202449.592751357] [controller_manager]: Creating JointSaturationLimiter for joint 'joint2' in hardware 'RecycleSystem'
+[ros2_control_node-3] [INFO] [1797202449.592806042] [controller_manager]: Using JointLimiter for joint 'wheel_right_joint' in hardware 'RecycleSystem' : '  has position limits: false [nan, nan]
+[ros2_control_node-3]   has velocity limits: true [24.5]
+[ros2_control_node-3]   has acceleration limits: false [nan]
+[ros2_control_node-3]   has deceleration limits: false [nan]
+[ros2_control_node-3]   has jerk limits: false [nan]
+[ros2_control_node-3]   has effort limits: false [nan]
+[ros2_control_node-3]   angle wraparound: false'
+[ros2_control_node-3] [INFO] [1797202449.592879949] [controller_manager]: Creating JointSaturationLimiter for joint 'wheel_right_joint' in hardware 'RecycleSystem'
+[ros2_control_node-3] [INFO] [1797202449.592935486] [controller_manager]: Using JointLimiter for joint 'gripper_left_joint' in hardware 'RecycleSystem' : '  has position limits: true [-0.015, 0.02]
+[ros2_control_node-3]   has velocity limits: true [0.1]
+[ros2_control_node-3]   has acceleration limits: false [nan]
+[ros2_control_node-3]   has deceleration limits: false [nan]
+[ros2_control_node-3]   has jerk limits: false [nan]
+[ros2_control_node-3]   has effort limits: true [1]
+[ros2_control_node-3]   angle wraparound: false'
+[ros2_control_node-3] [INFO] [1797202449.592968115] [controller_manager]: Creating JointSaturationLimiter for joint 'gripper_left_joint' in hardware 'RecycleSystem'
+[ros2_control_node-3] [INFO] [1797202449.593015393] [controller_manager]: Using JointLimiter for joint 'joint4' in hardware 'RecycleSystem' : '  has position limits: true [-1.3, 2.04204]
+[ros2_control_node-3]   has velocity limits: true [4.8]
+[ros2_control_node-3]   has acceleration limits: false [nan]
+[ros2_control_node-3]   has deceleration limits: false [nan]
+[ros2_control_node-3]   has jerk limits: false [nan]
+[ros2_control_node-3]   has effort limits: true [1]
+[ros2_control_node-3]   angle wraparound: false'
+[ros2_control_node-3] [INFO] [1797202449.593045948] [controller_manager]: Creating JointSaturationLimiter for joint 'joint4' in hardware 'RecycleSystem'
+[ros2_control_node-3] [INFO] [1797202449.593086226] [controller_manager]: Using JointLimiter for joint 'joint1' in hardware 'RecycleSystem' : '  has position limits: true [-2.82743, 2.82743]
+[ros2_control_node-3]   has velocity limits: true [4.8]
+[ros2_control_node-3]   has acceleration limits: false [nan]
+[ros2_control_node-3]   has deceleration limits: false [nan]
+[ros2_control_node-3]   has jerk limits: false [nan]
+[ros2_control_node-3]   has effort limits: true [1]
+[ros2_control_node-3]   angle wraparound: false'
+[ros2_control_node-3] [INFO] [1797202449.593274799] [controller_manager]: Creating JointSaturationLimiter for joint 'joint1' in hardware 'RecycleSystem'
+[ros2_control_node-3] [INFO] [1797202449.593396632] [controller_manager]: Using JointLimiter for joint 'wheel_left_joint' in hardware 'RecycleSystem' : '  has position limits: false [nan, nan]
+[ros2_control_node-3]   has velocity limits: true [24.5]
+[ros2_control_node-3]   has acceleration limits: false [nan]
+[ros2_control_node-3]   has deceleration limits: false [nan]
+[ros2_control_node-3]   has jerk limits: false [nan]
+[ros2_control_node-3]   has effort limits: false [nan]
+[ros2_control_node-3]   angle wraparound: false'
+[ros2_control_node-3] [INFO] [1797202449.593446447] [controller_manager]: Creating JointSaturationLimiter for joint 'wheel_left_joint' in hardware 'RecycleSystem'
+[ros2_control_node-3] [INFO] [1797202449.605260481] [controller_manager]: Loading hardware 'RecycleSystem' 
+[ros2_control_node-3] [INFO] [1797202449.617366495] [controller_manager]: Loaded hardware 'RecycleSystem' from plugin 'recycle_hardware/RecycleSystemHardware'
+[ros2_control_node-3] [INFO] [1797202449.617971048] [controller_manager]: Initialize hardware 'RecycleSystem' 
+[ros2_control_node-3] [WARN] [1797202449.665309386] [recycle_bot]: 오른쪽 바퀴 방향 뒤집음 (right_wheel_reversed)
+[ros2_control_node-3] [INFO] [1797202449.666962658] [recycle_bot]: Succeeded to open port
+[ros2_control_node-3] [INFO] [1797202449.674799169] [recycle_bot]: Succeeded to set baudrate
+[ros2_control_node-3] [INFO] [1797202449.676252608] [recycle_bot]: OpenCR Model Number 20480
+[ros2_control_node-3] [INFO] [1797202449.677189735] [recycle_bot]: Connected manipulator
+[ros2_control_node-3] [INFO] [1797202449.678236305] [recycle_bot]: Connected wheels
+[ros2_control_node-3] [INFO] [1797202449.678579434] [controller_manager]: Successful initialization of hardware 'RecycleSystem'
+[ros2_control_node-3] [INFO] [1797202449.682143884] [controller_manager]: Activating component 'RecycleSystem'.
+[ros2_control_node-3] [INFO] [1797202449.682280458] [resource_manager]: 'configure' hardware 'RecycleSystem' 
+[ros2_control_node-3] [INFO] [1797202449.682392013] [resource_manager]: Successful 'configure' of hardware 'RecycleSystem'
+[ros2_control_node-3] [INFO] [1797202449.682430050] [resource_manager]: 'activate' hardware 'RecycleSystem' 
+[ros2_control_node-3] [INFO] [1797202449.682457328] [recycle_bot]: Ready for start
+[ros2_control_node-3] [INFO] [1797202449.684188025] [recycle_bot]: Wait for IMU re-calibration
+[ros2_control_node-3] [ERROR] [DynamixelSDKWrapper] [TxRxResult] There is no status packet!
+[arm_task_server-5] [INFO] [1797202449.736919549] [arm_task_server]: 팔 모델 준비. 그리퍼 열기 0.0190 / 닫기 -0.0140 m
+[realsense2_camera_node-7] [INFO] [1797202450.016402945] [camera]: RealSense ROS v4.58.4
+[realsense2_camera_node-7] [INFO] [1797202450.016779481] [camera]: Built with LibRealSense v2.58.4
+[realsense2_camera_node-7] [INFO] [1797202450.019356953] [camera]: Running with LibRealSense v2.58.4
+[realsense2_camera_node-7]  14/12 07:54:10,024 WARNING [281472991947040] (context.cpp:41) No valid configuration file found at : /home/pa3/.realsense-config.json loading defaults
+[single_coin_d4_node-6] [INFO] [1797202450.101901264] [lidar_node]: TOF version lidar start for /dev/ttyUSB0
+[realsense2_camera_node-7] [INFO] [1797202450.221650336] [camera]: Device with serial number 261322076117 was found.
+[realsense2_camera_node-7] 
+[realsense2_camera_node-7] [INFO] [1797202450.221874205] [camera]: Device with physical ID /sys/devices/platform/scb-bus@fc000000/fd500000.pcie/pci0000:00/0000:00:00.0/0000:01:00.0/usb2/2-1/2-1:1.0/video4linux/video0 was found.
+[realsense2_camera_node-7] [INFO] [1797202450.221959946] [camera]: Device with name RealSense D435 was found.
+[realsense2_camera_node-7] [INFO] [1797202450.222197130] [camera]: Device with port number 2-1 was found.
+[realsense2_camera_node-7] [INFO] [1797202450.222302148] [camera]: Device USB type: 3.2
+[realsense2_camera_node-7] [INFO] [1797202450.222362389] [camera]: Starting device RealSense D435 (Product ID: 0x0B07)
+[realsense2_camera_node-7] [INFO] [1797202450.223017220] [camera]: getParameters...
+[realsense2_camera_node-7] [INFO] [1797202450.226163746] [camera]: JSON file is not provided
+[realsense2_camera_node-7] [INFO] [1797202450.226303246] [camera]: Device Name: RealSense D435
+[realsense2_camera_node-7] [INFO] [1797202450.226348653] [camera]: Device Serial No: 261322076117
+[realsense2_camera_node-7] [INFO] [1797202450.226381875] [camera]: Device physical port: /sys/devices/platform/scb-bus@fc000000/fd500000.pcie/pci0000:00/0000:00:00.0/0000:01:00.0/usb2/2-1/2-1:1.0/video4linux/video0
+[realsense2_camera_node-7] [INFO] [1797202450.226416745] [camera]: Device FW version: 5.15.1.55
+[realsense2_camera_node-7] [INFO] [1797202450.226458893] [camera]: Device Product ID: 0x0B07
+[realsense2_camera_node-7] [INFO] [1797202450.226497541] [camera]: Sync Mode: On
+[realsense2_camera_node-7] [WARN] [1797202450.376476325] [camera]: re-enable the stream for the change to take effect.
+[realsense2_camera_node-7] [INFO] [1797202450.377161304] [camera]: Set ROS param depth_module.infra_profile to default: 848x480x30
+[realsense2_camera_node-7] [WARN] [1797202450.396587997] [camera]: re-enable the stream for the change to take effect.
+[realsense2_camera_node-7] [INFO] [1797202450.413029903] [camera]: Stopping Sensor: Depth Module
+[realsense2_camera_node-7] [INFO] [1797202450.413603401] [camera]: Stopping Sensor: RGB Camera
+[realsense2_camera_node-7] [INFO] [1797202450.522849657] [camera]: Starting Sensor: Depth Module
+[realsense2_camera_node-7] [INFO] [1797202450.534451636] [camera]: Open profile: stream_type: Depth(0), Format: Z16, Width: 640, Height: 480, FPS: 6
+[realsense2_camera_node-7] [INFO] [1797202450.579553149] [camera]: Starting Sensor: RGB Camera
+[realsense2_camera_node-7] [INFO] [1797202450.588543488] [camera]: Open profile: stream_type: Color(0), Format: RGB8, Width: 640, Height: 480, FPS: 6
+[realsense2_camera_node-7] [INFO] [1797202450.760799566] [camera]: RealSense Node Is Up!
+[spawner-8] [INFO] [1797202451.561032311] [spawner_joint_state_broadcaster]: waiting for service /controller_manager/list_controllers to become available...
+[ros2_control_node-3] [INFO] [1797202452.720986455] [recycle_bot]: Start pose [0.01 -1.38 1.56 0.51] rad
+[ros2_control_node-3] [INFO] [1797202452.721202658] [recycle_bot]: Joints and wheels torque ON
+[ros2_control_node-3] [INFO] [1797202452.938596118] [recycle_bot]: Set profile acceleration and velocity to joints
+[ros2_control_node-3] [INFO] [1797202452.942523531] [recycle_bot]: Set profile acceleration and velocity to gripper
+[ros2_control_node-3] [INFO] [1797202452.951555685] [recycle_bot]: Set goal current value to gripper
+[ros2_control_node-3] [INFO] [1797202452.956532483] [recycle_bot]: Gripper goal current 80 (x2.69 mA)
+[ros2_control_node-3] [INFO] [1797202452.956669649] [recycle_bot]: Lift arm off rest [0.01 -1.38 1.56 0.51] -> [0.01 -1.38 1.33 0.51] rad
+[ros2_control_node-3] [INFO] [1797202454.688000061] [recycle_bot]: System starting
+[ros2_control_node-3] [INFO] [1797202454.697957749] [recycle_bot]: Buzzer: listening on /recycle/buzzer (std_msgs/UInt8)
+[ros2_control_node-3] [INFO] [1797202454.698432451] [resource_manager]: Successful 'activate' of hardware 'RecycleSystem'
+[ros2_control_node-3] [INFO] [1797202454.701149294] [controller_manager]: Registering statistics for : RecycleSystem
+[ros2_control_node-3] [INFO] [1797202454.701703237] [controller_manager]: Resource Manager has been successfully initialized. Starting Controller Manager services...
+[ros2_control_node-3] [INFO] [1797202454.712279367] [recycle_bot]: Start to read wheels and manipulator states
+[ros2_control_node-3] [INFO] [1797202454.716276020] [recycle_bot]: Start to write wheels and manipulator commands
+[ros2_control_node-3] [WARN] [1797202454.793178257] [controller_manager]: Overrun might occur, Total time : 21064.521 us (Expected < 20000.000 us) --> Read time : 4118.079 us, Update time : 163.240 us, Write time : 16783.202 us
+[ros2_control_node-3] [WARN] [1797202454.793416497] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 21.637796 ms (missed cycles : 2).
+[spawner-8] [INFO] [1797202454.845522226] [spawner_joint_state_broadcaster]: Setting controller param "node_options_args" to "['-r', '/diff_drive_controller/cmd_vel:=/safety/cmd_vel_out', '-r', '/diff_drive_controller/odom:=/odom', '-r', '/imu_broadcaster/imu:=/imu', '-r', '/arm_controller/joint_trajectory:=/safety/internal/arm_joint_trajectory', '-r', '/gripper_controller/joint_trajectory:=/safety/internal/gripper_joint_trajectory', '-r', '/arm_controller/follow_joint_trajectory:=/safety/internal/arm_controller/follow_joint_trajectory', '-r', '/gripper_controller/follow_joint_trajectory:=/safety/internal/gripper_controller/follow_joint_trajectory']" for joint_state_broadcaster
+[ros2_control_node-3] [INFO] [1797202454.865018382] [controller_manager]: Loading controller : 'joint_state_broadcaster' of type 'joint_state_broadcaster/JointStateBroadcaster'
+[ros2_control_node-3] [INFO] [1797202454.865144603] [controller_manager]: Loading controller 'joint_state_broadcaster'
+[ros2_control_node-3] [INFO] [1797202454.871288101] [controller_manager]: Controller 'joint_state_broadcaster' node arguments: '--ros-args -r /diff_drive_controller/cmd_vel:=/safety/cmd_vel_out -r /diff_drive_controller/odom:=/odom -r /imu_broadcaster/imu:=/imu -r /arm_controller/joint_trajectory:=/safety/internal/arm_joint_trajectory -r /gripper_controller/joint_trajectory:=/safety/internal/gripper_joint_trajectory -r /arm_controller/follow_joint_trajectory:=/safety/internal/arm_controller/follow_joint_trajectory -r /gripper_controller/follow_joint_trajectory:=/safety/internal/gripper_controller/follow_joint_trajectory'
+[spawner-8] [INFO] [1797202454.940383346] [spawner_joint_state_broadcaster]: Loaded joint_state_broadcaster
+[ros2_control_node-3] [INFO] [1797202454.948021709] [controller_manager]: Configuring controller: 'joint_state_broadcaster'
+[ros2_control_node-3] [INFO] [1797202454.948482707] [joint_state_broadcaster]: 'joints' or 'interfaces' parameter is empty. Will try to publish all available state interfaces of the URDF joints.
+[spawner-8] [INFO] [1797202454.984267363] [spawner_joint_state_broadcaster]: Setting controller param "node_options_args" to "['-r', '/diff_drive_controller/cmd_vel:=/safety/cmd_vel_out', '-r', '/diff_drive_controller/odom:=/odom', '-r', '/imu_broadcaster/imu:=/imu', '-r', '/arm_controller/joint_trajectory:=/safety/internal/arm_joint_trajectory', '-r', '/gripper_controller/joint_trajectory:=/safety/internal/gripper_joint_trajectory', '-r', '/arm_controller/follow_joint_trajectory:=/safety/internal/arm_controller/follow_joint_trajectory', '-r', '/gripper_controller/follow_joint_trajectory:=/safety/internal/gripper_controller/follow_joint_trajectory']" for diff_drive_controller
+[spawner-8] [INFO] [1797202455.001271842] [spawner_joint_state_broadcaster]: Setting controller param "params_file" to "['/home/pa3/git/PA_lv3_assignment_james/install/recycle_bringup/share/recycle_bringup/config/hardware_controller_manager.yaml']" for diff_drive_controller
+[ros2_control_node-3] [INFO] [1797202455.026874847] [controller_manager]: Loading controller : 'diff_drive_controller' of type 'diff_drive_controller/DiffDriveController'
+[ros2_control_node-3] [INFO] [1797202455.027009605] [controller_manager]: Loading controller 'diff_drive_controller'
+[ros2_control_node-3] [INFO] [1797202455.035660928] [controller_manager]: Controller 'diff_drive_controller' node arguments: '--ros-args --params-file /home/pa3/git/PA_lv3_assignment_james/install/recycle_bringup/share/recycle_bringup/config/hardware_controller_manager.yaml --ros-args -r /diff_drive_controller/cmd_vel:=/safety/cmd_vel_out -r /diff_drive_controller/odom:=/odom -r /imu_broadcaster/imu:=/imu -r /arm_controller/joint_trajectory:=/safety/internal/arm_joint_trajectory -r /gripper_controller/joint_trajectory:=/safety/internal/gripper_joint_trajectory -r /arm_controller/follow_joint_trajectory:=/safety/internal/arm_controller/follow_joint_trajectory -r /gripper_controller/follow_joint_trajectory:=/safety/internal/gripper_controller/follow_joint_trajectory'
+[spawner-8] [INFO] [1797202455.098282306] [spawner_joint_state_broadcaster]: Loaded diff_drive_controller
+[ros2_control_node-3] [INFO] [1797202455.100008615] [controller_manager]: Configuring controller: 'diff_drive_controller'
+[ros2_control_node-3] [WARN] [1797202455.117190593] [diff_drive_controller]: Please use tilde ('~') character in 'tf_frame_prefix' as it replaced with node namespace
+[ros2_control_node-3] [WARN] [1797202455.129069849] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [WARN] [1797202455.163256880] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[spawner-8] [INFO] [1797202455.183570607] [spawner_joint_state_broadcaster]: Setting controller param "node_options_args" to "['-r', '/diff_drive_controller/cmd_vel:=/safety/cmd_vel_out', '-r', '/diff_drive_controller/odom:=/odom', '-r', '/imu_broadcaster/imu:=/imu', '-r', '/arm_controller/joint_trajectory:=/safety/internal/arm_joint_trajectory', '-r', '/gripper_controller/joint_trajectory:=/safety/internal/gripper_joint_trajectory', '-r', '/arm_controller/follow_joint_trajectory:=/safety/internal/arm_controller/follow_joint_trajectory', '-r', '/gripper_controller/follow_joint_trajectory:=/safety/internal/gripper_controller/follow_joint_trajectory']" for arm_controller
+[ros2_control_node-3] [WARN] [1797202455.195509381] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[spawner-8] [INFO] [1797202455.201375787] [spawner_joint_state_broadcaster]: Setting controller param "params_file" to "['/home/pa3/git/PA_lv3_assignment_james/install/recycle_bringup/share/recycle_bringup/config/hardware_controller_manager.yaml']" for arm_controller
+[ros2_control_node-3] [INFO] [1797202455.226556071] [controller_manager]: Loading controller : 'arm_controller' of type 'joint_trajectory_controller/JointTrajectoryController'
+[ros2_control_node-3] [INFO] [1797202455.226731497] [controller_manager]: Loading controller 'arm_controller'
+[ros2_control_node-3] [WARN] [1797202455.229253432] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [INFO] [1797202455.238038995] [controller_manager]: Controller 'arm_controller' node arguments: '--ros-args --params-file /home/pa3/git/PA_lv3_assignment_james/install/recycle_bringup/share/recycle_bringup/config/hardware_controller_manager.yaml --ros-args -r /diff_drive_controller/cmd_vel:=/safety/cmd_vel_out -r /diff_drive_controller/odom:=/odom -r /imu_broadcaster/imu:=/imu -r /arm_controller/joint_trajectory:=/safety/internal/arm_joint_trajectory -r /gripper_controller/joint_trajectory:=/safety/internal/gripper_joint_trajectory -r /arm_controller/follow_joint_trajectory:=/safety/internal/arm_controller/follow_joint_trajectory -r /gripper_controller/follow_joint_trajectory:=/safety/internal/gripper_controller/follow_joint_trajectory'
+[ros2_control_node-3] [WARN] [1797202455.262493004] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [WARN] [1797202455.295683909] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[spawner-8] [INFO] [1797202455.318839311] [spawner_joint_state_broadcaster]: Loaded arm_controller
+[ros2_control_node-3] [INFO] [1797202455.321186044] [controller_manager]: Configuring controller: 'arm_controller'
+[ros2_control_node-3] [INFO] [1797202455.321916523] [arm_controller]: No specific joint names are used for command interfaces. Using 'joints' parameter.
+[ros2_control_node-3] [INFO] [1797202455.322221077] [arm_controller]: Command interfaces are [position] and state interfaces are [position velocity].
+[ros2_control_node-3] [INFO] [1797202455.322350762] [arm_controller]: Using 'splines' interpolation method.
+[ros2_control_node-3] [WARN] [1797202455.330407642] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [INFO] [1797202455.331254602] [arm_controller]: Action status changes will be monitored at 20.00 Hz.
+[ros2_control_node-3] [WARN] [1797202455.362360236] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [INFO] [1797202455.378498033] [arm_controller]: Setting initial scaling factor to 1.000000
+[ros2_control_node-3] [INFO] [1797202455.378649255] [arm_controller]: No scaling interface set. This controller will not read speed scaling from the hardware.
+[ros2_control_node-3] [WARN] [1797202455.395505179] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [WARN] [1797202455.429132508] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[spawner-8] [INFO] [1797202455.430589151] [spawner_joint_state_broadcaster]: Setting controller param "node_options_args" to "['-r', '/diff_drive_controller/cmd_vel:=/safety/cmd_vel_out', '-r', '/diff_drive_controller/odom:=/odom', '-r', '/imu_broadcaster/imu:=/imu', '-r', '/arm_controller/joint_trajectory:=/safety/internal/arm_joint_trajectory', '-r', '/gripper_controller/joint_trajectory:=/safety/internal/gripper_joint_trajectory', '-r', '/arm_controller/follow_joint_trajectory:=/safety/internal/arm_controller/follow_joint_trajectory', '-r', '/gripper_controller/follow_joint_trajectory:=/safety/internal/gripper_controller/follow_joint_trajectory']" for gripper_controller
+[spawner-8] [INFO] [1797202455.448267720] [spawner_joint_state_broadcaster]: Setting controller param "params_file" to "['/home/pa3/git/PA_lv3_assignment_james/install/recycle_bringup/share/recycle_bringup/config/hardware_controller_manager.yaml']" for gripper_controller
+[ros2_control_node-3] [WARN] [1797202455.462154932] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [INFO] [1797202455.473970855] [controller_manager]: Loading controller : 'gripper_controller' of type 'joint_trajectory_controller/JointTrajectoryController'
+[ros2_control_node-3] [INFO] [1797202455.474132132] [controller_manager]: Loading controller 'gripper_controller'
+[ros2_control_node-3] [INFO] [1797202455.474629001] [controller_manager]: Controller 'gripper_controller' node arguments: '--ros-args --params-file /home/pa3/git/PA_lv3_assignment_james/install/recycle_bringup/share/recycle_bringup/config/hardware_controller_manager.yaml --ros-args -r /diff_drive_controller/cmd_vel:=/safety/cmd_vel_out -r /diff_drive_controller/odom:=/odom -r /imu_broadcaster/imu:=/imu -r /arm_controller/joint_trajectory:=/safety/internal/arm_joint_trajectory -r /gripper_controller/joint_trajectory:=/safety/internal/gripper_joint_trajectory -r /arm_controller/follow_joint_trajectory:=/safety/internal/arm_controller/follow_joint_trajectory -r /gripper_controller/follow_joint_trajectory:=/safety/internal/gripper_controller/follow_joint_trajectory'
+[ros2_control_node-3] [WARN] [1797202455.497043165] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [WARN] [1797202455.528914908] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[spawner-8] [INFO] [1797202455.560750613] [spawner_joint_state_broadcaster]: Loaded gripper_controller
+[ros2_control_node-3] [INFO] [1797202455.562379719] [controller_manager]: Configuring controller: 'gripper_controller'
+[ros2_control_node-3] [INFO] [1797202455.562913421] [gripper_controller]: No specific joint names are used for command interfaces. Using 'joints' parameter.
+[ros2_control_node-3] [INFO] [1797202455.563081013] [gripper_controller]: Command interfaces are [position] and state interfaces are [position velocity].
+[ros2_control_node-3] [INFO] [1797202455.563150939] [gripper_controller]: Using 'splines' interpolation method.
+[ros2_control_node-3] [WARN] [1797202455.563221142] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [INFO] [1797202455.570711857] [gripper_controller]: Action status changes will be monitored at 20.00 Hz.
+[ros2_control_node-3] [WARN] [1797202455.596646676] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [INFO] [1797202455.610860312] [gripper_controller]: Setting initial scaling factor to 1.000000
+[ros2_control_node-3] [INFO] [1797202455.611015775] [gripper_controller]: No scaling interface set. This controller will not read speed scaling from the hardware.
+[spawner-8] [INFO] [1797202455.627621144] [spawner_joint_state_broadcaster]: Setting controller param "node_options_args" to "['-r', '/diff_drive_controller/cmd_vel:=/safety/cmd_vel_out', '-r', '/diff_drive_controller/odom:=/odom', '-r', '/imu_broadcaster/imu:=/imu', '-r', '/arm_controller/joint_trajectory:=/safety/internal/arm_joint_trajectory', '-r', '/gripper_controller/joint_trajectory:=/safety/internal/gripper_joint_trajectory', '-r', '/arm_controller/follow_joint_trajectory:=/safety/internal/arm_controller/follow_joint_trajectory', '-r', '/gripper_controller/follow_joint_trajectory:=/safety/internal/gripper_controller/follow_joint_trajectory']" for imu_broadcaster
+[ros2_control_node-3] [WARN] [1797202455.630374320] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[spawner-8] [INFO] [1797202455.644832956] [spawner_joint_state_broadcaster]: Setting controller param "params_file" to "['/home/pa3/git/PA_lv3_assignment_james/install/recycle_bringup/share/recycle_bringup/config/hardware_controller_manager.yaml']" for imu_broadcaster
+[ros2_control_node-3] [WARN] [1797202455.662202822] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [INFO] [1797202455.670768108] [controller_manager]: Loading controller : 'imu_broadcaster' of type 'imu_sensor_broadcaster/IMUSensorBroadcaster'
+[ros2_control_node-3] [INFO] [1797202455.670936051] [controller_manager]: Loading controller 'imu_broadcaster'
+[ros2_control_node-3] [INFO] [1797202455.674416262] [controller_manager]: Controller 'imu_broadcaster' node arguments: '--ros-args --params-file /home/pa3/git/PA_lv3_assignment_james/install/recycle_bringup/share/recycle_bringup/config/hardware_controller_manager.yaml --ros-args -r /diff_drive_controller/cmd_vel:=/safety/cmd_vel_out -r /diff_drive_controller/odom:=/odom -r /imu_broadcaster/imu:=/imu -r /arm_controller/joint_trajectory:=/safety/internal/arm_joint_trajectory -r /gripper_controller/joint_trajectory:=/safety/internal/gripper_joint_trajectory -r /arm_controller/follow_joint_trajectory:=/safety/internal/arm_controller/follow_joint_trajectory -r /gripper_controller/follow_joint_trajectory:=/safety/internal/gripper_controller/follow_joint_trajectory'
+[ros2_control_node-3] [WARN] [1797202455.696578834] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [WARN] [1797202455.728923909] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[spawner-8] [INFO] [1797202455.740214296] [spawner_joint_state_broadcaster]: Loaded imu_broadcaster
+[ros2_control_node-3] [INFO] [1797202455.741443718] [controller_manager]: Configuring controller: 'imu_broadcaster'
+[ros2_control_node-3] [WARN] [1797202455.768191571] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [INFO] [1797202455.776141803] [controller_manager]: Activating controllers: [ joint_state_broadcaster diff_drive_controller arm_controller gripper_controller imu_broadcaster ]
+[ros2_control_node-3] [WARN] [1797202455.795535051] [diff_drive_controller]: Can't accept new commands. subscriber is inactive
+[ros2_control_node-3] [INFO] [1797202455.796261604] [controller_manager]: Requested controller switch from non-realtime loop
+[ros2_control_node-3] [INFO] [1797202455.797885506] [controller_manager]: Successfully switched controllers!
+[ros2_control_node-3] [WARN] [1797202455.815800297] [diff_drive_controller]: Velocity command timed out. Braking.
+[spawner-8] [INFO] [1797202455.823196568] [spawner_joint_state_broadcaster]: Configured and activated all the parsed controllers list : ['joint_state_broadcaster', 'diff_drive_controller', 'arm_controller', 'gripper_controller', 'imu_broadcaster']!
+[INFO] [spawner-8]: process has finished cleanly [pid 6472]
+[ros2_control_node-3] [WARN] [1797202459.093580439] [controller_manager]: Overrun might occur, Total time : 21579.112 us (Expected < 20000.000 us) --> Read time : 4568.559 us, Update time : 797.460 us, Write time : 16213.093 us
+[ros2_control_node-3] [WARN] [1797202459.093935271] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 22.155052 ms (missed cycles : 2).
+[ros2_control_node-3] [WARN] [1797202515.391946534] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 20.165649 ms (missed cycles : 2).
+[ros2_control_node-3] [INFO] [1797202515.483720072] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202515.484659754] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202516.413461208] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202516.752372604] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202516.752533770] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202517.673715287] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202518.232271173] [controller_manager]: Overrun might occur, Total time : 20353.523 us (Expected < 20000.000 us) --> Read time : 4600.947 us, Update time : 678.331 us, Write time : 15074.245 us
+[ros2_control_node-3] [WARN] [1797202518.232477339] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 20.700731 ms (missed cycles : 2).
+[ros2_control_node-3] [WARN] [1797202522.414899498] [controller_manager]: Overrun might occur, Total time : 22779.533 us (Expected < 20000.000 us) --> Read time : 3607.099 us, Update time : 1810.012 us, Write time : 17362.422 us
+[ros2_control_node-3] [WARN] [1797202522.415113442] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 23.336279 ms (missed cycles : 2).
+[ros2_control_node-3] [WARN] [1797202523.135223257] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202523.747588904] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202523.747774144] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202526.453887259] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202530.299925403] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202530.300048365] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202531.314517100] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202535.157977085] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202535.158092048] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202536.154131104] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202539.971033125] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202539.971270513] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202540.973859751] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202544.819610858] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202544.819725395] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202545.834786016] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202549.728174294] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202549.728316349] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202550.714173218] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202556.513947013] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202556.964504342] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202556.964621583] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202559.314637657] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202563.159227620] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202563.159439249] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202564.173871372] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202568.008547906] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202568.008691647] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202569.013610395] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202572.868369897] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202572.868487286] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202573.854262581] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202577.661452283] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202577.661583561] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202578.673927043] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202582.522993139] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202582.523115027] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202583.514559674] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202589.909946821] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202589.910086394] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202590.913444426] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202611.248244809] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202611.248389364] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202612.255163866] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202639.861451863] [controller_manager]: Overrun might occur, Total time : 26687.484 us (Expected < 20000.000 us) --> Read time : 3670.229 us, Update time : 5769.073 us, Write time : 17248.182 us
+[ros2_control_node-3] [WARN] [1797202639.861785732] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 30.007828 ms (missed cycles : 2).
+[ros2_control_node-3] [WARN] [1797202640.934120768] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202640.999749840] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202640.999930265] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202643.674536844] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202643.992125654] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202643.992357468] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202644.594960725] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202649.438034720] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202649.438183960] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202651.634469373] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202651.654322929] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202651.654497891] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202652.174557490] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202658.053283071] [controller_manager]: Overrun might occur, Total time : 20075.833 us (Expected < 20000.000 us) --> Read time : 4497.502 us, Update time : 430.146 us, Write time : 15148.185 us
+[ros2_control_node-3] [WARN] [1797202658.054349622] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 22.558366 ms (missed cycles : 2).
+[ros2_control_node-3] [WARN] [1797202658.673412948] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202659.267344664] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202659.268082587] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202661.874252449] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202665.729297091] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202665.729434609] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202666.714689547] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202670.568832655] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202670.569255320] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202671.574436110] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202675.418121590] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202675.418248960] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202676.414923393] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202680.219095630] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202680.219217500] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202681.214565808] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202685.029564597] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202685.029686375] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202686.014137334] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202689.838335978] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202689.838457793] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202690.833728064] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202694.646648657] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202694.646890953] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202695.634310734] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202699.460194558] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202699.460969314] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202700.474144982] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202707.033889993] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202707.613376836] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202707.613502224] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202711.093445973] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202724.072779475] [controller_manager]: Overrun might occur, Total time : 20916.961 us (Expected < 20000.000 us) --> Read time : 3334.321 us, Update time : 4249.337 us, Write time : 13333.303 us
+[ros2_control_node-3] [WARN] [1797202724.074606098] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 22.825916 ms (missed cycles : 2).
+[ros2_control_node-3] [INFO] [1797202724.410942005] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202724.411095449] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202725.413599082] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202744.773919570] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202744.816658431] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202744.816805338] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202747.493348514] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202747.813522814] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202747.813678202] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202748.433345767] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202755.745389909] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202755.745668908] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202756.333376461] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202757.435652282] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202757.435799411] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202759.733876595] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202760.447289555] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202760.447485591] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202762.734204318] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202763.439887417] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202763.440111287] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202765.734480096] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202766.448871237] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202766.449010459] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202768.734033007] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202769.673119763] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [WARN] [1797202770.673324071] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202770.752125206] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202770.752261409] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202778.733404397] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202779.027613218] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202779.027845828] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202779.633586722] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202780.442754865] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202780.442907180] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202782.413960979] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202783.333980490] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202783.980150180] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202783.980393845] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202790.054741463] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202790.892726481] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202790.892874369] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202792.034109583] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202814.685875034] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202814.686007293] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202815.693330982] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202816.234340152] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202816.660991374] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202816.661179614] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202819.714947769] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202819.769125920] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202819.769322809] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [ERROR] [1797202819.773774181] [controller_manager]: Command of at least one joint is out of limits (throttled log). Joint: 'gripper_left_joint', (actual: [Joint: 'gripper_left_joint', position: 0.003820, velocity: 0.000000], command: [Joint: 'gripper_left_joint', position: 0.004120], limited: [Joint: 'gripper_left_joint', position: -0.013000]) with desired period : 0.020000 sec.
+[ros2_control_node-3] [INFO] [1797202820.773960490] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202821.814064410] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202822.301676110] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202822.301797943] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202825.433524440] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202825.617701816] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202825.617867556] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [ERROR] [1797202825.633625590] [controller_manager]: Command of at least one joint is out of limits (throttled log). Joint: 'joint2', (actual: [Joint: 'joint2', position: -0.842155, velocity: -2.617994], command: [Joint: 'joint2', position: -0.845312], limited: [Joint: 'joint2', position: -0.904000]) with desired period : 0.020000 sec.
+[ros2_control_node-3] [INFO] [1797202826.613704991] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202848.823543166] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202848.824537847] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202849.813747622] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202858.975166679] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202858.975390549] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202859.993118311] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202870.593222502] [controller_manager]: Overrun might occur, Total time : 20902.479 us (Expected < 20000.000 us) --> Read time : 3187.933 us, Update time : 400.795 us, Write time : 17313.751 us
+[ros2_control_node-3] [WARN] [1797202870.594745885] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 22.945648 ms (missed cycles : 2).
+[ros2_control_node-3] [INFO] [1797202870.962889767] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202870.963109748] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202871.953869850] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202900.830964824] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202900.831110861] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202901.814727379] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202935.713704804] [controller_manager]: Overrun might occur, Total time : 21277.955 us (Expected < 20000.000 us) --> Read time : 7673.514 us, Update time : 430.369 us, Write time : 13174.072 us
+[ros2_control_node-3] [WARN] [1797202935.713890711] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 22.114140 ms (missed cycles : 2).
+[ros2_control_node-3] [WARN] [1797202936.874342179] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202936.943398398] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202936.943542861] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202939.614845987] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202939.931906278] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202939.932192000] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202940.535642821] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202947.382152403] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202947.382280569] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202947.974931442] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202948.849166341] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202948.849513951] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202951.135083530] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202951.869963754] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202951.870097402] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202954.155596703] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202954.837889677] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202954.838033066] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202957.154314516] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202957.712994860] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202957.713125490] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202960.014620206] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202960.914642324] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [WARN] [1797202961.914769013] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202962.473629117] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202962.473776246] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202973.269335663] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202973.269480533] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202973.454316813] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202973.874304443] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797202974.712873690] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202974.712997005] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202976.774769217] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202977.595535573] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797202978.462299032] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202978.462424031] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202984.895762091] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797202985.280340272] [controller_manager]: Overrun might occur, Total time : 26277.310 us (Expected < 20000.000 us) --> Read time : 2973.436 us, Update time : 3974.525 us, Write time : 19329.349 us
+[ros2_control_node-3] [WARN] [1797202985.280528439] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 28.751386 ms (missed cycles : 2).
+[ros2_control_node-3] [INFO] [1797202985.783856394] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797202985.783977560] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797202986.935524203] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203015.382997645] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203015.383149607] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203016.374981154] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797203016.875044230] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797203017.371434169] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203017.371545724] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203020.275063341] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203020.335325567] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203020.335508511] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [ERROR] [1797203020.336719767] [controller_manager]: Command of at least one joint is out of limits (throttled log). Joint: 'gripper_left_joint', (actual: [Joint: 'gripper_left_joint', position: -0.002462, velocity: 0.000000], command: [Joint: 'gripper_left_joint', position: -0.002162], limited: [Joint: 'gripper_left_joint', position: -0.013000]) with desired period : 0.020000 sec.
+[ros2_control_node-3] [INFO] [1797203021.754701482] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797203022.774802667] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797203023.191279197] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203023.191432900] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203026.154387505] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203026.343559382] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203026.344626046] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [ERROR] [1797203026.355131903] [controller_manager]: Command of at least one joint is out of limits (throttled log). Joint: 'joint2', (actual: [Joint: 'joint2', position: -0.843689, velocity: -2.617994], command: [Joint: 'joint2', position: -0.846816], limited: [Joint: 'joint2', position: -0.904000]) with desired period : 0.020000 sec.
+[ros2_control_node-3] [INFO] [1797203027.335403670] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203050.166046532] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203050.166186384] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203051.154713144] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797203054.935875205] [controller_manager]: Overrun might occur, Total time : 23849.856 us (Expected < 20000.000 us) --> Read time : 2495.419 us, Update time : 403.388 us, Write time : 20951.049 us
+[ros2_control_node-3] [WARN] [1797203054.936071686] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 24.293949 ms (missed cycles : 2).
+[ros2_control_node-3] [INFO] [1797203058.261100706] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203058.261236169] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203059.255556227] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203061.050284054] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203061.050412850] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203062.055111748] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203063.891154673] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203063.891278506] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203064.874519134] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797203066.473458752] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 21.675662 ms (missed cycles : 2).
+[ros2_control_node-3] [WARN] [1797203074.477410736] [controller_manager]: Overrun might occur, Total time : 25425.738 us (Expected < 20000.000 us) --> Read time : 3663.229 us, Update time : 2136.790 us, Write time : 19625.719 us
+[ros2_control_node-3] [WARN] [1797203074.477626087] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 25.848275 ms (missed cycles : 2).
+[ros2_control_node-3] [WARN] [1797203075.074786816] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797203075.885730276] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203075.885965942] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203079.155284092] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203082.981632555] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203082.981740721] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203083.974989060] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203087.784427481] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203087.784551703] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203088.775461734] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203092.585617542] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203092.585754282] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203093.574381265] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203097.388141154] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203097.388270431] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203098.374965401] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203102.184332026] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203102.184518248] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203103.175513279] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203107.016603938] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203107.016754808] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203108.014259986] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203111.817259982] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203111.817385111] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203112.815787490] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203116.636276915] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203116.636414915] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203117.634511332] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797203121.252178735] [controller_manager]: Overrun might occur, Total time : 27638.566 us (Expected < 20000.000 us) --> Read time : 2011.661 us, Update time : 7863.088 us, Write time : 17763.817 us
+[ros2_control_node-3] [WARN] [1797203121.252602771] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 40.824052 ms (missed cycles : 3).
+[ros2_control_node-3] [WARN] [1797203124.073330950] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797203124.635978746] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203124.636197819] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203128.133936803] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203136.329833009] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203136.330050397] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203137.313161581] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797203174.536741632] [controller_manager]: Overrun might occur, Total time : 24831.381 us (Expected < 20000.000 us) --> Read time : 3089.716 us, Update time : 2008.385 us, Write time : 19733.280 us
+[ros2_control_node-3] [WARN] [1797203174.540106738] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 28.324408 ms (missed cycles : 2).
+[ros2_control_node-3] [WARN] [1797203175.613243654] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797203175.758099287] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203175.758331509] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203178.433633648] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203178.747278315] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203178.747456167] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203179.333738593] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203187.451911661] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203187.452039142] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203187.952950719] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203188.279323697] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203188.279449993] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203188.673018446] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203195.731283221] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203195.731409277] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203196.313031767] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203197.106719048] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203197.106891603] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203199.393594874] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203200.081079028] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203200.081257658] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203202.374677509] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203203.095100383] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203203.095224234] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203205.394178428] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203206.113074916] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203206.113229212] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203208.414584660] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797203209.312744571] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [WARN] [1797203210.313903486] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797203210.490198267] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203210.490324452] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203218.793249360] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203218.949507287] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203218.949700768] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203219.553249145] [gripper_controller]: Goal reached, success!
+[realsense2_camera_node-7]  14/12 08:07:00,106 ERROR [281472975038752] (librealsense-exception.h:53) get_xu(...). xioctl(UVCIOC_CTRL_QUERY) failed on control 1 Last Error: Connection timed out
+[realsense2_camera_node-7]  14/12 08:07:00,139 ERROR [281472975038752] (global_timestamp_reader.cpp:438) Error during time_diff_keeper polling: get_xu(...). xioctl(UVCIOC_CTRL_QUERY) failed on control 1 Last Error: Connection timed out
+[ros2_control_node-3] [INFO] [1797203220.370342533] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203220.370470366] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203222.333664950] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797203223.333657366] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797203223.911470437] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203223.911587363] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203229.693583674] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203230.518648751] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203230.518871066] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203231.673977134] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203266.966934159] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203266.967074825] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203267.954666560] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797203268.472735181] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797203268.622235009] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203268.622370027] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203270.754048516] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203270.782410966] [gripper_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203270.782733669] [gripper_controller]: Accepted new action goal
+[ros2_control_node-3] [ERROR] [1797203270.794127538] [controller_manager]: Command of at least one joint is out of limits (throttled log). Joint: 'gripper_left_joint', (actual: [Joint: 'gripper_left_joint', position: 0.006121, velocity: 0.000000], command: [Joint: 'gripper_left_joint', position: 0.006421], limited: [Joint: 'gripper_left_joint', position: -0.013000]) with desired period : 0.020000 sec.
+[ros2_control_node-3] [INFO] [1797203271.633184832] [gripper_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797203272.633280822] [diff_drive_controller]: Velocity command timed out. Braking.
+[ros2_control_node-3] [INFO] [1797203272.810238639] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203272.810374824] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203274.993688240] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203275.174862605] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203275.175006401] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [ERROR] [1797203275.193864479] [controller_manager]: Command of at least one joint is out of limits (throttled log). Joint: 'joint2', (actual: [Joint: 'joint2', position: -0.839087, velocity: -2.617994], command: [Joint: 'joint2', position: -0.842306], limited: [Joint: 'joint2', position: -0.904000]) with desired period : 0.020000 sec.
+[ros2_control_node-3] [INFO] [1797203276.193915858] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [INFO] [1797203297.241326541] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203297.241508966] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203298.234091692] [arm_controller]: Goal reached, success!
+[ros2_control_node-3] [WARN] [1797203477.192419924] [controller_manager]: Overrun might occur, Total time : 20463.297 us (Expected < 20000.000 us) --> Read time : 4000.382 us, Update time : 4122.770 us, Write time : 12340.145 us
+[ros2_control_node-3] [WARN] [1797203477.195383011] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 23.600699 ms (missed cycles : 2).
+[ros2_control_node-3] [INFO] [1797203487.445748308] [arm_controller]: Received new action goal
+[ros2_control_node-3] [INFO] [1797203487.445909271] [arm_controller]: Accepted new action goal
+[ros2_control_node-3] [INFO] [1797203488.455061041] [arm_controller]: Goal reached, success!
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[ERROR] [realsense2_camera_node-7]: process[realsense2_camera_node-7] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[ERROR] [single_coin_d4_node-6]: process[single_coin_d4_node-6] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[ERROR] [arm_task_server-5]: process[arm_task_server-5] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[INFO] [realsense2_camera_node-7]: sending signal 'SIGTERM' to process[realsense2_camera_node-7]
+[ERROR] [safety_gate-4]: process[safety_gate-4] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[INFO] [single_coin_d4_node-6]: sending signal 'SIGTERM' to process[single_coin_d4_node-6]
+[ERROR] [ros2_control_node-3]: process[ros2_control_node-3] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[ERROR] [gripper_linkage_state-2]: process[gripper_linkage_state-2] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[ERROR] [robot_state_publisher-1]: process[robot_state_publisher-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[INFO] [arm_task_server-5]: sending signal 'SIGTERM' to process[arm_task_server-5]
+[realsense2_camera_node-7] [INFO] [1797203497.625784414] [rclcpp]: signal_handler(signum=15)
+[realsense2_camera_node-7] [INFO] [1797203497.627516671] [camera]: Stop Sensor: Depth Module
+[realsense2_camera_node-7] [INFO] [1797203497.627589708] [camera]: Close Sensor. 
+[INFO] [safety_gate-4]: sending signal 'SIGTERM' to process[safety_gate-4]
+[realsense2_camera_node-7] [INFO] [1797203497.631938885] [camera]: Close Sensor - Done. 
+[realsense2_camera_node-7] [INFO] [1797203497.632033200] [camera]: Stop Sensor: RGB Camera
+[realsense2_camera_node-7] [INFO] [1797203497.632059163] [camera]: Close Sensor. 
+[single_coin_d4_node-6] [INFO] [1797203497.636947987] [rclcpp]: signal_handler(signum=15)
+[INFO] [ros2_control_node-3]: sending signal 'SIGTERM' to process[ros2_control_node-3]
+[INFO] [gripper_linkage_state-2]: sending signal 'SIGTERM' to process[gripper_linkage_state-2]
+[INFO] [robot_state_publisher-1]: sending signal 'SIGTERM' to process[robot_state_publisher-1]
+[arm_task_server-5] [INFO] [1797203497.655470436] [rclcpp]: signal_handler(signum=15)
+[safety_gate-4] [INFO] [1797203497.662585646] [rclcpp]: signal_handler(signum=15)
+[ros2_control_node-3] [INFO] [1797203497.670623631] [rclcpp]: signal_handler(signum=15)
+[ros2_control_node-3] [INFO] [1797203497.673641089] [controller_manager]: Shutdown request received....
+[ros2_control_node-3] [INFO] [1797203497.673794755] [controller_manager]: Shutting down all controllers in the controller manager.
+[ros2_control_node-3] [INFO] [1797203497.675196420] [controller_manager]: Deactivating controller 'gripper_controller'
+[ros2_control_node-3] [INFO] [1797203497.675454808] [controller_manager]: Shutting down controller 'gripper_controller'
+[ros2_control_node-3] [INFO] [1797203497.678489969] [controller_manager]: Deactivating controller 'arm_controller'
+[ros2_control_node-3] [INFO] [1797203497.678805210] [controller_manager]: Shutting down controller 'arm_controller'
+[ros2_control_node-3] [INFO] [1797203497.679180079] [controller_manager]: Deactivating controller 'diff_drive_controller'
+[ros2_control_node-3] [INFO] [1797203497.681180298] [controller_manager]: Shutting down controller 'diff_drive_controller'
+[ros2_control_node-3] [INFO] [1797203497.681492260] [controller_manager]: Deactivating controller 'imu_broadcaster'
+[ros2_control_node-3] [INFO] [1797203497.681658760] [controller_manager]: Shutting down controller 'imu_broadcaster'
+[gripper_linkage_state-2] [INFO] [1797203497.679593579] [rclcpp]: signal_handler(signum=15)
+[robot_state_publisher-1] [INFO] [1797203497.683468942] [rclcpp]: signal_handler(signum=15)
+[ros2_control_node-3] [INFO] [1797203497.684395589] [controller_manager]: Deactivating controller 'joint_state_broadcaster'
+[ros2_control_node-3] [INFO] [1797203497.684680977] [controller_manager]: Shutting down controller 'joint_state_broadcaster'
+[single_coin_d4_node-6] [INFO] [1797203497.701312170] [lidar_node]: Deactivated lidar publish thread for port /dev/ttyUSB0
+[ros2_control_node-3] [WARN] [1797203497.702220316] [controller_manager]: Overrun might occur, Total time : 30044.670 us (Expected < 20000.000 us) --> Read time : 3141.828 us, Update time : 406.259 us, Write time : 26496.583 us
+[ros2_control_node-3] [WARN] [1797203497.702422872] [controller_manager]: Overrun detected! The controller manager missed its desired rate of 50 Hz. The loop took 30.644690 ms (missed cycles : 2).
+[ros2_control_node-3] [INFO] [1797203497.702624445] [resource_manager]: 'deactivate' hardware 'RecycleSystem' 
+[ros2_control_node-3] [INFO] [1797203497.702742019] [recycle_bot]: Ready for stop
+[single_coin_d4_node-6] [INFO] [1797203497.736165479] [lidar_node]: Deactivated lidar grab thread for port /dev/ttyUSB0
+[single_coin_d4_node-6] [INFO] [1797203497.768107237] [lidar_node]: Closed lidar for port /dev/ttyUSB0
+[ros2_control_node-3] [INFO] [1797203497.811200383] [recycle_bot]: Return arm to start pose [0.01 -1.38 1.56 0.51] rad before torque OFF
+[INFO] [gripper_linkage_state-2]: process has finished cleanly [pid 6466]
+[INFO] [robot_state_publisher-1]: process has finished cleanly [pid 6465]
+[INFO] [single_coin_d4_node-6]: process has finished cleanly [pid 6470]
+[INFO] [arm_task_server-5]: process has finished cleanly [pid 6469]
+[INFO] [safety_gate-4]: process has finished cleanly [pid 6468]

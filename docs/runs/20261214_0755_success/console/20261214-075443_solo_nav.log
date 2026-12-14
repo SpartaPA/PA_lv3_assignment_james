@@ -1,0 +1,935 @@
+2026-12-14 07:54:43+09:00에 스크립트 시작 [COMMAND="bash '/home/pa3/lv3.sh' solo_nav" TERM="xterm-256color" TTY="/dev/pts/2" COLUMNS="88" LINES="18"]
+[lv3] 노트북 녹화 시작 (20 초 뒤): ~/dockerWorkspace/lv3_bags/20261214-075443
+env: 도메인 11, Pi pa3rpi.local (10.2.170.56)
+[INFO] [launch]: All log files can be found below /root/.ros/log/2026-12-13-22-54-43-829475-pa3-Legion-Pro-5-16IAX10-117750
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [wifi_relay_node-1]: process started with pid [117802]
+[INFO] [scan_filter_node-2]: process started with pid [117803]
+[INFO] [component_container-3]: process started with pid [117804]
+[INFO] [rviz2-4]: process started with pid [117805]
+[wifi_relay_node-1] [WARN] [1797202484.279948074] [rclcpp]: logging was initialized more than once
+[scan_filter_node-2] [INFO] [1797202484.295637454] [scan_filter_node]: /scan → /scan_nav: 0.12 m 보다 가까운 점, 차체 안 점 제거
+[wifi_relay_node-1] [INFO] [1797202484.302091256] [wifi_relay_local]: 중계 시작: 로봇 도메인 11 ↔ 노트북 도메인 56
+[rviz2-4] QStandardPaths: XDG_RUNTIME_DIR not set, defaulting to '/tmp/runtime-root'
+[component_container-3] [INFO] [1797202484.487210616] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libmap_server_core.so
+[component_container-3] [INFO] [1797202484.501885766] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_map_server::CostmapFilterInfoServer>
+[component_container-3] [INFO] [1797202484.501920362] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_map_server::MapSaver>
+[component_container-3] [INFO] [1797202484.501924371] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_map_server::MapServer>
+[component_container-3] [INFO] [1797202484.501929416] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_map_server::MapServer>
+[component_container-3] [INFO] [1797202484.516620738] [map_server]: 
+[component_container-3] 	map_server lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202484.516646302] [map_server]: Creating
+[component_container-3] [INFO] [1797202484.516919023] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libamcl_core.so
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/map_server' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.519722590] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_amcl::AmclNode>
+[component_container-3] [INFO] [1797202484.519747705] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_amcl::AmclNode>
+[component_container-3] [INFO] [1797202484.528006372] [amcl]: 
+[component_container-3] 	amcl lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202484.528341969] [amcl]: Creating
+[component_container-3] [INFO] [1797202484.528516217] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libcontroller_server_core.so
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/amcl' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.531685534] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_controller::ControllerServer>
+[component_container-3] [INFO] [1797202484.531709145] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_controller::ControllerServer>
+[component_container-3] [INFO] [1797202484.537347523] [controller_server]: 
+[component_container-3] 	controller_server lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202484.540911438] [controller_server]: Creating controller server
+[component_container-3] [INFO] [1797202484.547714736] [local_costmap.local_costmap]: 
+[component_container-3] 	local_costmap lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202484.547981870] [local_costmap.local_costmap]: Creating Costmap
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/controller_server' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.548184831] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libnav2_lifecycle_manager_core.so
+[component_container-3] [INFO] [1797202484.549174132] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_lifecycle_manager::LifecycleManager>
+[component_container-3] [INFO] [1797202484.549182346] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_lifecycle_manager::LifecycleManager>
+[component_container-3] [INFO] [1797202484.555833896] [lifecycle_manager_nav2]: Creating
+[component_container-3] [INFO] [1797202484.556557631] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libsmoother_server_core.so
+[component_container-3] [INFO] [1797202484.557197997] [lifecycle_manager_nav2]: Creating and initializing lifecycle publishers
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/lifecycle_manager_nav2' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.558409014] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_smoother::SmootherServer>
+[component_container-3] [INFO] [1797202484.558424581] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_smoother::SmootherServer>
+[component_container-3] [INFO] [1797202484.558921211] [lifecycle_manager_nav2]: Creating and initializing lifecycle service clients
+[component_container-3] [INFO] [1797202484.573487894] [smoother_server]: 
+[component_container-3] 	smoother_server lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202484.575175181] [smoother_server]: Creating smoother server
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/smoother_server' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.578226809] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libplanner_server_core.so
+[component_container-3] [INFO] [1797202484.579312691] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_planner::PlannerServer>
+[component_container-3] [INFO] [1797202484.579975426] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_planner::PlannerServer>
+[component_container-3] [INFO] [1797202484.591739306] [planner_server]: 
+[component_container-3] 	planner_server lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202484.593711286] [planner_server]: Creating
+[component_container-3] [INFO] [1797202484.608443333] [global_costmap.global_costmap]: 
+[component_container-3] 	global_costmap lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202484.608774154] [global_costmap.global_costmap]: Creating Costmap
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/planner_server' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.611133654] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libroute_server_core.so
+[component_container-3] [INFO] [1797202484.613432803] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_route::RouteServer>
+[component_container-3] [INFO] [1797202484.613450543] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_route::RouteServer>
+[component_container-3] [INFO] [1797202484.623472298] [route_server]: 
+[component_container-3] 	route_server lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/route_server' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.627638633] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libbehavior_server_core.so
+[component_container-3] [INFO] [1797202484.629400346] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<behavior_server::BehaviorServer>
+[component_container-3] [INFO] [1797202484.629414155] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<behavior_server::BehaviorServer>
+[component_container-3] [INFO] [1797202484.642407929] [behavior_server]: 
+[component_container-3] 	behavior_server lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/behavior_server' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.645452048] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libbt_navigator_core.so
+[component_container-3] [INFO] [1797202484.651954084] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_bt_navigator::BtNavigator>
+[component_container-3] [INFO] [1797202484.652003197] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_bt_navigator::BtNavigator>
+[component_container-3] [INFO] [1797202484.666397644] [bt_navigator]: 
+[component_container-3] 	bt_navigator lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202484.667495058] [bt_navigator]: Creating
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/bt_navigator' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.668956994] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libwaypoint_follower_core.so
+[component_container-3] [INFO] [1797202484.670228909] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_waypoint_follower::WaypointFollower>
+[component_container-3] [INFO] [1797202484.670246390] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_waypoint_follower::WaypointFollower>
+[scan_filter_node-2] [INFO] [1797202484.681604419] [scan_filter_node]: 라이다 위치 base_footprint 기준 x -0.024 y 0.000 yaw 90°
+[component_container-3] [INFO] [1797202484.683366004] [waypoint_follower]: 
+[component_container-3] 	waypoint_follower lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202484.684786999] [waypoint_follower]: Creating
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/waypoint_follower' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.687090422] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libvelocity_smoother_core.so
+[component_container-3] [INFO] [1797202484.688425843] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_velocity_smoother::VelocitySmoother>
+[component_container-3] [INFO] [1797202484.688439463] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_velocity_smoother::VelocitySmoother>
+[component_container-3] [INFO] [1797202484.700724153] [velocity_smoother]: 
+[component_container-3] 	velocity_smoother lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/velocity_smoother' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.702591650] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libcollision_monitor_core.so
+[component_container-3] [INFO] [1797202484.706567807] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<nav2_collision_monitor::CollisionMonitor>
+[component_container-3] [INFO] [1797202484.706805745] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<nav2_collision_monitor::CollisionMonitor>
+[component_container-3] [INFO] [1797202484.728425540] [collision_monitor]: 
+[component_container-3] 	collision_monitor lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/collision_monitor' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.731425360] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libopennav_docking_core.so
+[component_container-3] [INFO] [1797202484.734099375] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<opennav_docking::DockingServer>
+[component_container-3] [INFO] [1797202484.734117509] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<opennav_docking::DockingServer>
+[component_container-3] [INFO] [1797202484.746075787] [docking_server]: 
+[component_container-3] 	docking_server lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202484.746109415] [docking_server]: Creating docking_server
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/docking_server' in container '/nav2_container'
+[component_container-3] [INFO] [1797202484.747671559] [nav2_container]: Load Library: /opt/ros/lyrical/lib/libopennav_following_core.so
+[component_container-3] [INFO] [1797202484.749441419] [nav2_container]: Found class: rclcpp_components::NodeFactoryTemplate<opennav_following::FollowingServer>
+[component_container-3] [INFO] [1797202484.749456097] [nav2_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<opennav_following::FollowingServer>
+[component_container-3] [INFO] [1797202484.758978704] [following_server]: 
+[component_container-3] 	following_server lifecycle node launched. 
+[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/following_server' in container '/nav2_container'
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202484.759003035] [following_server]: Creating following_server
+[rviz2-4] [INFO] [1797202484.792600690] [rviz2]: Stereo is NOT SUPPORTED
+[rviz2-4] [INFO] [1797202484.792672974] [rviz2]: OpenGl version: 4.6 (GLSL 4.6)
+[rviz2-4] [INFO] [1797202484.813986918] [rviz2]: Stereo is NOT SUPPORTED
+[component_container-3] [INFO] [1797202484.817097015] [lifecycle_manager_nav2]: Creating and initializing lifecycle service servers
+[component_container-3] [INFO] [1797202484.825216518] [lifecycle_manager_nav2]: Starting managed nodes bringup...
+[component_container-3] [INFO] [1797202484.825246349] [lifecycle_manager_nav2]: Configuring map_server
+[component_container-3] [INFO] [1797202484.825401712] [map_server]: Configuring
+[component_container-3] [INFO] [1797202484.825465486] [map_io]: Loading yaml file: /dockerWorkspace/recycle_solo_ws/install/recycle_solo/share/recycle_solo/config/nav/arena_slam.yaml
+[component_container-3] [INFO] [1797202484.825617695] [map_io]: resolution: 0.02
+[component_container-3] [INFO] [1797202484.825623936] [map_io]: origin[0]: -2.269
+[component_container-3] [INFO] [1797202484.825625563] [map_io]: origin[1]: -0.758
+[component_container-3] [INFO] [1797202484.825626961] [map_io]: origin[2]: 0
+[component_container-3] [INFO] [1797202484.825628259] [map_io]: free_thresh: 0.196
+[component_container-3] [INFO] [1797202484.825629550] [map_io]: occupied_thresh: 0.65
+[component_container-3] [INFO] [1797202484.825632094] [map_io]: mode: trinary
+[component_container-3] [INFO] [1797202484.825633903] [map_io]: negate: 0
+[component_container-3] [INFO] [1797202484.825742194] [map_io]: Loading image_file: /dockerWorkspace/recycle_solo_ws/install/recycle_solo/share/recycle_solo/config/nav/arena_slam.pgm
+[component_container-3] [INFO] [1797202484.825976369] [map_io]: Read map /dockerWorkspace/recycle_solo_ws/install/recycle_solo/share/recycle_solo/config/nav/arena_slam.pgm: 117 X 103 map @ 0.02 m/cell
+[component_container-3] [INFO] [1797202484.827964934] [lifecycle_manager_nav2]: Configuring amcl
+[component_container-3] [INFO] [1797202484.828026631] [amcl]: Configuring
+[component_container-3] [INFO] [1797202484.828213783] [amcl]: initTransforms
+[component_container-3] [INFO] [1797202484.831580352] [amcl]: initPubSub
+[component_container-3] [INFO] [1797202484.833033546] [amcl]: Subscribed to map topic.
+[component_container-3] [INFO] [1797202484.835036574] [lifecycle_manager_nav2]: Configuring controller_server
+[component_container-3] [INFO] [1797202484.835122303] [controller_server]: Configuring controller interface
+[component_container-3] [INFO] [1797202484.835152152] [local_costmap.local_costmap]: Configuring
+[component_container-3] [INFO] [1797202484.837848683] [local_costmap.local_costmap]: Using plugin "voxel_layer"
+[component_container-3] [INFO] [1797202484.839781829] [local_costmap.local_costmap]: Subscribed to Topics: scan
+[component_container-3] [INFO] [1797202484.841863776] [local_costmap.local_costmap]: Initialized plugin "voxel_layer"
+[component_container-3] [INFO] [1797202484.841877446] [local_costmap.local_costmap]: Using plugin "scan_items_layer"
+[component_container-3] [INFO] [1797202484.841950356] [local_costmap.local_costmap]: Subscribed to Topics: items
+[component_container-3] [INFO] [1797202484.843603358] [local_costmap.local_costmap]: Subscribing to: /scan_items_cloud
+[component_container-3] [INFO] [1797202484.844151047] [local_costmap.local_costmap]: Initialized plugin "scan_items_layer"
+[component_container-3] [INFO] [1797202484.844160803] [local_costmap.local_costmap]: Using plugin "inflation_layer"
+[component_container-3] [INFO] [1797202484.844228324] [local_costmap.local_costmap]: Initialized plugin "inflation_layer"
+[component_container-3] [INFO] [1797202484.844232623] [local_costmap.local_costmap]: Using costmap filter "keepout_filter"
+[component_container-3] [INFO] [1797202484.846419672] [local_costmap.local_costmap]: Initialized costmap filter "keepout_filter"
+[component_container-3] [INFO] [1797202484.858839317] [controller_server]: Controller frequency set to 20.0000Hz
+[component_container-3] [INFO] [1797202484.858860779] [controller_server]: getting progress checker plugins..
+[component_container-3] [INFO] [1797202484.858875622] [controller_server]: getting goal checker plugins..
+[component_container-3] [INFO] [1797202484.858883451] [controller_server]: getting controller plugins..
+[component_container-3] [INFO] [1797202484.858894046] [controller_server]: getting path handler plugins..
+[component_container-3] [INFO] [1797202484.859440510] [controller_server]: Created progress_checker : progress_checker of type nav2_controller::PoseProgressChecker
+[component_container-3] [INFO] [1797202484.859458369] [controller_server]: Controller Server has progress_checker  progress checkers available.
+[component_container-3] [INFO] [1797202484.859787010] [controller_server]: Created goal checker : general_goal_checker of type nav2_controller::SimpleGoalChecker
+[component_container-3] [INFO] [1797202484.859795899] [controller_server]: Controller Server has general_goal_checker  goal checkers available.
+[component_container-3] [INFO] [1797202484.860266928] [controller_server]: Created path handler : PathHandler of type nav2_controller::FeasiblePathHandler
+[component_container-3] [INFO] [1797202484.860275410] [controller_server]: Controller Server has PathHandler  path handlers available.
+[component_container-3] [INFO] [1797202484.860961249] [controller_server]: Created controller : FollowPath of type nav2_mppi_controller::MPPIController
+[component_container-3] [INFO] [1797202484.861697037] [controller_server]: Loaded motion model plugin: mppi::DiffDriveMotionModel
+[component_container-3] [INFO] [1797202484.861711564] [controller_server]: Controller period is equal to model dt. Control sequence shifting is ON
+[component_container-3] [INFO] [1797202484.863112200] [controller_server]: ConstraintCritic instantiated with 1 power and 4.000000 weight.
+[component_container-3] [INFO] [1797202484.863131290] [controller_server]: Critic loaded : mppi::critics::ConstraintCritic
+[component_container-3] [WARN] [1797202484.863190694] [controller_server]: Inconsistent configuration in collision checking. Please verify the robot's shape settings in both the costmap and the cost critic.
+[component_container-3] [INFO] [1797202484.863195336] [controller_server]: InflationCostCritic instantiated with 1 power and 300.000000 / 0.015000 weights. Critic will collision check based on circular cost.
+[component_container-3] [INFO] [1797202484.863201143] [controller_server]: Critic loaded : mppi::critics::CostCritic
+[component_container-3] [INFO] [1797202484.863226060] [controller_server]: PreferForwardCritic instantiated with 1 power and 5.000000 weight.
+[component_container-3] [INFO] [1797202484.863230111] [controller_server]: Critic loaded : mppi::critics::PreferForwardCritic
+[component_container-3] [INFO] [1797202484.863254803] [controller_server]: GoalCritic instantiated with 1 power and 5.000000 weight.
+[component_container-3] [INFO] [1797202484.863258523] [controller_server]: Critic loaded : mppi::critics::GoalCritic
+[component_container-3] [INFO] [1797202484.863284881] [controller_server]: GoalAngleCritic instantiated with 1 power, 3.000000 weight, 0.250000 angular threshold and symmetric_yaw_tolerance disabled
+[component_container-3] [INFO] [1797202484.863289528] [controller_server]: Critic loaded : mppi::critics::GoalAngleCritic
+[component_container-3] [INFO] [1797202484.863328362] [controller_server]: ReferenceTrajectoryCritic instantiated with 1 power and 14.000000 weight
+[component_container-3] [INFO] [1797202484.863332992] [controller_server]: Critic loaded : mppi::critics::PathAlignCritic
+[component_container-3] [INFO] [1797202484.863359157] [controller_server]: Critic loaded : mppi::critics::PathFollowCritic
+[component_container-3] [INFO] [1797202484.863394042] [controller_server]: PathAngleCritic instantiated with 1 power and 2.000000 weight. Mode set to: Forward Preference
+[component_container-3] [INFO] [1797202484.863413504] [controller_server]: Critic loaded : mppi::critics::PathAngleCritic
+[component_container-3] [INFO] [1797202484.864176211] [controller_server]: Loaded trajectory validator plugin: mppi::DefaultOptimalTrajectoryValidator
+[component_container-3] [INFO] [1797202484.865983191] [controller_server]: Optimizer reset
+[component_container-3] [INFO] [1797202484.868956931] [MPPIController]: Configured MPPI Controller: FollowPath
+[component_container-3] [INFO] [1797202484.868970204] [controller_server]: Controller Server has FollowPath  controllers available.
+[component_container-3] [INFO] [1797202484.876252824] [lifecycle_manager_nav2]: Configuring smoother_server
+[component_container-3] [INFO] [1797202484.876346099] [smoother_server]: Configuring smoother server
+[component_container-3] [INFO] [1797202484.880071191] [smoother_server]: Created smoother : simple_smoother of type nav2_smoother::SimpleSmoother
+[component_container-3] [INFO] [1797202484.880142812] [smoother_server]: Created smoother : route_smoother of type nav2_smoother::SimpleSmoother
+[component_container-3] [INFO] [1797202484.880171619] [smoother_server]: Smoother Server has simple_smoother route_smoother  smoothers available.
+[component_container-3] [INFO] [1797202484.884766157] [lifecycle_manager_nav2]: Configuring planner_server
+[component_container-3] [INFO] [1797202484.884854012] [planner_server]: Configuring
+[component_container-3] [INFO] [1797202484.884882134] [global_costmap.global_costmap]: Configuring
+[component_container-3] [INFO] [1797202484.887575141] [global_costmap.global_costmap]: Using plugin "static_layer"
+[component_container-3] [INFO] [1797202484.887753271] [global_costmap.global_costmap]: Subscribing to the map topic (/map) with transient local durability
+[component_container-3] [INFO] [1797202484.888267297] [global_costmap.global_costmap]: Initialized plugin "static_layer"
+[component_container-3] [INFO] [1797202484.888278965] [global_costmap.global_costmap]: Using plugin "obstacle_layer"
+[component_container-3] [INFO] [1797202484.888337758] [global_costmap.global_costmap]: Subscribed to Topics: scan
+[component_container-3] [INFO] [1797202484.889150590] [global_costmap.global_costmap]: Initialized plugin "obstacle_layer"
+[component_container-3] [INFO] [1797202484.889164094] [global_costmap.global_costmap]: Using plugin "scan_items_layer"
+[component_container-3] [INFO] [1797202484.889219711] [global_costmap.global_costmap]: Subscribed to Topics: items
+[component_container-3] [INFO] [1797202484.890021309] [global_costmap.global_costmap]: Subscribing to: /scan_items_cloud
+[component_container-3] [INFO] [1797202484.890623633] [global_costmap.global_costmap]: Initialized plugin "scan_items_layer"
+[component_container-3] [INFO] [1797202484.890634643] [global_costmap.global_costmap]: Using plugin "inflation_layer"
+[component_container-3] [INFO] [1797202484.890692283] [global_costmap.global_costmap]: Initialized plugin "inflation_layer"
+[component_container-3] [INFO] [1797202484.890696385] [global_costmap.global_costmap]: Using costmap filter "keepout_filter"
+[component_container-3] [INFO] [1797202484.891503111] [global_costmap.global_costmap]: Initialized costmap filter "keepout_filter"
+[component_container-3] [INFO] [1797202484.891513884] [global_costmap.global_costmap]: Using costmap filter "speed_filter"
+[component_container-3] [INFO] [1797202484.892225296] [global_costmap.global_costmap]: Initialized costmap filter "speed_filter"
+[component_container-3] [WARN] [1797202484.893196956] [amcl]: New subscription discovered on topic '/particle_cloud', requesting incompatible QoS. No messages will be sent to it. Last incompatible policy: RELIABILITY_QOS_POLICY
+[rviz2-4] [INFO] [1797202484.897315887] [rviz]: Subscribing to: /mobile_base/sensors/bumper_pointcloud
+[rviz2-4] [INFO] [1797202484.905765248] [rviz]: Subscribing to: /global_costmap/voxel_marked_cloud
+[rviz2-4] [INFO] [1797202484.906369487] [rviz]: Subscribing to: /global_costmap/voxel_marked_cloud
+[rviz2-4] [INFO] [1797202484.911578381] [rviz]: Subscribing to: /local_costmap/voxel_marked_cloud
+[component_container-3] [INFO] [1797202484.911812662] [planner_server]: Created global planner plugin GridBased of type nav2_smac_planner::SmacPlanner2D
+[component_container-3] [INFO] [1797202484.911842304] [planner_server]: Configuring GridBased of type SmacPlanner2D
+[rviz2-4] [INFO] [1797202484.912109837] [rviz]: Subscribing to: /local_costmap/voxel_marked_cloud
+[component_container-3] [INFO] [1797202484.914633540] [planner_server]: Configured plugin GridBased of type SmacPlanner2D with tolerance 0.25, maximum iterations 1000000, max on approach iterations 1000, and not allowing unknown traversal.
+[component_container-3] [INFO] [1797202484.914659122] [planner_server]: Planner Server has GridBased  planners available.
+[wifi_relay_node-1] [WARN] [1797202484.917380725] [wifi_relay_local]: New subscription discovered on topic '/scan', requesting incompatible QoS. No messages will be sent to it. Last incompatible policy: RELIABILITY_QOS_POLICY
+[component_container-3] [INFO] [1797202484.924930486] [lifecycle_manager_nav2]: Configuring route_server
+[component_container-3] [INFO] [1797202484.925031731] [route_server]: Configuring
+[rviz2-4] [INFO] [1797202484.926478952] [rviz]: Subscribing to: /mobile_base/sensors/bumper_pointcloud
+[rviz2-4] [INFO] [1797202484.928089541] [rviz]: Subscribing to: /global_costmap/voxel_marked_cloud
+[rviz2-4] [INFO] [1797202484.930132790] [rviz]: Subscribing to: /local_costmap/voxel_marked_cloud
+[component_container-3] [INFO] [1797202484.940383904] [route_server]: Created GraphFileLoader GeoJsonGraphFileLoader of type nav2_route::GeoJsonGraphFileLoader
+[component_container-3] [INFO] [1797202484.940410516] [route_server]: Configuring geojson graph file loader
+[component_container-3] [INFO] [1797202484.940417136] [route_server]: No graph file provided to load yet.
+[component_container-3] [INFO] [1797202484.941829378] [route_server]: Created edge cost function plugin DistanceScorer of type nav2_route::DistanceScorer
+[component_container-3] [INFO] [1797202484.941868432] [route_server]: Configuring distance scorer.
+[component_container-3] [INFO] [1797202484.941913660] [route_server]: Created edge cost function plugin CostmapScorer of type nav2_route::CostmapScorer
+[component_container-3] [INFO] [1797202484.941918395] [route_server]: Configuring costmap scorer.
+[component_container-3] [INFO] [1797202484.943351599] [route_server]: Created route operation AdjustSpeedLimit of type nav2_route::AdjustSpeedLimit
+[component_container-3] [INFO] [1797202484.943367204] [route_server]: Configuring Adjust speed limit operation.
+[component_container-3] [INFO] [1797202484.944180143] [route_server]: Created route operation ReroutingService of type nav2_route::ReroutingService
+[component_container-3] [INFO] [1797202484.944193879] [route_server]: Configuring Rerouting service operation.
+[component_container-3] [INFO] [1797202484.945221243] [route_server]: Created route operation CollisionMonitor of type nav2_route::CollisionMonitor
+[component_container-3] [INFO] [1797202484.945251332] [route_server]: Using costmap topic: local_costmap/costmap_raw instead of server costmap topic: global_costmap/costmap_raw for CollisionMonitor.
+[component_container-3] [INFO] [1797202484.947772739] [lifecycle_manager_nav2]: Configuring behavior_server
+[component_container-3] [INFO] [1797202484.947877150] [behavior_server]: Configuring
+[component_container-3] [INFO] [1797202484.950122363] [behavior_server]: Creating behavior plugin spin of type nav2_behaviors::Spin
+[component_container-3] [INFO] [1797202484.950995641] [behavior_server]: Creating behavior plugin backup of type nav2_behaviors::BackUp
+[component_container-3] [INFO] [1797202484.951681667] [behavior_server]: Creating behavior plugin drive_on_heading of type nav2_behaviors::DriveOnHeading
+[component_container-3] [INFO] [1797202484.952316181] [behavior_server]: Creating behavior plugin assisted_teleop of type nav2_behaviors::AssistedTeleop
+[component_container-3] [INFO] [1797202484.953468567] [behavior_server]: Creating behavior plugin wait of type nav2_behaviors::Wait
+[component_container-3] [INFO] [1797202484.956046494] [behavior_server]: Configuring spin
+[rviz2-4] [INFO] [1797202484.961427859] [nav2_rviz_selector_node]: Trying to load plugins...
+[component_container-3] [INFO] [1797202484.963571201] [behavior_server]: Configuring backup
+[component_container-3] [INFO] [1797202484.973039466] [behavior_server]: Configuring drive_on_heading
+[component_container-3] [INFO] [1797202484.986072558] [behavior_server]: Configuring assisted_teleop
+[component_container-3] [INFO] [1797202484.998822365] [behavior_server]: Configuring wait
+[component_container-3] [INFO] [1797202485.004118287] [lifecycle_manager_nav2]: Configuring velocity_smoother
+[component_container-3] [INFO] [1797202485.004253628] [velocity_smoother]: Configuring velocity smoother
+[component_container-3] [INFO] [1797202485.006461683] [lifecycle_manager_nav2]: Configuring collision_monitor
+[component_container-3] [INFO] [1797202485.006571688] [collision_monitor]: Configuring
+[component_container-3] [INFO] [1797202485.007960899] [collision_monitor]: [scan]: Creating Scan
+[component_container-3] [INFO] [1797202485.010646774] [collision_monitor]: [FootprintApproach]: Creating Polygon
+[component_container-3] [INFO] [1797202485.010692306] [collision_monitor]: [FootprintApproach]: Polygon points are not defined. Using dynamic subscription instead.
+[component_container-3] [INFO] [1797202485.010750491] [collision_monitor]: [FootprintApproach]: Making footprint subscriber on local_costmap/published_footprint topic
+[component_container-3] [INFO] [1797202485.015260017] [collision_monitor]: Collision monitor is enabled at startup.
+[component_container-3] [INFO] [1797202485.015603791] [lifecycle_manager_nav2]: Configuring bt_navigator
+[component_container-3] [INFO] [1797202485.015871594] [bt_navigator]: Configuring
+[component_container-3] [INFO] [1797202485.017829435] [bt_navigator]: Creating navigator id navigate_to_pose of type nav2_bt_navigator::NavigateToPoseNavigator
+[component_container-3] [INFO] [1797202485.019254417] [bt_navigator]: Error_code parameters were set to: assisted_teleop backup compute_path dock_robot drive_on_heading follow_object follow_path nav_thru_poses nav_to_pose route spin smoother undock_robot wait
+[component_container-3] [INFO] [1797202485.028440234] [bt_navigator_navigate_to_pose_rclcpp_node]: 
+[component_container-3] 	bt_navigator_navigate_to_pose_rclcpp_node lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202485.067049038] [bt_navigator]: Creating navigator id navigate_through_poses of type nav2_bt_navigator::NavigateThroughPosesNavigator
+[component_container-3] [INFO] [1797202485.068072170] [bt_navigator]: Error_code parameters were set to: assisted_teleop backup compute_path dock_robot drive_on_heading follow_object follow_path nav_thru_poses nav_to_pose route spin smoother undock_robot wait
+[component_container-3] [INFO] [1797202485.075628599] [bt_navigator_navigate_through_poses_rclcpp_node]: 
+[component_container-3] 	bt_navigator_navigate_through_poses_rclcpp_node lifecycle node launched. 
+[component_container-3] 	Waiting on external lifecycle transitions to activate
+[component_container-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[component_container-3] [INFO] [1797202485.080250518] [lifecycle_manager_nav2]: Configuring waypoint_follower
+[component_container-3] [INFO] [1797202485.080357936] [waypoint_follower]: Configuring
+[component_container-3] [INFO] [1797202485.092695958] [waypoint_follower]: Created waypoint_task_executor : wait_at_waypoint of type nav2_waypoint_follower::WaitAtWaypoint
+[component_container-3] [INFO] [1797202485.093015849] [lifecycle_manager_nav2]: Configuring docking_server
+[component_container-3] [INFO] [1797202485.093123091] [docking_server]: Configuring docking_server
+[component_container-3] [INFO] [1797202485.093222424] [docking_server]: Controller frequency set to 50.0000Hz
+[rviz2-4] [INFO] [1797202485.102195525] [nav2_rviz_docking_panel_node]: Loading dock plugins
+[component_container-3] [INFO] [1797202485.109065138] [docking_server]: Created charging dock plugin simple_charging_dock of type opennav_docking::SimpleChargingDock
+[component_container-3] [WARN] [1797202485.111203643] [docking_server]: Dock database filepath nor dock parameters set. Docking actions can only be executed specifying the dock pose via the action request. Or update the dock database via the reload_database service.
+[component_container-3] [INFO] [1797202485.111226411] [docking_server]: Docking Server has 1 dock types and 0 dock instances available.
+[component_container-3] [INFO] [1797202485.112551306] [lifecycle_manager_nav2]: Configuring following_server
+[component_container-3] [INFO] [1797202485.112662906] [following_server]: Configuring following_server
+[component_container-3] [INFO] [1797202485.112774684] [following_server]: Controller frequency set to 50.0000Hz
+[component_container-3] [INFO] [1797202485.119629246] [lifecycle_manager_nav2]: Activating map_server
+[component_container-3] [INFO] [1797202485.119728742] [map_server]: Activating
+[component_container-3] [INFO] [1797202485.119841847] [map_server]: Creating bond (map_server) to lifecycle manager.
+[component_container-3] [INFO] [1797202485.119904936] [amcl]: Received a 117 X 103 map @ 0.020 m/pix
+[component_container-3] [INFO] [1797202485.119933211] [global_costmap.global_costmap]: StaticLayer: Resizing costmap to 117 X 103 at 0.020000 m/pix
+[component_container-3] [WARN] [1797202485.119957914] [global_costmap.global_costmap]: StaticLayer: Costmap origin coordinates are not perfectly aligned with the resolution. This may cause misalignment aliasing between rolling and non-rolling costmaps.
+[component_container-3] Map origin: (-2, -1) | Resolution: 0
+[component_container-3] [INFO] [1797202485.121907050] [lifecycle_manager_nav2]: Activating amcl
+[component_container-3] [INFO] [1797202485.121991097] [amcl]: Activating
+[component_container-3] [INFO] [1797202485.122005747] [amcl]: initialPoseReceived
+[component_container-3] [INFO] [1797202485.122060080] [amcl]: Setting pose (1797202485.122060): -0.370 0.930 -3.053
+[component_container-3] [INFO] [1797202485.122328691] [amcl]: Creating bond (amcl) to lifecycle manager.
+[component_container-3] [INFO] [1797202485.123528804] [lifecycle_manager_nav2]: Activating controller_server
+[rviz2-4] [INFO] [1797202485.123611905] [rviz2]: Trying to create a map of size 117 x 103 using 1 swatches
+[component_container-3] [INFO] [1797202485.123648785] [controller_server]: Activating
+[component_container-3] [INFO] [1797202485.123680029] [local_costmap.local_costmap]: Activating
+[component_container-3] [INFO] [1797202485.123688075] [local_costmap.local_costmap]: Checking transform
+[component_container-3] [INFO] [1797202485.123800272] [local_costmap.local_costmap]: start
+[component_container-3] [INFO] [1797202485.125629050] [local_costmap.local_costmap]: Subscribing to: /scan_items_cloud
+[component_container-3] [INFO] [1797202485.125661183] [local_costmap.local_costmap]: KeepoutFilter: Subscribing to "/keepout_costmap_filter_info" topic for filter info...
+[component_container-3] [INFO] [1797202485.176702749] [amcl]: createLaserObject
+[component_container-3] [INFO] [1797202485.226515233] [MPPIController]: Activated MPPI Controller: FollowPath
+[component_container-3] [INFO] [1797202485.226697878] [controller_server]: Creating bond (controller_server) to lifecycle manager.
+[component_container-3] [INFO] [1797202485.229302553] [lifecycle_manager_nav2]: Activating smoother_server
+[component_container-3] [INFO] [1797202485.229502227] [smoother_server]: Activating
+[component_container-3] [INFO] [1797202485.229520829] [smoother_server]: Creating bond (smoother_server) to lifecycle manager.
+[component_container-3] [INFO] [1797202485.231515984] [lifecycle_manager_nav2]: Activating planner_server
+[component_container-3] [INFO] [1797202485.231762289] [planner_server]: Activating
+[component_container-3] [INFO] [1797202485.231787700] [global_costmap.global_costmap]: Activating
+[component_container-3] [INFO] [1797202485.231792029] [global_costmap.global_costmap]: Checking transform
+[component_container-3] [INFO] [1797202485.231802777] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to map to become available, tf error: Lookup would require extrapolation at time 1797202485.213453, but only time 1797202486.174905 is in the buffer, when looking up transform from frame [base_link] to frame [map]
+[component_container-3] [INFO] [1797202485.731989746] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to map to become available, tf error: Lookup would require extrapolation into the past.  Requested time 1797202485.715338 but the earliest data is at time 1797202486.174905, when looking up transform from frame [base_link] to frame [map]
+[rviz2-4] [INFO] [1797202485.987587227] [rviz]: Message Filter dropping message: frame 'base_scan' at time 1797202484.976 for reason 'discarding message because the queue is full'
+[component_container-3] [INFO] [1797202486.232029906] [global_costmap.global_costmap]: start
+[component_container-3] [INFO] [1797202486.233571495] [global_costmap.global_costmap]: Subscribing to: /scan_items_cloud
+[component_container-3] [INFO] [1797202486.233591112] [global_costmap.global_costmap]: KeepoutFilter: Subscribing to "/keepout_costmap_filter_info" topic for filter info...
+[component_container-3] [INFO] [1797202486.233985967] [global_costmap.global_costmap]: SpeedFilter: Subscribing to "/speed_costmap_filter_info" topic for filter info...
+[rviz2-4] [ERROR] [1797202486.307975536] [rviz2]: Lookup would require extrapolation into the future.  Requested time 1797202486.371980 but the latest data is at time 1797202486.295471, when looking up transform from frame [base_scan] to frame [map]
+[rviz2-4] [INFO] [1797202486.435391937] [rviz2]: Trying to create a map of size 60 x 60 using 1 swatches
+[component_container-3] [INFO] [1797202487.234876810] [planner_server]: Activating plugin GridBased of type SmacPlanner2D
+[rviz2-4] [INFO] [1797202487.235257090] [rviz2]: Trying to create a map of size 117 x 103 using 1 swatches
+[component_container-3] [INFO] [1797202487.236253106] [planner_server]: Creating bond (planner_server) to lifecycle manager.
+[component_container-3] [INFO] [1797202487.237527863] [lifecycle_manager_nav2]: Activating route_server
+[component_container-3] [INFO] [1797202487.237718114] [route_server]: Activating
+[component_container-3] [INFO] [1797202487.237857982] [route_server]: Creating bond (route_server) to lifecycle manager.
+[component_container-3] [INFO] [1797202487.239232665] [lifecycle_manager_nav2]: Activating behavior_server
+[component_container-3] [INFO] [1797202487.239334354] [behavior_server]: Activating
+[component_container-3] [INFO] [1797202487.239348283] [behavior_server]: Activating spin
+[component_container-3] [INFO] [1797202487.239357721] [behavior_server]: Activating backup
+[component_container-3] [INFO] [1797202487.239364351] [behavior_server]: Activating drive_on_heading
+[component_container-3] [INFO] [1797202487.239370404] [behavior_server]: Activating assisted_teleop
+[component_container-3] [INFO] [1797202487.239377090] [behavior_server]: Activating wait
+[component_container-3] [INFO] [1797202487.239382666] [behavior_server]: Creating bond (behavior_server) to lifecycle manager.
+[component_container-3] [INFO] [1797202487.240541393] [lifecycle_manager_nav2]: Activating velocity_smoother
+[component_container-3] [INFO] [1797202487.241235310] [velocity_smoother]: Activating
+[component_container-3] [INFO] [1797202487.241266207] [velocity_smoother]: Creating bond (velocity_smoother) to lifecycle manager.
+[component_container-3] [INFO] [1797202487.242485404] [lifecycle_manager_nav2]: Activating collision_monitor
+[component_container-3] [INFO] [1797202487.242589098] [collision_monitor]: Activating
+[component_container-3] [INFO] [1797202487.242636876] [collision_monitor]: Creating bond (collision_monitor) to lifecycle manager.
+[component_container-3] [INFO] [1797202487.244119954] [lifecycle_manager_nav2]: Activating bt_navigator
+[component_container-3] [INFO] [1797202487.244210699] [bt_navigator]: Activating
+[component_container-3] [INFO] [1797202487.254073833] [bt_navigator]: Created BT from ID: NavigateWReplanningOnlyIfPathBecomesInvalid
+[component_container-3] [INFO] [1797202487.279353109] [bt_navigator]: Created BT from ID: NavigateThroughPosesWReplanningAndRecovery
+[component_container-3] [INFO] [1797202487.279906593] [bt_navigator]: Creating bond (bt_navigator) to lifecycle manager.
+[component_container-3] [INFO] [1797202487.281313972] [lifecycle_manager_nav2]: Activating waypoint_follower
+[component_container-3] [INFO] [1797202487.281401028] [waypoint_follower]: Activating
+[component_container-3] [INFO] [1797202487.281416601] [waypoint_follower]: Creating bond (waypoint_follower) to lifecycle manager.
+[component_container-3] [INFO] [1797202487.282645681] [lifecycle_manager_nav2]: Activating docking_server
+[component_container-3] [INFO] [1797202487.282725451] [docking_server]: Activating docking_server
+[component_container-3] [INFO] [1797202487.287169540] [docking_server]: Creating bond (docking_server) to lifecycle manager.
+[component_container-3] [INFO] [1797202487.288558443] [lifecycle_manager_nav2]: Activating following_server
+[component_container-3] [INFO] [1797202487.288642028] [following_server]: Activating following_server
+[component_container-3] [INFO] [1797202487.289717608] [following_server]: Creating bond (following_server) to lifecycle manager.
+[component_container-3] [INFO] [1797202487.291076243] [lifecycle_manager_nav2]: Managed nodes are active
+[wifi_relay_node-1] [INFO] [1797202489.302288214] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 0 /imu 235 /joint_states 243 /odom 236 /robot_description 1 /scan 49 /tf 318 /tf_static 2
+[rviz2-4] [INFO] [1797202494.277168700] [rviz]: Message Filter dropping message: frame 'odom' at time 1797202485.224 for reason 'the timestamp on the message is earlier than all the data in the transform cache'
+[wifi_relay_node-1] [INFO] [1797202494.302178884] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 249 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202499.302181598] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 251 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202504.302187549] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202509.302268942] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202514.302176196] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797202515.497118916] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202515.497231817] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202515.497238933] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202515.497293652] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202519.177777357] [amcl]: initialPoseReceived
+[component_container-3] [WARN] [1797202519.177818186] [amcl]: Failed to transform initial pose in time (Lookup would require extrapolation into the future.  Requested time 1797202519.177801 but the latest data is at time 1797202519.173952, when looking up transform from frame [base_footprint] to frame [odom])
+[component_container-3] [INFO] [1797202519.177824842] [amcl]: Setting pose (1797202519.177825): -0.450 0.850 -3.053
+[wifi_relay_node-1] [INFO] [1797202519.302281560] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 0 /imu 248 /joint_states 248 /odom 248 /robot_description 0 /scan 50 /tf 331 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202524.302324310] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 247 /joint_states 247 /odom 247 /robot_description 0 /scan 50 /tf 330 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202529.302218224] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202534.302178128] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 335 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202539.302184751] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202544.302174510] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202549.302238310] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202554.302180110] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202559.302172877] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202564.302268771] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202569.302189140] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202574.302308917] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202579.302265409] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 331 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202584.302245395] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202589.302187878] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[component_container-3] [INFO] [1797202589.621618820] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202589.621681362] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202589.622470341] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202589.622504495] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202589.624024557] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202589.624059687] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202589.624791190] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202589.624820947] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] Reallocing temp weights 2000 - 120
+[wifi_relay_node-1] [INFO] [1797202594.302173836] [wifi_relay_local]: 5 s: /amcl_pose 6 /cmd_vel 0 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202599.302259358] [wifi_relay_local]: 5 s: /amcl_pose 8 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202604.302283495] [wifi_relay_local]: 5 s: /amcl_pose 8 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202609.302253555] [wifi_relay_local]: 5 s: /amcl_pose 6 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202614.302261102] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 247 /joint_states 247 /odom 247 /robot_description 0 /scan 50 /tf 330 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202619.302283598] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202624.302180910] [wifi_relay_local]: 5 s: /amcl_pose 3 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[component_container-3] [INFO] [1797202626.499611639] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202626.499702407] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202626.499617531] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202626.499932774] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[wifi_relay_node-1] [INFO] [1797202629.302179460] [wifi_relay_local]: 5 s: /amcl_pose 2 /cmd_vel 0 /imu 250 /joint_states 249 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202634.302189604] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 0 /imu 249 /joint_states 250 /odom 249 /robot_description 0 /scan 51 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202639.302181516] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 335 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202644.302328716] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 248 /joint_states 248 /odom 248 /robot_description 0 /scan 50 /tf 331 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202649.302176338] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797202652.212951273] [behavior_server]: Running backup
+[component_container-3] [INFO] [1797202653.497281692] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202653.497336654] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202653.497469353] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202653.497505027] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[wifi_relay_node-1] [INFO] [1797202654.302357119] [wifi_relay_local]: 5 s: /amcl_pose 2 /cmd_vel 42 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[component_container-3] [INFO] [1797202655.013601140] [behavior_server]: backup completed successfully
+[wifi_relay_node-1] [INFO] [1797202659.302330180] [wifi_relay_local]: 5 s: /amcl_pose 2 /cmd_vel 34 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202664.302188355] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202669.302191045] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202674.302197002] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202679.302285397] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202684.302183670] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202689.302190314] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202694.302180879] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202699.302177578] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 249 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202704.302196422] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 251 /odom 250 /robot_description 0 /scan 51 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797202706.554961077] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202706.555048997] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202706.555763079] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202706.555796624] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202706.557045687] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202706.557122727] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202706.557537958] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202706.557570603] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[wifi_relay_node-1] [INFO] [1797202709.302169967] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 249 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[component_container-3] [INFO] [1797202711.222567874] [bt_navigator]: Begin navigating from current location (-0.87, 0.38) to (-1.40, 0.22)
+[component_container-3] [INFO] [1797202711.223391187] [planner_server]: Computing path to goal.
+[component_container-3] [WARN] [1797202711.243222257] [controller_server]: No goal checker was specified in parameter 'current_goal_checker'. Server will use only plugin loaded general_goal_checker . This warning will appear once.
+[component_container-3] [WARN] [1797202711.243257874] [controller_server]: No progress checker was specified in parameter 'current_progress_checker'. Server will use only plugin loaded progress_checker . This warning will appear once.
+[component_container-3] [WARN] [1797202711.243275409] [controller_server]: No path handler was specified in parameter 'current_path_handler'. Server will use only plugin loaded PathHandler . This warning will appear once.
+[component_container-3] [INFO] [1797202711.243495943] [controller_server]: Received a goal, begin computing control effort.
+[component_container-3] [WARN] [1797202712.253343052] [bt_navigator_navigate_to_pose_rclcpp_node]: Path validation failed. Invalid pose indices: [8]
+[component_container-3] [INFO] [1797202712.253753573] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797202712.294546717] [controller_server]: Passing new path to controller.
+[component_container-3] [WARN] [1797202713.283380012] [bt_navigator_navigate_to_pose_rclcpp_node]: Path validation failed. Invalid pose indices: [8]
+[component_container-3] [INFO] [1797202713.283706886] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797202713.343620843] [controller_server]: Passing new path to controller.
+[component_container-3] [WARN] [1797202713.795473624] [controller_server]: Soft reset triggered by trajectory validator
+[component_container-3] [INFO] [1797202713.795651482] [controller_server]: Optimizer reset
+[wifi_relay_node-1] [INFO] [1797202714.302169157] [wifi_relay_local]: 5 s: /amcl_pose 6 /cmd_vel 61 /imu 250 /joint_states 251 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [WARN] [1797202714.303244600] [bt_navigator_navigate_to_pose_rclcpp_node]: Path validation failed. Invalid pose indices: [7]
+[component_container-3] [INFO] [1797202714.303652733] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797202714.344543971] [controller_server]: Passing new path to controller.
+[component_container-3] [WARN] [1797202714.548713759] [controller_server]: Soft reset triggered by trajectory validator
+[component_container-3] [INFO] [1797202714.549433751] [controller_server]: Optimizer reset
+[component_container-3] [WARN] [1797202715.045398295] [controller_server]: Soft reset triggered by trajectory validator
+[component_container-3] [INFO] [1797202715.045809500] [controller_server]: Optimizer reset
+[component_container-3] [WARN] [1797202715.333376377] [bt_navigator_navigate_to_pose_rclcpp_node]: Path validation failed. Invalid pose indices: [5]
+[component_container-3] [INFO] [1797202715.333717501] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797202715.393696163] [controller_server]: Passing new path to controller.
+[component_container-3] [WARN] [1797202715.845213870] [controller_server]: Soft reset triggered by trajectory validator
+[component_container-3] [INFO] [1797202715.846089576] [controller_server]: Optimizer reset
+[component_container-3] [WARN] [1797202716.353370417] [bt_navigator_navigate_to_pose_rclcpp_node]: Path validation failed. Invalid pose indices: [4]
+[component_container-3] [INFO] [1797202716.353705171] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797202716.393660668] [controller_server]: Passing new path to controller.
+[component_container-3] [WARN] [1797202717.383143596] [bt_navigator_navigate_to_pose_rclcpp_node]: Path validation failed. Invalid pose indices: [7]
+[component_container-3] [INFO] [1797202717.383553811] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797202717.443631698] [controller_server]: Passing new path to controller.
+[wifi_relay_node-1] [INFO] [1797202719.302177010] [wifi_relay_local]: 5 s: /amcl_pose 10 /cmd_vel 100 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[component_container-3] [INFO] [1797202721.193717112] [controller_server]: Reached the goal!
+[component_container-3] [INFO] [1797202721.194486738] [controller_server]: Optimizer reset
+[component_container-3] [INFO] [1797202721.213216717] [bt_navigator]: Goal succeeded
+[wifi_relay_node-1] [INFO] [1797202724.302183473] [wifi_relay_local]: 5 s: /amcl_pose 10 /cmd_vel 58 /imu 248 /joint_states 248 /odom 248 /robot_description 0 /scan 50 /tf 331 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202729.302192345] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202734.302198536] [wifi_relay_local]: 5 s: /amcl_pose 2 /cmd_vel 0 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202739.302182683] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 51 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202744.302197639] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 248 /joint_states 248 /odom 248 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202749.302193534] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202754.302172062] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202759.302171995] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202764.302195522] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202769.302270094] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202774.302320721] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202779.302263708] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202784.302270920] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 250 /odom 251 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202789.302169234] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[component_container-3] [INFO] [1797202792.053148035] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202792.053198296] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202792.053858632] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202792.053895873] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202792.054545313] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202792.054622447] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202792.055295741] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202792.055306820] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202792.056413468] [behavior_server]: Running spin
+[component_container-3] [INFO] [1797202792.056464378] [behavior_server]: Turning -3.03 for spin behavior.
+[component_container-3] [WARN] [1797202792.256756680] [behavior_server]: Collision Ahead - Exiting Spin
+[component_container-3] [WARN] [1797202792.256783774] [behavior_server]: spin failed:Collision Ahead - Exiting Spin
+[component_container-3] [WARN] [1797202792.256791135] [behavior_server]: [spin] [ActionServer] Aborting handle. error_code:703, error_msg:'spin failed:Collision Ahead - Exiting Spin'.
+[component_container-3] [INFO] [1797202792.497392339] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202792.497427063] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202792.497445246] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202792.497466626] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[wifi_relay_node-1] [INFO] [1797202794.302305377] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 24 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202799.302212044] [wifi_relay_local]: 5 s: /amcl_pose 9 /cmd_vel 0 /imu 250 /joint_states 249 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202804.302297879] [wifi_relay_local]: 5 s: /amcl_pose 10 /cmd_vel 0 /imu 250 /joint_states 251 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202809.302190848] [wifi_relay_local]: 5 s: /amcl_pose 9 /cmd_vel 0 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[component_container-3] [INFO] [1797202813.850820735] [global_costmap.global_costmap]: Message Filter dropping message: frame 'base_scan' at time 1797202813.543 for reason 'the timestamp on the message is earlier than all the data in the transform cache'
+[wifi_relay_node-1] [INFO] [1797202814.302196925] [wifi_relay_local]: 5 s: /amcl_pose 7 /cmd_vel 0 /imu 214 /joint_states 214 /odom 214 /robot_description 0 /scan 43 /tf 286 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202819.302179406] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 252 /joint_states 253 /odom 252 /robot_description 0 /scan 56 /tf 336 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202824.302339533] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797202826.627889850] [behavior_server]: Running backup
+[component_container-3] [INFO] [1797202828.328215712] [behavior_server]: backup completed successfully
+[component_container-3] [INFO] [1797202828.497476078] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202828.497519748] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202828.497600233] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202828.497555737] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[wifi_relay_node-1] [INFO] [1797202829.302206545] [wifi_relay_local]: 5 s: /amcl_pose 2 /cmd_vel 54 /imu 250 /joint_states 249 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202834.302193287] [wifi_relay_local]: 5 s: /amcl_pose 6 /cmd_vel 0 /imu 249 /joint_states 250 /odom 249 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202839.302186803] [wifi_relay_local]: 5 s: /amcl_pose 9 /cmd_vel 0 /imu 250 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202844.302196596] [wifi_relay_local]: 5 s: /amcl_pose 11 /cmd_vel 0 /imu 251 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[component_container-3] [INFO] [1797202848.795829447] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202848.796274788] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202848.796796457] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202848.799556479] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[wifi_relay_node-1] [INFO] [1797202849.302325230] [wifi_relay_local]: 5 s: /amcl_pose 9 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[component_container-3] [INFO] [1797202849.885634017] [bt_navigator]: Begin navigating from current location (-1.40, 0.08) to (-1.32, 0.29)
+[component_container-3] [INFO] [1797202849.888550332] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797202849.907019122] [controller_server]: Received a goal, begin computing control effort.
+[wifi_relay_node-1] [INFO] [1797202854.302286588] [wifi_relay_local]: 5 s: /amcl_pose 14 /cmd_vel 88 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797202854.857199816] [controller_server]: Reached the goal!
+[component_container-3] [INFO] [1797202854.857594313] [controller_server]: Optimizer reset
+[component_container-3] [INFO] [1797202854.876948299] [bt_navigator]: Goal succeeded
+[wifi_relay_node-1] [INFO] [1797202859.302438184] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 31 /imu 250 /joint_states 249 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202864.302195606] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 250 /odom 249 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202869.302181358] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 51 /tf 334 /tf_static 0
+[component_container-3] [INFO] [1797202872.025254661] [bt_navigator]: Begin navigating from current location (-1.22, 0.18) to (-1.40, 0.34)
+[component_container-3] [INFO] [1797202872.025866714] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797202872.045800725] [controller_server]: Received a goal, begin computing control effort.
+[wifi_relay_node-1] [INFO] [1797202874.302189445] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 45 /imu 249 /joint_states 248 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202879.302260105] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 100 /imu 249 /joint_states 250 /odom 249 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797202882.546002025] [controller_server]: Cancellation was successful. Stopping the robot.
+[component_container-3] [INFO] [1797202882.546030307] [controller_server]: [follow_path] [ActionServer] Client requested to cancel the goal. Cancelling.
+[component_container-3] [INFO] [1797202882.546107122] [bt_navigator]: [navigate_to_pose] [ActionServer] Client requested to cancel the goal. Cancelling.
+[component_container-3] [INFO] [1797202882.546181164] [bt_navigator]: Goal canceled
+[component_container-3] [INFO] [1797202882.546424860] [controller_server]: Optimizer reset
+[component_container-3] [INFO] [1797202883.570021314] [behavior_server]: Running spin
+[component_container-3] [INFO] [1797202883.570072719] [behavior_server]: Turning 0.65 for spin behavior.
+[component_container-3] [WARN] [1797202883.670314150] [behavior_server]: Collision Ahead - Exiting Spin
+[component_container-3] [WARN] [1797202883.670339443] [behavior_server]: spin failed:Collision Ahead - Exiting Spin
+[component_container-3] [WARN] [1797202883.670344729] [behavior_server]: [spin] [ActionServer] Aborting handle. error_code:703, error_msg:'spin failed:Collision Ahead - Exiting Spin'.
+[wifi_relay_node-1] [INFO] [1797202884.302197066] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 100 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202889.302279127] [wifi_relay_local]: 5 s: /amcl_pose 7 /cmd_vel 7 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202894.302270297] [wifi_relay_local]: 5 s: /amcl_pose 8 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202899.302178582] [wifi_relay_local]: 5 s: /amcl_pose 11 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202904.302216262] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 51 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202909.302176167] [wifi_relay_local]: 5 s: /amcl_pose 6 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202914.302187986] [wifi_relay_local]: 5 s: /amcl_pose 4 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202919.302281563] [wifi_relay_local]: 5 s: /amcl_pose 8 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202924.302181752] [wifi_relay_local]: 5 s: /amcl_pose 3 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202929.302267908] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202934.302263370] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202939.302296142] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 247 /joint_states 248 /odom 247 /robot_description 0 /scan 50 /tf 331 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202944.302181971] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202949.302257168] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202954.302259910] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202959.302280211] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202964.302200344] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202969.302275149] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202974.302281561] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202979.302259212] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202984.302297366] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[component_container-3] [INFO] [1797202986.947925939] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202986.947973875] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202986.949044020] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202986.949102968] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202986.949605847] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202986.949644516] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202986.950373769] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202986.950401011] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202986.951420908] [behavior_server]: Running spin
+[component_container-3] [INFO] [1797202986.951457824] [behavior_server]: Turning 1.61 for spin behavior.
+[component_container-3] [WARN] [1797202987.151585792] [behavior_server]: Collision Ahead - Exiting Spin
+[component_container-3] [WARN] [1797202987.151610113] [behavior_server]: spin failed:Collision Ahead - Exiting Spin
+[component_container-3] [WARN] [1797202987.151615308] [behavior_server]: [spin] [ActionServer] Aborting handle. error_code:703, error_msg:'spin failed:Collision Ahead - Exiting Spin'.
+[component_container-3] [INFO] [1797202987.497202763] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797202987.497252006] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202987.497301424] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797202987.497334373] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797202988.279567548] [bt_navigator]: Begin navigating from current location (-1.08, 0.54) to (-1.40, 0.10)
+[component_container-3] [INFO] [1797202988.280218842] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797202988.300545908] [controller_server]: Received a goal, begin computing control effort.
+[wifi_relay_node-1] [INFO] [1797202989.302314664] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 44 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797202994.302266027] [wifi_relay_local]: 5 s: /amcl_pose 17 /cmd_vel 100 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797202994.650776491] [controller_server]: Reached the goal!
+[component_container-3] [INFO] [1797202994.651276823] [controller_server]: Optimizer reset
+[component_container-3] [INFO] [1797202994.670137842] [bt_navigator]: Goal succeeded
+[wifi_relay_node-1] [INFO] [1797202999.302182460] [wifi_relay_local]: 5 s: /amcl_pose 7 /cmd_vel 27 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203004.302278906] [wifi_relay_local]: 5 s: /amcl_pose 8 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203009.302306342] [wifi_relay_local]: 5 s: /amcl_pose 9 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797203012.277891039] [amcl]: initialPoseReceived
+[component_container-3] [WARN] [1797203012.277942557] [amcl]: Failed to transform initial pose in time (Lookup would require extrapolation into the future.  Requested time 1797203012.277919 but the latest data is at time 1797203012.255399, when looking up transform from frame [base_footprint] to frame [odom])
+[component_container-3] [INFO] [1797203012.277949893] [amcl]: Setting pose (1797203012.277950): -1.811 -0.189 -2.968
+[wifi_relay_node-1] [INFO] [1797203014.302293789] [wifi_relay_local]: 5 s: /amcl_pose 3 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203019.302184986] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203024.302253946] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797203027.361128585] [behavior_server]: Running backup
+[component_container-3] [INFO] [1797203029.061433041] [behavior_server]: backup completed successfully
+[wifi_relay_node-1] [INFO] [1797203029.302179258] [wifi_relay_local]: 5 s: /amcl_pose 2 /cmd_vel 39 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[component_container-3] [INFO] [1797203029.497742842] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797203029.497825451] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203029.497749838] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797203029.497960575] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[wifi_relay_node-1] [INFO] [1797203034.302264511] [wifi_relay_local]: 5 s: /amcl_pose 5 /cmd_vel 15 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203039.302184175] [wifi_relay_local]: 5 s: /amcl_pose 7 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203044.302249908] [wifi_relay_local]: 5 s: /amcl_pose 10 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203049.302180102] [wifi_relay_local]: 5 s: /amcl_pose 10 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797203051.279623820] [bt_navigator]: Begin navigating from current location (-1.35, 0.06) to (-0.82, 0.25)
+[component_container-3] [INFO] [1797203051.280321727] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797203051.300552785] [controller_server]: Received a goal, begin computing control effort.
+[wifi_relay_node-1] [INFO] [1797203054.302172608] [wifi_relay_local]: 5 s: /amcl_pose 8 /cmd_vel 60 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797203054.550795919] [controller_server]: Reached the goal!
+[component_container-3] [INFO] [1797203054.551297850] [controller_server]: Optimizer reset
+[component_container-3] [INFO] [1797203054.570363524] [bt_navigator]: Goal succeeded
+[wifi_relay_node-1] [INFO] [1797203059.302177576] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 25 /imu 248 /joint_states 248 /odom 248 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203064.302294777] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797203068.787029255] [behavior_server]: Running backup
+[wifi_relay_node-1] [INFO] [1797203069.302288635] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 11 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 51 /tf 332 /tf_static 0
+[component_container-3] [INFO] [1797203071.487389245] [behavior_server]: backup completed successfully
+[wifi_relay_node-1] [INFO] [1797203074.302332697] [wifi_relay_local]: 5 s: /amcl_pose 4 /cmd_vel 63 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203079.302380770] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203084.302261416] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203089.302181818] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203094.302313242] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203099.302280613] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203104.302285985] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203109.302191752] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203114.302194318] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203119.302300277] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797203123.584518834] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797203123.584578695] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203123.585313141] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797203123.585347682] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203123.586594330] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797203123.586630105] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203123.587098712] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797203123.587151317] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[wifi_relay_node-1] [INFO] [1797203124.302194006] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 248 /joint_states 248 /odom 248 /robot_description 0 /scan 50 /tf 331 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203129.302290332] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203134.302187933] [wifi_relay_local]: 5 s: /amcl_pose 5 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203139.302184999] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203144.302190047] [wifi_relay_local]: 5 s: /amcl_pose 3 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203149.302181348] [wifi_relay_local]: 5 s: /amcl_pose 8 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203154.302180254] [wifi_relay_local]: 5 s: /amcl_pose 6 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203159.302250713] [wifi_relay_local]: 5 s: /amcl_pose 6 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203164.302299675] [wifi_relay_local]: 5 s: /amcl_pose 2 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203169.302221747] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203174.302211030] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203179.302223357] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 248 /joint_states 248 /odom 248 /robot_description 0 /scan 50 /tf 331 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203184.302203572] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203189.302190199] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203194.302567485] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203199.302276542] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203204.302210415] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203209.302178695] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203214.302182053] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203219.302182153] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203224.302242236] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203229.302310020] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797203231.733386207] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797203231.733435535] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203231.733969369] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797203231.734002258] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203231.734519668] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797203231.734560316] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203231.734853490] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797203231.734879115] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203231.735594805] [behavior_server]: Running spin
+[component_container-3] [INFO] [1797203231.735632716] [behavior_server]: Turning -2.94 for spin behavior.
+[component_container-3] [WARN] [1797203231.835750410] [behavior_server]: Collision Ahead - Exiting Spin
+[component_container-3] [WARN] [1797203231.835771154] [behavior_server]: spin failed:Collision Ahead - Exiting Spin
+[component_container-3] [WARN] [1797203231.835775925] [behavior_server]: [spin] [ActionServer] Aborting handle. error_code:703, error_msg:'spin failed:Collision Ahead - Exiting Spin'.
+[component_container-3] [INFO] [1797203232.497395064] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797203232.497463892] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203232.497396498] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797203232.497669764] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[wifi_relay_node-1] [INFO] [1797203234.302286413] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 22 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203239.302294860] [wifi_relay_local]: 5 s: /amcl_pose 7 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203244.302271703] [wifi_relay_local]: 5 s: /amcl_pose 10 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203249.302242140] [wifi_relay_local]: 5 s: /amcl_pose 10 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203254.302230854] [wifi_relay_local]: 5 s: /amcl_pose 7 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203259.302180375] [wifi_relay_local]: 5 s: /amcl_pose 7 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797203263.914617399] [amcl]: initialPoseReceived
+[component_container-3] [WARN] [1797203263.914668742] [amcl]: Failed to transform initial pose in time (Lookup would require extrapolation into the future.  Requested time 1797203263.914647 but the latest data is at time 1797203263.894109, when looking up transform from frame [base_footprint] to frame [odom])
+[component_container-3] [INFO] [1797203263.914675736] [amcl]: Setting pose (1797203263.914676): -1.834 0.161 3.138
+[wifi_relay_node-1] [INFO] [1797203264.302279641] [wifi_relay_local]: 5 s: /amcl_pose 6 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203269.302271755] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203274.302308842] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797203276.238980473] [behavior_server]: Running backup
+[component_container-3] [INFO] [1797203277.939276141] [behavior_server]: backup completed successfully
+[component_container-3] [INFO] [1797203278.497328044] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797203278.497400151] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203278.497334140] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797203278.497882636] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[wifi_relay_node-1] [INFO] [1797203279.302175515] [wifi_relay_local]: 5 s: /amcl_pose 2 /cmd_vel 54 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203284.302306418] [wifi_relay_local]: 5 s: /amcl_pose 5 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203289.302197634] [wifi_relay_local]: 5 s: /amcl_pose 9 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203294.302179729] [wifi_relay_local]: 5 s: /amcl_pose 10 /cmd_vel 0 /imu 250 /joint_states 250 /odom 251 /robot_description 0 /scan 50 /tf 335 /tf_static 0
+[component_container-3] [INFO] [1797203298.303279847] [bt_navigator]: Begin navigating from current location (-1.39, 0.09) to (-0.37, 0.93)
+[component_container-3] [INFO] [1797203298.304713550] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797203298.324716541] [controller_server]: Received a goal, begin computing control effort.
+[wifi_relay_node-1] [INFO] [1797203299.302251719] [wifi_relay_local]: 5 s: /amcl_pose 7 /cmd_vel 20 /imu 250 /joint_states 250 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[component_container-3] [INFO] [1797203300.499807000] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797203300.499876721] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203300.499988089] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797203300.500012002] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [WARN] [1797203300.827407660] [controller_server]: Soft reset triggered by trajectory validator
+[component_container-3] [INFO] [1797203300.827625647] [controller_server]: Optimizer reset
+[component_container-3] [WARN] [1797203301.353876965] [bt_navigator_navigate_to_pose_rclcpp_node]: Path validation failed. Invalid pose indices: [16]
+[component_container-3] [INFO] [1797203301.354127720] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797203301.375200739] [controller_server]: Passing new path to controller.
+[component_container-3] [INFO] [1797203301.500610866] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797203301.500682896] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203301.500611433] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797203301.500771603] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203302.497231385] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797203302.497300330] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203302.497306270] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797203302.497348688] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [WARN] [1797203303.384063214] [bt_navigator_navigate_to_pose_rclcpp_node]: Path validation failed. Invalid pose indices: [40]
+[component_container-3] [INFO] [1797203303.384462366] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797203303.425284347] [controller_server]: Passing new path to controller.
+[wifi_relay_node-1] [INFO] [1797203304.302295568] [wifi_relay_local]: 5 s: /amcl_pose 15 /cmd_vel 100 /imu 251 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[component_container-3] [WARN] [1797203307.444211926] [bt_navigator_navigate_to_pose_rclcpp_node]: Path validation failed. Invalid pose indices: [23]
+[component_container-3] [INFO] [1797203307.444658422] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797203307.475209881] [controller_server]: Passing new path to controller.
+[component_container-3] [WARN] [1797203308.474284622] [bt_navigator_navigate_to_pose_rclcpp_node]: Path validation failed. Invalid pose indices: [5]
+[component_container-3] [INFO] [1797203308.474541995] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797203308.525206793] [controller_server]: Passing new path to controller.
+[wifi_relay_node-1] [INFO] [1797203309.302203935] [wifi_relay_local]: 5 s: /amcl_pose 12 /cmd_vel 100 /imu 249 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203314.302219400] [wifi_relay_local]: 5 s: /amcl_pose 12 /cmd_vel 100 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 333 /tf_static 0
+[component_container-3] [INFO] [1797203319.175277603] [controller_server]: Reached the goal!
+[component_container-3] [INFO] [1797203319.175711144] [controller_server]: Optimizer reset
+[component_container-3] [INFO] [1797203319.193833544] [bt_navigator]: Goal succeeded
+[wifi_relay_node-1] [INFO] [1797203319.302333183] [wifi_relay_local]: 5 s: /amcl_pose 21 /cmd_vel 100 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203324.302181144] [wifi_relay_local]: 5 s: /amcl_pose 1 /cmd_vel 17 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203329.302380414] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203334.302565944] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 249 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203339.302302017] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 251 /odom 249 /robot_description 0 /scan 51 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203344.302180539] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 249 /odom 251 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203349.302316948] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 251 /odom 250 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203354.302247178] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 335 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203359.302213160] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203364.302244622] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203369.302172901] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203374.302174825] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203379.302503080] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203384.302280384] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203389.302203821] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203394.302199339] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203399.302198422] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203404.302360285] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203409.302294942] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203414.302183218] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203419.302320611] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203424.302187624] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 51 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203429.302475002] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203434.302186532] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203439.302312576] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203444.302283015] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203449.302196178] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 51 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203454.302298177] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203459.302187119] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 251 /joint_states 251 /odom 251 /robot_description 0 /scan 50 /tf 335 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203464.302182869] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203469.302180703] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203474.302216296] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 249 /odom 250 /robot_description 0 /scan 51 /tf 333 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203479.302198129] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[wifi_relay_node-1] [INFO] [1797203484.302203332] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 334 /tf_static 0
+[component_container-3] [INFO] [1797203487.885471021] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797203487.885530709] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203487.885627201] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797203487.885687750] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203488.553281041] [bt_navigator]: Begin navigating from current location (-0.41, 0.93) to (-0.37, 0.93)
+[component_container-3] [INFO] [1797203488.554017762] [planner_server]: Computing path to goal.
+[component_container-3] [INFO] [1797203488.573955300] [controller_server]: Received a goal, begin computing control effort.
+[component_container-3] [INFO] [1797203488.574075436] [controller_server]: Reached the goal!
+[component_container-3] [INFO] [1797203488.574456979] [controller_server]: Optimizer reset
+[component_container-3] [INFO] [1797203488.593665121] [bt_navigator]: Goal succeeded
+[component_container-3] [INFO] [1797203488.885297407] [local_costmap.local_costmap]: Received request to clear except a region for specific layers in local_costmap
+[component_container-3] [INFO] [1797203488.885341674] [local_costmap.local_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[component_container-3] [INFO] [1797203488.885407171] [global_costmap.global_costmap]: Received request to clear except a region for specific layers in global_costmap
+[component_container-3] [INFO] [1797203488.885451168] [global_costmap.global_costmap]: Performed action 'clear costmap region' on layer: scan_items_layer
+[wifi_relay_node-1] [INFO] [1797203489.302179262] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 250 /joint_states 250 /odom 250 /robot_description 0 /scan 50 /tf 333 /tf_static 0
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[wifi_relay_node-1] [INFO] [1797203494.302270806] [wifi_relay_local]: 5 s: /amcl_pose 0 /cmd_vel 0 /imu 249 /joint_states 249 /odom 249 /robot_description 0 /scan 50 /tf 332 /tf_static 0
+[ERROR] [rviz2-4]: process[rviz2-4] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[ERROR] [component_container-3]: process[component_container-3] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[ERROR] [scan_filter_node-2]: process[scan_filter_node-2] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[ERROR] [wifi_relay_node-1]: process[wifi_relay_node-1] failed to terminate '5' seconds after receiving 'SIGINT', escalating to 'SIGTERM'
+[INFO] [rviz2-4]: sending signal 'SIGTERM' to process[rviz2-4]
+[INFO] [component_container-3]: sending signal 'SIGTERM' to process[component_container-3]
+[INFO] [scan_filter_node-2]: sending signal 'SIGTERM' to process[scan_filter_node-2]
+[INFO] [wifi_relay_node-1]: sending signal 'SIGTERM' to process[wifi_relay_node-1]
+[rviz2-4] [INFO] [1797203497.066647308] [rclcpp]: signal_handler(signum=15)
+[component_container-3] [INFO] [1797203497.067252718] [rclcpp]: signal_handler(signum=15)
+[component_container-3] [INFO] [1797203497.067300561] [map_server]: Running Nav2 LifecycleNode rcl preshutdown (map_server)
+[component_container-3] [INFO] [1797203497.067346891] [map_server]: Deactivating
+[component_container-3] [INFO] [1797203497.067352379] [map_server]: Destroying bond (map_server) to lifecycle manager.
+[scan_filter_node-2] [INFO] [1797203497.067558808] [rclcpp]: signal_handler(signum=15)
+[ERROR] [wifi_relay_node-1]: process has died [pid 117802, exit code -15, cmd '/dockerWorkspace/recycle_solo_ws/install/recycle_solo/lib/recycle_solo/wifi_relay_node 11 56 --ros-args'].
+[component_container-3] [INFO] [1797203497.077474364] [map_server]: Cleaning up
+[component_container-3] [INFO] [1797203497.077502859] [map_server]: Destroying bond (map_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.077508409] [amcl]: Running Nav2 LifecycleNode rcl preshutdown (amcl)
+[component_container-3] [INFO] [1797203497.077522380] [amcl]: Deactivating
+[component_container-3] [INFO] [1797203497.077535932] [amcl]: Destroying bond (amcl) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.087617837] [amcl]: Cleaning up
+[component_container-3] [INFO] [1797203497.089374497] [amcl]: Destroying bond (amcl) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.089391555] [controller_server]: Running Nav2 LifecycleNode rcl preshutdown (controller_server)
+[component_container-3] [INFO] [1797203497.089404481] [controller_server]: Deactivating
+[component_container-3] [INFO] [1797203497.089417810] [MPPIController]: Deactivated MPPI Controller: FollowPath
+[component_container-3] [INFO] [1797203497.089424727] [local_costmap.local_costmap]: Deactivating
+[component_container-3] [INFO] [1797203497.123996266] [controller_server]: Destroying bond (controller_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.134131256] [controller_server]: Cleaning up
+[component_container-3] [INFO] [1797203497.136432812] [MPPIController]: Cleaned up MPPI Controller: FollowPath
+[component_container-3] Warning: class_loader.ClassLoader: SEVERE WARNING!!! Attempting to unload library while objects created by this loader exist in the heap! You should delete your objects before attempting to unload the library or destroying the ClassLoader. The library will NOT be unloaded.
+[component_container-3]          at line 127 in ./src/class_loader.cpp
+[component_container-3] [INFO] [1797203497.137310680] [local_costmap.local_costmap]: Cleaning up
+[component_container-3] [INFO] [1797203497.154463029] [controller_server]: Destroying bond (controller_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.154482784] [lifecycle_manager_nav2]: Running Nav2 LifecycleManager rcl preshutdown (lifecycle_manager_nav2)
+[component_container-3] [INFO] [1797203497.176405146] [smoother_server]: Running Nav2 LifecycleNode rcl preshutdown (smoother_server)
+[component_container-3] [INFO] [1797203497.176452774] [smoother_server]: Deactivating
+[component_container-3] [INFO] [1797203497.176458385] [smoother_server]: Destroying bond (smoother_server) to lifecycle manager.
+[INFO] [scan_filter_node-2]: process has finished cleanly [pid 117803]
+[component_container-3] [INFO] [1797203497.186554734] [smoother_server]: Cleaning up
+[component_container-3] [INFO] [1797203497.191070646] [smoother_server]: Destroying bond (smoother_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.191088327] [planner_server]: Running Nav2 LifecycleNode rcl preshutdown (planner_server)
+[component_container-3] [INFO] [1797203497.191103924] [planner_server]: Deactivating
+[component_container-3] [INFO] [1797203497.191121817] [global_costmap.global_costmap]: Deactivating
+[component_container-3] [INFO] [1797203497.232342515] [planner_server]: Deactivating plugin GridBased of type SmacPlanner2D
+[component_container-3] [INFO] [1797203497.232399229] [planner_server]: Destroying bond (planner_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.242518978] [planner_server]: Cleaning up
+[INFO] [rviz2-4]: process has finished cleanly [pid 117805]
+[component_container-3] [INFO] [1797203497.247938529] [global_costmap.global_costmap]: Cleaning up
+[component_container-3] [INFO] [1797203497.251740673] [planner_server]: Cleaning up plugin GridBased of type SmacPlanner2D
+[component_container-3] [INFO] [1797203497.251846509] [planner_server]: Destroying plugin GridBased of type SmacPlanner2D
+[component_container-3] [INFO] [1797203497.267130166] [planner_server]: Destroying bond (planner_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.267152435] [route_server]: Running Nav2 LifecycleNode rcl preshutdown (route_server)
+[component_container-3] [INFO] [1797203497.267171159] [route_server]: Deactivating
+[component_container-3] [INFO] [1797203497.267176861] [route_server]: Destroying bond (route_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.277284896] [route_server]: Cleaning up
+[component_container-3] [INFO] [1797203497.283320733] [route_server]: Destroying bond (route_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.283336079] [behavior_server]: Running Nav2 LifecycleNode rcl preshutdown (behavior_server)
+[component_container-3] [INFO] [1797203497.283354497] [behavior_server]: Deactivating
+[component_container-3] [INFO] [1797203497.283371507] [behavior_server]: Destroying bond (behavior_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.293499216] [behavior_server]: Cleaning up
+[component_container-3] [INFO] [1797203497.294670700] [behavior_server]: Destroying bond (behavior_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.294683554] [bt_navigator]: Running Nav2 LifecycleNode rcl preshutdown (bt_navigator)
+[component_container-3] [INFO] [1797203497.294699587] [bt_navigator]: Deactivating
+[component_container-3] [INFO] [1797203497.294708603] [bt_navigator]: Destroying bond (bt_navigator) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.304830793] [bt_navigator]: Cleaning up
+[component_container-3] [INFO] [1797203497.314356891] [bt_navigator_navigate_to_pose_rclcpp_node]: Destroying
+[component_container-3] [WARN] [1797203497.314384898] [rclcpp_lifecycle]: LifecycleNode is not shut down: Node still in state(1) in destructor
+[component_container-3] [INFO] [1797203497.334923445] [bt_navigator_navigate_through_poses_rclcpp_node]: Destroying
+[component_container-3] [WARN] [1797203497.334957303] [rclcpp_lifecycle]: LifecycleNode is not shut down: Node still in state(1) in destructor
+[component_container-3] [INFO] [1797203497.341165104] [bt_navigator]: Completed Cleaning up
+[component_container-3] [INFO] [1797203497.341194027] [bt_navigator]: Destroying bond (bt_navigator) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.341205511] [waypoint_follower]: Running Nav2 LifecycleNode rcl preshutdown (waypoint_follower)
+[component_container-3] [INFO] [1797203497.341226077] [waypoint_follower]: Deactivating
+[component_container-3] [INFO] [1797203497.341230985] [waypoint_follower]: Destroying bond (waypoint_follower) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.351351701] [waypoint_follower]: Cleaning up
+[component_container-3] [INFO] [1797203497.353807009] [waypoint_follower]: Destroying bond (waypoint_follower) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.353823245] [velocity_smoother]: Running Nav2 LifecycleNode rcl preshutdown (velocity_smoother)
+[component_container-3] [INFO] [1797203497.353847445] [velocity_smoother]: Deactivating
+[component_container-3] [INFO] [1797203497.353859986] [velocity_smoother]: Destroying bond (velocity_smoother) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.364011717] [velocity_smoother]: Cleaning up
+[component_container-3] [INFO] [1797203497.364060280] [velocity_smoother]: Destroying bond (velocity_smoother) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.364106401] [collision_monitor]: Running Nav2 LifecycleNode rcl preshutdown (collision_monitor)
+[component_container-3] [INFO] [1797203497.364120562] [collision_monitor]: Deactivating
+[component_container-3] [INFO] [1797203497.364141780] [collision_monitor]: Destroying bond (collision_monitor) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.374263038] [collision_monitor]: Cleaning up
+[component_container-3] [INFO] [1797203497.374288508] [collision_monitor]: [FootprintApproach]: Destroying Polygon
+[component_container-3] [INFO] [1797203497.374303666] [collision_monitor]: [scan]: Destroying Scan
+[component_container-3] [INFO] [1797203497.375581756] [collision_monitor]: Destroying bond (collision_monitor) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.375596163] [docking_server]: Running Nav2 LifecycleNode rcl preshutdown (docking_server)
+[component_container-3] [INFO] [1797203497.375611892] [docking_server]: Deactivating docking_server
+[component_container-3] [INFO] [1797203497.377865313] [docking_server]: Destroying bond (docking_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.387954412] [docking_server]: Cleaning up docking_server
+[component_container-3] [INFO] [1797203497.392129548] [docking_server]: Destroying bond (docking_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.392142786] [following_server]: Running Nav2 LifecycleNode rcl preshutdown (following_server)
+[component_container-3] [INFO] [1797203497.392157738] [following_server]: Deactivating following_server
+[component_container-3] [INFO] [1797203497.394227971] [following_server]: Destroying bond (following_server) to lifecycle manager.
+[component_container-3] [INFO] [1797203497.404432246] [following_server]: Cleaning up following_server
+[component_container-3] [INFO] [1797203497.408198321] [following_server]: Destroying bond (following_server) to lifecycle manager.
+[component_container-3] Magick: abort due to signal 11 (SIGSEGV) "Segmentation Fault"...
+[ERROR] [component_container-3]: process has died [pid 117804, exit code -6, cmd '/opt/ros/lyrical/lib/rclcpp_components/component_container --isolated --executor-type single-threaded --ros-args --log-level info --ros-args -r __node:=nav2_container -r __ns:=/ --params-file /tmp/launch_params_mjn0_7yq --params-file /tmp/launch_params_gsa4t_je -r /tf:=tf -r /tf_static:=tf_static'].
+
+2026-12-14 08:11:37+09:00에 스크립트 끝남 [COMMAND_EXIT_CODE="0"]

@@ -1,0 +1,15 @@
+{"type":"run_start","run_id":"20261213-225518-solo","t":1797202518.01336,"instruction":"전부 수거해줘","classes":"all","pick_method":"act","vlm_check":true}
+{"type":"vlm_select","run_id":"20261213-225518-solo","t":1797202589.62331,"source":"act_pick_server /recycle/objects (Lens-0)","file":"/dockerWorkspace/recycle_solo_ws/data/runs/20261213-225518-solo/vlm_watch.json","frames":30,"objects_odom":[{"class":"can","x":5.432,"y":2.245,"seen":2},{"class":"pet","x":5.085,"y":2.085,"seen":5},{"class":"pet","x":5.807,"y":1.764,"seen":1}],"requested":"all"}
+{"type":"vlm_verdict","run_id":"20261213-225518-solo","t":1797202589.62332,"vlm_verdict":"go"}
+{"type":"cycle","run_id":"20261213-225518-solo","t":1797202652.21082,"cycle":1,"class":"","result":"fail","reason":"pick_failed","item":[-1.06672,0.695718],"cycle_time_s":62.5871}
+{"type":"vlm_select","run_id":"20261213-225518-solo","t":1797202706.55635,"source":"act_pick_server /recycle/objects (Lens-0)","file":"/dockerWorkspace/recycle_solo_ws/data/runs/20261213-225518-solo/vlm_watch.json","frames":22,"objects_odom":[{"class":"carton","x":5.76,"y":1.884,"seen":3},{"class":"pet","x":4.787,"y":1.542,"seen":1},{"class":"pet","x":5.712,"y":1.357,"seen":1},{"class":"can","x":5.372,"y":2.372,"seen":2}],"requested":"all"}
+{"type":"vlm_verdict","run_id":"20261213-225518-solo","t":1797202706.55636,"vlm_verdict":"go"}
+{"type":"cycle","run_id":"20261213-225518-solo","t":1797202848.79518,"cycle":2,"class":"can","result":"success","reason":"","item":[-1.06876,0.030713],"cycle_time_s":142.239}
+{"type":"cycle","run_id":"20261213-225518-solo","t":1797203050.14543,"cycle":3,"class":"carton","result":"success","reason":"","item":[-1.17766,0.644576],"cycle_time_s":201.35}
+{"type":"cycle","run_id":"20261213-225518-solo","t":1797203068.78619,"cycle":4,"class":"","result":"fail","reason":"pick_failed","item":[-0.159178,0.482146],"cycle_time_s":18.6406}
+{"type":"vlm_select","run_id":"20261213-225518-solo","t":1797203123.58606,"source":"act_pick_server /recycle/objects (Lens-0)","file":"/dockerWorkspace/recycle_solo_ws/data/runs/20261213-225518-solo/vlm_watch.json","frames":23,"objects_odom":[{"class":"pet","x":4.835,"y":1.896,"seen":1}],"requested":"all"}
+{"type":"vlm_verdict","run_id":"20261213-225518-solo","t":1797203123.58607,"vlm_verdict":"go"}
+{"type":"cycle","run_id":"20261213-225518-solo","t":1797203297.21084,"cycle":5,"class":"pet","result":"success","reason":"","item":[-0.717729,0.0612151],"cycle_time_s":173.625}
+{"type":"run_end","run_id":"20261213-225518-solo","t":1797203297.21089,"outcome":"success","reason":"","picked":3,"cycles":5,"run_time_s":779.2}
+"20261213-225518-solo", "t": 1797203186.2905066}
+{"class": "pet", "command": "페트병을 집어", "result": "success", "holding": true, "message": "집음 (그리퍼 0.0061, 닫힘 기준 -0.0139)", "gripper": 0.006143593055481992, "stages": [["start_pose", 1.76], ["lens", 4.11], ["aim", 0.0], ["measure", 2.44], ["open", 1.08], ["act", 11.92], ["ik_finish", 10.19], ["close", 3.91], ["return", 7.18]], "seconds": 42.86, "type": "act_pick", "run_id": "20261213-225518-solo", "t": 1797203230.0247338}
