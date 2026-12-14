@@ -17,8 +17,8 @@
 | 개인 기여 기록 | [contributions.md](../contributions.md) | [개인 일지](https://app.notion.com/p/c8bf69e356078337821781f7993d7c0d) |
 | 실행·정지·초기화 방법 | [README.md](../README.md) · [docs/team_guide.md](../docs/team_guide.md) | [실물 ACT 미션 시험과 실행·로그 수집 체계](https://app.notion.com/p/960f69e35607825e8b3581b589174fc5) |
 | 알려진 문제 | [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) | [1202 회의록](https://app.notion.com/p/01df69e356078368b8938156083c6c0f) · [1203 회의록](https://app.notion.com/p/e9df69e3560783ed89c281023886357c) |
-| 실행 영상 | — | 제출 회차 12-14 07:55 영상 `20261214_075512.mp4` — 저장소 밖에 별도 업로드 |
-| 제출 회차 기록 (12-14 07:55, success 3 개 → 홈 복귀) | [docs/runs/20261214_0755_success/](../docs/runs/20261214_0755_success/) (콘솔 로그·mission.jsonl·Lens·ACT 기록) | rosbag `20261214-075443` (mcap) 저장소 밖에 별도 업로드 |
+| 실행 영상 | — | 제출 회차 12-14 07:55 영상 `20261214_075512.mp4`: [영상 (네이버 MYBOX)](https://naver.me/xcgvAXCq) |
+| 제출 회차 기록 (12-14 07:55, success 3 개 → 홈 복귀) | [docs/runs/20261214_0755_success/](../docs/runs/20261214_0755_success/) (콘솔 로그·mission.jsonl·Lens·ACT 기록) | rosbag `20261214-075443` (mcap): [rosbag (네이버 MYBOX)](https://naver.me/xjY1Ulnr) |
 | bag (12-08 `mission_20261208_141702`, 42 MB) | — | 노션에 없음 — 로컬 `~/Downloads/recycle_solo_ws/bags/` 보관 |
 | 회차 기록 (`mission.jsonl`, 12-08 연습 12회) | — | 노션에 없음 — 로컬 `~/papimon_runs/` 보관 |
 

@@ -3,7 +3,9 @@
 - 지시 "전부 수거해줘" → 캔·종이팩·페트 3 개 넣음 → 시작 자리 복귀 (success, 약 13 분)
 - 결과 정리: [docs/real_results_20261211_14.md](../../real_results_20261211_14.md)
 - 실행 코드: `code_version.txt` (develop, PR #178·#179)
-- rosbag(`20261214-075443`, mcap)·시연 영상(`20261214_075512.mp4`)은 용량 때문에 저장소 밖에 별도 업로드
+- rosbag(`20261214-075443`, mcap): [rosbag (네이버 MYBOX)](https://naver.me/xjY1Ulnr)
+- 시연 영상(`20261214_075512.mp4`): [영상 (네이버 MYBOX)](https://naver.me/xcgvAXCq)
+- 재생: `ros2 bag play 20261214-075443/ --storage mcap`
 
 | 파일 | 내용 |
 |---|---|
