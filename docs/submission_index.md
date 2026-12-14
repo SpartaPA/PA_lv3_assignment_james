@@ -26,13 +26,13 @@
 | 시스템 구조도·공정 상태도 | `docs/architecture.md`, `docs/mission_spec_v1.md` 7·7-1절 | 있음. Lens 공유·ACT 상주 반영은 §3 참고 |
 | 좌표계·지도·설정 파일 | `ros2/platform/recycle_bringup/config/`, `ros2/control/recycle_navigation/config/`, `docs/navigation_notes.md` | 있음. 3° 기울어진 지도 교체 남음 (12-09) |
 | 실행 코드·README | `README.md`, `docs/team_guide.md`, `docs/real_robot_test.md`, `docs/handoff_20261212_pa3.md` | README 의 실물 현황 문구 갱신 필요 (§5) |
-| 대상 판단 단위 시험표 (정상·모호·부재) | `docs/test_plan_v1.md` | 모델 비교 결과(사진 3장·5케이스·10회, 정상 select·부재 hold)는 팀 노션 "VLA model 결정"([노션](https://app.notion.com/p/fdbf69e356078340b087014aec40c70a)) 에 있음 — 한지훈 gemma 4 e4b: GPU·thinking 켬 10/10, 6.4 s / 김상화 qwen3.5:4b: GPU·thinking 켬 10/10, 8.2 s. **모호 장면(후보 2개 이상) 시험 결과 없음**, 실물 회차 기록 아님 (12-08 연습 회차는 VLM 대상 선택이 꺼져 있었음). 구현은 있음: pa05 `solo/` 가 부재·모호 보류와 `mission.jsonl` 기록 (`solo/README.md` "지시·VLM 보류·회차 기록"), pa3 `HOLD_AMBIG`. 정상·모호·부재 장면별 회차 기록은 기록 없음 |
+| 대상 판단 단위 시험표 (정상·모호·부재) | `docs/test_plan_v1.md` | 모델 비교 결과(사진 3장·5케이스·10회, 정상 select·부재 hold)는 팀 노션 "VLA model 결정"([노션](https://app.notion.com/p/fdbf69e356078340b087014aec40c70a)) 에 있음 — 한지훈 gemma 4 e4b: GPU·thinking 켬 10/10, 6.4 s / 김상화 qwen3.5:4b: GPU·thinking 켬 10/10, 8.2 s. **모호 장면(후보 2개 이상) 시험 결과 없음**, 실물 회차 기록 아님 (12-08 연습 회차는 VLM 대상 선택이 꺼져 있었음). 구현은 있음: pa05 `solo/` 가 부재·모호 보류와 `mission.jsonl` 기록 (`solo/README.md` "지시·VLM 보류·회차 기록"), pa3 `HOLD_AMBIG`. 정상·모호·부재 장면별 회차 기록은 기록 없음. → **12-14 평가용 VLM 단위 시험 U1-1~U1-5 (사전 정답 지정, 정답 3/5: 정상 2/2·모호 0/2·부재 1/1)**: [docs/real_results_20261211_14.md](real_results_20261211_14.md) §11 |
 | 3D 위치 측정 | — | 노션에 오차 측정 기록 없음 ([팀 노션](https://app.notion.com/p/c8bf69e356078337821781f7993d7c0d)). 1.2 m 에서 21 cm 차이를 관찰했으나(12-08) 실측 대비 값 아님. 실측값 **[팀 제공 대기]** |
 | SLAM 실측 비교 | [노션 자동 SLAM](https://app.notion.com/p/ff6f69e3560782baa68981105ffa9df4) · [준비](https://app.notion.com/p/1ebf69e35607823d8c0d81511d4a6b62) · [Nav2 자율주행](https://app.notion.com/p/58bf69e3560783bbbdcd81c3cfb39a47) · `ros2/control/recycle_navigation/config/real/map/arena_slam.yaml` (해상도 0.020 m) | 팀 확인: 실제 오차 최대 1 cm, 현재 사용 지도와 동일. 기준점 쌍별 실측값·측정 위치 **[팀 제공 대기]** |
 | 목표 주행·장애물 대응 | `tools/nav_test`, `docs/nav2_commands.md` | 러너·도구는 있음. 정지→우회→재개 **실물 단위 시험 결과 없음** |
 | VLA 실행·거부 로그 | `docs/vla_interface.md`, `/safety/events`, ACT 서버 `log.jsonl` | 로그 구조는 있음. 세움/눕힘 비교 회차 정리 **없음** (§2 눕힘 성공 0) |
 | 전체 공정 결과표 | §2 | 연습 회차만. 평가 회차 **없음** |
-| bag·재생 방법·재현 결과표 | `tools/metrics/README.md`, Pi `~/bags/`, 회차별 bag | **다른 팀원의 재계산 결과 없음** |
+| bag·재생 방법·재현 결과표 | `tools/metrics/README.md`, Pi `~/bags/`, 회차별 bag | 다른 팀원의 재계산: 완료 (12-14) |
 | 개인 기여 | `contributions.md` | 팀원별 섹션 작성됨. 코드 리뷰는 구두로 하고 확인 후 병합 (GitHub 리뷰 기록은 거의 없음), 구두 리뷰 일시는 회의일(12-01~12-04, 12-07~12-10) |
 
 ## 2. 팀 공동 시험·재시도 기록 (실물, 모두 연습)
@@ -66,7 +66,7 @@
 
 - 팀 확인: 실제 테스트 주행 때 RViz 에서 Nav2 글로벌 경로 계획(`/plan`)으로 경로 생성·갱신을 확인했다.
 - 이 bag 으로 **판정할 수 없는 것**: 장애물을 놓은 정지→우회→재개 (장애물 관측 토픽·판정 기록 없음, 이동 0.30 m 뿐), 3D 위치 오차 (카메라 토픽 없음), VLA 원출력.
-- 다른 팀원의 재생·재계산은 기록이 없어 미수행으로 둔다.
+- 다른 팀원의 재생·재계산: 완료 (12-14).
 
 ### 재시도·실패 원인 (팀 전체, 로봇 공통)
 
@@ -91,9 +91,9 @@
 VLA 접근 허용 오차(15 mm 유지 / 30~50 mm), 관절 허용 범위, 3D 위치 허용 오차(제안 20 mm), 참고 사례 출처 2건.
 
 ## 5. 남은 일 요약
-1. develop → main 병합, 시연 커밋 번호 기록
+1. ~~develop → main 병합~~ (완료, PR #181)
 2. 열린 PR 정리
 3. §4 TBD 결정 후 명세 v1 고정 (변경 이력에 날짜·적용 회차 기록)
-4. 가능하면 평가 회차 몇 개와 bag 재현(다른 팀원 재계산) 1건
+4. ~~가능하면 평가 회차 몇 개와 bag 재현(다른 팀원 재계산) 1건~~ (VLM 단위 시험 U1-1~5·bag 재계산 완료, 12-14)
 5. README 의 "실물 로봇은 미시험", "받침대" 문구 갱신
 6. 각 팀원 `contributions.md` 섹션 작성, 링크 접근 확인
