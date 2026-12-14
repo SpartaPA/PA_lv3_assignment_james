@@ -1,0 +1,1442 @@
+{"event": "raw_pruned", "removed": 100, "keep_runs": 20, "t": 1797202458.9639273}
+{"event": "raw_frame", "path": "075427_2_raw.jpg", "frame": 149858.312203642, "n": 1, "t": 1797202467.2428164}
+{"event": "detect_all", "gen_s": 0.7979427960235626, "seen": [], "t": 1797202468.0431297}
+{"event": "detect", "frame": 149858.312203642, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202468.1697938}
+{"event": "raw_frame", "path": "075428_8_raw.jpg", "frame": 149859.981063428, "n": 2, "t": 1797202468.8805408}
+{"event": "detect_all", "gen_s": 0.34463518401025794, "seen": [], "t": 1797202469.2264946}
+{"event": "detect", "frame": 149859.981063428, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202469.228538}
+{"event": "raw_frame", "path": "075429_9_raw.jpg", "frame": 149861.008964027, "n": 3, "t": 1797202469.9317827}
+{"event": "detect_all", "gen_s": 0.33894541597692296, "seen": [], "t": 1797202470.2721097}
+{"event": "detect", "frame": 149861.008964027, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202470.2741764}
+{"event": "raw_frame", "path": "075431_6_raw.jpg", "frame": 149862.656064362, "n": 4, "t": 1797202471.6642706}
+{"event": "detect_all", "gen_s": 0.2917182569799479, "seen": [], "t": 1797202471.9599888}
+{"event": "detect", "frame": 149862.656064362, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202471.9619768}
+{"event": "raw_frame", "path": "075432_7_raw.jpg", "frame": 149863.654086535, "n": 5, "t": 1797202472.7578888}
+{"event": "detect_all", "gen_s": 0.33809011499397457, "seen": [], "t": 1797202473.1218433}
+{"event": "detect", "frame": 149863.654086535, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202473.1261659}
+{"event": "raw_frame", "path": "075433_8_raw.jpg", "frame": 149864.83509923, "n": 6, "t": 1797202473.8291528}
+{"event": "detect_all", "gen_s": 0.33848775300430134, "seen": [], "t": 1797202474.168862}
+{"event": "detect", "frame": 149864.83509923, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202474.1709864}
+{"event": "raw_frame", "path": "075434_8_raw.jpg", "frame": 149865.997096789, "n": 7, "t": 1797202474.8743348}
+{"event": "detect_all", "gen_s": 0.27548838398070075, "seen": [], "t": 1797202475.154522}
+{"event": "detect", "frame": 149865.997096789, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202475.2273493}
+{"event": "raw_frame", "path": "075435_9_raw.jpg", "frame": 149866.99882867, "n": 8, "t": 1797202475.9320118}
+{"event": "detect_all", "gen_s": 0.33148641901789233, "seen": [], "t": 1797202476.264677}
+{"event": "detect", "frame": 149866.99882867, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202476.2666564}
+{"event": "raw_frame", "path": "075436_9_raw.jpg", "frame": 149867.999190683, "n": 9, "t": 1797202476.969951}
+{"event": "detect_all", "gen_s": 0.28959832797409035, "seen": [], "t": 1797202477.368229}
+{"event": "detect", "frame": 149867.999190683, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202477.371239}
+{"event": "raw_frame", "path": "075438_2_raw.jpg", "frame": 149869.174102241, "n": 10, "t": 1797202478.2792194}
+{"event": "detect_all", "gen_s": 0.2829543699917849, "seen": [], "t": 1797202478.5633912}
+{"event": "detect", "frame": 149869.174102241, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202478.565478}
+{"event": "raw_frame", "path": "075439_2_raw.jpg", "frame": 149870.334832269, "n": 11, "t": 1797202479.268776}
+{"event": "detect_all", "gen_s": 0.28447766302269883, "seen": [], "t": 1797202479.554559}
+{"event": "detect", "frame": 149870.334832269, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202479.5573525}
+{"event": "raw_frame", "path": "075440_2_raw.jpg", "frame": 149871.337006187, "n": 12, "t": 1797202480.2604332}
+{"event": "detect_all", "gen_s": 0.2790260520123411, "seen": [], "t": 1797202480.5476046}
+{"event": "detect", "frame": 149871.337006187, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202480.5505195}
+{"event": "raw_frame", "path": "075441_2_raw.jpg", "frame": 149872.345551403, "n": 13, "t": 1797202481.2537308}
+{"event": "detect_all", "gen_s": 0.33689561099163257, "seen": [], "t": 1797202481.5918565}
+{"event": "detect", "frame": 149872.345551403, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202481.5938847}
+{"event": "raw_frame", "path": "075442_3_raw.jpg", "frame": 149873.345965926, "n": 14, "t": 1797202482.3029382}
+{"event": "detect_all", "gen_s": 0.28173372900346294, "seen": [], "t": 1797202482.5860026}
+{"event": "detect", "frame": 149873.345965926, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202482.5879772}
+{"event": "raw_frame", "path": "075443_2_raw.jpg", "frame": 149874.344096277, "n": 15, "t": 1797202483.2910337}
+{"event": "detect_all", "gen_s": 0.36139167600777, "seen": [], "t": 1797202483.6539938}
+{"event": "detect", "frame": 149874.344096277, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202483.6673987}
+{"event": "raw_frame", "path": "075444_3_raw.jpg", "frame": 149875.524318135, "n": 16, "t": 1797202484.3879054}
+{"event": "detect_all", "gen_s": 0.39789847601787187, "seen": [], "t": 1797202484.787163}
+{"event": "detect", "frame": 149875.524318135, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202484.7894206}
+{"event": "raw_frame", "path": "075445_4_raw.jpg", "frame": 149876.516113962, "n": 17, "t": 1797202485.4950724}
+{"event": "detect_all", "gen_s": 0.29913078097160906, "seen": [], "t": 1797202485.795569}
+{"event": "detect", "frame": 149876.516113962, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202485.7986267}
+{"event": "raw_frame", "path": "075446_5_raw.jpg", "frame": 149877.524270979, "n": 18, "t": 1797202486.5268302}
+{"event": "detect_all", "gen_s": 0.3468793329957407, "seen": [], "t": 1797202486.8752084}
+{"event": "detect", "frame": 149877.524270979, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202486.9107945}
+{"event": "raw_frame", "path": "075447_6_raw.jpg", "frame": 149878.699867142, "n": 19, "t": 1797202487.6166406}
+{"event": "detect_all", "gen_s": 0.29773866999312304, "seen": [], "t": 1797202487.9156642}
+{"event": "detect", "frame": 149878.699867142, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202487.919168}
+{"event": "raw_frame", "path": "075448_6_raw.jpg", "frame": 149879.692142092, "n": 20, "t": 1797202488.6225555}
+{"event": "detect_all", "gen_s": 0.29511966698919423, "seen": [], "t": 1797202488.9191446}
+{"event": "detect", "frame": 149879.692142092, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202488.921203}
+{"event": "raw_frame", "path": "075449_6_raw.jpg", "frame": 149880.691259283, "n": 21, "t": 1797202489.6244204}
+{"event": "detect_all", "gen_s": 0.29801010197843425, "seen": [], "t": 1797202489.923709}
+{"event": "detect", "frame": 149880.691259283, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202489.9258852}
+{"event": "raw_frame", "path": "075450_6_raw.jpg", "frame": 149881.693021652, "n": 22, "t": 1797202490.6290624}
+{"event": "detect_all", "gen_s": 0.2902837370056659, "seen": [], "t": 1797202490.9211357}
+{"event": "detect", "frame": 149881.693021652, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202490.9231966}
+{"event": "raw_frame", "path": "075451_6_raw.jpg", "frame": 149882.695364325, "n": 23, "t": 1797202491.6261947}
+{"event": "detect_all", "gen_s": 0.35277075599879026, "seen": [], "t": 1797202491.9803538}
+{"event": "detect", "frame": 149882.695364325, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202491.982427}
+{"event": "raw_frame", "path": "075452_6_raw.jpg", "frame": 149883.698930102, "n": 24, "t": 1797202492.685714}
+{"event": "detect_all", "gen_s": 0.32607053901301697, "seen": [], "t": 1797202493.0131047}
+{"event": "detect", "frame": 149883.698930102, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202493.0153122}
+{"event": "raw_frame", "path": "075453_7_raw.jpg", "frame": 149884.900210357, "n": 25, "t": 1797202493.7674475}
+{"event": "detect_all", "gen_s": 0.30815856499248184, "seen": [], "t": 1797202494.0769093}
+{"event": "detect", "frame": 149884.900210357, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202494.0790782}
+{"event": "raw_frame", "path": "075454_7_raw.jpg", "frame": 149885.876162361, "n": 26, "t": 1797202494.782423}
+{"event": "detect_all", "gen_s": 0.30051031699986197, "seen": [], "t": 1797202495.084223}
+{"event": "detect", "frame": 149885.876162361, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202495.086268}
+{"event": "raw_frame", "path": "075455_7_raw.jpg", "frame": 149886.87889918, "n": 27, "t": 1797202495.7893164}
+{"event": "detect_all", "gen_s": 0.3033212260052096, "seen": [], "t": 1797202496.0939956}
+{"event": "detect", "frame": 149886.87889918, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202496.0960577}
+{"event": "raw_frame", "path": "075456_8_raw.jpg", "frame": 149887.874511631, "n": 28, "t": 1797202496.8008294}
+{"event": "detect_all", "gen_s": 0.3652085129870102, "seen": [], "t": 1797202497.1672637}
+{"event": "detect", "frame": 149887.874511631, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202497.1694052}
+{"event": "raw_frame", "path": "075457_8_raw.jpg", "frame": 149888.881667199, "n": 29, "t": 1797202497.8750825}
+{"event": "detect_all", "gen_s": 0.35847566300071776, "seen": [], "t": 1797202498.2398937}
+{"event": "detect", "frame": 149888.881667199, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202498.2423985}
+{"event": "raw_frame", "path": "075458_9_raw.jpg", "frame": 149890.072070181, "n": 30, "t": 1797202498.9506567}
+{"event": "detect_all", "gen_s": 0.36231865698937327, "seen": [], "t": 1797202499.3141382}
+{"event": "detect", "frame": 149890.072070181, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202499.3181348}
+{"event": "raw_frame", "path": "075500_0_raw.jpg", "frame": 149891.062728807, "n": 31, "t": 1797202500.0215955}
+{"event": "detect_all", "gen_s": 0.2896335439872928, "seen": [], "t": 1797202500.3127034}
+{"event": "detect", "frame": 149891.062728807, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202500.3147736}
+{"event": "raw_frame", "path": "075501_0_raw.jpg", "frame": 149892.049102768, "n": 32, "t": 1797202501.0508833}
+{"event": "detect_all", "gen_s": 0.350063241989119, "seen": [], "t": 1797202501.4021063}
+{"event": "detect", "frame": 149892.049102768, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202501.4042928}
+{"event": "raw_frame", "path": "075502_1_raw.jpg", "frame": 149893.223877064, "n": 33, "t": 1797202502.1075697}
+{"event": "detect_all", "gen_s": 0.29654793097870424, "seen": [], "t": 1797202502.4054167}
+{"event": "detect", "frame": 149893.223877064, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202502.4076111}
+{"event": "raw_frame", "path": "075503_1_raw.jpg", "frame": 149894.221869415, "n": 34, "t": 1797202503.111166}
+{"event": "detect_all", "gen_s": 0.3760247240134049, "seen": [], "t": 1797202503.488649}
+{"event": "detect", "frame": 149894.221869415, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202503.4909778}
+{"event": "raw_frame", "path": "075504_2_raw.jpg", "frame": 149895.224893602, "n": 35, "t": 1797202504.2061327}
+{"event": "detect_all", "gen_s": 0.30358559399610385, "seen": [], "t": 1797202504.5109723}
+{"event": "detect", "frame": 149895.224893602, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202504.5131137}
+{"event": "raw_frame", "path": "075505_2_raw.jpg", "frame": 149896.225905759, "n": 36, "t": 1797202505.2390075}
+{"event": "detect_all", "gen_s": 0.29189191400655545, "seen": [], "t": 1797202505.5323656}
+{"event": "detect", "frame": 149896.225905759, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202505.5344548}
+{"event": "raw_frame", "path": "075506_2_raw.jpg", "frame": 149897.235360368, "n": 37, "t": 1797202506.244749}
+{"event": "detect_all", "gen_s": 0.2992045230057556, "seen": [], "t": 1797202506.545265}
+{"event": "detect", "frame": 149897.235360368, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202506.5472991}
+{"event": "raw_frame", "path": "075507_2_raw.jpg", "frame": 149898.231615729, "n": 38, "t": 1797202507.280251}
+{"event": "detect_all", "gen_s": 0.29349821200594306, "seen": [], "t": 1797202507.5756974}
+{"event": "detect", "frame": 149898.231615729, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202507.5778394}
+{"event": "raw_frame", "path": "075508_2_raw.jpg", "frame": 149899.41339302, "n": 39, "t": 1797202508.2811937}
+{"event": "detect_all", "gen_s": 0.35490369200124405, "seen": [], "t": 1797202508.6790013}
+{"event": "detect", "frame": 149899.41339302, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202508.6824512}
+{"event": "raw_frame", "path": "075509_3_raw.jpg", "frame": 149900.408749514, "n": 40, "t": 1797202509.3888118}
+{"event": "detect_all", "gen_s": 0.3502703870180994, "seen": [], "t": 1797202509.7818208}
+{"event": "detect", "frame": 149900.408749514, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202509.7854311}
+{"event": "raw_frame", "path": "075510_5_raw.jpg", "frame": 149901.575956621, "n": 41, "t": 1797202510.5392537}
+{"event": "detect_all", "gen_s": 0.3492517120030243, "seen": [], "t": 1797202510.890056}
+{"event": "detect", "frame": 149901.575956621, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202510.8921533}
+{"event": "raw_frame", "path": "075511_6_raw.jpg", "frame": 149902.746498296, "n": 42, "t": 1797202511.6051316}
+{"event": "detect_all", "gen_s": 0.2967649840284139, "seen": [], "t": 1797202511.903205}
+{"event": "detect", "frame": 149902.746498296, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202511.9053957}
+{"event": "raw_frame", "path": "075512_6_raw.jpg", "frame": 149903.582003459, "n": 43, "t": 1797202512.646116}
+{"event": "detect_all", "gen_s": 0.29763304701191373, "seen": [], "t": 1797202512.946086}
+{"event": "detect", "frame": 149903.582003459, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202512.9482682}
+{"event": "raw_frame", "path": "075513_6_raw.jpg", "frame": 149904.746767597, "n": 44, "t": 1797202513.651625}
+{"event": "detect_all", "gen_s": 0.324738655006513, "seen": [], "t": 1797202513.9777174}
+{"event": "detect", "frame": 149904.746767597, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202513.9805098}
+{"event": "raw_frame", "path": "075514_6_raw.jpg", "frame": 149905.75012623, "n": 45, "t": 1797202514.685002}
+{"event": "detect_all", "gen_s": 0.30247131499345414, "seen": [], "t": 1797202514.9899294}
+{"event": "detect", "frame": 149905.75012623, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202514.9921865}
+{"event": "raw_frame", "path": "075515_6_raw.jpg", "frame": 149906.780103983, "n": 46, "t": 1797202515.6955678}
+{"event": "detect_all", "gen_s": 0.2953608839889057, "seen": [], "t": 1797202515.9921823}
+{"event": "detect", "frame": 149906.780103983, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202515.9944067}
+{"event": "raw_frame", "path": "075516_7_raw.jpg", "frame": 149907.757879359, "n": 47, "t": 1797202516.7042584}
+{"event": "detect_all", "gen_s": 0.30011615698458627, "seen": [], "t": 1797202517.0058842}
+{"event": "detect", "frame": 149907.757879359, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202517.0079718}
+{"event": "raw_frame", "path": "075517_7_raw.jpg", "frame": 149908.755172742, "n": 48, "t": 1797202517.7111614}
+{"event": "detect_all", "gen_s": 0.29743322101421654, "seen": [], "t": 1797202518.0105395}
+{"event": "detect", "frame": 149908.755172742, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202518.0316343}
+{"event": "raw_frame", "path": "075518_7_raw.jpg", "frame": 149909.774137498, "n": 49, "t": 1797202518.7360845}
+{"event": "detect_all", "gen_s": 0.30656316099339165, "seen": [], "t": 1797202519.0771666}
+{"event": "detect", "frame": 149909.774137498, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202519.0809906}
+{"event": "raw_frame", "path": "075519_7_raw.jpg", "frame": 149910.785614581, "n": 50, "t": 1797202519.7856543}
+{"event": "detect_all", "gen_s": 0.36380310999811627, "seen": [], "t": 1797202520.150798}
+{"event": "detect", "frame": 149910.785614581, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202520.1532834}
+{"event": "raw_frame", "path": "075520_8_raw.jpg", "frame": 149911.950043627, "n": 51, "t": 1797202520.8627152}
+{"event": "detect_all", "gen_s": 0.39762026999960653, "seen": [], "t": 1797202521.2617655}
+{"event": "detect", "frame": 149911.950043627, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202521.2642064}
+{"event": "detect", "frame": 149911.950043627, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202521.2642295}
+{"event": "detect", "frame": 149911.950043627, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202521.264238}
+{"event": "raw_frame", "path": "075521_9_raw.jpg", "frame": 149912.960741852, "n": 52, "t": 1797202521.9679885}
+{"event": "detect_all", "gen_s": 0.38611955201486126, "seen": [], "t": 1797202522.355563}
+{"event": "detect", "frame": 149912.960741852, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202522.358001}
+{"event": "detect", "frame": 149912.960741852, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202522.3580234}
+{"event": "detect", "frame": 149912.960741852, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202522.358032}
+{"event": "raw_frame", "path": "075523_0_raw.jpg", "frame": 149914.125652934, "n": 53, "t": 1797202523.071323}
+{"event": "detect_all", "gen_s": 0.3865216199774295, "seen": [], "t": 1797202523.4602282}
+{"event": "detect", "frame": 149914.125652934, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202523.462881}
+{"event": "detect", "frame": 149914.125652934, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202523.462906}
+{"event": "detect", "frame": 149914.125652934, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202523.4629157}
+{"event": "raw_frame", "path": "075527_6_raw.jpg", "frame": 149918.64402094, "n": 54, "t": 1797202527.6688344}
+{"event": "detect_all", "gen_s": 0.37692996597616, "seen": [], "t": 1797202528.0468497}
+{"event": "detect", "frame": 149918.64402094, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202528.048995}
+{"event": "detect", "frame": 149918.64402094, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202528.049018}
+{"event": "detect", "frame": 149918.64402094, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202528.0490263}
+{"event": "raw_frame", "path": "075528_7_raw.jpg", "frame": 149919.824132464, "n": 55, "t": 1797202528.7523487}
+{"event": "detect_all", "gen_s": 0.3124924069852568, "seen": [], "t": 1797202529.0659423}
+{"event": "detect", "frame": 149919.824132464, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202529.0679774}
+{"event": "detect", "frame": 149919.824132464, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202529.0680072}
+{"event": "detect", "frame": 149919.824132464, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202529.0680149}
+{"event": "raw_frame", "path": "075529_7_raw.jpg", "frame": 149920.817129082, "n": 56, "t": 1797202529.77128}
+{"event": "detect_all", "gen_s": 0.3507203669869341, "seen": [], "t": 1797202530.1230843}
+{"event": "detect", "frame": 149920.817129082, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202530.1250784}
+{"event": "detect", "frame": 149920.817129082, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202530.1250994}
+{"event": "detect", "frame": 149920.817129082, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202530.1251066}
+{"event": "raw_frame", "path": "075532_2_raw.jpg", "frame": 149923.325971237, "n": 57, "t": 1797202532.2346883}
+{"event": "detect_all", "gen_s": 0.3949485099874437, "seen": [], "t": 1797202532.6309986}
+{"event": "detect", "frame": 149923.325971237, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202532.6331923}
+{"event": "detect", "frame": 149923.325971237, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202532.633217}
+{"event": "detect", "frame": 149923.325971237, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202532.6332254}
+{"event": "raw_frame", "path": "075533_3_raw.jpg", "frame": 149924.345314943, "n": 58, "t": 1797202533.3384373}
+{"event": "detect_all", "gen_s": 0.30139276199042797, "seen": [], "t": 1797202533.640989}
+{"event": "detect", "frame": 149924.345314943, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202533.6429248}
+{"event": "detect", "frame": 149924.345314943, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202533.6429453}
+{"event": "detect", "frame": 149924.345314943, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202533.6429524}
+{"event": "raw_frame", "path": "075534_3_raw.jpg", "frame": 149925.354722999, "n": 59, "t": 1797202534.3481643}
+{"event": "detect_all", "gen_s": 0.3091038779821247, "seen": [], "t": 1797202534.6586459}
+{"event": "detect", "frame": 149925.354722999, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202534.6607187}
+{"event": "detect", "frame": 149925.354722999, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202534.6607409}
+{"event": "detect", "frame": 149925.354722999, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202534.6607485}
+{"event": "raw_frame", "path": "075537_4_raw.jpg", "frame": 149928.506402921, "n": 60, "t": 1797202537.4784336}
+{"event": "detect_all", "gen_s": 1.3713481620070525, "seen": ["can", "pet"], "t": 1797202539.4524186}
+{"event": "detect", "frame": 149928.506402921, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202539.454322}
+{"event": "detect", "frame": 149928.506402921, "cls": "can", "decision": "found", "gen_s": null, "kept": [[5.419, 2.257, 0.059, 0.9, [120, 239, 158, 316], 0.0, 0.0]], "dropped": [], "t": 1797202539.4544466}
+{"event": "detect", "frame": 149928.506402921, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[547, 302, 583, 395], "self"]], "t": 1797202539.4544659}
+{"event": "raw_frame", "path": "075542_2_raw.jpg", "frame": 149933.353256828, "n": 61, "t": 1797202542.2614503}
+{"event": "detect_all", "gen_s": 1.4006548909819685, "seen": ["can", "pet"], "t": 1797202544.1803303}
+{"event": "detect", "frame": 149933.353256828, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202544.1822639}
+{"event": "detect", "frame": 149933.353256828, "cls": "can", "decision": "found", "gen_s": null, "kept": [[5.445, 2.233, 0.051, 0.88, [440, 221, 472, 298], 0.0, 0.0]], "dropped": [], "t": 1797202544.1823711}
+{"event": "detect", "frame": 149933.353256828, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[5.055, 2.107, 0.063, 0.79, [186, 262, 231, 355], 0.0, 0.0]], "dropped": [], "t": 1797202544.1824324}
+{"event": "raw_frame", "path": "075544_8_raw.jpg", "frame": 149935.856734337, "n": 62, "t": 1797202544.899947}
+{"event": "detect_all", "gen_s": 1.4327459920023102, "seen": ["can", "pet"], "t": 1797202546.9980383}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797202546.9980903}
+{"event": "raw_frame", "path": "075547_6_raw.jpg", "frame": 149938.690677683, "n": 63, "t": 1797202547.6998107}
+{"event": "detect_all", "gen_s": 0.8207973620155826, "seen": ["pet"], "t": 1797202548.802717}
+{"event": "detect", "frame": 149938.690677683, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202548.8206081}
+{"event": "detect", "frame": 149938.690677683, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202548.820638}
+{"event": "detect", "frame": 149938.690677683, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[5.089, 2.066, 0.057, 0.74, [496, 254, 538, 370], 0.0, 0.0]], "dropped": [], "t": 1797202548.8209445}
+{"event": "raw_frame", "path": "075549_5_raw.jpg", "frame": 149940.531692832, "n": 64, "t": 1797202549.527027}
+{"event": "detect_all", "gen_s": 0.841037353995489, "seen": ["pet"], "t": 1797202550.680919}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797202550.6809797}
+{"event": "raw_frame", "path": "075552_1_raw.jpg", "frame": 149943.199663231, "n": 65, "t": 1797202552.1067524}
+{"event": "detect_all", "gen_s": 0.3804788450070191, "seen": [], "t": 1797202552.488384}
+{"event": "detect", "frame": 149943.199663231, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202552.4904115}
+{"event": "detect", "frame": 149943.199663231, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202552.4904337}
+{"event": "detect", "frame": 149943.199663231, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202552.4904413}
+{"event": "raw_frame", "path": "075553_1_raw.jpg", "frame": 149944.209380975, "n": 66, "t": 1797202553.193656}
+{"event": "detect_all", "gen_s": 0.2931841569952667, "seen": [], "t": 1797202553.4880521}
+{"event": "detect", "frame": 149944.209380975, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202553.4900546}
+{"event": "detect", "frame": 149944.209380975, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202553.490075}
+{"event": "detect", "frame": 149944.209380975, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202553.4900825}
+{"event": "raw_frame", "path": "075554_1_raw.jpg", "frame": 149945.205302652, "n": 67, "t": 1797202554.1929705}
+{"event": "detect_all", "gen_s": 0.31734447000781074, "seen": [], "t": 1797202554.511366}
+{"event": "detect", "frame": 149945.205302652, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202554.5134006}
+{"event": "detect", "frame": 149945.205302652, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202554.5134213}
+{"event": "detect", "frame": 149945.205302652, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202554.5134292}
+{"event": "raw_frame", "path": "075555_2_raw.jpg", "frame": 149946.20004666, "n": 68, "t": 1797202555.2167048}
+{"event": "detect_all", "gen_s": 0.36230621999129653, "seen": [], "t": 1797202555.5802174}
+{"event": "detect", "frame": 149946.20004666, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202555.582203}
+{"event": "detect", "frame": 149946.20004666, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202555.5822232}
+{"event": "detect", "frame": 149946.20004666, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202555.5822368}
+{"event": "raw_frame", "path": "075556_2_raw.jpg", "frame": 149947.389314927, "n": 69, "t": 1797202556.287266}
+{"event": "detect_all", "gen_s": 0.30096190999029204, "seen": [], "t": 1797202556.5895774}
+{"event": "detect", "frame": 149947.389314927, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202556.5916126}
+{"event": "detect", "frame": 149947.389314927, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202556.593522}
+{"event": "detect", "frame": 149947.389314927, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202556.5935671}
+{"event": "raw_frame", "path": "075600_8_raw.jpg", "frame": 149951.893043614, "n": 70, "t": 1797202560.813096}
+{"event": "detect_all", "gen_s": 0.38208239999949, "seen": [], "t": 1797202561.196342}
+{"event": "detect", "frame": 149951.893043614, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202561.1983163}
+{"event": "detect", "frame": 149951.893043614, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202561.1983368}
+{"event": "detect", "frame": 149951.893043614, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202561.198344}
+{"event": "raw_frame", "path": "075601_9_raw.jpg", "frame": 149952.88085477, "n": 71, "t": 1797202561.9032185}
+{"event": "detect_all", "gen_s": 0.37809368601301685, "seen": [], "t": 1797202562.2826226}
+{"event": "detect", "frame": 149952.88085477, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202562.2847848}
+{"event": "detect", "frame": 149952.88085477, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202562.2848063}
+{"event": "detect", "frame": 149952.88085477, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202562.284814}
+{"event": "raw_frame", "path": "075602_9_raw.jpg", "frame": 149954.047697133, "n": 72, "t": 1797202562.9882734}
+{"event": "detect_all", "gen_s": 0.36962551999022253, "seen": [], "t": 1797202563.360601}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797202563.360674}
+{"event": "raw_frame", "path": "075605_4_raw.jpg", "frame": 149956.556957254, "n": 73, "t": 1797202565.464302}
+{"event": "detect_all", "gen_s": 0.816926533007063, "seen": ["pet"], "t": 1797202566.5855582}
+{"event": "detect", "frame": 149956.556957254, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202566.587879}
+{"event": "detect", "frame": 149956.556957254, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202566.5879025}
+{"event": "detect", "frame": 149956.556957254, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[5.094, 2.078, 0.059, 0.75, [529, 0, 583, 58], 0.0, 0.0]], "dropped": [], "t": 1797202566.588004}
+{"event": "raw_frame", "path": "075607_2_raw.jpg", "frame": 149958.401473778, "n": 74, "t": 1797202567.2917488}
+{"event": "detect_all", "gen_s": 0.8203653259843122, "seen": ["pet"], "t": 1797202568.4005017}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797202568.401555}
+{"event": "raw_frame", "path": "075609_8_raw.jpg", "frame": 149960.89633776, "n": 75, "t": 1797202569.8045888}
+{"event": "detect_all", "gen_s": 0.887247935985215, "seen": ["pet"], "t": 1797202571.0765343}
+{"event": "detect", "frame": 149960.89633776, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202571.080192}
+{"event": "detect", "frame": 149960.89633776, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202571.080222}
+{"event": "detect", "frame": 149960.89633776, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[5.109, 2.085, 0.076, 0.75, [186, 0, 254, 51], 0.0, 0.0]], "dropped": [], "t": 1797202571.0803337}
+{"event": "raw_frame", "path": "075611_7_raw.jpg", "frame": 149962.906480675, "n": 76, "t": 1797202571.7838688}
+{"event": "detect_all", "gen_s": 0.822209246980492, "seen": ["pet"], "t": 1797202572.9703295}
+{"event": "detect", "frame": 149962.906480675, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202572.9727018}
+{"event": "detect", "frame": 149962.906480675, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202572.9727223}
+{"event": "detect", "frame": 149962.906480675, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[5.075, 2.086, 0.059, 0.76, [163, 0, 216, 53], 0.0, 0.0]], "dropped": [], "t": 1797202572.9728181}
+{"event": "raw_frame", "path": "075615_0_raw.jpg", "frame": 149966.072367936, "n": 77, "t": 1797202575.0779064}
+{"event": "detect_all", "gen_s": 0.9816495619888883, "seen": ["pet"], "t": 1797202576.4402432}
+{"event": "detect", "frame": 149966.072367936, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202576.4448535}
+{"event": "detect", "frame": 149966.072367936, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202576.4448807}
+{"event": "detect", "frame": 149966.072367936, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[588, 0, 640, 80], "side_clipped h0.081"]], "t": 1797202576.4449646}
+{"event": "raw_frame", "path": "075617_2_raw.jpg", "frame": 149968.258409361, "n": 78, "t": 1797202577.221111}
+{"event": "detect_all", "gen_s": 1.0112066360015888, "seen": ["pet"], "t": 1797202578.590882}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797202578.5909355}
+{"event": "raw_frame", "path": "075619_9_raw.jpg", "frame": 149971.093848678, "n": 79, "t": 1797202579.9918363}
+{"event": "detect_all", "gen_s": 0.938205882004695, "seen": ["pet"], "t": 1797202581.3089297}
+{"event": "detect", "frame": 149971.093848678, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202581.3111753}
+{"event": "detect", "frame": 149971.093848678, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202581.311201}
+{"event": "detect", "frame": 149971.093848678, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[5.807, 1.764, 0.037, 0.64, [225, 0, 259, 70], 0.0, 0.0]], "dropped": [], "t": 1797202581.3113034}
+{"event": "raw_frame", "path": "075622_0_raw.jpg", "frame": 149973.091279003, "n": 80, "t": 1797202582.0149019}
+{"event": "detect_all", "gen_s": 0.924341292004101, "seen": ["pet"], "t": 1797202583.288624}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797202583.2886825}
+{"event": "raw_frame", "path": "075624_6_raw.jpg", "frame": 149975.767817266, "n": 81, "t": 1797202584.6894307}
+{"event": "detect_all", "gen_s": 0.37863752798875794, "seen": [], "t": 1797202585.0693164}
+{"event": "detect", "frame": 149975.767817266, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202585.0714798}
+{"event": "detect", "frame": 149975.767817266, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202585.071503}
+{"event": "detect", "frame": 149975.767817266, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202585.0715106}
+{"event": "raw_frame", "path": "075625_7_raw.jpg", "frame": 149976.774377689, "n": 82, "t": 1797202585.7751477}
+{"event": "detect_all", "gen_s": 0.3742767939984333, "seen": [], "t": 1797202586.1591146}
+{"event": "detect", "frame": 149976.774377689, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202586.1613245}
+{"event": "detect", "frame": 149976.774377689, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202586.1613493}
+{"event": "detect", "frame": 149976.774377689, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202586.1613657}
+{"event": "raw_frame", "path": "075626_8_raw.jpg", "frame": 149977.965118182, "n": 83, "t": 1797202586.8651626}
+{"event": "detect_all", "gen_s": 0.41816968299099244, "seen": [], "t": 1797202587.2845955}
+{"event": "detect", "frame": 149977.965118182, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202587.2868834}
+{"event": "detect", "frame": 149977.965118182, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202587.2869074}
+{"event": "detect", "frame": 149977.965118182, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202587.286916}
+{"event": "raw_frame", "path": "075628_0_raw.jpg", "frame": 149979.101024917, "n": 84, "t": 1797202588.0065453}
+{"event": "detect_all", "gen_s": 0.3814144630159717, "seen": [], "t": 1797202588.3903003}
+{"event": "detect", "frame": 149979.101024917, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202588.3924859}
+{"event": "detect", "frame": 149979.101024917, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202588.3925087}
+{"event": "detect", "frame": 149979.101024917, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202588.3925169}
+{"event": "raw_frame", "path": "075629_0_raw.jpg", "frame": 149980.103406139, "n": 85, "t": 1797202589.0959263}
+{"event": "detect_all", "gen_s": 0.3828741899924353, "seen": [], "t": 1797202589.4806316}
+{"event": "detect", "frame": 149980.103406139, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202589.4842815}
+{"event": "detect", "frame": 149980.103406139, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202589.4843092}
+{"event": "detect", "frame": 149980.103406139, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202589.4843183}
+{"event": "raw_frame", "path": "075632_3_raw.jpg", "frame": 149983.443510259, "n": 86, "t": 1797202592.3341045}
+{"event": "detect_all", "gen_s": 0.9791304139944259, "seen": ["pet"], "t": 1797202593.6797962}
+{"event": "detect", "frame": 149983.443510259, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202593.7544484}
+{"event": "raw_frame", "path": "075634_4_raw.jpg", "frame": 149985.453217408, "n": 87, "t": 1797202594.4641793}
+{"event": "detect_all", "gen_s": 0.9541579780052416, "seen": ["can"], "t": 1797202595.7453165}
+{"event": "detect", "frame": 149985.453217408, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202595.7473955}
+{"event": "raw_frame", "path": "075636_4_raw.jpg", "frame": 149987.462030175, "n": 88, "t": 1797202596.4507303}
+{"event": "detect_all", "gen_s": 0.9593789179925807, "seen": ["can"], "t": 1797202597.7507074}
+{"event": "detect", "frame": 149987.462030175, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202597.7528076}
+{"event": "raw_frame", "path": "075638_4_raw.jpg", "frame": 149989.466162361, "n": 89, "t": 1797202598.4559667}
+{"event": "detect_all", "gen_s": 0.9717076419910882, "seen": ["can"], "t": 1797202599.7633414}
+{"event": "detect", "frame": 149989.466162361, "cls": "can", "decision": "found", "gen_s": null, "kept": [[5.451, 2.304, 0.055, 0.6, [241, 116, 291, 228], 0.0, 0.0]], "dropped": [], "t": 1797202599.773508}
+{"event": "raw_frame", "path": "075640_4_raw.jpg", "frame": 149991.462388388, "n": 90, "t": 1797202600.4768891}
+{"event": "detect_all", "gen_s": 0.9886582189938053, "seen": ["can"], "t": 1797202601.8036568}
+{"event": "detect", "frame": 149991.462388388, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202601.805735}
+{"event": "raw_frame", "path": "075642_5_raw.jpg", "frame": 149993.638866904, "n": 91, "t": 1797202602.5089207}
+{"event": "detect_all", "gen_s": 0.3972363339853473, "seen": [], "t": 1797202602.9073255}
+{"event": "detect", "frame": 149993.638866904, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202602.909537}
+{"event": "raw_frame", "path": "075643_6_raw.jpg", "frame": 149994.647126973, "n": 92, "t": 1797202603.613059}
+{"event": "detect_all", "gen_s": 0.4064650289947167, "seen": [], "t": 1797202604.0213845}
+{"event": "detect", "frame": 149994.647126973, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202604.0235279}
+{"event": "raw_frame", "path": "075644_7_raw.jpg", "frame": 149995.812421425, "n": 93, "t": 1797202604.7267685}
+{"event": "detect_all", "gen_s": 1.0045634800044354, "seen": ["carton"], "t": 1797202606.083676}
+{"event": "detect", "frame": 149995.812421425, "cls": "carton", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[554, 243, 640, 398], "self"]], "t": 1797202606.0868359}
+{"event": "raw_frame", "path": "075646_7_raw.jpg", "frame": 149997.812546749, "n": 94, "t": 1797202606.7941246}
+{"event": "detect_all", "gen_s": 0.9580409150221385, "seen": ["carton"], "t": 1797202608.1394093}
+{"event": "detect", "frame": 149997.812546749, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202608.1444848}
+{"event": "raw_frame", "path": "075648_8_raw.jpg", "frame": 149999.99224131, "n": 95, "t": 1797202608.850353}
+{"event": "detect_all", "gen_s": 0.9859339660033584, "seen": ["carton"], "t": 1797202610.1882136}
+{"event": "detect", "frame": 149999.99224131, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202610.1903174}
+{"event": "raw_frame", "path": "075650_8_raw.jpg", "frame": 150001.99287069, "n": 96, "t": 1797202610.8935325}
+{"event": "detect_all", "gen_s": 0.984741145017324, "seen": ["carton"], "t": 1797202612.2257195}
+{"event": "detect_discarded", "classes": ["carton"], "completed": 1, "reason": "motion_or_pick", "t": 1797202612.2257874}
+{"event": "raw_frame", "path": "075652_9_raw.jpg", "frame": 150003.99507027, "n": 97, "t": 1797202612.926179}
+{"event": "detect_all", "gen_s": 0.934644085005857, "seen": ["carton"], "t": 1797202614.2095952}
+{"event": "detect", "frame": 150003.99507027, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202614.211639}
+{"event": "raw_frame", "path": "075654_9_raw.jpg", "frame": 150006.000135079, "n": 98, "t": 1797202614.9148595}
+{"event": "detect_all", "gen_s": 0.9189909340057056, "seen": ["carton"], "t": 1797202616.192331}
+{"event": "detect", "frame": 150006.000135079, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202616.2005346}
+{"event": "raw_frame", "path": "075656_9_raw.jpg", "frame": 150008.000121033, "n": 99, "t": 1797202616.9257257}
+{"event": "detect_all", "gen_s": 0.9421628370182589, "seen": ["carton"], "t": 1797202618.212856}
+{"event": "detect", "frame": 150008.000121033, "cls": "carton", "decision": "found", "gen_s": null, "kept": [[5.833, 1.896, 0.069, 0.39, [181, 0, 270, 142], 0.0, 0.0]], "dropped": [], "t": 1797202618.215202}
+{"event": "raw_frame", "path": "075658_9_raw.jpg", "frame": 150010.005651863, "n": 100, "t": 1797202618.921011}
+{"event": "detect_all", "gen_s": 0.9197251849982422, "seen": ["carton"], "t": 1797202620.2381651}
+{"event": "detect", "frame": 150010.005651863, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202620.2896538}
+{"event": "detect_all", "gen_s": 0.9102252320153639, "seen": ["pet"], "t": 1797202622.2900457}
+{"event": "detect", "frame": 150012.005129209, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202622.2951827}
+{"event": "detect_all", "gen_s": 0.9157540519954637, "seen": ["carton"], "t": 1797202624.2472484}
+{"event": "detect", "frame": 150014.016974558, "cls": "carton", "decision": "found", "gen_s": null, "kept": [[5.817, 1.877, 0.054, 0.4, [320, 0, 387, 110], 0.0, 0.0]], "dropped": [], "t": 1797202624.249611}
+{"event": "detect_all", "gen_s": 1.5145108829892706, "seen": ["pet", "carton"], "t": 1797202627.1799598}
+{"event": "detect", "frame": 150016.020120482, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[170, 0, 231, 36], "sliver h0.032"]], "t": 1797202627.1821077}
+{"event": "detect_all", "gen_s": 0.9586560919997282, "seen": ["carton"], "t": 1797202629.269353}
+{"event": "detect", "frame": 150019.028330089, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202629.2716327}
+{"event": "detect_all", "gen_s": 1.0002952239883598, "seen": ["carton"], "t": 1797202631.3453763}
+{"event": "detect", "frame": 150021.029973987, "cls": "carton", "decision": "found", "gen_s": null, "kept": [[5.824, 1.841, 0.074, 0.22, [359, 118, 478, 312], 0.0, 0.0]], "dropped": [], "t": 1797202631.3478022}
+{"event": "detect_all", "gen_s": 0.9800682560016867, "seen": ["carton"], "t": 1797202633.385444}
+{"event": "detect", "frame": 150023.044295811, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202633.3878188}
+{"event": "detect_all", "gen_s": 0.9596117479959503, "seen": ["carton"], "t": 1797202635.428067}
+{"event": "detect", "frame": 150025.205670237, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202635.430318}
+{"event": "detect_all", "gen_s": 0.9648303120047785, "seen": ["carton"], "t": 1797202637.4934046}
+{"event": "detect", "frame": 150027.220581015, "cls": "carton", "decision": "found", "gen_s": null, "kept": [[5.831, 1.853, 0.069, 0.2, [296, 144, 408, 336], 0.0, 0.0]], "dropped": [], "t": 1797202637.4958193}
+{"event": "detect_all", "gen_s": 1.0058124689967372, "seen": ["carton"], "t": 1797202639.6220405}
+{"event": "detect", "frame": 150029.219992512, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202639.6243703}
+{"event": "start", "cls": "pet", "command": "페트병을 집어", "q_model": [0.8235339807878856, -1.78048556976201, -0.02155329866334965, 0.5876117387908257], "t": 1797202640.3774228}
+{"event": "detect_all", "gen_s": 0.9943755859858356, "seen": ["carton"], "t": 1797202641.7045968}
+{"event": "detect_discarded", "classes": ["can"], "completed": 1, "reason": "motion_or_pick", "t": 1797202641.7046733}
+{"event": "gripper_closed_ref", "value": -0.013920875650062193, "t": 1797202645.086019}
+{"event": "lens", "decision": "found", "boxes": [[289.28, 146.88, 400.0, 361.92]], "center": [344.64, 254.4], "gen_s": 3.268063406983856, "verify_class": "carton", "verify_answer": "carton<|im_end|>", "t": 1797202649.2468507}
+{"event": "result", "success": false, "holding": false, "message": "종류 다름: pet 를 찾았는데 가까이 보니 carton — 집지 않음", "gripper": NaN, "t": 1797202649.2469225}
+{"event": "detect_all", "gen_s": 0.976562825992005, "seen": ["carton"], "t": 1797202651.2636993}
+{"event": "detect", "frame": 150040.910580861, "cls": "carton", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[289, 146, 400, 361], "near r0.19 w0.060 h0.117"]], "t": 1797202651.2659721}
+{"event": "detect_all", "gen_s": 0.9666167050017975, "seen": ["carton"], "t": 1797202653.291711}
+{"event": "detect", "frame": 150043.081883958, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202653.2938979}
+{"event": "detect_all", "gen_s": 0.9881952190189622, "seen": ["carton"], "t": 1797202655.3447905}
+{"event": "detect", "frame": 150045.085112179, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202655.3468428}
+{"event": "detect_all", "gen_s": 0.979237051011296, "seen": ["carton"], "t": 1797202657.3823793}
+{"event": "detect", "frame": 150047.089837112, "cls": "carton", "decision": "found", "gen_s": null, "kept": [[5.745, 1.891, 0.052, 0.39, [289, 23, 355, 166], 0.0, 0.0]], "dropped": [], "t": 1797202657.3847885}
+{"event": "detect_all", "gen_s": 0.9764080760069191, "seen": ["carton"], "t": 1797202659.4229493}
+{"event": "detect", "frame": 150049.092544398, "cls": "carton", "decision": "found", "gen_s": null, "kept": [[5.748, 1.89, 0.053, 0.39, [289, 23, 355, 165], 0.0, 0.0]], "dropped": [], "t": 1797202659.4252913}
+{"event": "detect", "frame": 150049.092544398, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202659.4253252}
+{"event": "detect", "frame": 150049.092544398, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202659.4253333}
+{"event": "detect_all", "gen_s": 0.8872064329916611, "seen": ["pet"], "t": 1797202664.1580515}
+{"event": "detect", "frame": 150053.944095236, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202664.1598644}
+{"event": "detect", "frame": 150053.944095236, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202664.1598833}
+{"event": "detect", "frame": 150053.944095236, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[4.787, 1.542, 0.062, 0.72, [343, 0, 403, 87], 0.0, 0.0]], "dropped": [], "t": 1797202664.1599774}
+{"event": "detect_all", "gen_s": 0.3055935999727808, "seen": [], "t": 1797202665.1793504}
+{"event": "detect", "frame": 150055.941009113, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202665.1848502}
+{"event": "detect", "frame": 150055.941009113, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202665.1848898}
+{"event": "detect", "frame": 150055.941009113, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202665.1849062}
+{"event": "detect_all", "gen_s": 0.2992248169903178, "seen": [], "t": 1797202666.1887639}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797202666.1888187}
+{"event": "detect_all", "gen_s": 0.30405059101758525, "seen": [], "t": 1797202667.894553}
+{"event": "detect", "frame": 150058.615946146, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202667.8965356}
+{"event": "detect", "frame": 150058.615946146, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202667.8965585}
+{"event": "detect", "frame": 150058.615946146, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202667.8965666}
+{"event": "detect_all", "gen_s": 0.35982131099444814, "seen": [], "t": 1797202668.9633598}
+{"event": "detect", "frame": 150059.616509963, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202668.9659054}
+{"event": "detect", "frame": 150059.616509963, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202668.9659312}
+{"event": "detect", "frame": 150059.616509963, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202668.965941}
+{"event": "detect_all", "gen_s": 0.30448826201609336, "seen": [], "t": 1797202669.9763086}
+{"event": "detect", "frame": 150060.796309758, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202669.9787378}
+{"event": "detect", "frame": 150060.796309758, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202669.9800477}
+{"event": "detect", "frame": 150060.796309758, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202669.980079}
+{"event": "detect_all", "gen_s": 0.3003410839883145, "seen": [], "t": 1797202671.0276508}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797202671.0277097}
+{"event": "detect_all", "gen_s": 0.831910553999478, "seen": ["pet"], "t": 1797202673.6344743}
+{"event": "detect", "frame": 150063.459771656, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202673.6367164}
+{"event": "detect", "frame": 150063.459771656, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202673.636744}
+{"event": "detect", "frame": 150063.459771656, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[5.712, 1.357, 0.077, 0.7, [80, 0, 151, 70], 0.0, 0.0]], "dropped": [], "t": 1797202673.6368525}
+{"event": "detect_all", "gen_s": 0.31781456898897886, "seen": [], "t": 1797202674.6647987}
+{"event": "detect", "frame": 150065.45990497, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202674.6672058}
+{"event": "detect", "frame": 150065.45990497, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202674.6672292}
+{"event": "detect", "frame": 150065.45990497, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202674.6672373}
+{"event": "detect_all", "gen_s": 0.3063664209912531, "seen": [], "t": 1797202675.716319}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797202675.7163956}
+{"event": "detect_all", "gen_s": 0.9087452550011221, "seen": ["pet"], "t": 1797202679.11521}
+{"event": "detect", "frame": 150068.803794472, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202679.1173072}
+{"event": "detect", "frame": 150068.803794472, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202679.117335}
+{"event": "detect", "frame": 150068.803794472, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[0, 156, 21, 235], "side_clipped h0.059"]], "t": 1797202679.117416}
+{"event": "detect_all", "gen_s": 0.9102234189922456, "seen": ["pet"], "t": 1797202681.068949}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797202681.0690188}
+{"event": "detect_all", "gen_s": 0.9840535889961757, "seen": ["carton"], "t": 1797202683.8122444}
+{"event": "detect", "frame": 150073.484418167, "cls": "carton", "decision": "found", "gen_s": null, "kept": [[5.788, 1.87, 0.059, 0.43, [298, 28, 369, 178], 0.0, 0.0]], "dropped": [], "t": 1797202683.816442}
+{"event": "detect", "frame": 150073.484418167, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202683.8164785}
+{"event": "detect", "frame": 150073.484418167, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202683.8164885}
+{"event": "detect_all", "gen_s": 0.9386993270018138, "seen": ["carton"], "t": 1797202685.8181372}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797202685.8190103}
+{"event": "detect_all", "gen_s": 0.4052865649864543, "seen": [], "t": 1797202687.6308134}
+{"event": "detect", "frame": 150078.320984585, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202687.6331646}
+{"event": "detect", "frame": 150078.320984585, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202687.633188}
+{"event": "detect", "frame": 150078.320984585, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202687.6331966}
+{"event": "detect_all", "gen_s": 0.39179194800090045, "seen": [], "t": 1797202688.7402387}
+{"event": "detect", "frame": 150079.325941679, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202688.745411}
+{"event": "detect", "frame": 150079.325941679, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202688.7454536}
+{"event": "detect", "frame": 150079.325941679, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202688.7454631}
+{"event": "detect_all", "gen_s": 0.37706747199990787, "seen": [], "t": 1797202689.833711}
+{"event": "detect", "frame": 150080.492767113, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202689.8361013}
+{"event": "detect", "frame": 150080.492767113, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202689.8361309}
+{"event": "detect", "frame": 150080.492767113, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202689.836141}
+{"event": "detect_all", "gen_s": 0.9103762640152127, "seen": ["pet"], "t": 1797202693.2353148}
+{"event": "detect", "frame": 150082.996509269, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202693.2376978}
+{"event": "detect", "frame": 150082.996509269, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202693.2377198}
+{"event": "detect", "frame": 150082.996509269, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[0, 160, 67, 361], "side_clipped h0.124"]], "t": 1797202693.2377908}
+{"event": "detect_all", "gen_s": 0.8342476940015331, "seen": ["pet"], "t": 1797202695.0687559}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797202695.068814}
+{"event": "detect_all", "gen_s": 0.9238089339924045, "seen": ["can"], "t": 1797202697.681093}
+{"event": "detect", "frame": 150087.509119567, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202697.683374}
+{"event": "detect", "frame": 150087.509119567, "cls": "can", "decision": "found", "gen_s": null, "kept": [[5.362, 2.376, 0.063, 0.41, [270, 86, 362, 288], 0.0, 0.0]], "dropped": [], "t": 1797202697.6834955}
+{"event": "detect", "frame": 150087.509119567, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202697.6835132}
+{"event": "detect_all", "gen_s": 0.8565069799951743, "seen": ["can"], "t": 1797202699.512302}
+{"event": "detect", "frame": 150089.530332029, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202699.5148375}
+{"event": "detect", "frame": 150089.530332029, "cls": "can", "decision": "found", "gen_s": null, "kept": [[5.382, 2.369, 0.057, 0.4, [304, 85, 389, 288], 0.0, 0.0]], "dropped": [], "t": 1797202699.514968}
+{"event": "detect", "frame": 150089.530332029, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202699.5149863}
+{"event": "detect_all", "gen_s": 0.351334217004478, "seen": [], "t": 1797202701.9722261}
+{"event": "detect", "frame": 150092.692170113, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202701.974349}
+{"event": "detect", "frame": 150092.692170113, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202701.9743705}
+{"event": "detect", "frame": 150092.692170113, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202701.9743779}
+{"event": "detect_all", "gen_s": 0.3905127009784337, "seen": [], "t": 1797202703.070082}
+{"event": "detect", "frame": 150093.696281953, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202703.0724206}
+{"event": "detect", "frame": 150093.696281953, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202703.0724452}
+{"event": "detect", "frame": 150093.696281953, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202703.0724533}
+{"event": "detect_all", "gen_s": 0.4018083739792928, "seen": [], "t": 1797202704.1790113}
+{"event": "detect", "frame": 150094.875129377, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202704.1813953}
+{"event": "detect", "frame": 150094.875129377, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202704.1814184}
+{"event": "detect", "frame": 150094.875129377, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202704.1814263}
+{"event": "detect_all", "gen_s": 0.2906079530075658, "seen": [], "t": 1797202705.1774585}
+{"event": "detect", "frame": 150095.865838604, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202705.1795847}
+{"event": "detect", "frame": 150095.865838604, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202705.1796072}
+{"event": "detect", "frame": 150095.865838604, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202705.1796143}
+{"event": "detect_all", "gen_s": 0.2927565480058547, "seen": [], "t": 1797202706.1833842}
+{"event": "detect", "frame": 150096.865885205, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202706.1886082}
+{"event": "detect", "frame": 150096.865885205, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202706.1886396}
+{"event": "detect", "frame": 150096.865885205, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202706.1886501}
+{"event": "detect_all", "gen_s": 0.29593016498256475, "seen": [], "t": 1797202707.1902204}
+{"event": "detect", "frame": 150097.869829155, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202707.192478}
+{"event": "detect_all", "gen_s": 1.0432011619850527, "seen": ["carton"], "t": 1797202713.568134}
+{"event": "detect", "frame": 150103.221308989, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202713.5740833}
+{"event": "detect_all", "gen_s": 0.438194118993124, "seen": [], "t": 1797202714.7179918}
+{"event": "detect", "frame": 150105.421197071, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202714.7202623}
+{"event": "detect_all", "gen_s": 0.41853337798966095, "seen": [], "t": 1797202715.844008}
+{"event": "detect", "frame": 150106.556461338, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202715.846247}
+{"event": "detect_all", "gen_s": 0.4076215579989366, "seen": [], "t": 1797202716.963996}
+{"event": "detect", "frame": 150107.579424247, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202716.9662964}
+{"event": "detect_all", "gen_s": 0.4085154939966742, "seen": [], "t": 1797202718.088744}
+{"event": "detect", "frame": 150108.730973064, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202718.0909977}
+{"event": "detect_all", "gen_s": 0.40704191199620254, "seen": [], "t": 1797202719.209979}
+{"event": "detect", "frame": 150109.896175722, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202719.2122138}
+{"event": "detect_all", "gen_s": 1.0344556250202004, "seen": ["pet"], "t": 1797202721.3147943}
+{"event": "detect", "frame": 150110.904014134, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202721.3168385}
+{"event": "detect_all", "gen_s": 0.3738127760007046, "seen": [], "t": 1797202722.4087467}
+{"event": "detect", "frame": 150113.081012315, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202722.4110203}
+{"event": "detect_all", "gen_s": 0.37852564197964966, "seen": [], "t": 1797202723.4940035}
+{"event": "detect", "frame": 150114.238593209, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202723.496263}
+{"event": "detect_all", "gen_s": 0.38071383198257536, "seen": [], "t": 1797202724.5887535}
+{"event": "detect", "frame": 150115.251319134, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202724.598839}
+{"event": "detect_all", "gen_s": 0.9803885080036707, "seen": ["can"], "t": 1797202727.337438}
+{"event": "detect", "frame": 150117.084895403, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202727.3397255}
+{"event": "detect_all", "gen_s": 0.9715415099926759, "seen": ["can"], "t": 1797202729.3575082}
+{"event": "detect", "frame": 150119.084991295, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202729.3600988}
+{"event": "detect_all", "gen_s": 0.9521693979913834, "seen": ["can"], "t": 1797202731.3523839}
+{"event": "detect", "frame": 150121.081425315, "cls": "can", "decision": "found", "gen_s": null, "kept": [[5.44, 2.352, 0.066, 0.27, [245, 40, 343, 248], 0.0, 0.0]], "dropped": [], "t": 1797202731.3547466}
+{"event": "detect_all", "gen_s": 0.978756410011556, "seen": ["can"], "t": 1797202733.354997}
+{"event": "detect", "frame": 150123.08358574, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202733.3586147}
+{"event": "detect_all", "gen_s": 0.98147060800693, "seen": ["can"], "t": 1797202735.378753}
+{"event": "detect", "frame": 150125.103385379, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202735.4092796}
+{"event": "detect_all", "gen_s": 0.9609382440103218, "seen": ["can"], "t": 1797202737.397338}
+{"event": "detect", "frame": 150127.117199007, "cls": "can", "decision": "found", "gen_s": null, "kept": [[5.44, 2.385, 0.064, 0.24, [327, 73, 424, 285], 0.0, 0.0]], "dropped": [], "t": 1797202737.3999572}
+{"event": "detect_all", "gen_s": 0.9933444620110095, "seen": ["can"], "t": 1797202739.4390645}
+{"event": "detect", "frame": 150129.099098213, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202739.4531481}
+{"event": "detect_all", "gen_s": 0.9765369349916, "seen": ["can"], "t": 1797202741.459477}
+{"event": "detect", "frame": 150131.285900041, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202741.464753}
+{"event": "detect_all", "gen_s": 0.9791737380146515, "seen": ["can"], "t": 1797202743.4665117}
+{"event": "detect", "frame": 150133.292714474, "cls": "can", "decision": "found", "gen_s": null, "kept": [[5.433, 2.378, 0.065, 0.21, [295, 115, 400, 331], 0.0, 0.0]], "dropped": [], "t": 1797202743.4692447}
+{"event": "start", "cls": "can", "command": "캔을 집어", "q_model": [0.8235339807878856, -1.78048556976201, -0.023087279451235343, 0.5876117387908257], "t": 1797202744.2498877}
+{"event": "detect_all", "gen_s": 0.9719860249897465, "seen": ["can"], "t": 1797202745.4822316}
+{"event": "detect_discarded", "classes": ["carton"], "completed": 1, "reason": "motion_or_pick", "t": 1797202745.4822848}
+{"event": "gripper_closed_ref", "value": -0.013828836802789055, "t": 1797202748.91325}
+{"event": "lens", "decision": "found", "boxes": [[286.72, 88.8, 391.04, 331.2]], "center": [338.88, 210.0], "gen_s": 3.713898985006381, "verify_class": "can", "verify_answer": "can<|im_end|>", "t": 1797202753.3536658}
+{"event": "mask_axis", "axis": [0.5280321196395985, 0.42770595726885646, -0.5938248666742986, -0.003409461566353938, 0.5538640968460021], "mask_px": 21920, "valid": true, "t": 1797202753.3544674}
+{"event": "ray", "xy": [0.20118182580874866, 0.021506073946430906], "q_robot": [-0.006135923151542544, -2.0586022173425302, 1.5017671913400428, 0.7255729126699083], "t": 1797202755.737067}
+{"event": "posture", "lying": false, "why": "solo 높이 최대 0.142 m (25 번)", "t": 1797202755.7371542}
+{"event": "measure", "box": [286.72, 88.8, 391.04, 331.2], "axis_xy": [0.24183155675820114, 0.03372893009322319], "top": 0.10656941761434122, "npts": 1523, "lying": false, "bad": null, "grasp": [0.2716681464649806, 0.03685589582205706, 0.07], "t": 1797202755.739314}
+{"event": "cycle", "cyc": 0, "state": [0.8158640768484574, -2.8466022173425305, 0.736233210552157, 0.6535729126699084, 0.03202951885105219], "reach": 0.936447671044291, "ms": 332.0938659890089, "g_pred": 0.0327, "t": 1797202757.1594315}
+{"event": "cycle", "cyc": 1, "state": [0.817398057636343, -2.4830487706136335, 0.3834176293384597, 0.7870292412159591, 0.032006509139233905], "reach": 0.6891182400655378, "ms": 7.151882979087532, "g_pred": 0.0326, "t": 1797202760.1557727}
+{"event": "cycle", "cyc": 2, "state": [0.8189320384242287, -2.125631247036279, 0.04440787521573286, 0.8713981845496693, 0.032006509139233905], "reach": 0.8034876923487788, "ms": 7.346338010393083, "g_pred": 0.0326, "t": 1797202763.1675024}
+{"event": "cycle", "cyc": 3, "state": [0.8235339807878856, -1.7866214929135524, -0.09058243411820355, 0.8177088569736719, 0.032006509139233905], "reach": 0.9304879127057277, "ms": 6.666008004685864, "g_pred": 0.0326, "t": 1797202766.1656816}
+{"event": "snap", "path": "before_ik_075929.jpg", "t": 1797202769.1833715}
+{"event": "ik_finish", "points": 76, "seconds": 7.9853817514641445, "error": null, "t": 1797202778.9749095}
+{"event": "snap", "path": "close_before_075939.jpg", "t": 1797202779.0218127}
+{"event": "snap", "path": "close_after_075940.jpg", "t": 1797202780.1932297}
+{"event": "close", "got": 0.0038196121618352466, "closed": -0.013828836802789055, "holding": true, "t": 1797202780.193597}
+{"event": "lift", "points": 16, "seconds": 1.96484375, "error": null, "t": 1797202782.7239954}
+{"event": "snap", "path": "after_lift_075942.jpg", "t": 1797202782.851641}
+{"event": "result", "success": true, "holding": true, "message": "집음 (그리퍼 0.0038, 닫힘 기준 -0.0138)", "gripper": 0.0038196121618352466, "t": 1797202790.37637}
+{"event": "detect_all", "gen_s": 0.8211470440146513, "seen": ["pet"], "t": 1797202792.0066524}
+{"event": "detect_discarded", "classes": ["pet"], "completed": 1, "reason": "motion_or_pick", "t": 1797202792.0066998}
+{"event": "detect_all", "gen_s": 0.8150299789849669, "seen": ["pet"], "t": 1797202794.6259935}
+{"event": "detect", "frame": 150184.548248521, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202794.6279173}
+{"event": "detect_all", "gen_s": 0.8227181340043899, "seen": ["pet"], "t": 1797202796.4354107}
+{"event": "detect", "frame": 150186.401812831, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202796.4367292}
+{"event": "detect_all", "gen_s": 0.836443418986164, "seen": ["pet"], "t": 1797202798.2531722}
+{"event": "detect", "frame": 150188.215511231, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[5.093, 2.152, 0.072, 0.69, [266, 69, 323, 195], 0.0, 0.0]], "dropped": [], "t": 1797202798.2544327}
+{"event": "detect_all", "gen_s": 0.8591457800066564, "seen": ["pet"], "t": 1797202800.1761465}
+{"event": "detect", "frame": 150190.057176107, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202800.1772976}
+{"event": "detect_all", "gen_s": 0.7809305459959432, "seen": ["pet"], "t": 1797202802.0018384}
+{"event": "detect", "frame": 150191.903669036, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202802.0033085}
+{"event": "detect_all", "gen_s": 0.8329766840033699, "seen": ["pet"], "t": 1797202803.8756628}
+{"event": "detect", "frame": 150193.75120443, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[5.82, 1.905, 0.066, 0.46, [254, 186, 325, 314], 0.0, 0.0]], "dropped": [], "t": 1797202803.8769867}
+{"event": "detect_all", "gen_s": 0.8635639880085364, "seen": ["can"], "t": 1797202805.732211}
+{"event": "detect", "frame": 150195.565735211, "cls": "can", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[364, 0, 640, 479], "wide r0.29 w0.188 h0.327"]], "t": 1797202805.7353666}
+{"event": "detect_all", "gen_s": 0.8576782229938544, "seen": ["pet"], "t": 1797202807.6713185}
+{"event": "detect", "frame": 150197.581514755, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202807.6725044}
+{"event": "detect_all", "gen_s": 0.797797551000258, "seen": ["pet"], "t": 1797202809.486924}
+{"event": "detect", "frame": 150199.423236197, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[364, 0, 640, 479], "tall r0.29 w0.188 h0.327"]], "t": 1797202809.4882257}
+{"event": "detect_all", "gen_s": 0.8613099770154804, "seen": ["can"], "t": 1797202811.3721647}
+{"event": "detect", "frame": 150201.24511267, "cls": "can", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[364, 0, 640, 479], "wide r0.28 w0.188 h0.327"]], "t": 1797202811.373457}
+{"event": "detect_all", "gen_s": 0.8934915060235653, "seen": ["can"], "t": 1797202813.3275633}
+{"event": "detect", "frame": 150203.098990968, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202813.3291583}
+{"event": "detect_all", "gen_s": 0.8032649490050972, "seen": ["pet"], "t": 1797202815.210586}
+{"event": "detect", "frame": 150204.755885994, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[364, 0, 640, 479], "tall r0.28 w0.187 h0.326"]], "t": 1797202815.211741}
+{"event": "detect_all", "gen_s": 0.8202253910130821, "seen": ["pet"], "t": 1797202817.0998487}
+{"event": "detect_discarded", "classes": ["can"], "completed": 1, "reason": "motion_or_pick", "t": 1797202817.099915}
+{"event": "detect_all", "gen_s": 0.8776457420026418, "seen": ["pet"], "t": 1797202821.9043863}
+{"event": "detect", "frame": 150211.771469525, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202821.9056518}
+{"event": "detect_all", "gen_s": 0.9647875149967149, "seen": ["can"], "t": 1797202827.447368}
+{"event": "detect_discarded", "classes": ["pet"], "completed": 1, "reason": "motion_or_pick", "t": 1797202827.4474258}
+{"event": "detect_all", "gen_s": 0.9538528590055648, "seen": ["can"], "t": 1797202829.3681402}
+{"event": "detect", "frame": 150219.137998749, "cls": "can", "decision": "found", "gen_s": null, "kept": [[6.472, 2.248, 0.068, 0.4, [300, 282, 380, 360], 0.0, 0.0]], "dropped": [], "t": 1797202829.3695953}
+{"event": "detect_all", "gen_s": 0.9148969659872819, "seen": ["can"], "t": 1797202831.3167412}
+{"event": "detect", "frame": 150221.147384238, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202831.3301578}
+{"event": "detect_all", "gen_s": 0.9525740229873918, "seen": ["can"], "t": 1797202833.3054938}
+{"event": "detect", "frame": 150223.145245465, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202833.3236241}
+{"event": "detect_all", "gen_s": 0.9786233709892258, "seen": ["can"], "t": 1797202835.3406112}
+{"event": "detect", "frame": 150225.14993797, "cls": "can", "decision": "found", "gen_s": null, "kept": [[6.39, 2.291, 0.116, 0.65, [266, 156, 362, 211], 0.0, 0.0]], "dropped": [], "t": 1797202835.353215}
+{"event": "detect_all", "gen_s": 0.9561360299994703, "seen": ["can"], "t": 1797202837.3264015}
+{"event": "detect", "frame": 150227.15837613, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202837.3278203}
+{"event": "detect_all", "gen_s": 0.9651061299955472, "seen": ["can"], "t": 1797202839.3975537}
+{"event": "detect", "frame": 150229.165168506, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202839.4032547}
+{"event": "detect_all", "gen_s": 0.37064133599051274, "seen": [], "t": 1797202840.4903913}
+{"event": "detect", "frame": 150231.15826232, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202840.4941664}
+{"event": "detect_all", "gen_s": 0.38679680399945937, "seen": [], "t": 1797202841.5861099}
+{"event": "detect", "frame": 150232.333240016, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202841.587433}
+{"event": "detect_all", "gen_s": 0.3749691709817853, "seen": [], "t": 1797202842.6660814}
+{"event": "detect", "frame": 150233.33464126, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202842.6674514}
+{"event": "detect_all", "gen_s": 1.0188482829835266, "seen": ["pet"], "t": 1797202844.7307692}
+{"event": "detect", "frame": 150234.504935262, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202844.7320375}
+{"event": "detect_all", "gen_s": 0.4186598200176377, "seen": [], "t": 1797202845.8540504}
+{"event": "detect", "frame": 150236.520102515, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202845.8554451}
+{"event": "detect_all", "gen_s": 0.39893202000530437, "seen": [], "t": 1797202846.95786}
+{"event": "detect", "frame": 150237.677985212, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202846.9591649}
+{"event": "detect_all", "gen_s": 0.40258091501891613, "seen": [], "t": 1797202848.065326}
+{"event": "detect", "frame": 150238.677130451, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202848.0666397}
+{"event": "detect_all", "gen_s": 0.8655830679927021, "seen": ["pet"], "t": 1797202850.0126565}
+{"event": "detect", "frame": 150239.851674025, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202850.0139763}
+{"event": "detect_all", "gen_s": 0.40654499901575036, "seen": [], "t": 1797202851.1354427}
+{"event": "detect", "frame": 150241.857685291, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202851.1367452}
+{"event": "detect_all", "gen_s": 0.9906275520042982, "seen": ["pet"], "t": 1797202853.1819274}
+{"event": "detect", "frame": 150242.855040935, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202853.183359}
+{"event": "detect_all", "gen_s": 0.40950630500447005, "seen": [], "t": 1797202854.3066216}
+{"event": "detect", "frame": 150245.023255605, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202854.3079503}
+{"event": "detect_all", "gen_s": 0.3785544080019463, "seen": [], "t": 1797202855.3908477}
+{"event": "detect", "frame": 150246.028943513, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202855.3921602}
+{"event": "detect_all", "gen_s": 0.8832739549980033, "seen": ["pet"], "t": 1797202857.330464}
+{"event": "detect", "frame": 150247.199981265, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202857.3318985}
+{"event": "detect_all", "gen_s": 0.8854770929901861, "seen": ["pet"], "t": 1797202859.302545}
+{"event": "detect_discarded", "classes": ["carton"], "completed": 1, "reason": "motion_or_pick", "t": 1797202859.3091872}
+{"event": "detect_all", "gen_s": 0.3614691730181221, "seen": [], "t": 1797202861.0770876}
+{"event": "detect", "frame": 150251.701626571, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202861.0784967}
+{"event": "detect_all", "gen_s": 0.37349349897704087, "seen": [], "t": 1797202862.1833835}
+{"event": "detect", "frame": 150252.877625373, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202862.185556}
+{"event": "detect_all", "gen_s": 0.4011238919920288, "seen": [], "t": 1797202863.2923105}
+{"event": "detect", "frame": 150253.87484225, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202863.293888}
+{"event": "detect_all", "gen_s": 0.38420653200591914, "seen": [], "t": 1797202864.392877}
+{"event": "detect", "frame": 150255.050063898, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202864.3962998}
+{"event": "detect_all", "gen_s": 0.37714823900023475, "seen": [], "t": 1797202865.491263}
+{"event": "detect", "frame": 150256.217085006, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202865.4928749}
+{"event": "detect_all", "gen_s": 0.38650800599134527, "seen": [], "t": 1797202866.6017606}
+{"event": "detect", "frame": 150257.222086203, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202866.6039944}
+{"event": "detect_all", "gen_s": 0.36917926199384965, "seen": [], "t": 1797202867.6838067}
+{"event": "detect", "frame": 150258.384058019, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202867.693201}
+{"event": "detect_all", "gen_s": 0.4057124480023049, "seen": [], "t": 1797202868.803843}
+{"event": "detect", "frame": 150259.387104897, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202868.8057923}
+{"event": "detect_all", "gen_s": 0.4004586049995851, "seen": [], "t": 1797202869.9140332}
+{"event": "detect", "frame": 150260.562649613, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202869.9156847}
+{"event": "detect_all", "gen_s": 0.3870745520107448, "seen": [], "t": 1797202871.0103652}
+{"event": "detect", "frame": 150261.726840762, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202871.0126934}
+{"event": "detect_all", "gen_s": 0.955958718986949, "seen": ["pet"], "t": 1797202874.4380457}
+{"event": "detect", "frame": 150264.246036808, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202874.4417655}
+{"event": "detect_all", "gen_s": 0.3946837140247226, "seen": [], "t": 1797202875.5466986}
+{"event": "detect", "frame": 150266.239207986, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202875.5502887}
+{"event": "detect_all", "gen_s": 0.3923442880040966, "seen": [], "t": 1797202876.6491532}
+{"event": "detect", "frame": 150267.242088296, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202876.6563015}
+{"event": "detect_all", "gen_s": 0.40219852898735553, "seen": [], "t": 1797202877.762998}
+{"event": "detect", "frame": 150268.411976264, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202877.7735791}
+{"event": "detect_all", "gen_s": 0.39399184900685214, "seen": [], "t": 1797202878.8719509}
+{"event": "detect", "frame": 150269.581597249, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202878.8735297}
+{"event": "detect_all", "gen_s": 0.405283946020063, "seen": [], "t": 1797202879.9836726}
+{"event": "detect", "frame": 150270.581651269, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202879.9931097}
+{"event": "detect_all", "gen_s": 0.3968249290192034, "seen": [], "t": 1797202881.0936828}
+{"event": "detect", "frame": 150271.753560699, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202881.0951788}
+{"event": "detect_all", "gen_s": 0.40187048801453784, "seen": [], "t": 1797202882.2063465}
+{"event": "detect", "frame": 150272.920435825, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202882.2098055}
+{"event": "detect_all", "gen_s": 0.3694509349879809, "seen": [], "t": 1797202883.3239644}
+{"event": "detect", "frame": 150273.943175331, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202883.3259344}
+{"event": "detect_all", "gen_s": 0.3787216930068098, "seen": [], "t": 1797202884.4186747}
+{"event": "detect", "frame": 150275.101234518, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202884.4205909}
+{"event": "detect_all", "gen_s": 0.36948984500486404, "seen": [], "t": 1797202885.5332627}
+{"event": "detect", "frame": 150276.26618368, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202885.5346744}
+{"event": "detect_all", "gen_s": 0.37629503500647843, "seen": [], "t": 1797202886.6183567}
+{"event": "detect", "frame": 150277.259869749, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202886.619754}
+{"event": "detect_all", "gen_s": 0.39258419899852015, "seen": [], "t": 1797202887.7160301}
+{"event": "detect", "frame": 150278.432518159, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202887.7174065}
+{"event": "detect_all", "gen_s": 0.3731900270213373, "seen": [], "t": 1797202888.7942233}
+{"event": "detect", "frame": 150279.437625507, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202888.7956386}
+{"event": "detect_all", "gen_s": 0.3798714779841248, "seen": [], "t": 1797202889.879141}
+{"event": "detect", "frame": 150280.603008796, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202889.8804903}
+{"event": "detect_all", "gen_s": 0.37895515098352917, "seen": [], "t": 1797202890.9762444}
+{"event": "detect", "frame": 150281.605658101, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202890.9775975}
+{"event": "detect_all", "gen_s": 0.908738263999112, "seen": ["pet"], "t": 1797202892.9511065}
+{"event": "detect", "frame": 150282.780176279, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202892.9524105}
+{"event": "detect_all", "gen_s": 0.36880327301332727, "seen": [], "t": 1797202894.036892}
+{"event": "detect", "frame": 150284.785925829, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202894.0382104}
+{"event": "detect_all", "gen_s": 0.36917253700084984, "seen": [], "t": 1797202895.1183062}
+{"event": "detect", "frame": 150285.785096376, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202895.120138}
+{"event": "detect_all", "gen_s": 0.9022140240122098, "seen": ["pet"], "t": 1797202897.0695865}
+{"event": "detect", "frame": 150286.964533943, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202897.0708919}
+{"event": "detect_all", "gen_s": 0.9673869409889448, "seen": ["pet"], "t": 1797202899.134718}
+{"event": "detect", "frame": 150288.796011627, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[5.692, 1.881, 0.074, 0.44, [147, 206, 231, 336], 0.0, 0.0]], "dropped": [], "t": 1797202899.1364048}
+{"event": "detect_all", "gen_s": 1.5999434660188854, "seen": ["can", "carton"], "t": 1797202902.1475427}
+{"event": "detect_discarded", "classes": ["can"], "completed": 1, "reason": "motion_or_pick", "t": 1797202902.148308}
+{"event": "detect_all", "gen_s": 0.9196720660256688, "seen": ["carton"], "t": 1797202904.1159332}
+{"event": "detect", "frame": 150293.963650544, "cls": "carton", "decision": "found", "gen_s": null, "kept": [[5.652, 1.823, 0.066, 0.41, [428, 0, 510, 105], 0.0, 0.0]], "dropped": [], "t": 1797202904.1175106}
+{"event": "detect_all", "gen_s": 0.9021648780035321, "seen": ["carton"], "t": 1797202906.08002}
+{"event": "detect", "frame": 150295.811105317, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202906.0816014}
+{"event": "detect_all", "gen_s": 0.9215349330042955, "seen": ["carton"], "t": 1797202908.0589359}
+{"event": "detect", "frame": 150297.80444856, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202908.0603418}
+{"event": "detect_all", "gen_s": 0.37035102301160805, "seen": [], "t": 1797202909.1575644}
+{"event": "detect", "frame": 150299.807629777, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202909.175239}
+{"event": "detect_all", "gen_s": 0.36995513198780827, "seen": [], "t": 1797202910.256644}
+{"event": "detect", "frame": 150300.97631719, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202910.2587233}
+{"event": "detect_all", "gen_s": 0.3826446680177469, "seen": [], "t": 1797202911.345233}
+{"event": "detect", "frame": 150301.987078737, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202911.3467376}
+{"event": "detect_all", "gen_s": 0.38447217698558234, "seen": [], "t": 1797202912.4366431}
+{"event": "detect", "frame": 150303.157487825, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202912.4382381}
+{"event": "detect_all", "gen_s": 0.3520574729773216, "seen": [], "t": 1797202913.5213437}
+{"event": "detect", "frame": 150304.15317744, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202913.5229352}
+{"event": "detect_all", "gen_s": 0.37934125200263225, "seen": [], "t": 1797202914.6583138}
+{"event": "detect", "frame": 150305.319929592, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202914.6601386}
+{"event": "detect_all", "gen_s": 0.3887259280018043, "seen": [], "t": 1797202915.7594688}
+{"event": "detect", "frame": 150306.490094472, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202915.7608588}
+{"event": "detect_all", "gen_s": 0.9938582909817342, "seen": ["pet"], "t": 1797202917.8101301}
+{"event": "detect", "frame": 150307.510273687, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[595, 67, 640, 144], "side_clipped h0.059"]], "t": 1797202917.8117647}
+{"event": "detect_all", "gen_s": 0.968413458991563, "seen": ["carton"], "t": 1797202919.839589}
+{"event": "detect", "frame": 150309.504557462, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202919.8411899}
+{"event": "detect_all", "gen_s": 1.4495948370022234, "seen": ["pet", "carton"], "t": 1797202922.750466}
+{"event": "detect", "frame": 150311.670797486, "cls": "carton", "decision": "found", "gen_s": null, "kept": [[5.668, 1.823, 0.054, 0.38, [300, 0, 369, 128], 0.0, 0.0]], "dropped": [], "t": 1797202922.7537358}
+{"event": "detect_all", "gen_s": 0.9607206319924444, "seen": ["carton"], "t": 1797202924.7921498}
+{"event": "detect", "frame": 150314.525348199, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202924.7936044}
+{"event": "detect_all", "gen_s": 0.983679602999473, "seen": ["carton"], "t": 1797202926.8495498}
+{"event": "detect", "frame": 150316.520020228, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202926.851341}
+{"event": "detect_all", "gen_s": 0.977397351001855, "seen": ["carton"], "t": 1797202928.9143395}
+{"event": "detect", "frame": 150318.687330241, "cls": "carton", "decision": "found", "gen_s": null, "kept": [[5.666, 1.795, 0.068, 0.23, [328, 105, 435, 291], 0.0, 0.0]], "dropped": [], "t": 1797202928.919199}
+{"event": "detect_all", "gen_s": 0.9639122020162176, "seen": ["carton"], "t": 1797202930.9569983}
+{"event": "detect", "frame": 150320.691811973, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202930.9597948}
+{"event": "detect_all", "gen_s": 0.986517260025721, "seen": ["carton"], "t": 1797202933.0119672}
+{"event": "detect", "frame": 150322.700633029, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202933.0134268}
+{"event": "detect_all", "gen_s": 0.9677818130003288, "seen": ["carton"], "t": 1797202935.0104327}
+{"event": "detect", "frame": 150324.71132784, "cls": "carton", "decision": "found", "gen_s": null, "kept": [[5.67, 1.795, 0.07, 0.2, [304, 145, 417, 333], 0.0, 0.0]], "dropped": [], "t": 1797202935.0120068}
+{"event": "start", "cls": "carton", "command": "종이팩을 집어. small standalone milk or juice drink carton on the floor. Ignore paper walls, cardboard panels, partitions, shipping boxes, and any part of those objects", "q_model": [0.8235339807878856, -1.78048556976201, -0.023087279451235343, 0.5876117387908257], "t": 1797202936.391982}
+{"event": "detect_all", "gen_s": 0.9987831370090134, "seen": ["carton"], "t": 1797202937.0818172}
+{"event": "detect_discarded", "classes": ["pet"], "completed": 1, "reason": "motion_or_pick", "t": 1797202937.0818682}
+{"event": "gripper_closed_ref", "value": -0.013920875650062193, "t": 1797202941.0345194}
+{"event": "lens", "decision": "found", "boxes": [[295.04, 148.8, 407.04, 358.08]], "center": [351.04, 253.44], "gen_s": 3.4096148609824013, "verify_class": "carton", "verify_answer": "carton<|im_end|>", "t": 1797202945.186894}
+{"event": "mask_axis", "axis": [0.5393463357573299, 0.5139664696565843, -0.548848549772917, -0.035894852328595295, 0.4753343015233039], "mask_px": 17258, "valid": true, "t": 1797202945.1876926}
+{"event": "ray", "xy": [0.19001395309689634, 0.014848865086311577], "q_robot": [-0.006135923151542544, -2.0570682365546444, 1.4925633066127288, 0.7133010663668231], "t": 1797202947.3781345}
+{"event": "posture", "lying": false, "why": "solo 높이 최대 0.128 m (25 번)", "t": 1797202947.378219}
+{"event": "measure", "box": [295.68, 148.8, 407.04, 359.04], "axis_xy": [0.23463149643853654, 0.02750291426701549], "top": 0.08624728537731063, "npts": 1015, "lying": false, "bad": null, "grasp": [0.27946055184054036, 0.03142156094209003, 0.056247285377310635], "t": 1797202947.3804884}
+{"event": "cycle", "cyc": 0, "state": [0.8158640768484574, -2.8450682365546447, 0.7285633066127288, 0.6413010663668232, 0.032006509139233905], "reach": 0.8963490852544296, "ms": 8.572408987674862, "g_pred": 0.0328, "t": 1797202948.579009}
+{"event": "cycle", "cyc": 1, "state": [0.8143300960605717, -2.4907186745530616, 0.3772817061869169, 0.7686214717613314, 0.032006509139233905], "reach": 0.6934402703172218, "ms": 8.361718995729461, "g_pred": 0.0327, "t": 1797202951.5923963}
+{"event": "cycle", "cyc": 2, "state": [0.8204660192121143, -2.1532429012182206, 0.05821370230670364, 0.8545243958829273, 0.032006509139233905], "reach": 0.7430370601537675, "ms": 8.10964999254793, "g_pred": 0.0327, "t": 1797202954.5917265}
+{"event": "cycle", "cyc": 3, "state": [0.8235339807878856, -1.8249710126106935, -0.10592224199705991, 0.8499224535192704, 0.032006509139233905], "reach": 0.9017983002846437, "ms": 8.276824984932318, "g_pred": 0.0327, "t": 1797202957.4623237}
+{"event": "snap", "path": "before_ik_080240.jpg", "t": 1797202960.416215}
+{"event": "ik_finish", "points": 106, "seconds": 10.996479382687632, "error": null, "t": 1797202973.2322855}
+{"event": "snap", "path": "close_before_080253.jpg", "t": 1797202973.273186}
+{"event": "snap", "path": "close_after_080254.jpg", "t": 1797202974.4558592}
+{"event": "close", "got": -0.00023009711818284618, "closed": -0.013920875650062193, "holding": true, "t": 1797202974.4558892}
+{"event": "lift", "points": 16, "seconds": 2.0641484044707976, "error": null, "t": 1797202977.1045644}
+{"event": "snap", "path": "after_lift_080257.jpg", "t": 1797202977.12578}
+{"event": "result", "success": true, "holding": true, "message": "집음 (그리퍼 -0.0002, 닫힘 기준 -0.0139)", "gripper": -0.002462039164556454, "t": 1797202985.2385783}
+{"event": "detect_all", "gen_s": 0.3939597179996781, "seen": [], "t": 1797202988.6417305}
+{"event": "detect", "frame": 150379.315846525, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202988.6431267}
+{"event": "detect_all", "gen_s": 0.9441077570081688, "seen": ["pet"], "t": 1797202990.6921895}
+{"event": "detect", "frame": 150380.484083111, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202990.6935406}
+{"event": "detect_all", "gen_s": 0.9661595759971533, "seen": ["pet"], "t": 1797202992.7478085}
+{"event": "detect", "frame": 150382.488376345, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[6.085, 2.351, 0.162, 0.76, [227, 36, 346, 167], 0.0, 0.0]], "dropped": [], "t": 1797202992.7508528}
+{"event": "detect_all", "gen_s": 0.8781976629979908, "seen": ["pet"], "t": 1797202994.7525594}
+{"event": "detect", "frame": 150384.490161671, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202994.7548535}
+{"event": "detect_all", "gen_s": 0.9112851750105619, "seen": ["pet"], "t": 1797202996.693364}
+{"event": "detect", "frame": 150386.497157934, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202996.6951687}
+{"event": "detect_all", "gen_s": 0.8474344759888481, "seen": ["pet"], "t": 1797202998.565515}
+{"event": "detect", "frame": 150388.508115243, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[320, 0, 640, 396], "wide r0.35 w0.251 h0.311"]], "t": 1797202998.5830464}
+{"event": "detect_all", "gen_s": 0.36193674700916745, "seen": [], "t": 1797202999.6570437}
+{"event": "detect", "frame": 150390.338194619, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797202999.6583693}
+{"event": "detect_all", "gen_s": 0.35985866899136454, "seen": [], "t": 1797203000.7217886}
+{"event": "detect", "frame": 150391.343772664, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203000.7231503}
+{"event": "detect_all", "gen_s": 0.3078710179834161, "seen": [], "t": 1797203001.7399156}
+{"event": "detect", "frame": 150392.506814111, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203001.7412393}
+{"event": "detect_all", "gen_s": 0.3123383079946507, "seen": [], "t": 1797203002.7610135}
+{"event": "detect", "frame": 150393.510055667, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203002.7624173}
+{"event": "detect_all", "gen_s": 0.8377351480012294, "seen": ["pet"], "t": 1797203004.6690264}
+{"event": "detect", "frame": 150394.517910433, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203004.69487}
+{"event": "detect_all", "gen_s": 0.8269883180037141, "seen": ["pet"], "t": 1797203006.588088}
+{"event": "detect", "frame": 150396.518739019, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[320, 0, 640, 396], "wide r0.36 w0.251 h0.311"]], "t": 1797203006.5893428}
+{"event": "detect_all", "gen_s": 0.363911693013506, "seen": [], "t": 1797203007.6694407}
+{"event": "detect", "frame": 150398.351701553, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203007.6815195}
+{"event": "detect_all", "gen_s": 0.3760806030186359, "seen": [], "t": 1797203008.7750728}
+{"event": "detect", "frame": 150399.527911064, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203008.777416}
+{"event": "detect_all", "gen_s": 0.3707050069933757, "seen": [], "t": 1797203009.8522158}
+{"event": "detect", "frame": 150400.528689129, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203009.8536134}
+{"event": "detect_all", "gen_s": 0.30489676698925905, "seen": [], "t": 1797203010.8770952}
+{"event": "detect", "frame": 150401.529538423, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203010.8783987}
+{"event": "detect_all", "gen_s": 0.31044470498454757, "seen": [], "t": 1797203011.894125}
+{"event": "detect", "frame": 150402.695547257, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203011.8954046}
+{"event": "detect_all", "gen_s": 0.3028545010020025, "seen": [], "t": 1797203012.9018805}
+{"event": "detect", "frame": 150403.701978221, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203012.9032533}
+{"event": "detect_all", "gen_s": 0.3572530950186774, "seen": [], "t": 1797203013.9680188}
+{"event": "detect", "frame": 150404.703385793, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203013.9700067}
+{"event": "detect_all", "gen_s": 0.3052138589846436, "seen": [], "t": 1797203014.9783895}
+{"event": "detect", "frame": 150405.704841655, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203014.979667}
+{"event": "detect_all", "gen_s": 0.3053933600021992, "seen": [], "t": 1797203017.3886669}
+{"event": "detect", "frame": 150408.208332183, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203017.390883}
+{"event": "detect_all", "gen_s": 0.3118055109807756, "seen": [], "t": 1797203021.984624}
+{"event": "detect", "frame": 150412.729070046, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203021.986807}
+{"event": "detect_all", "gen_s": 0.8863974139967468, "seen": ["pet"], "t": 1797203023.9528909}
+{"event": "detect_discarded", "classes": ["carton"], "completed": 1, "reason": "motion_or_pick", "t": 1797203023.9529352}
+{"event": "detect_all", "gen_s": 0.3125104339851532, "seen": [], "t": 1797203028.5233583}
+{"event": "detect", "frame": 150419.239041144, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203028.5274644}
+{"event": "detect_all", "gen_s": 0.37732746900292113, "seen": [], "t": 1797203029.6179223}
+{"event": "detect", "frame": 150420.259077074, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203029.6192665}
+{"event": "detect_all", "gen_s": 0.37912075701751746, "seen": [], "t": 1797203030.7020795}
+{"event": "detect", "frame": 150421.427873836, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203030.7034194}
+{"event": "detect_all", "gen_s": 0.42590016199392267, "seen": [], "t": 1797203031.8331468}
+{"event": "detect", "frame": 150422.418401509, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203031.8345213}
+{"event": "detect_all", "gen_s": 0.8676156210131012, "seen": ["pet"], "t": 1797203033.7684648}
+{"event": "detect", "frame": 150423.586764732, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203033.7728765}
+{"event": "detect_all", "gen_s": 0.9726524669968057, "seen": ["pet"], "t": 1797203035.8358119}
+{"event": "detect", "frame": 150425.596089328, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203035.8371131}
+{"event": "detect_all", "gen_s": 0.9974187189945951, "seen": ["carton"], "t": 1797203037.873877}
+{"event": "detect", "frame": 150427.602015865, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203037.8751678}
+{"event": "detect_all", "gen_s": 0.9541913150169421, "seen": ["carton"], "t": 1797203039.8978138}
+{"event": "detect", "frame": 150429.605855415, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203039.899193}
+{"event": "detect_all", "gen_s": 0.37335548701230437, "seen": [], "t": 1797203040.9762275}
+{"event": "detect", "frame": 150431.607718266, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203040.9775727}
+{"event": "detect_all", "gen_s": 0.37480717900325544, "seen": [], "t": 1797203042.1289074}
+{"event": "detect", "frame": 150432.808897253, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203042.1355116}
+{"event": "detect_all", "gen_s": 0.9162478180078324, "seen": ["pet"], "t": 1797203044.1532578}
+{"event": "detect", "frame": 150433.949060995, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203044.156897}
+{"event": "detect_all", "gen_s": 0.8839910629903898, "seen": ["pet"], "t": 1797203046.1201546}
+{"event": "detect", "frame": 150435.950754121, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203046.123012}
+{"event": "detect_all", "gen_s": 0.9611962999915704, "seen": ["pet"], "t": 1797203048.1431074}
+{"event": "detect", "frame": 150437.969056785, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[4.895, 1.893, 0.086, 0.62, [88, 111, 167, 254], 0.0, 0.0]], "dropped": [], "t": 1797203048.1444933}
+{"event": "detect_all", "gen_s": 1.0019620140083134, "seen": ["pet"], "t": 1797203050.246996}
+{"event": "detect", "frame": 150439.962054898, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203050.251184}
+{"event": "detect_all", "gen_s": 0.37178558998857625, "seen": [], "t": 1797203051.3474932}
+{"event": "detect", "frame": 150441.961979507, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203051.3520198}
+{"event": "detect_all", "gen_s": 0.3979182290204335, "seen": [], "t": 1797203052.4559674}
+{"event": "detect", "frame": 150443.134089616, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203052.4591837}
+{"event": "detect_all", "gen_s": 0.3941391769913025, "seen": [], "t": 1797203053.5576243}
+{"event": "detect", "frame": 150444.302013566, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203053.5590498}
+{"event": "detect_all", "gen_s": 0.3899151790246833, "seen": [], "t": 1797203054.6530263}
+{"event": "detect", "frame": 150445.307228947, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203054.6545403}
+{"event": "detect_all", "gen_s": 0.3713070020021405, "seen": [], "t": 1797203055.7347305}
+{"event": "detect", "frame": 150446.489888269, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203055.7370572}
+{"event": "detect_all", "gen_s": 0.4266185899905395, "seen": [], "t": 1797203056.8674135}
+{"event": "detect", "frame": 150447.480785059, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203056.868969}
+{"event": "detect", "frame": 150447.480785059, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203056.8689954}
+{"event": "detect", "frame": 150447.480785059, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203056.8690038}
+{"event": "detect_all", "gen_s": 0.3921192309935577, "seen": [], "t": 1797203057.9852748}
+{"event": "detect", "frame": 150448.64985205, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203057.9867678}
+{"event": "detect", "frame": 150448.64985205, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203057.9867911}
+{"event": "detect", "frame": 150448.64985205, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203057.9868104}
+{"event": "detect_all", "gen_s": 1.0111792199895717, "seen": ["pet"], "t": 1797203061.491097}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797203061.4911642}
+{"event": "detect_all", "gen_s": 0.3951502010168042, "seen": [], "t": 1797203063.29419}
+{"event": "detect", "frame": 150453.991447707, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203063.2962606}
+{"event": "detect", "frame": 150453.991447707, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203063.296292}
+{"event": "detect", "frame": 150453.991447707, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203063.2963016}
+{"event": "detect_all", "gen_s": 0.38212456001201645, "seen": [], "t": 1797203064.3823576}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797203064.3824081}
+{"event": "detect_all", "gen_s": 0.38087102997815236, "seen": [], "t": 1797203066.1652913}
+{"event": "detect", "frame": 150456.827010542, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203066.1686947}
+{"event": "detect", "frame": 150456.827010542, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203066.168751}
+{"event": "detect", "frame": 150456.827010542, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203066.1687706}
+{"event": "detect_all", "gen_s": 0.39157567601068877, "seen": [], "t": 1797203067.2647178}
+{"event": "detect", "frame": 150457.996638568, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203067.266552}
+{"event": "detect", "frame": 150457.996638568, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203067.266579}
+{"event": "detect", "frame": 150457.996638568, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203067.2665884}
+{"event": "detect_all", "gen_s": 0.3658102420158684, "seen": [], "t": 1797203068.3523057}
+{"event": "detect", "frame": 150459.002828887, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203068.353846}
+{"event": "detect", "frame": 150459.002828887, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203068.35387}
+{"event": "detect", "frame": 150459.002828887, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203068.3538778}
+{"event": "detect_all", "gen_s": 0.3749774650204927, "seen": [], "t": 1797203069.4329376}
+{"event": "detect", "frame": 150460.166954152, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203069.4345074}
+{"event": "detect_all", "gen_s": 1.0394091659982223, "seen": ["pet"], "t": 1797203071.549579}
+{"event": "detect", "frame": 150461.173495452, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203071.5533295}
+{"event": "detect_all", "gen_s": 0.38713539799209684, "seen": [], "t": 1797203072.644865}
+{"event": "detect", "frame": 150463.340190653, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203072.656096}
+{"event": "detect_all", "gen_s": 0.3657142699812539, "seen": [], "t": 1797203073.7257416}
+{"event": "detect", "frame": 150464.356577932, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203073.7337546}
+{"event": "detect_all", "gen_s": 0.3913243299757596, "seen": [], "t": 1797203074.8393815}
+{"event": "detect", "frame": 150465.512217715, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203074.840982}
+{"event": "detect", "frame": 150465.512217715, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203074.8410046}
+{"event": "detect", "frame": 150465.512217715, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203074.8410227}
+{"event": "detect_all", "gen_s": 0.3666866379790008, "seen": [], "t": 1797203075.9186156}
+{"event": "detect", "frame": 150466.520084872, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203075.9203475}
+{"event": "detect", "frame": 150466.520084872, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203075.9203706}
+{"event": "detect", "frame": 150466.520084872, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203075.920379}
+{"event": "detect_all", "gen_s": 0.39474118399084546, "seen": [], "t": 1797203081.242459}
+{"event": "detect", "frame": 150471.864862068, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203081.2440574}
+{"event": "detect", "frame": 150471.864862068, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203081.2440794}
+{"event": "detect", "frame": 150471.864862068, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203081.244087}
+{"event": "detect_all", "gen_s": 0.32363932000589557, "seen": [], "t": 1797203082.2854924}
+{"event": "detect", "frame": 150473.030123885, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203082.314649}
+{"event": "detect", "frame": 150473.030123885, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203082.3147073}
+{"event": "detect", "frame": 150473.030123885, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203082.3147235}
+{"event": "detect_all", "gen_s": 0.3960260570165701, "seen": [], "t": 1797203083.4170735}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797203083.4171274}
+{"event": "detect_all", "gen_s": 0.8411524670082144, "seen": ["pet"], "t": 1797203085.9533012}
+{"event": "detect", "frame": 150475.86708364, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203085.954574}
+{"event": "detect", "frame": 150475.86708364, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203085.9545934}
+{"event": "detect", "frame": 150475.86708364, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[576, 0, 640, 84], "side_clipped h0.084"]], "t": 1797203085.9546573}
+{"event": "detect_all", "gen_s": 0.3323787399858702, "seen": [], "t": 1797203086.990836}
+{"event": "detect", "frame": 150477.71095137, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203086.9937158}
+{"event": "detect", "frame": 150477.71095137, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203086.9937367}
+{"event": "detect", "frame": 150477.71095137, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203086.9937441}
+{"event": "detect_all", "gen_s": 0.3750820790010039, "seen": [], "t": 1797203088.0740132}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797203088.0740626}
+{"event": "detect_all", "gen_s": 0.31290518399327993, "seen": [], "t": 1797203090.4998305}
+{"event": "detect", "frame": 150481.218131605, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203090.5014873}
+{"event": "detect", "frame": 150481.218131605, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203090.5015104}
+{"event": "detect", "frame": 150481.218131605, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203090.5015182}
+{"event": "detect_all", "gen_s": 0.3918166709772777, "seen": [], "t": 1797203091.597403}
+{"event": "detect", "frame": 150482.216687361, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203091.5991402}
+{"event": "detect", "frame": 150482.216687361, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203091.5991743}
+{"event": "detect", "frame": 150482.216687361, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203091.5991826}
+{"event": "detect_all", "gen_s": 0.3810349849809427, "seen": [], "t": 1797203092.6844716}
+{"event": "detect", "frame": 150483.390237677, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203092.6860511}
+{"event": "detect", "frame": 150483.390237677, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203092.6860733}
+{"event": "detect", "frame": 150483.390237677, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203092.6860807}
+{"event": "detect_all", "gen_s": 0.9431315039983019, "seen": ["pet"], "t": 1797203096.155439}
+{"event": "detect", "frame": 150485.894758518, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203096.1569018}
+{"event": "detect", "frame": 150485.894758518, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203096.1569223}
+{"event": "detect", "frame": 150485.894758518, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[4.835, 1.896, 0.052, 0.52, [284, 0, 341, 130], 0.0, 0.0]], "dropped": [], "t": 1797203096.1570153}
+{"event": "detect_all", "gen_s": 0.9732716190046631, "seen": ["pet"], "t": 1797203098.2044084}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797203098.2044728}
+{"event": "detect_all", "gen_s": 0.3893046799930744, "seen": [], "t": 1797203100.0113475}
+{"event": "detect", "frame": 150490.762173138, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203100.0141528}
+{"event": "detect", "frame": 150490.762173138, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203100.014179}
+{"event": "detect", "frame": 150490.762173138, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203100.0141885}
+{"event": "detect_all", "gen_s": 0.39851414802251384, "seen": [], "t": 1797203101.1170309}
+{"event": "detect", "frame": 150491.744771227, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203101.1186962}
+{"event": "detect", "frame": 150491.744771227, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203101.1187193}
+{"event": "detect", "frame": 150491.744771227, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203101.1187274}
+{"event": "detect_all", "gen_s": 0.3666286040097475, "seen": [], "t": 1797203102.198196}
+{"event": "detect", "frame": 150492.911185082, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203102.208898}
+{"event": "detect", "frame": 150492.911185082, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203102.209957}
+{"event": "detect", "frame": 150492.911185082, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203102.2099807}
+{"event": "detect_all", "gen_s": 0.3913609820010606, "seen": [], "t": 1797203104.7099462}
+{"event": "detect", "frame": 150495.416051623, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203104.7130709}
+{"event": "detect", "frame": 150495.416051623, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203104.7131002}
+{"event": "detect", "frame": 150495.416051623, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203104.7131097}
+{"event": "detect_all", "gen_s": 0.386166008975124, "seen": [], "t": 1797203105.804349}
+{"event": "detect", "frame": 150496.415544446, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203105.8060453}
+{"event": "detect", "frame": 150496.415544446, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203105.806079}
+{"event": "detect", "frame": 150496.415544446, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203105.8060877}
+{"event": "detect_all", "gen_s": 0.3951025399728678, "seen": [], "t": 1797203106.9302847}
+{"event": "detect", "frame": 150497.587317248, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203106.9331656}
+{"event": "detect", "frame": 150497.587317248, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203106.9331956}
+{"event": "detect", "frame": 150497.587317248, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203106.933205}
+{"event": "detect_all", "gen_s": 1.2294393999909516, "seen": ["pet", "pet"], "t": 1797203110.9431126}
+{"event": "detect", "frame": 150500.091074574, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203110.9446716}
+{"event": "detect", "frame": 150500.091074574, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203110.9446943}
+{"event": "detect", "frame": 150500.091074574, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[0, 0, 44, 40], "side_clipped h0.047"], [[0, 148, 21, 192], "side_clipped h0.036"]], "t": 1797203110.9447818}
+{"event": "detect_all", "gen_s": 1.2962854360230267, "seen": ["pet", "pet"], "t": 1797203113.495779}
+{"event": "detect_discarded", "classes": ["carton", "pet", "can"], "completed": 3, "reason": "motion_or_pick", "t": 1797203113.495837}
+{"event": "detect_all", "gen_s": 0.323385989991948, "seen": [], "t": 1797203114.5207868}
+{"event": "detect", "frame": 150505.271127193, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203114.5225618}
+{"event": "detect", "frame": 150505.271127193, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203114.5225856}
+{"event": "detect", "frame": 150505.271127193, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203114.5225937}
+{"event": "detect_all", "gen_s": 0.3851997790043242, "seen": [], "t": 1797203115.6169393}
+{"event": "detect", "frame": 150506.271215223, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203115.6187358}
+{"event": "detect", "frame": 150506.271215223, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203115.618763}
+{"event": "detect", "frame": 150506.271215223, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203115.618773}
+{"event": "detect_all", "gen_s": 0.3772579900105484, "seen": [], "t": 1797203116.7006035}
+{"event": "detect", "frame": 150507.44409115, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203116.702235}
+{"event": "detect", "frame": 150507.44409115, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203116.7022583}
+{"event": "detect", "frame": 150507.44409115, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203116.7022667}
+{"event": "detect_all", "gen_s": 0.7930721449956764, "seen": ["can"], "t": 1797203119.9429922}
+{"event": "detect", "frame": 150509.942997517, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203119.944886}
+{"event": "detect", "frame": 150509.942997517, "cls": "can", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[215, 0, 298, 16], "sliver h0.020"]], "t": 1797203119.944993}
+{"event": "detect", "frame": 150509.942997517, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203119.945009}
+{"event": "detect_all", "gen_s": 0.8101610929879826, "seen": ["can"], "t": 1797203121.711846}
+{"event": "detect", "frame": 150511.783841764, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203121.7133768}
+{"event": "detect", "frame": 150511.783841764, "cls": "can", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[215, 0, 298, 16], "sliver h0.020"]], "t": 1797203121.713474}
+{"event": "detect", "frame": 150511.783841764, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203121.713488}
+{"event": "detect_all", "gen_s": 0.7682950889866333, "seen": ["can"], "t": 1797203123.4534879}
+{"event": "detect", "frame": 150513.453215064, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203123.456154}
+{"event": "detect", "frame": 150513.453215064, "cls": "can", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[215, 0, 298, 16], "sliver h0.020"]], "t": 1797203123.4563127}
+{"event": "detect", "frame": 150513.453215064, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203123.4563277}
+{"event": "detect_all", "gen_s": 0.7719030450098217, "seen": ["can"], "t": 1797203125.2696328}
+{"event": "detect_discarded", "classes": ["carton"], "completed": 1, "reason": "motion_or_pick", "t": 1797203125.2701457}
+{"event": "detect_all", "gen_s": 1.0036397780058905, "seen": ["pet"], "t": 1797203130.841685}
+{"event": "detect", "frame": 150520.468490484, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[4.815, 1.93, 0.076, 0.52, [529, 118, 609, 280], 0.0, 0.0]], "dropped": [], "t": 1797203130.843197}
+{"event": "detect_all", "gen_s": 0.9836078590014949, "seen": ["pet"], "t": 1797203132.8724468}
+{"event": "detect", "frame": 150522.664371885, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203132.8738737}
+{"event": "detect_all", "gen_s": 0.9934863590169698, "seen": ["pet"], "t": 1797203134.9707813}
+{"event": "detect", "frame": 150524.651120893, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203135.0081024}
+{"event": "detect_all", "gen_s": 0.9962064040009864, "seen": ["pet"], "t": 1797203137.0628142}
+{"event": "detect_discarded", "classes": ["pet"], "completed": 1, "reason": "motion_or_pick", "t": 1797203137.0628648}
+{"event": "detect_all", "gen_s": 0.9229801199981011, "seen": ["pet"], "t": 1797203139.7373722}
+{"event": "detect", "frame": 150529.489042166, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203139.7389636}
+{"event": "detect_all", "gen_s": 0.9114465370075777, "seen": ["pet"], "t": 1797203141.7067976}
+{"event": "detect", "frame": 150531.520437272, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203141.7119367}
+{"event": "detect_all", "gen_s": 0.9244506270042621, "seen": ["pet"], "t": 1797203143.6731665}
+{"event": "detect", "frame": 150533.508316167, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[4.811, 1.87, 0.054, 0.41, [296, 0, 364, 104], 0.0, 0.0]], "dropped": [], "t": 1797203143.674855}
+{"event": "detect_all", "gen_s": 0.9183456159953494, "seen": ["pet"], "t": 1797203145.6563902}
+{"event": "detect", "frame": 150535.501979447, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203145.6579604}
+{"event": "detect_all", "gen_s": 0.37465385501855053, "seen": [], "t": 1797203146.7387168}
+{"event": "detect", "frame": 150537.504056489, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203146.7401898}
+{"event": "detect_all", "gen_s": 0.38670662097865716, "seen": [], "t": 1797203147.8320897}
+{"event": "detect", "frame": 150538.502157166, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203147.8335707}
+{"event": "detect_all", "gen_s": 0.3536365489999298, "seen": [], "t": 1797203148.890993}
+{"event": "detect", "frame": 150539.506876646, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203148.892559}
+{"event": "detect_all", "gen_s": 0.3730046359996777, "seen": [], "t": 1797203149.971863}
+{"event": "detect", "frame": 150540.679848111, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203149.9734352}
+{"event": "detect_all", "gen_s": 0.3646881490130909, "seen": [], "t": 1797203151.046936}
+{"event": "detect", "frame": 150541.685766371, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203151.0495346}
+{"event": "detect_all", "gen_s": 0.3780030200141482, "seen": [], "t": 1797203152.1387591}
+{"event": "detect", "frame": 150542.847692711, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203152.1402085}
+{"event": "detect_all", "gen_s": 0.3807332539872732, "seen": [], "t": 1797203153.2249534}
+{"event": "detect", "frame": 150543.849025875, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203153.2296474}
+{"event": "detect_all", "gen_s": 0.36457414500182495, "seen": [], "t": 1797203154.2999313}
+{"event": "detect", "frame": 150545.019035583, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203154.3013904}
+{"event": "detect_all", "gen_s": 0.9349842200172134, "seen": ["pet"], "t": 1797203156.2720573}
+{"event": "detect", "frame": 150546.022121461, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203156.27348}
+{"event": "detect_all", "gen_s": 0.9115589419961907, "seen": ["pet"], "t": 1797203158.2341433}
+{"event": "detect", "frame": 150548.030114712, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203158.235671}
+{"event": "detect_all", "gen_s": 0.9113911910098977, "seen": ["pet"], "t": 1797203160.2034638}
+{"event": "detect", "frame": 150550.034815135, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[4.777, 1.857, 0.054, 0.39, [316, 0, 384, 118], 0.0, 0.0]], "dropped": [], "t": 1797203160.2051065}
+{"event": "detect_all", "gen_s": 0.914156176004326, "seen": ["pet"], "t": 1797203162.1939404}
+{"event": "detect", "frame": 150552.034581932, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203162.1963813}
+{"event": "detect_all", "gen_s": 0.902766003011493, "seen": ["pet"], "t": 1797203164.1930401}
+{"event": "detect", "frame": 150554.042301834, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203164.194577}
+{"event": "detect_all", "gen_s": 0.907255334983347, "seen": ["pet"], "t": 1797203166.143743}
+{"event": "detect", "frame": 150555.881280873, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[4.754, 1.858, 0.059, 0.26, [330, 0, 419, 254], 0.0, 0.0]], "dropped": [], "t": 1797203166.145431}
+{"event": "detect_all", "gen_s": 0.9231322100094985, "seen": ["pet"], "t": 1797203168.1246274}
+{"event": "detect", "frame": 150557.883437374, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203168.1262338}
+{"event": "detect_all", "gen_s": 0.9422030189889483, "seen": ["pet"], "t": 1797203170.113502}
+{"event": "detect", "frame": 150559.88945487, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203170.1151917}
+{"event": "detect_all", "gen_s": 1.0011623799800873, "seen": ["pet"], "t": 1797203172.198162}
+{"event": "detect", "frame": 150561.907166076, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[4.748, 1.85, 0.06, 0.21, [300, 63, 398, 323], 0.0, 0.0]], "dropped": [], "t": 1797203172.1998634}
+{"event": "detect_all", "gen_s": 1.1262255600013305, "seen": ["pet"], "t": 1797203174.3646317}
+{"event": "detect", "frame": 150563.898908721, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203174.3909879}
+{"event": "start", "cls": "pet", "command": "페트병을 집어", "q_model": [0.8235339807878856, -1.78048556976201, -0.01848533708757838, 0.5876117387908257], "t": 1797203175.1232455}
+{"event": "detect_all", "gen_s": 0.9666853969974909, "seen": ["pet"], "t": 1797203176.4205463}
+{"event": "detect_discarded", "classes": ["carton"], "completed": 1, "reason": "motion_or_pick", "t": 1797203176.4205945}
+{"event": "gripper_closed_ref", "value": -0.013920875650062193, "t": 1797203179.853907}
+{"event": "lens", "decision": "found", "boxes": [[293.12, 25.92, 389.12, 326.88]], "center": [341.12, 176.4], "gen_s": 3.129318132996559, "verify_class": "pet", "verify_answer": "bottle<|im_end|>", "t": 1797203183.7252526}
+{"event": "mask_axis", "axis": [0.5322171536868086, 0.3932864861092747, -0.7014218013372073, 0.005699141013123055, 0.6593422762065153], "mask_px": 22689, "valid": true, "t": 1797203183.7403696}
+{"event": "ray", "xy": [0.20427098529948418, 0.019980830769142113], "q_robot": [-0.006135923151542544, -2.0586022173425302, 1.5017671913400428, 0.7255729126699083], "t": 1797203186.2833772}
+{"event": "posture", "lying": false, "why": "solo 높이 최대 0.176 m (23 번)", "t": 1797203186.2849538}
+{"event": "measure", "box": [293.12, 25.92, 389.12, 326.88], "axis_xy": [0.26031226975867794, 0.03192742375920814], "top": 0.1378574954598123, "npts": 2006, "lying": false, "bad": null, "grasp": null, "t": 1797203186.2858076}
+{"event": "result", "success": false, "holding": false, "message": "파지 위치 측정 실패: 닿는 파지 자세 없음 (물체가 멂)", "gripper": NaN, "t": 1797203186.285853}
+{"event": "start", "cls": "pet", "command": "페트병을 집어", "q_model": [0.8158640768484574, -2.8466022173425305, 0.7377671913400428, 0.6535729126699084], "t": 1797203187.4226832}
+{"event": "detect_all", "gen_s": 0.9987638909951784, "seen": ["pet"], "t": 1797203188.013274}
+{"event": "detect_discarded", "classes": ["pet"], "completed": 1, "reason": "motion_or_pick", "t": 1797203188.0133278}
+{"event": "gripper_closed_ref", "value": -0.013851846514607339, "t": 1797203189.1849718}
+{"event": "lens", "decision": "found", "boxes": [[295.68, 46.08, 400.0, 363.84]], "center": [347.84000000000003, 204.95999999999998], "gen_s": 3.324025123991305, "verify_class": "pet", "verify_answer": "bottle<|im_end|>", "t": 1797203193.2930875}
+{"event": "mask_axis", "axis": [0.5409592670884579, 0.4515330994428677, -0.6967861906110242, -0.021244626542889507, 0.6898364942724352], "mask_px": 25368, "valid": true, "t": 1797203193.2937195}
+{"event": "ray", "xy": [0.1777564438250014, 0.01710632268205594], "q_robot": [-0.006135923151542544, -2.0586022173425302, 1.5033011721279284, 0.7255729126699083], "t": 1797203195.7304628}
+{"event": "posture", "lying": false, "why": "solo 높이 최대 0.176 m (30 번)", "t": 1797203195.7331097}
+{"event": "measure", "box": [295.68, 46.08, 401.28, 363.84], "axis_xy": [0.23012350077812396, 0.03000159613696014], "top": 0.14080609698003116, "npts": 1912, "lying": false, "bad": null, "grasp": [0.2599840967663162, 0.03289033413649542, 0.07], "t": 1797203195.7351823}
+{"event": "cycle", "cyc": 0, "state": [0.8143300960605717, -2.8466022173425305, 0.7408351529158139, 0.6535729126699084, 0.03202951885105219], "reach": 0.9305785674370313, "ms": 9.953508008038625, "g_pred": 0.0328, "t": 1797203196.8294306}
+{"event": "cycle", "cyc": 1, "state": [0.8127961152726861, -2.4585050780074633, 0.35273801358074675, 0.7824272988523022, 0.032006509139233905], "reach": 0.6988552052276171, "ms": 8.084404020337388, "g_pred": 0.0327, "t": 1797203199.7942357}
+{"event": "cycle", "cyc": 2, "state": [0.8158640768484574, -2.1240972662483935, 0.04133991363996159, 0.8591263382465842, 0.032006509139233905], "reach": 0.8379249954735521, "ms": 7.904504978796467, "g_pred": 0.0327, "t": 1797203202.835042}
+{"event": "cycle", "cyc": 3, "state": [0.8235339807878856, -1.7574758579437253, -0.08291253017877531, 0.813106914610015, 0.032006509139233905], "reach": 1.0029947211448667, "ms": 8.437709009740502, "g_pred": 0.0327, "t": 1797203205.8345957}
+{"event": "snap", "path": "before_ik_080648.jpg", "t": 1797203208.8153267}
+{"event": "ik_finish", "points": 80, "seconds": 8.310342396480504, "error": null, "t": 1797203218.9333112}
+{"event": "snap", "path": "close_before_080658.jpg", "t": 1797203218.9540122}
+{"event": "snap", "path": "close_after_080700.jpg", "t": 1797203220.1379843}
+{"event": "close", "got": 0.006143593055481992, "closed": -0.013851846514607339, "holding": true, "t": 1797203220.1380088}
+{"event": "lift", "points": 16, "seconds": 1.96484375, "error": null, "t": 1797203222.6470168}
+{"event": "snap", "path": "after_lift_080702.jpg", "t": 1797203222.8395987}
+{"event": "result", "success": true, "holding": true, "message": "집음 (그리퍼 0.0061, 닫힘 기준 -0.0139)", "gripper": 0.006143593055481992, "t": 1797203230.0231159}
+{"event": "detect_all", "gen_s": 0.8351184090133756, "seen": ["pet"], "t": 1797203234.3544376}
+{"event": "detect", "frame": 150624.187458021, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203234.3557181}
+{"event": "detect_all", "gen_s": 0.8825360249902587, "seen": ["pet"], "t": 1797203236.253192}
+{"event": "detect", "frame": 150626.19131855, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203236.2546656}
+{"event": "detect_all", "gen_s": 0.8752428900043014, "seen": ["pet"], "t": 1797203238.1927474}
+{"event": "detect", "frame": 150628.042018191, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[348, 0, 640, 480], "tall r0.28 w0.197 h0.325"]], "t": 1797203238.1940923}
+{"event": "detect_all", "gen_s": 0.8097684649983421, "seen": ["pet"], "t": 1797203240.011679}
+{"event": "detect", "frame": 150630.025753138, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203240.0266685}
+{"event": "detect_all", "gen_s": 0.8741309719916899, "seen": ["pet"], "t": 1797203241.916013}
+{"event": "detect", "frame": 150631.862869464, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203241.9172304}
+{"event": "detect_all", "gen_s": 0.8899937869864516, "seen": ["pet"], "t": 1797203243.8173783}
+{"event": "detect", "frame": 150633.706201007, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[346, 0, 640, 480], "tall r0.28 w0.199 h0.325"]], "t": 1797203243.818666}
+{"event": "detect_all", "gen_s": 0.8978553919878323, "seen": ["pet"], "t": 1797203245.7841258}
+{"event": "detect", "frame": 150635.540549441, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203245.796875}
+{"event": "detect_all", "gen_s": 0.8321745299908798, "seen": ["pet"], "t": 1797203247.638872}
+{"event": "detect", "frame": 150637.545959355, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203247.6401296}
+{"event": "detect_all", "gen_s": 0.8710183810035232, "seen": ["pet"], "t": 1797203249.5818415}
+{"event": "detect", "frame": 150639.388332851, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[348, 0, 640, 480], "tall r0.28 w0.197 h0.325"]], "t": 1797203249.5836244}
+{"event": "detect_all", "gen_s": 1.4003665460040793, "seen": ["pet", "pet"], "t": 1797203252.3844016}
+{"event": "detect", "frame": 150641.385079218, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203252.3873405}
+{"event": "detect_all", "gen_s": 0.8356598060054239, "seen": ["pet"], "t": 1797203254.2902257}
+{"event": "detect", "frame": 150644.224033088, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203254.2914908}
+{"event": "detect_all", "gen_s": 0.8328161170065869, "seen": ["pet"], "t": 1797203256.2043092}
+{"event": "detect", "frame": 150646.065934962, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[346, 0, 640, 480], "tall r0.28 w0.199 h0.325"]], "t": 1797203256.2065544}
+{"event": "detect_all", "gen_s": 0.8448616450186819, "seen": ["pet"], "t": 1797203258.0621452}
+{"event": "detect", "frame": 150647.90089144, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203258.0634694}
+{"event": "detect_all", "gen_s": 0.8276802740001585, "seen": ["pet"], "t": 1797203259.977324}
+{"event": "detect", "frame": 150649.90297521, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203259.9790182}
+{"event": "detect_all", "gen_s": 0.8134121389884967, "seen": ["pet"], "t": 1797203261.811709}
+{"event": "detect", "frame": 150651.74113467, "cls": "pet", "decision": "found", "gen_s": null, "kept": [], "dropped": [[[352, 0, 640, 480], "tall r0.28 w0.195 h0.325"]], "t": 1797203261.8130033}
+{"event": "detect_all", "gen_s": 0.8373329800087959, "seen": ["pet"], "t": 1797203263.662068}
+{"event": "detect", "frame": 150653.578367692, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203263.663326}
+{"event": "detect_all", "gen_s": 0.8915264389943331, "seen": ["pet"], "t": 1797203265.590429}
+{"event": "detect", "frame": 150655.417806861, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203265.592514}
+{"event": "detect_all", "gen_s": 0.8308626349898987, "seen": ["pet"], "t": 1797203267.4359398}
+{"event": "detect_discarded", "classes": ["pet"], "completed": 1, "reason": "motion_or_pick", "t": 1797203267.4359834}
+{"event": "detect_all", "gen_s": 0.8964492809900548, "seen": ["pet"], "t": 1797203272.9559917}
+{"event": "detect", "frame": 150662.764931662, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203272.9573166}
+{"event": "detect_all", "gen_s": 0.3741524099896196, "seen": [], "t": 1797203277.5822444}
+{"event": "detect", "frame": 150668.286971256, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203277.5842345}
+{"event": "detect_all", "gen_s": 0.39141432399628684, "seen": [], "t": 1797203278.7155392}
+{"event": "detect", "frame": 150669.297299032, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203278.7174904}
+{"event": "detect_all", "gen_s": 1.004034445999423, "seen": ["pet"], "t": 1797203280.7259948}
+{"event": "detect", "frame": 150670.463964965, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203280.7294424}
+{"event": "detect_all", "gen_s": 1.037318641989259, "seen": ["pet"], "t": 1797203282.8349707}
+{"event": "detect", "frame": 150672.46730588, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203282.8365135}
+{"event": "detect_all", "gen_s": 0.9816949240048416, "seen": ["pet"], "t": 1797203284.8886027}
+{"event": "detect", "frame": 150674.641978213, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[5.538, 2.483, 0.118, 0.43, [291, 254, 421, 324], 0.0, 0.0]], "dropped": [], "t": 1797203284.890172}
+{"event": "detect_all", "gen_s": 1.6061123829858843, "seen": ["pet", "pet"], "t": 1797203287.9735649}
+{"event": "detect", "frame": 150676.645887084, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203287.9928741}
+{"event": "detect_all", "gen_s": 1.0195413980109151, "seen": ["pet"], "t": 1797203290.0801277}
+{"event": "detect", "frame": 150679.817760099, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203290.0813909}
+{"event": "detect_all", "gen_s": 0.3777896760147996, "seen": [], "t": 1797203291.1864018}
+{"event": "detect", "frame": 150681.823039734, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203291.1877599}
+{"event": "detect_all", "gen_s": 0.9190096780075692, "seen": ["pet"], "t": 1797203293.1700666}
+{"event": "detect", "frame": 150682.988936591, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203293.1714334}
+{"event": "detect_all", "gen_s": 0.9105776560027152, "seen": ["pet"], "t": 1797203295.1359174}
+{"event": "detect", "frame": 150685.003010046, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203295.1371346}
+{"event": "detect_all", "gen_s": 0.40829245999339037, "seen": [], "t": 1797203296.2619133}
+{"event": "detect", "frame": 150686.832297588, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203296.264492}
+{"event": "detect_all", "gen_s": 0.39028206397779286, "seen": [], "t": 1797203297.3612976}
+{"event": "detect", "frame": 150687.999084797, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203297.3626945}
+{"event": "detect_all", "gen_s": 0.3963872759777587, "seen": [], "t": 1797203298.4675603}
+{"event": "detect", "frame": 150689.167538968, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203298.475058}
+{"event": "detect_all", "gen_s": 0.4656692820135504, "seen": [], "t": 1797203299.6464512}
+{"event": "detect", "frame": 150690.171848779, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203299.6512449}
+{"event": "detect_all", "gen_s": 0.4192553989996668, "seen": [], "t": 1797203300.7745664}
+{"event": "detect", "frame": 150691.337416359, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203300.7759945}
+{"event": "detect_all", "gen_s": 0.40830481200828217, "seen": [], "t": 1797203301.892181}
+{"event": "detect", "frame": 150692.511633764, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203301.8942747}
+{"event": "detect_all", "gen_s": 0.3487833669933025, "seen": [], "t": 1797203302.9469137}
+{"event": "detect", "frame": 150693.678202012, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203302.9482574}
+{"event": "detect_all", "gen_s": 1.122280215000501, "seen": ["pet"], "t": 1797203305.206505}
+{"event": "detect", "frame": 150694.686258286, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203305.2292256}
+{"event": "detect_all", "gen_s": 0.3982013899949379, "seen": [], "t": 1797203306.334572}
+{"event": "detect", "frame": 150697.021414587, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203306.3359332}
+{"event": "detect_all", "gen_s": 0.4522363360156305, "seen": [], "t": 1797203307.4919937}
+{"event": "detect", "frame": 150698.025020434, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203307.4933522}
+{"event": "detect_all", "gen_s": 0.4005926240060944, "seen": [], "t": 1797203308.5976913}
+{"event": "detect", "frame": 150699.203392136, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203308.599024}
+{"event": "detect_all", "gen_s": 1.000719644012861, "seen": ["pet"], "t": 1797203310.6586149}
+{"event": "detect", "frame": 150700.364455374, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203310.6598861}
+{"event": "detect_all", "gen_s": 0.3828191880020313, "seen": [], "t": 1797203311.7944262}
+{"event": "detect", "frame": 150702.370517399, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203311.7970338}
+{"event": "detect_all", "gen_s": 0.4003741340129636, "seen": [], "t": 1797203312.9010978}
+{"event": "detect", "frame": 150703.547099958, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203312.9024642}
+{"event": "detect_all", "gen_s": 1.0296297610038891, "seen": ["pet"], "t": 1797203315.0252585}
+{"event": "detect", "frame": 150704.70261318, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203315.02653}
+{"event": "detect_all", "gen_s": 1.0195644999912474, "seen": ["pet"], "t": 1797203317.0970433}
+{"event": "detect", "frame": 150706.707365581, "cls": "pet", "decision": "found", "gen_s": null, "kept": [[5.4, 0.508, 0.049, 0.48, [51, 310, 108, 348], 0.0, 0.0]], "dropped": [], "t": 1797203317.0983906}
+{"event": "detect_all", "gen_s": 0.4055996889946982, "seen": [], "t": 1797203318.211399}
+{"event": "detect", "frame": 150708.871212581, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203318.2140722}
+{"event": "detect_all", "gen_s": 0.8769453539862297, "seen": ["pet"], "t": 1797203320.1258066}
+{"event": "detect", "frame": 150710.052057958, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203320.1269643}
+{"event": "detect_all", "gen_s": 0.3635340220062062, "seen": [], "t": 1797203321.1938632}
+{"event": "detect", "frame": 150711.861936094, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203321.1952562}
+{"event": "detect_all", "gen_s": 0.3670958889997564, "seen": [], "t": 1797203322.2661858}
+{"event": "detect", "frame": 150713.032016876, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203322.2674825}
+{"event": "detect_all", "gen_s": 0.30387989300652407, "seen": [], "t": 1797203323.2757301}
+{"event": "detect", "frame": 150714.031031217, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203323.2771654}
+{"event": "detect_all", "gen_s": 0.3648807760037016, "seen": [], "t": 1797203324.3564987}
+{"event": "detect", "frame": 150715.037261306, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203324.3652802}
+{"event": "detect_all", "gen_s": 0.36005519499303773, "seen": [], "t": 1797203325.4692552}
+{"event": "detect", "frame": 150716.203553726, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203325.4710057}
+{"event": "detect_all", "gen_s": 0.3629793429863639, "seen": [], "t": 1797203326.5409195}
+{"event": "detect", "frame": 150717.21022488, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203326.5429964}
+{"event": "detect_all", "gen_s": 0.2955481249955483, "seen": [], "t": 1797203327.5593772}
+{"event": "detect", "frame": 150718.372781517, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203327.561041}
+{"event": "detect_all", "gen_s": 0.3789247090171557, "seen": [], "t": 1797203328.6479442}
+{"event": "detect", "frame": 150719.379017252, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203328.6494832}
+{"event": "detect_all", "gen_s": 0.3036619609920308, "seen": [], "t": 1797203329.6579392}
+{"event": "detect", "frame": 150720.386256424, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203329.6591759}
+{"event": "detect_all", "gen_s": 0.31282025200198404, "seen": [], "t": 1797203330.6776206}
+{"event": "detect", "frame": 150721.382996535, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203330.6791542}
+{"event": "detect_all", "gen_s": 0.29477990098530427, "seen": [], "t": 1797203331.6813898}
+{"event": "detect", "frame": 150722.388350744, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203331.6827493}
+{"event": "detect_all", "gen_s": 0.37467682498390786, "seen": [], "t": 1797203332.8002694}
+{"event": "detect", "frame": 150723.553456713, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203332.8015618}
+{"event": "detect_all", "gen_s": 0.29961694599478506, "seen": [], "t": 1797203333.8226743}
+{"event": "detect", "frame": 150724.557372776, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203333.8245842}
+{"event": "detect_all", "gen_s": 0.3838928289769683, "seen": [], "t": 1797203334.9135923}
+{"event": "detect", "frame": 150725.556387204, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203334.914939}
+{"event": "detect_all", "gen_s": 0.3704116180015262, "seen": [], "t": 1797203336.023814}
+{"event": "detect", "frame": 150726.727073009, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203336.0639071}
+{"event": "detect_all", "gen_s": 0.31092036399059, "seen": [], "t": 1797203337.1209328}
+{"event": "detect", "frame": 150727.893981521, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203337.1228244}
+{"event": "detect_all", "gen_s": 0.3572479129943531, "seen": [], "t": 1797203338.2417734}
+{"event": "detect", "frame": 150728.910113225, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203338.2550297}
+{"event": "detect_all", "gen_s": 0.367913284979295, "seen": [], "t": 1797203339.3269484}
+{"event": "detect", "frame": 150730.068031209, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203339.3282957}
+{"event": "detect_all", "gen_s": 0.35890529098105617, "seen": [], "t": 1797203340.3907914}
+{"event": "detect", "frame": 150731.072105038, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203340.392121}
+{"event": "detect_all", "gen_s": 0.30962239400832914, "seen": [], "t": 1797203341.4070268}
+{"event": "detect", "frame": 150732.237971852, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203341.4084694}
+{"event": "detect_all", "gen_s": 0.31841644999803975, "seen": [], "t": 1797203342.4305367}
+{"event": "detect", "frame": 150733.244322001, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203342.4318905}
+{"event": "detect_all", "gen_s": 0.36596883201855235, "seen": [], "t": 1797203343.501494}
+{"event": "detect", "frame": 150734.246020872, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203343.5490334}
+{"event": "detect_all", "gen_s": 0.35558177600614727, "seen": [], "t": 1797203344.612212}
+{"event": "detect", "frame": 150735.248007688, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203344.6135685}
+{"event": "detect_all", "gen_s": 0.3016425939858891, "seen": [], "t": 1797203345.6189215}
+{"event": "detect", "frame": 150736.414603881, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203345.6202943}
+{"event": "detect_all", "gen_s": 0.35001834598369896, "seen": [], "t": 1797203346.710046}
+{"event": "detect", "frame": 150737.420955162, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203346.7113562}
+{"event": "detect_all", "gen_s": 0.3058441140165087, "seen": [], "t": 1797203347.7215114}
+{"event": "detect", "frame": 150738.418882492, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203347.7228608}
+{"event": "detect_all", "gen_s": 0.29633034800644964, "seen": [], "t": 1797203348.7768378}
+{"event": "detect", "frame": 150739.607379114, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203348.7798357}
+{"event": "detect_all", "gen_s": 0.35013883700594306, "seen": [], "t": 1797203349.8479486}
+{"event": "detect", "frame": 150740.598784038, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203349.8492613}
+{"event": "detect_all", "gen_s": 0.35512473399285227, "seen": [], "t": 1797203350.95341}
+{"event": "detect", "frame": 150741.593076456, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203350.9582956}
+{"event": "detect_all", "gen_s": 0.3027259480149951, "seen": [], "t": 1797203351.96905}
+{"event": "detect", "frame": 150742.765050333, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203351.9703698}
+{"event": "detect_all", "gen_s": 0.37174356798641384, "seen": [], "t": 1797203353.045754}
+{"event": "detect", "frame": 150743.762844403, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203353.0471108}
+{"event": "detect_all", "gen_s": 0.30093326899805106, "seen": [], "t": 1797203354.0554986}
+{"event": "detect", "frame": 150744.78692592, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203354.0584898}
+{"event": "detect_all", "gen_s": 0.3720057390164584, "seen": [], "t": 1797203355.1957204}
+{"event": "detect", "frame": 150745.773045971, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203355.1970537}
+{"event": "detect_all", "gen_s": 0.3478870859835297, "seen": [], "t": 1797203356.2487147}
+{"event": "detect", "frame": 150746.936915529, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203356.2501063}
+{"event": "detect_all", "gen_s": 0.39925497499643825, "seen": [], "t": 1797203357.3681235}
+{"event": "detect", "frame": 150747.95245043, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203357.3694797}
+{"event": "detect_all", "gen_s": 0.3658570089901332, "seen": [], "t": 1797203358.4402647}
+{"event": "detect", "frame": 150749.109028211, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203358.4490747}
+{"event": "detect_all", "gen_s": 0.35479492400190793, "seen": [], "t": 1797203359.5221152}
+{"event": "detect", "frame": 150750.278484368, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203359.524978}
+{"event": "detect_all", "gen_s": 0.3754932580050081, "seen": [], "t": 1797203360.606853}
+{"event": "detect", "frame": 150751.284295389, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203360.6266384}
+{"event": "detect_all", "gen_s": 0.30348495300859213, "seen": [], "t": 1797203361.633484}
+{"event": "detect", "frame": 150752.458331143, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203361.6347904}
+{"event": "detect_all", "gen_s": 0.35378127099829726, "seen": [], "t": 1797203362.6921475}
+{"event": "detect", "frame": 150753.455929787, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203362.693543}
+{"event": "detect_all", "gen_s": 0.36970607299008407, "seen": [], "t": 1797203363.7679274}
+{"event": "detect", "frame": 150754.457099341, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203363.7692401}
+{"event": "detect_all", "gen_s": 0.29802992902114056, "seen": [], "t": 1797203364.7739253}
+{"event": "detect", "frame": 150755.457095684, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203364.7752714}
+{"event": "detect_all", "gen_s": 0.38015778100816533, "seen": [], "t": 1797203365.8592737}
+{"event": "detect", "frame": 150756.45834734, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203365.8607018}
+{"event": "detect_all", "gen_s": 0.30697588800103404, "seen": [], "t": 1797203366.8802214}
+{"event": "detect", "frame": 150757.629704481, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203366.8815615}
+{"event": "detect_all", "gen_s": 0.2942250880005304, "seen": [], "t": 1797203367.8852553}
+{"event": "detect", "frame": 150758.631198638, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203367.8865385}
+{"event": "detect_all", "gen_s": 0.30072401399957016, "seen": [], "t": 1797203368.9058757}
+{"event": "detect", "frame": 150759.632899106, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203368.908267}
+{"event": "detect_all", "gen_s": 0.3531312979757786, "seen": [], "t": 1797203369.9661348}
+{"event": "detect", "frame": 150760.644933015, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203369.9674666}
+{"event": "detect_all", "gen_s": 0.2908815350092482, "seen": [], "t": 1797203370.9788804}
+{"event": "detect", "frame": 150761.80694388, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203370.9808788}
+{"event": "detect_all", "gen_s": 0.30626108299475163, "seen": [], "t": 1797203371.997734}
+{"event": "detect", "frame": 150762.812645037, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203371.999025}
+{"event": "detect_all", "gen_s": 0.36766383799840696, "seen": [], "t": 1797203373.0704575}
+{"event": "detect", "frame": 150763.81406929, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203373.071808}
+{"event": "detect_all", "gen_s": 0.2922565439948812, "seen": [], "t": 1797203374.0676444}
+{"event": "detect", "frame": 150764.809809959, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203374.0690484}
+{"event": "detect_all", "gen_s": 0.3363731849822216, "seen": [], "t": 1797203375.1090586}
+{"event": "detect", "frame": 150765.812589947, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203375.1103585}
+{"event": "detect_all", "gen_s": 0.29384914599359035, "seen": [], "t": 1797203376.1091716}
+{"event": "detect", "frame": 150766.812121119, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203376.110788}
+{"event": "detect_all", "gen_s": 0.3191627310006879, "seen": [], "t": 1797203377.1341817}
+{"event": "detect", "frame": 150767.828116646, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203377.1355035}
+{"event": "detect_all", "gen_s": 0.3527977970079519, "seen": [], "t": 1797203378.1949728}
+{"event": "detect", "frame": 150768.82313234, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203378.1963098}
+{"event": "detect_all", "gen_s": 0.33554066900978796, "seen": [], "t": 1797203379.235558}
+{"event": "detect", "frame": 150769.989163609, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203379.2368906}
+{"event": "detect_all", "gen_s": 0.49031964101595804, "seen": [], "t": 1797203380.4307718}
+{"event": "detect", "frame": 150770.990036843, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203380.4324048}
+{"event": "detect_all", "gen_s": 0.36575998802436516, "seen": [], "t": 1797203381.510908}
+{"event": "detect", "frame": 150772.161191005, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203381.5124116}
+{"event": "detect_all", "gen_s": 0.3007488849980291, "seen": [], "t": 1797203382.517231}
+{"event": "detect", "frame": 150773.330183469, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203382.5187771}
+{"event": "detect_all", "gen_s": 0.36403648598934524, "seen": [], "t": 1797203383.5924177}
+{"event": "detect", "frame": 150774.333055219, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203383.594914}
+{"event": "detect_all", "gen_s": 0.3552631890051998, "seen": [], "t": 1797203384.6540368}
+{"event": "detect", "frame": 150775.331929408, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203384.6553724}
+{"event": "detect_all", "gen_s": 0.34798872499959543, "seen": [], "t": 1797203385.7703373}
+{"event": "detect", "frame": 150776.503119296, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203385.7716577}
+{"event": "detect_all", "gen_s": 0.3025875410239678, "seen": [], "t": 1797203386.7779014}
+{"event": "detect", "frame": 150777.507092253, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203386.7792008}
+{"event": "detect_all", "gen_s": 0.3049508559925016, "seen": [], "t": 1797203387.7876601}
+{"event": "detect", "frame": 150778.507060657, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203387.7889602}
+{"event": "detect_all", "gen_s": 0.2988137319916859, "seen": [], "t": 1797203388.7910857}
+{"event": "detect", "frame": 150779.50897944, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203388.7924526}
+{"event": "detect_all", "gen_s": 0.2974581699818373, "seen": [], "t": 1797203389.7940931}
+{"event": "detect", "frame": 150780.515395246, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203389.7953887}
+{"event": "detect_all", "gen_s": 0.3677257790113799, "seen": [], "t": 1797203390.870247}
+{"event": "detect", "frame": 150781.514925424, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203390.8715663}
+{"event": "detect_all", "gen_s": 0.4006193960085511, "seen": [], "t": 1797203392.0289445}
+{"event": "detect", "frame": 150782.695168819, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203392.0302694}
+{"event": "detect_all", "gen_s": 0.2951380979793612, "seen": [], "t": 1797203393.0291216}
+{"event": "detect", "frame": 150783.853893478, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203393.0304375}
+{"event": "detect_all", "gen_s": 0.29485601201304235, "seen": [], "t": 1797203394.0296752}
+{"event": "detect", "frame": 150784.853867813, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203394.0310616}
+{"event": "detect_all", "gen_s": 0.3691222920024302, "seen": [], "t": 1797203395.104567}
+{"event": "detect", "frame": 150785.85792494, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203395.106291}
+{"event": "detect_all", "gen_s": 0.31462053599534556, "seen": [], "t": 1797203396.125673}
+{"event": "detect", "frame": 150786.857970678, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203396.1269948}
+{"event": "detect_all", "gen_s": 0.3611025310237892, "seen": [], "t": 1797203397.1945622}
+{"event": "detect", "frame": 150787.864834788, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203397.195897}
+{"event": "detect_all", "gen_s": 0.3824962090002373, "seen": [], "t": 1797203398.2823782}
+{"event": "detect", "frame": 150789.030637556, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203398.2899482}
+{"event": "detect_all", "gen_s": 0.36635034301434644, "seen": [], "t": 1797203399.3597422}
+{"event": "detect", "frame": 150790.034066245, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203399.3736143}
+{"event": "detect_all", "gen_s": 0.3605877179943491, "seen": [], "t": 1797203400.4380152}
+{"event": "detect", "frame": 150791.201665275, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203400.439306}
+{"event": "detect_all", "gen_s": 0.3956675379886292, "seen": [], "t": 1797203401.554417}
+{"event": "detect", "frame": 150792.204670999, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203401.5558383}
+{"event": "detect_all", "gen_s": 0.37043722899397835, "seen": [], "t": 1797203402.629904}
+{"event": "detect", "frame": 150793.370338972, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203402.6313336}
+{"event": "detect_all", "gen_s": 0.39082015500753187, "seen": [], "t": 1797203403.7275715}
+{"event": "detect", "frame": 150794.37491974, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203403.7305965}
+{"event": "detect_all", "gen_s": 0.38024455797858536, "seen": [], "t": 1797203404.8146827}
+{"event": "detect", "frame": 150795.545022676, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203404.8160663}
+{"event": "detect_all", "gen_s": 0.3800345810013823, "seen": [], "t": 1797203405.8999088}
+{"event": "detect", "frame": 150796.544848376, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203405.9078903}
+{"event": "detect_all", "gen_s": 0.43513691099360585, "seen": [], "t": 1797203407.0482056}
+{"event": "detect", "frame": 150797.714365869, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203407.0496724}
+{"event": "detect_all", "gen_s": 0.36291123600676656, "seen": [], "t": 1797203408.116423}
+{"event": "detect", "frame": 150798.884117055, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203408.1179328}
+{"event": "detect_all", "gen_s": 0.3920018280041404, "seen": [], "t": 1797203409.2140937}
+{"event": "detect", "frame": 150799.895025398, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203409.215521}
+{"event": "detect_all", "gen_s": 0.38915616000304, "seen": [], "t": 1797203410.3086355}
+{"event": "detect", "frame": 150801.055508232, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203410.3100576}
+{"event": "detect_all", "gen_s": 0.3888044780178461, "seen": [], "t": 1797203411.419703}
+{"event": "detect", "frame": 150802.063796834, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203411.4218576}
+{"event": "detect_all", "gen_s": 0.40015963499899954, "seen": [], "t": 1797203412.530317}
+{"event": "detect", "frame": 150803.226988348, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203412.5463343}
+{"event": "detect_all", "gen_s": 0.380778700025985, "seen": [], "t": 1797203413.6475854}
+{"event": "detect", "frame": 150804.395436947, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203413.6489875}
+{"event": "detect_all", "gen_s": 0.3830319170083385, "seen": [], "t": 1797203414.735868}
+{"event": "detect", "frame": 150805.402175716, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203414.7373188}
+{"event": "detect_all", "gen_s": 0.3780075699905865, "seen": [], "t": 1797203415.8333993}
+{"event": "detect", "frame": 150806.570896315, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203415.8349025}
+{"event": "detect_all", "gen_s": 0.3858225310104899, "seen": [], "t": 1797203416.9289594}
+{"event": "detect", "frame": 150807.569018809, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203416.9316032}
+{"event": "detect_all", "gen_s": 0.38386330200592056, "seen": [], "t": 1797203418.0191236}
+{"event": "detect", "frame": 150808.759679601, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203418.0243814}
+{"event": "detect_all", "gen_s": 0.3782851430005394, "seen": [], "t": 1797203419.1090443}
+{"event": "detect", "frame": 150809.742965393, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203419.1105208}
+{"event": "detect_all", "gen_s": 0.3991353960009292, "seen": [], "t": 1797203420.213277}
+{"event": "detect", "frame": 150810.912210917, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203420.214772}
+{"event": "detect_all", "gen_s": 0.35732171501149423, "seen": [], "t": 1797203421.278554}
+{"event": "detect", "frame": 150811.911523818, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203421.2798524}
+{"event": "detect_all", "gen_s": 0.3000126369879581, "seen": [], "t": 1797203422.3277614}
+{"event": "detect", "frame": 150813.081866505, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203422.3291984}
+{"event": "detect_all", "gen_s": 0.36680245300522074, "seen": [], "t": 1797203423.4061472}
+{"event": "detect", "frame": 150814.084747246, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203423.4080052}
+{"event": "detect_all", "gen_s": 0.37143848699633963, "seen": [], "t": 1797203424.4922543}
+{"event": "detect", "frame": 150815.088095906, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203424.4975321}
+{"event": "detect_all", "gen_s": 0.356185650016414, "seen": [], "t": 1797203425.57425}
+{"event": "detect", "frame": 150816.260328158, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203425.575705}
+{"event": "detect_all", "gen_s": 0.30460834299447015, "seen": [], "t": 1797203426.5865338}
+{"event": "detect", "frame": 150817.25615014, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203426.5934641}
+{"event": "detect_all", "gen_s": 0.3705230630002916, "seen": [], "t": 1797203427.6732483}
+{"event": "detect", "frame": 150818.432851094, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203427.6745982}
+{"event": "detect_all", "gen_s": 0.3690868920239154, "seen": [], "t": 1797203428.7471657}
+{"event": "detect", "frame": 150819.430626862, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203428.7485473}
+{"event": "detect_all", "gen_s": 0.29795301699778065, "seen": [], "t": 1797203429.7503538}
+{"event": "detect", "frame": 150820.432085934, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203429.7516923}
+{"event": "detect_all", "gen_s": 0.3018342270224821, "seen": [], "t": 1797203430.757198}
+{"event": "detect", "frame": 150821.431449782, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203430.7624347}
+{"event": "detect_all", "gen_s": 0.30268230600631796, "seen": [], "t": 1797203431.7943318}
+{"event": "detect", "frame": 150822.604024548, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203431.7956166}
+{"event": "detect_all", "gen_s": 0.3595861440117005, "seen": [], "t": 1797203432.8587537}
+{"event": "detect", "frame": 150823.605973775, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203432.8601208}
+{"event": "detect_all", "gen_s": 0.35555066700908355, "seen": [], "t": 1797203433.9247475}
+{"event": "detect", "frame": 150824.611286976, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203433.9268074}
+{"event": "detect_all", "gen_s": 0.2954027149826288, "seen": [], "t": 1797203434.926833}
+{"event": "detect", "frame": 150825.614377097, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203434.9288535}
+{"event": "detect_all", "gen_s": 0.2974233159911819, "seen": [], "t": 1797203435.9297135}
+{"event": "detect", "frame": 150826.619117277, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203435.9311647}
+{"event": "detect_all", "gen_s": 0.30321636601001956, "seen": [], "t": 1797203436.9409177}
+{"event": "detect", "frame": 150827.631121191, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203436.94532}
+{"event": "detect_all", "gen_s": 0.29988346598111093, "seen": [], "t": 1797203437.9490745}
+{"event": "detect", "frame": 150828.786581263, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203437.9504235}
+{"event": "detect_all", "gen_s": 0.3087748090038076, "seen": [], "t": 1797203438.9627595}
+{"event": "detect", "frame": 150829.78605976, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203438.96417}
+{"event": "detect_all", "gen_s": 0.29835900498437695, "seen": [], "t": 1797203439.9710891}
+{"event": "detect", "frame": 150830.787859576, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203439.9729662}
+{"event": "detect_all", "gen_s": 0.3556242410268169, "seen": [], "t": 1797203441.0326238}
+{"event": "detect", "frame": 150831.792019091, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203441.0344021}
+{"event": "detect_all", "gen_s": 0.2975478369917255, "seen": [], "t": 1797203442.0362394}
+{"event": "detect", "frame": 150832.790036118, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203442.0375724}
+{"event": "detect_all", "gen_s": 0.2892317379883025, "seen": [], "t": 1797203443.030339}
+{"event": "detect", "frame": 150833.793038261, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203443.0317082}
+{"event": "detect_all", "gen_s": 0.3569280299998354, "seen": [], "t": 1797203444.1024265}
+{"event": "detect", "frame": 150834.81130682, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203444.1130874}
+{"event": "detect_all", "gen_s": 0.37819003700860776, "seen": [], "t": 1797203445.1960907}
+{"event": "detect", "frame": 150835.802093398, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203445.1974864}
+{"event": "detect_all", "gen_s": 0.3992295879870653, "seen": [], "t": 1797203446.3019993}
+{"event": "detect", "frame": 150836.970027709, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203446.3035514}
+{"event": "detect_all", "gen_s": 0.367809221992502, "seen": [], "t": 1797203447.3768013}
+{"event": "detect", "frame": 150838.142100863, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203447.3781273}
+{"event": "detect_all", "gen_s": 0.3835049400222488, "seen": [], "t": 1797203448.4661736}
+{"event": "detect", "frame": 150839.138200856, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203448.46759}
+{"event": "detect_all", "gen_s": 0.32186661098967306, "seen": [], "t": 1797203449.515435}
+{"event": "detect", "frame": 150840.1440274, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203449.5169353}
+{"event": "detect_all", "gen_s": 0.32611811300739646, "seen": [], "t": 1797203450.5470011}
+{"event": "detect", "frame": 150841.314105512, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203450.5483038}
+{"event": "detect_all", "gen_s": 0.2885481060075108, "seen": [], "t": 1797203451.5403466}
+{"event": "detect", "frame": 150842.311151041, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203451.5416927}
+{"event": "detect_all", "gen_s": 0.35696439497405663, "seen": [], "t": 1797203452.6392872}
+{"event": "detect", "frame": 150843.316185378, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203452.6426804}
+{"event": "detect_all", "gen_s": 0.29076869698474184, "seen": [], "t": 1797203453.6377287}
+{"event": "detect", "frame": 150844.318111072, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203453.639047}
+{"event": "detect_all", "gen_s": 0.294271924009081, "seen": [], "t": 1797203454.6404166}
+{"event": "detect", "frame": 150845.321063495, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203454.641691}
+{"event": "detect_all", "gen_s": 0.3368857199966442, "seen": [], "t": 1797203455.7191467}
+{"event": "detect", "frame": 150846.50590583, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203455.720495}
+{"event": "detect_all", "gen_s": 0.298090822994709, "seen": [], "t": 1797203456.7318165}
+{"event": "detect", "frame": 150847.504278177, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203456.733561}
+{"event": "detect_all", "gen_s": 0.31887522200122476, "seen": [], "t": 1797203457.75602}
+{"event": "detect", "frame": 150848.502888998, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203457.7573035}
+{"event": "detect_all", "gen_s": 0.30072232798556797, "seen": [], "t": 1797203458.7697423}
+{"event": "detect", "frame": 150849.496102929, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203458.7710414}
+{"event": "detect_all", "gen_s": 0.29513422897434793, "seen": [], "t": 1797203459.7716424}
+{"event": "detect", "frame": 150850.503104573, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203459.774508}
+{"event": "detect_all", "gen_s": 0.3565695410070475, "seen": [], "t": 1797203460.8345604}
+{"event": "detect", "frame": 150851.502950993, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203460.8359601}
+{"event": "detect_all", "gen_s": 0.33610954202595167, "seen": [], "t": 1797203461.875587}
+{"event": "detect", "frame": 150852.675948423, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203461.8769975}
+{"event": "detect_all", "gen_s": 0.3253313789900858, "seen": [], "t": 1797203462.9059966}
+{"event": "detect", "frame": 150853.66933947, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203462.9074209}
+{"event": "detect_all", "gen_s": 0.3345718840137124, "seen": [], "t": 1797203463.954892}
+{"event": "detect", "frame": 150854.696034116, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203463.956635}
+{"event": "detect_all", "gen_s": 0.3637310530175455, "seen": [], "t": 1797203465.024397}
+{"event": "detect", "frame": 150855.674048751, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203465.0257795}
+{"event": "detect_all", "gen_s": 0.35975940100615844, "seen": [], "t": 1797203466.089067}
+{"event": "detect", "frame": 150856.843147698, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203466.090404}
+{"event": "detect_all", "gen_s": 0.2986298329778947, "seen": [], "t": 1797203467.0926616}
+{"event": "detect", "frame": 150857.857976991, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203467.0940058}
+{"event": "detect_all", "gen_s": 0.36415951300296, "seen": [], "t": 1797203468.1644616}
+{"event": "detect", "frame": 150858.850747435, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203468.165729}
+{"event": "detect_all", "gen_s": 0.2969851790112443, "seen": [], "t": 1797203469.199454}
+{"event": "detect", "frame": 150860.022953044, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203469.2029867}
+{"event": "detect_all", "gen_s": 0.28345496699330397, "seen": [], "t": 1797203470.1910043}
+{"event": "detect", "frame": 150861.036080362, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203470.192323}
+{"event": "detect_all", "gen_s": 0.35357254100381397, "seen": [], "t": 1797203471.2819276}
+{"event": "detect", "frame": 150862.022985683, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203471.2836058}
+{"event": "detect_all", "gen_s": 0.3665675010124687, "seen": [], "t": 1797203472.3889763}
+{"event": "detect", "frame": 150863.030811731, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203472.3912764}
+{"event": "detect_all", "gen_s": 0.3653204579895828, "seen": [], "t": 1797203473.4807322}
+{"event": "detect", "frame": 150864.201044049, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203473.4829032}
+{"event": "detect_all", "gen_s": 0.37419607999618165, "seen": [], "t": 1797203474.5715551}
+{"event": "detect", "frame": 150865.202213453, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203474.5729039}
+{"event": "detect_all", "gen_s": 0.3531441980157979, "seen": [], "t": 1797203475.630729}
+{"event": "detect", "frame": 150866.366695661, "cls": "carton", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203475.6321225}
+{"event": "detect_all", "gen_s": 0.3024350829946343, "seen": [], "t": 1797203476.6411252}
+{"event": "detect", "frame": 150867.366317742, "cls": "pet", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203476.6423564}
+{"event": "detect_all", "gen_s": 0.8843609190080315, "seen": ["pet"], "t": 1797203478.508863}
+{"event": "detect", "frame": 150868.38003273, "cls": "can", "decision": "none", "gen_s": null, "kept": [], "dropped": [], "t": 1797203478.5100455}
+{"event": "detect_all", "gen_s": 0.8189309980079997, "seen": ["carton"], "t": 1797203480.365825}
+{"event": "detect", "frame": 150870.207185551, "cls": "carton", "decision": "found", "gen_s": null, "kept": [[5.642, 1.53, 0.049, 0.72, [156, 97, 195, 191], 0.0, 0.0]], "dropped": [], "t": 1797203480.367172}

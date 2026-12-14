@@ -1,0 +1,18 @@
+기준 커밋: 8c14962 fix(solo): 넣은 뒤 나오기 전에 그 수거함을 costmap 에 되돌리고, 로봇 옆 수거함도 늘 장애물로 — 넣은 직후 제자리 회전하다 수거함을 침
+
+이 회차(2026-12-14 07:55)는 위 커밋 + 아래 미커밋 수정 1)~6) 이 들어간 빌드로 실행했다:
+  1) 남은 vlm_watch.py 정리 (lv3.sh)  2) 넣을 자리 0 개면 갇혔던 자리 목록 무시  3) 수거함 안 Lens 탐지 제외
+  4) 넣은 뒤 그대로 후진해 나오기  5) 동적 장애물 둘레 costmap 여유 4 cm  6) Lens pet 자리와 같은 물체면 그 자리에서 ACT
+이 회차 뒤에 넣은 수정(가까이 본 종류로 다시 집기 기준, 속도 상향 등)은 포함되지 않음.
+
+기록 시점 작업 트리:
+ M solo/src/recycle_solo/config/nav/nav2_params.yaml
+ M solo/src/recycle_solo/src/arm_client.cpp
+ M solo/src/recycle_solo/src/mission_node.cpp
+ M todo.md
+ M tools/act_pick/cfg/act_pick_papimon_real_v6.yaml
+ M tools/real/lv3.sh
+ M tools/real/relocalize.py
+?? ros2/platform/third_party/angles_repo/
+?? sim/assets/pano/
+?? tools/real/bringup_tmux.sh

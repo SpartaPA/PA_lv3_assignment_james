@@ -1,0 +1,1 @@
+{"objects": [{"class": "pet", "x": 4.835, "y": 1.896, "seen": 1}], "frames": 23, "frame_id": "odom", "raw": [{"t": 1797203096.1576734, "class": "pet", "x": 4.835, "y": 1.896, "score": 0.9, "frame": "odom"}]}
