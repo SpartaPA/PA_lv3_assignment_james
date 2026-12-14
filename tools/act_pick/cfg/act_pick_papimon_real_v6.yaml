@@ -9,8 +9,8 @@ act_pick_server:
     act_offset: [-3.178, 0.0, 0.0, 0.0]        # PA22_ZERO joint1 -2.356 − 0.822
     start_pose_model: [0.818, -2.85, 0.73, 0.65]  # pa22 REST [-2.36, -2.85, 0.73, 0.65] − act_offset
     aim: false
-    vmax: 0.4
-    speed: 0.5                       # ACT 재생 배속. v6 첫 성공 확인 뒤 단계적으로 올릴 것
+    vmax: 0.8                        # 12-14 사용자: 0.4 → 0.8 rad/s (계획된 팔 이동: 시작 자세·IK 마무리·들기·복귀, Gate 1.2)
+    speed: 1.0                       # ACT 재생 배속. 12-14 사용자: 0.5 → 1.0 (학습 때 속도)
     ik_finish: true
     tip_advance: 0.03                # 12-11 pa3: IK 끝점=손끝 끝, 패드 가운데는 약 3 cm 뒤 → 수평으로 3 cm 더 들어가 캔 중심을 패드 사이에
     grip_speed: 0.055                # 12-11 사용자: 그리퍼 빠르게. Gate 상한 0.06 m/s 아래 (기본 0.025, Pi Gate 0.03 이면 거부됨)
@@ -28,7 +28,7 @@ act_pick_server:
       period_s: 0.5
       mask_axis: true                # 탐색 때 Lens 마스크 축을 한 번 계산해 map 기준 물체 장축으로 전달
       moving: true                   # 이동 중 사진도 씀 (팔만 멈춰 있으면, 차체는 사진 받은 순간 /odom 으로 보정)
-      min_range_m: 0.30              # 이보다 가까운 것은 차체·손가락 (집을 자리 0.23 m 는 REOBSERVE 0.55 m 에서 본다)
+      min_range_m: 0.20              # 12-12 pa3: 관측 지점 낮은 자세에서 0.28 m 앞 누운 캔을 0.30 에 걸려 버림 → 0.20. self_mask_px 가 비어 있어 손가락 오탐은 거르지 않음 — 생기면 self_mask_px 를 잴 것
       max_range_m: 2.5
       max_width_m: 0.15              # 골판지 상자(≈0.3 m)를 종이팩으로 본 적이 있다 (12-05 스캔)
       max_height_m: 0.28

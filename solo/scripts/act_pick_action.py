@@ -70,7 +70,20 @@ def main():
             "message": r.message, "gripper": r.gripper_position, "stages": stages, "seconds": round(time.time() - t0, 2)})
     node.destroy_node()
     rclpy.shutdown()
-    return 0 if r.success else 1
+    if r.success:
+        return 0
+    # 3 = 너무 가까워 못 잼 (act_pick_server "… (too close)"): 미션이 조금 물러나 다시 한다
+    # 4 = 파지 자세가 안 닿음 ("… (물체가 멂)"): 미션이 조금 다가가 다시 한다
+    if "(too close)" in r.message:
+        return 3
+    # 10·11·12 = 가까이 보니 다른 종류 (can·pet·carton): "전부 수거" 미션이 그 종류로 다시 집는다
+    for i, c in enumerate(("can", "pet", "carton")):
+        if f"가까이 보니 {c}" in r.message:
+            return 10 + i
+    # 5 = Lens 가 이 종류를 하나로 못 찾음 ("Lens-0: none"): "전부 수거" 미션이 다른 종류로 다시 해 본다 (12-14 스캔이 캔을 pet 으로 봄)
+    if "Lens-0: none" in r.message:
+        return 5
+    return 4 if "(물체가 멂)" in r.message else 1
 
 
 if __name__ == "__main__":

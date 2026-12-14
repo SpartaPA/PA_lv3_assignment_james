@@ -96,6 +96,7 @@ hardware_interface::CallbackReturn RecycleSystemHardware::on_init(
     }
   }
 
+  max_comm_failures_ = std::max(1, std::stoi(param("max_comm_failures", "25")));  // 50 Hz 에서 0.5 s
   opencr_ = std::make_unique<OpenCR>(id_);
   opencr_->right_wheel_reversed = param("right_wheel_reversed", "false") == "true";
   if (opencr_->right_wheel_reversed) {
@@ -500,9 +501,16 @@ hardware_interface::return_type RecycleSystemHardware::read(
 {
   RCLCPP_INFO_ONCE(logger, "Start to read wheels and manipulator states");
 
+  // 패킷 하나가 깨지는 일은 흔하다 (12-12 pa3: 한 번 실패로 컨트롤러가 전부 꺼져 주행 중 멈춤, 직후 통신은 정상).
+  // ROBOTIS 원본처럼 직전 값으로 계속 가고, max_comm_failures 번 연속일 때만 끊긴 것으로 본다
   if (opencr_->read_all() == false) {
-    RCLCPP_ERROR(logger, "OpenCR feedback lost");
-    return hardware_interface::return_type::ERROR;
+    if (++read_failures_ >= max_comm_failures_) {
+      RCLCPP_ERROR(logger, "OpenCR feedback lost (%d cycles in a row)", read_failures_);
+      return hardware_interface::return_type::ERROR;
+    }
+    RCLCPP_WARN(logger, "OpenCR read failed %d/%d, using last state", read_failures_, max_comm_failures_);
+  } else {
+    read_failures_ = 0;
   }
 
   const auto wheel_positions = opencr_->get_wheel_positions();
@@ -557,21 +565,20 @@ hardware_interface::return_type RecycleSystemHardware::write(
     }
   }
 
-  if (opencr_->set_wheel_velocities(dxl_wheel_commands_) == false) {
-    RCLCPP_ERROR(logger, "Can't control wheels");
+  // 읽기와 같이: 셋 다 보내 보고, 연속 max_comm_failures 번 실패할 때만 ERROR
+  const bool wheels = opencr_->set_wheel_velocities(dxl_wheel_commands_);
+  const bool joints = opencr_->set_joint_positions(dxl_joint_commands_);
+  const bool gripper = opencr_->set_gripper_position(dxl_gripper_commands_[0]);
+  if (wheels && joints && gripper) {
+    write_failures_ = 0;
+    return hardware_interface::return_type::OK;
+  }
+  const char * what = !wheels ? "wheels" : !joints ? "joints" : "gripper";
+  if (++write_failures_ >= max_comm_failures_) {
+    RCLCPP_ERROR(logger, "Can't control %s (%d cycles in a row)", what, write_failures_);
     return hardware_interface::return_type::ERROR;
   }
-
-  if (opencr_->set_joint_positions(dxl_joint_commands_) == false) {
-    RCLCPP_ERROR(logger, "Can't control joints");
-    return hardware_interface::return_type::ERROR;
-  }
-
-  if (opencr_->set_gripper_position(dxl_gripper_commands_[0]) == false) {
-    RCLCPP_ERROR(logger, "Can't control gripper");
-    return hardware_interface::return_type::ERROR;
-  }
-
+  RCLCPP_WARN(logger, "Write to %s failed %d/%d, retry next cycle", what, write_failures_, max_comm_failures_);
   return hardware_interface::return_type::OK;
 }
 }  // namespace recycle_hardware

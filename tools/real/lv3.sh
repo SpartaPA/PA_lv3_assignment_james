@@ -22,8 +22,8 @@ PI="${PI:-pa05@pa05.local}"
 PI_IP="${PI_IP:-$(getent ahostsv4 "${PI#*@}" 2>/dev/null | awk 'NR==1 {print $1}')}"
 LAPTOP_IP="${LAPTOP_IP:-$( [ -n "$PI_IP" ] && ip -4 route get "$PI_IP" 2>/dev/null | grep -oP 'src \K\S+')}"
 # 고정 시작 자리 (지도 좌표, yaw rad) — Pi Nav2 의 AMCL 이 켤 때 바로 쓴다 (12-09 15:25 실측, 179°)
-SX=${START_X:--0.34}; SY=${START_Y:--0.28}; SYAW=${START_YAW:-1.57}   # 12-11 밤: 실물은 지도 +y 를 봄 (수거함이 왼쪽). 3.19 는 라이다 방향(scan_yaw 0) 오류로 나온 값. 시작 자리 (사용자 표시 = 실물 놓는 자리, 미션 벽 맞춤 결과 (-0.34, -0.28, 183°) 와 같음)
-RESCAN_X=${RESCAN_X:--1.65}; RESCAN_Y=${RESCAN_Y:-0.05}   # 못 찾으면 가서 다시 스캔하는 자리 (12-11 사용자 표시, 노란색)
+SX=${START_X:--0.37}; SY=${START_Y:-0.93}; SYAW=${START_YAW:-3.23}   # 12-11 밤: 실물은 지도 +y 를 봄 (수거함이 왼쪽). 3.19 는 라이다 방향(scan_yaw 0) 오류로 나온 값. 시작 자리 (사용자 표시 = 실물 놓는 자리, 미션 벽 맞춤 결과 (-0.34, -0.28, 183°) 와 같음)
+RESCAN_X=${RESCAN_X:--1.20}; RESCAN_Y=${RESCAN_Y:-0.20}   # 못 찾으면 가서 다시 스캔하는 자리 (12-13 사용자: 수거함에서 떨어지게, 벽 0.62·수거함 앞면 0.75 m)
 NAV_BT="${NAV_BT:-navigate_w_replanning_only_if_path_becomes_invalid.xml}"   # Nav2 복구(회전·대기·후진) 없음: 경로 없으면 바로 실패 (12-11)
 ESCAPE_TRIES="${ESCAPE_TRIES:-0}"
 TURN_CLEARANCE="${TURN_CLEARANCE:-0.0}"   # 0 = solo '출발 전 벽에서 떼기'(직접 바퀴 명령, costmap 안 봄) 끔 → Nav2·costmap 만 주행 (12-11 오른쪽 벽 충돌)   # 막혀도 미션이 후진·직진으로 빠져나오지 않음 (12-11 다른 로봇 충돌). 넣은 뒤 후진은 그대로
@@ -83,7 +83,7 @@ cx() {
   done
   env "${kv[@]}" "$@"
 }
-SOLO_BRANCH="${SOLO_BRANCH:-origin/feat/solo-drop-ik}"   # solo 코드를 가져올 브랜치 (지시·VLM·회차 기록 + 12-12 IK 넣기)
+SOLO_BRANCH="${SOLO_BRANCH:-origin/feat/my-integration}"   # solo 코드를 가져올 브랜치 (12-13: 통합 브랜치)
 COMMAND="${COMMAND:-}"   # 지시 (예: COMMAND="페트병 수거해줘"). 비우면 solo 기본: 찾은 것 전부, 기록 없음
 VLM="${VLM:-1}"          # 1 = 첫 스캔 동안 팀 ACT 서버의 Lens-0 탐지로 대상 판단, 부재·모호면 보류 (지시가 있을 때)
 PICK="${PICK:-act}"      # act = 팀 ACT 서버 /act_pick (Lens-0 + ACT, 발제 VLA) · align = 가르친 자세로 집기
@@ -92,6 +92,8 @@ ME="$(readlink -f "$0")"
 CONSOLE=~/lv3_logs/console; mkdir -p "$CONSOLE"
 # 노트북 쪽 ACT·사진 저장·명령 창 laptop_all 끄기
 local_kill() {
+  # 12-14: 스캔 중 Ctrl+C 로 끝난 미션의 vlm_watch.py 가 남아 쌓이면(16 개) 늦게 뜬 미션 노드가 /amcl_pose 를 못 받아 출발 안 함
+  cx isaacRosDocker pkill -INT -f "scripts/vlm_watch.py" 2>/dev/null
   pkill -INT -f "tools/act_pick/act_handover.py|tools/act_pick/act_pick_server.py|lv3_frames.py" 2>/dev/null
   cx isaacRosDocker pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py|ros2 launch recycle_bringup navigation.launch.py|auto_localize" 2>/dev/null
   sleep 3
@@ -103,6 +105,46 @@ local_kill() {
 win() {
   local log="$CONSOLE/$(date +%Y%m%d-%H%M%S)_$2.log"
   gnome-terminal --title="$1" -- bash -c "script -q -f -c \"DOMAIN=$DOMAIN ACT=$ACT PI_IP=$PI_IP LAPTOP_IP=$LAPTOP_IP REPO='$REPO' ACT_CFG='$ACT_CFG' COMMAND='$COMMAND' VLM=$VLM PICK=$PICK bash '$ME' $2\" '$log'; echo; read -p '끝났습니다. Enter 로 창 닫기'"
+}
+
+# 4 분할 창 (QUAD=1, terminator 가 있으면 기본): Pi·ACT 서버·Nav2·명령을 한 창 2×2 로 띄운다 (12-12 사용자).
+# 칸마다 _pane 이 정해진 초만큼 기다렸다 시작한다 (예전 창 순서·간격 그대로). stop 이 .stopping 을 만들면
+# 끝난 칸은 Enter 없이 닫히고, stop 끝에 창 전체를 닫는다
+QUAD_CFG="$CONSOLE/.lv3_terminator"
+quad() {   # quad <칸1 이름> <기다릴 초> ... (4 칸: 왼위·오위·왼아래·오아래)
+  local v
+  for v in DOMAIN ACT PI_IP LAPTOP_IP REPO ACT_CFG COMMAND VLM PICK; do printf 'export %s=%q\n' "$v" "${!v}"; done > "$CONSOLE/.lv3_env"
+  rm -f "$CONSOLE/.stopping"
+  {
+    printf '[global_config]\n  suppress_multiple_term_dialog = True\n[keybindings]\n[profiles]\n  [[default]]\n'
+    printf '    scrollback_infinite = True\n    exit_action = close\n    show_titlebar = True\n'
+    printf '[layouts]\n  [[lv3]]\n    [[[root]]]\n      type = Window\n      parent = ""\n      size = 1800, 1000\n      title = lv3\n'
+    printf '    [[[vp]]]\n      type = VPaned\n      parent = root\n      order = 0\n'
+    printf '    [[[top]]]\n      type = HPaned\n      parent = vp\n      order = 0\n'
+    printf '    [[[bottom]]]\n      type = HPaned\n      parent = vp\n      order = 1\n'
+    local i=0 parent
+    while [ $# -ge 2 ]; do
+      parent=$([ $i -lt 2 ] && echo top || echo bottom)
+      printf '    [[[t%d]]]\n      type = Terminal\n      parent = %s\n      order = %d\n      profile = default\n' "$i" "$parent" $((i % 2))
+      printf '      command = bash %s _pane %s %s\n' "$ME" "$1" "$2"
+      shift 2; i=$((i + 1))
+    done
+    printf '[plugins]\n'
+  } > "$QUAD_CFG"
+  setsid terminator --no-dbus -g "$QUAD_CFG" -l lv3 >/dev/null 2>&1 &
+}
+
+# 노트북 녹화 (늘 켬): Nav2 쪽 도메인(local 56)에 Wi-Fi 중계로 들어온 가벼운 토픽만 → Pi 부담 없음 (12-12 사용자:
+# Pi 녹화는 Pi 가 못 버팀). 카메라 영상은 뺌. 위치가 틀어지는 원인(odom·IMU·AMCL·라이다)을 다시 재생해 보려는 것
+BAG_TOPICS="/odom /imu /scan /tf /tf_static /joint_states /cmd_vel /amcl_pose /plan /initialpose /particle_cloud"
+bag_start() {
+  # Nav2 와 같은 컨테이너·도메인에서 녹화 (호스트 ROS 는 컨테이너 쪽 데이터를 못 받았다, 12-12 시험). 노트북 ~/dockerWorkspace/lv3_bags
+  local out="$SOLO_CWS/../lv3_bags/$(date +%Y%m%d-%H%M%S)"
+  cx -d isaacRosDocker bash -c "source /opt/ros/lyrical/setup.bash && \
+    export ROS_DOMAIN_ID=${LOCAL_DOMAIN:-56} ROS_STATIC_PEERS= ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+      FASTDDS_DEFAULT_PROFILES_FILE=$SOLO_CWS/install/recycle_solo/share/recycle_solo/config/nav/fastdds_udp_only.xml && \
+    mkdir -p $SOLO_CWS/../lv3_bags && sleep 20 && exec ros2 bag record -o $out --topics $BAG_TOPICS > /tmp/lv3_bag.log 2>&1" \
+    && echo "[lv3] 노트북 녹화 시작 (20 초 뒤): ~/dockerWorkspace/lv3_bags/$(basename "$out")"
 }
 
 case "${1:-all}" in
@@ -125,6 +167,14 @@ case "${1:-all}" in
       bash "$ME" stop >/dev/null 2>&1
     fi
     echo "지시: ${COMMAND:-(없음 — 찾은 것 전부)}  VLM=$VLM  집기=$PICK  출발 ($SX, $SY, $SYAW)"
+    if [ "${QUAD:-1}" = 1 ] && command -v terminator >/dev/null; then
+      # 한 창 4 분할: 왼위 Pi, 오위 ACT 서버 (15 초 뒤), 왼아래 Nav2 (40 초 뒤), 오아래 명령 (60 초 뒤)
+      if [ "${NEED_ACT:-0}" = 1 ]; then quad solo_pi 0 act_server 15 solo_nav 40 solo_cmd 60
+      else quad solo_pi 0 idle 0 solo_nav 25 solo_cmd 45; fi
+      echo "4 분할 창을 열었습니다 (칸마다 순서대로 시작). RViz 에서 빨간 스캔이 벽과 겹치는지 보고, 아니면 2D Pose Estimate."
+      echo "명령은 오른쪽 아래 칸에서. 끌 때: NO_HOME=1 bash ~/lv3.sh stop (창은 알아서 닫힘)"
+      exit 0
+    fi
     win "Pi 로봇 구동 (solo)" solo_pi
     # 팀 ACT 서버 (호스트, Lens-0 + ACT): 집기(/act_pick)와 VLM 탐지(/recycle/objects) 를 맡는다. Pi 카메라가 뜬 뒤에
     [ "${NEED_ACT:-0}" = 1 ] && { sleep 15; win "ACT·Lens 서버 (노트북)" act_server; }
@@ -132,6 +182,21 @@ case "${1:-all}" in
     win "Nav2·RViz (노트북 solo)" solo_nav
     echo "Nav2 창을 열었습니다. RViz 에서 빨간 스캔이 벽과 겹치는지 보고, 아니면 2D Pose Estimate. 20 초 뒤 미션 창..."; sleep 20
     win "명령 (solo 미션)" solo_cmd
+    ;;
+  _pane)
+    # 4 분할 창의 한 칸: _pane <이름> <기다릴 초>. 로그는 win 과 같은 곳 (~/lv3_logs/console/<시각>_<이름>.log)
+    source "$CONSOLE/.lv3_env"
+    case "$2" in
+      solo_pi) T="Pi 로봇 구동 (solo)" ;; act_server) T="ACT·Lens 서버 (노트북)" ;;
+      solo_nav) T="Nav2·RViz (노트북 solo)" ;; solo_cmd) T="명령 (solo 미션)" ;; *) T="(빈 칸)" ;;
+    esac
+    printf '\033]2;%s\007' "$T"
+    if [ "$2" = idle ]; then echo "ACT 서버 안 씀 (PICK=$PICK VLM=$VLM)"; exec bash; fi
+    [ "${3:-0}" -gt 0 ] && { echo "$T — ${3} 초 뒤 시작..."; sleep "$3"; }
+    [ -f "$CONSOLE/.stopping" ] && exit 0
+    script -q -f -c "bash '$ME' $2" "$CONSOLE/$(date +%Y%m%d-%H%M%S)_$2.log"
+    [ -f "$CONSOLE/.stopping" ] && exit 0
+    echo; read -p '끝났습니다. Enter 로 칸 닫기'
     ;;
   solo_setup)
     # 팀 저장소의 solo/ (SOLO_BRANCH) 를 ~/recycle_solo_ws 로 복사·빌드. pa3 값(scripts/robot.env)·잰 값(data/) 은 있으면 그대로 둔다
@@ -172,6 +237,17 @@ ENV
     echo "ACT 설정: $ACT_CFG"; echo "ACT 모델: $ACT_CKPT"
     exec python3 tools/act_pick/act_pick_server.py --ros-args --params-file "$ACT_CFG" -p ckpt:="$ACT_CKPT"
     ;;
+  bins)
+    # 수거함 3 개 다시 재기 (수거함을 옮겼거나 밀렸을 때). 미션 스캔은 아는 수거함 좌표를 안 바꾼다 (keep_known_bins, 12-12).
+    # 로봇을 수거함 3 개가 0.5~1.2 m 안에 정면으로 보이는 곳에 두고 실행 (Nav2·Pi 는 떠 있어야 함, 미션은 멈춘 상태).
+    # 잰 값은 data/bins.yaml (전 값은 bins.yaml.bak_<시각>), 벽 너머 값인지 화면에 확인 줄을 찍는다
+    cp "$SOLO_WS/data/bins.yaml" "$SOLO_WS/data/bins.yaml.bak_$(date +%m%d-%H%M%S)" 2>/dev/null
+    cx -it isaacRosDocker bash -c "source $SOLO_CWS/scripts/env.bash && \
+      ros2 run recycle_solo arena_scan_node --ros-args -p refresh_bins:=true -p show:=false -p return_to_base:=true"
+    echo "----- data/bins.yaml -----"; cat "$SOLO_WS/data/bins.yaml"
+    echo "벽 안쪽 면 x: can 0.031 · pet 0.011 · carton -0.029 (이보다 크면 벽 너머 = 잘못 잰 것, 다시 재기)"
+    bash "$ME" bin_map
+    ;;
   bin_map)
     # data/bins.yaml 의 수거함을 경기장 지도에 그린 data/arena_bins.yaml (tools/real/make_bin_map.py). 수거함을 다시 재면 다음 실행에 반영
     python3 "$REPO/tools/real/make_bin_map.py" --map "$SOLO_WS/install/recycle_solo/share/recycle_solo/config/nav/arena_slam.yaml" \
@@ -188,6 +264,7 @@ ENV
     ;;
   solo_nav)
     # 노트북(컨테이너) Nav2·AMCL·RViz. 출발 자리 = START_X/Y/YAW (지도 좌표)
+    bag_start   # 늘 녹화 (가벼운 토픽만, 노트북)
     # 수거함 지도 (BIN_MAP=1, 기본): Nav2 가 뜬 뒤 map_server 에 수거함을 그린 지도를 올린다 (AMCL·costmap 이 같이 받음).
     # nav.launch.py 는 solo 코드라 지도 경로를 못 바꿔 서비스로 바꾼다. 수거함 앞 위치 점수 74~79 → 개선 목적 (12-12)
     if [ "${BIN_MAP:-1}" = 1 ] && bash "$ME" bin_map; then
@@ -219,14 +296,17 @@ ENV
       if cx isaacRosDocker pgrep -f "lib/recycle_solo/mission_node" >/dev/null 2>&1; then
         echo "이미 다른 미션이 돌고 있음 — 먼저 bash ~/lv3.sh stop"; continue
       fi
-      COMMAND="$C" bash "$ME" solo_mission
+      # 화면에서는 FastDDS 공유 메모리 경고(RTPS_TRANSPORT_SHM, UDP 로 대신 통신해 무해)만 뺀다.
+      # 빼기 전 전체 출력은 ~/lv3_logs/console/<시각>_solo_cmd_raw.log 에 남긴다 (12-12 사용자)
+      COMMAND="$C" bash "$ME" solo_mission 2>&1 | tee -a "$CONSOLE/$(date +%Y%m%d-%H%M%S)_solo_cmd_raw.log" \
+        | grep --line-buffered -v "RTPS_TRANSPORT_SHM"
       echo "----- 미션 끝 (회차 기록: ~/dockerWorkspace/recycle_solo_ws/data/runs/) -----"
     done
     ;;
   solo_mission)
     ARGS="-p pick_method:=$PICK -p act_pick_script:=$SOLO_CWS/scripts/act_pick_action.py -p act_fallback:=false \
       -p center_x:=$RESCAN_X -p center_y:=$RESCAN_Y -p rescan_yaw_deg:=${RESCAN_YAW:-0.0} -p bin_approach_deg:=$BIN_APPROACH_DEG -p escape_tries:=$ESCAPE_TRIES -p turn_clearance:=$TURN_CLEARANCE -p align_retry_clearance:=$TURN_CLEARANCE \
-      -p refine_distance:=${REFINE_DIST:-9.0} -p scan_sweep_step:=${SCAN_STEP:-30.0} -p drop_near_reach:=${DROP_REACH:-0.33}"   # 12-12: 0.36 에서 넣으니 수거함 앞에 못 미쳐 떨어짐 → 3 cm 더 접근 (차체 앞~수거함 앞벽 약 1 cm)   # 12-11: 0.8 m 앞 '다시 재기'(팔 3 자세) 끔 — Lens 위치 + align 맞춤으로 충분. 켜려면 REFINE_DIST=1.0
+      -p scan_sweep_step:=${SCAN_STEP:-30.0} -p drop_near_reach:=${DROP_REACH:-0.33}"   # 12-12: 0.36 에서 넣으니 수거함 앞에 못 미쳐 떨어짐 → 3 cm 더 접근 (차체 앞~수거함 앞벽 약 1 cm)   # 12-11: 0.8 m 앞 '다시 재기'(팔 3 자세) 끔 — Lens 위치 + align 맞춤으로 충분. 켜려면 REFINE_DIST=1.0
     # 재스캔 자리에서 볼 방향 RESCAN_YAW (deg, 기본 0 = 수거함 쪽 +x). 재스캔 자리가 서쪽 벽 0.6 m 앞이라
     # 가는 방향(서쪽)으로 서면 경기장 대부분이 뒤 사각지대였다 (12-12). 지시 회차는 그래도 못 찾으면 180° 돌아 한 번 더 봄
     # 스캔 팔 간격 30° (12-12): 45° 면 그리퍼 손가락에 가려진 물체가 옆 장에서도 시야(±34.5°) 밖이라 끝내 안 보였다
@@ -235,8 +315,8 @@ ENV
     [ "${BIN_MAP:-1}" = 1 ] && bash "$ME" bin_map >/dev/null && ARGS="$ARGS -p map_yaml:=$SOLO_CWS/data/arena_bins.yaml"
     [ -n "$COMMAND" ] && ARGS="$ARGS -p 'command:=$COMMAND' -p vlm_check:=$([ "$VLM" = 1 ] && echo true || echo false)"
     # 12-11 밤 사용자: 같은 종류가 여럿 보여도 보류하지 말고 진행 (발제 모호 시험 회차만 HOLD_AMBIG=1)
-    # 12-11: 지시 회차는 높은 자세만 스캔 (낮은 자세 생략, 107 s → 약 35 s). 둘 다 하려면 SCAN_LOW=1
-    [ -n "$COMMAND" ] && [ "${SCAN_LOW:-0}" != 1 ] && ARGS="$ARGS -p scan_poses:=[scan_high]"
+    # 12-11: 지시 회차는 높은 자세만 스캔했었음 (107 s → 약 35 s). 12-12 pa3: 낮은 자세를 안 해 가까운 쓰레기를 못 봄 → 기본 둘 다 (높은 자세만: SCAN_LOW=0)
+    [ -n "$COMMAND" ] && [ "${SCAN_LOW:-1}" != 1 ] && ARGS="$ARGS -p scan_poses:=[scan_high]"
     [ -n "$COMMAND" ] && ARGS="$ARGS -p vlm_hold_ambiguous:=$([ "${HOLD_AMBIG:-0}" = 1 ] && echo true || echo false)"
     # 팀 저장소 install (recycle_interfaces: act_pick_action.py·vlm_watch.py) 을 solo 위에 얹는다
     cx -it -e DISPLAY="$DISPLAY" isaacRosDocker bash -c "source $SOLO_CWS/scripts/env.bash && \
@@ -414,6 +494,8 @@ pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py"
     exec ssh "$PI" 'pgrep -af "[r]ealsense|[r]os2 launch|[r]os2_control" || echo "Pi: 남은 노드 없음"'
     ;;
   stop)
+    touch "$CONSOLE/.stopping"   # 4 분할 칸이 끝나면 Enter 없이 닫히게
+    cx isaacRosDocker pkill -INT -f "ros2 bag record -o" 2>/dev/null && echo "노트북: 녹화 끝냄 (~/dockerWorkspace/lv3_bags)" && sleep 2 || true
     bash "$ME" logs
     # solo: 노트북 미션·Nav2 먼저, 그다음 Pi 로봇 구동
     cx isaacRosDocker pkill -INT -f "lib/recycle_solo/mission_node" 2>/dev/null && echo "노트북: solo 미션 종료 신호" || true
@@ -427,6 +509,8 @@ pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py"
         || echo "노트북: 복귀 실패·시간 초과 — 그대로 끔"
       cx isaacRosDocker pkill -INT -f "lib/recycle_solo/mission_node" 2>/dev/null || true
     fi
+    # 12-13: 끝난 mission_node 가 남아 다음 명령을 막던 일 → 남은 것은 강제로 끈다
+    sleep 2; cx isaacRosDocker pkill -KILL -f "lib/recycle_solo/mission_node" 2>/dev/null && echo "노트북: 남은 solo 미션 강제 종료" || true
     cx isaacRosDocker pkill -INT -f "ros2 launch recycle_solo nav.launch.py" 2>/dev/null && echo "노트북: solo Nav2 종료 신호" || true
     ssh "$PI" 'pkill -INT -f "ros2 launch recycle_bringup robot.launch.py" && echo "Pi: 로봇 구동 종료 신호" || true'
     ssh "$PI" 'pkill -INT -f "recycle_bringup record.launch.py" && echo "Pi: bag 녹화 종료 신호" || true'
@@ -434,6 +518,8 @@ pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py"
     cx isaacRosDocker pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py|auto_localize" 2>/dev/null && echo "노트북: laptop_all 종료 신호 보냄" || true
     local_kill; echo "노트북: ACT 집기·사진 저장 정리"
     pkill -f "lv3.sh' solo_cmd" 2>/dev/null && echo "노트북: 옛 명령 창 닫음" || true
+    # 12-13: 강제로 끈 노드가 남긴 Fast DDS 공유 메모리 잠금 때문에 다음 노드가 시작하다 멈췄다 → ROS 가 다 꺼진 뒤 지운다
+    sleep 3; cx isaacRosDocker pgrep -f "lib/recycle_solo|nav2|component_container" >/dev/null 2>&1 || cx isaacRosDocker find /dev/shm -name "*fastdds*" -delete 2>/dev/null || true
     echo "20 초 뒤 남은 노드 확인..."; sleep 20
     # Ctrl+C 신호에 안 꺼진 pi_all (노드는 죽고 launch 만 남은 경우 포함) 은 강제로 끈다.
     # 남아 있으면 다음 bash ~/lv3.sh 가 "이미 떠 있음" 으로 보고 죽은 스택을 다시 써서 시작조차 못 했다 (12-08 21:42)
@@ -442,6 +528,7 @@ pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py"
     fi
     bash "$ME" check
     bash "$ME" bags
+    pkill -f "terminator --no-dbus -g $QUAD_CFG" 2>/dev/null && echo "노트북: 4 분할 창 닫음" || true
     ;;
   bags)
     # Pi 녹화(~/recycle_bags)를 노트북 ~/lv3_logs/bags 로 옮긴다: 복사가 끝난 파일만 Pi 에서 지움 (rsync --remove-source-files).

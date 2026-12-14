@@ -41,3 +41,24 @@ assert red_share(pic, [10, 10, 90, 90]) > 0.9
 pic[:] = (20, 210, 240)  # 노랑
 assert red_share(pic, [10, 10, 90, 90]) == 0.0
 print("ok5")
+
+from types import SimpleNamespace
+from act_pick_server import ActPickServer
+lim = SimpleNamespace(det_min_range=0.2, det_max_range=2.5, det_max_width=0.15, det_max_height=0.28)
+assert ActPickServer.reject_reason(lim, 0.54, 0.159, 0.086, "pet") == ""      # 12-13 누운 페트 (가로)
+assert ActPickServer.reject_reason(lim, 1.44, 0.295, 0.1, "pet") == "wide"    # 골판지 크기는 계속 버림
+assert ActPickServer.reject_reason(lim, 0.33, 0.200, 0.311, "can") == "wide"  # 화면 반을 덮는 상자
+print("ok6")
+
+import time
+import numpy as np
+srv = SimpleNamespace(lock=__import__("threading").Lock(), st={})
+now = time.monotonic()
+srv.st["solo_shape"] = [(now, np.array([0.25, 0.0]), 0.06), (now, np.array([0.25, 0.01]), 0.14)]
+assert ActPickServer.posture(srv, np.array([0.26, 0.0]), [300, 150, 380, 330])[0] is False   # 한 번 높게 → 세움
+srv.st["solo_shape"] = [(now, np.array([0.25, 0.0]), 0.06)]
+assert ActPickServer.posture(srv, np.array([0.26, 0.0]), [300, 150, 380, 330])[0] is True    # 낮게만 → 누움 (상자는 세운 모양 2.25)
+srv.st["solo_shape"] = [(now, np.array([0.60, 0.0]), 0.06)]                                   # 다른 물체 값 → 상자 모양
+assert ActPickServer.posture(srv, np.array([0.26, 0.0]), [305, 185, 392, 365])[0] is True     # 2.07 < 2.2
+assert ActPickServer.posture(srv, np.array([0.26, 0.0]), [300, 100, 360, 280])[0] is False    # 3.0
+print("ok7")

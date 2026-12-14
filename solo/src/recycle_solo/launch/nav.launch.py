@@ -70,14 +70,14 @@ def start(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('x', default_value='-1.86', description='출발 위치 x (m, 지도 기준). 기본 = 미션 시작 모서리 (12-07 RViz 로 맞춘 값)'),
-        DeclareLaunchArgument('y', default_value='0.82'),
-        DeclareLaunchArgument('yaw', default_value='-1.55', description='출발 방향 (rad)'),
+        DeclareLaunchArgument('x', default_value='-0.37', description='출발 위치 x (m, 지도 기준). 기본 = 발제 설치도 출발 자리에 놓았을 때 벽 맞춤으로 잰 실제 자리 평균 (12-13 세 회차 (-0.35, 0.93)·(-0.42, 0.91)·(-0.34, 0.95))'),
+        DeclareLaunchArgument('y', default_value='0.93'),
+        DeclareLaunchArgument('yaw', default_value='3.23', description='출발 방향 (rad). 설치도 +X = 지도 -x (180° 돌린 지도)'),
         DeclareLaunchArgument('robot_domain', default_value=os.environ.get('ROS_DOMAIN_ID', '55')),
         DeclareLaunchArgument('local_domain', default_value='56',
                               description='노트북 안 Nav2·RViz 도메인 (22 는 다른 로봇이라 쓰지 않는다)'),
         DeclareLaunchArgument('rviz', default_value='true'),
-        DeclareLaunchArgument('bt_xml', default_value='',
+        DeclareLaunchArgument('bt_xml', default_value='navigate_w_replanning_only_if_path_becomes_invalid.xml',  # lv3.sh 값: 복구 동작 없음
                               description='Nav2 행동 트리 파일 이름 (예: navigate_w_replanning_only_if_path_becomes_invalid.xml). 비우면 기본'),
         OpaqueFunction(function=start),
     ])

@@ -212,6 +212,17 @@ def box_to_object(K, R, t, box, half_depth):
     return center, float(width), float(height), dist
 
 
+def lying_center(K, R, t, box, radius):
+    """누운 물체 중심 xy: 상자 아래 가운데 = 바닥(z 0)에 닿은 앞 끝, 상자 위 가운데 = 윗면(z 2r)의 먼 끝 → 두 점의 가운데.
+    시선을 따라 누우면 길이의 가운데, 가로로 누우면 축에서 r/2 앞. 길이가 0.30 m 를 넘으면(위가 잘림 등) None"""
+    x1, y1, x2, y2 = box
+    near, _ = floor_point(K, R, t, (x1 + x2) / 2.0, y2)
+    far, _ = floor_point(K, R, t, (x1 + x2) / 2.0, y1, 2.0 * radius)
+    if near is None or far is None or np.linalg.norm(far[:2] - near[:2]) > 0.30:
+        return None
+    return (near[:2] + far[:2]) / 2.0
+
+
 def mask_axis_to_ground(K, R, t, axis):
     """Lens mask_axis(image PCA) -> floor major-axis yaw and length, or None.
 
@@ -296,6 +307,14 @@ class ActPickServer(Node):
         self.floor_z = float(d("floor_z", 0.03).value)
         # 12-11 pa3: 손끝을 물체 중심에 맞추면 패드가 앞쪽에서 닫혀 캔을 밀었다 → 접근 방향으로 이만큼 더 들어감 (m)
         self.tip_advance = float(d("tip_advance", 0.0).value)
+        # 12-13 종이팩: 면이 정면이면 손가락 끝이 면을 밀어내 4/4 빈손 → 세운 종이팩은 더 깊이(패드 안쪽까지), 더 천천히 들어간다
+        self.carton_extra_advance = float(d("carton_extra_advance", 0.015).value)  # m
+        self.carton_approach_speed = float(d("carton_approach_speed", 0.08).value)  # m/s. 12-14: 0.04 면 IK 12 s 동안 종이팩을 밀어 엎음 → 0.08 (5~7 s)
+        # 12-13 22:36 before_ik 사진: 서 있던 캔이 IK 마무리 중 넘어짐 — pregrasp 0.07 이면 들어가기 전 손끝이 물체 앞면 -0.6~0.9 cm.
+        # 0.12 는 30° 로 빼서 종이팩 윗면보다 최대 +0.8 cm 높아 윗모서리를 눌러 엎음 (23:29). 수평으로 빼면 Gate 가 손목-몸체 충돌로 거부 (23:41).
+        # 0.10 (비스듬): 앞면 2.0~3.5 cm 앞, 실제 키보다 0.2~9.6 cm 아래, Gate 와 같은 충돌 검사 36/36 통과 (12-13 기록 재계산)
+        self.pregrasp = float(d("pregrasp", 0.10).value)
+        self.carton_assume_held = bool(d("carton_assume_held", True).value)  # 세운 종이팩은 위치로 쥠 판단 못 함 → 쥔 것으로
         # 그리퍼 속도 (m/s) 와 멈춘 뒤 기다림 (s). Gate gripper.max_velocity 0.03 을 넘으면 거부되므로 그 아래로
         self.grip_speed = min(float(d("grip_speed", 0.025).value), 0.058)  # 12-11 Gate 0.06
         self.grip_settle = float(d("grip_settle", 0.8).value)
@@ -369,6 +388,15 @@ class ActPickServer(Node):
             self.arm_pub = self.create_publisher(JointTrajectory, "/arm_controller/joint_trajectory", 10)
             self.grip_pub = self.create_publisher(JointTrajectory, "/gripper_controller/joint_trajectory", 10)
         self.obj_pub = self.create_publisher(DetectedObjectArray, d("detect.topic", "/recycle/objects").value, 10)
+        from std_msgs.msg import String
+        self._String = String
+        # 12-12 pa3: 낮은 자세에서 먼 캔이 사진 위쪽 끝에 얇게 잘려(sliver) 버려짐 → 그 종류를 알려 스캔이 높은 자세로 다시 본다
+        self.clipped_pub = self.create_publisher(String, "/recycle/objects_clipped", 10)
+        # solo 미션이 미션 동안 띄우는 depth_object_node (base_footprint) — 깊이로 못 재는 투명 페트의 위치 대체용
+        from geometry_msgs.msg import PoseStamped
+        from geometry_msgs.msg import Vector3Stamped
+        self.create_subscription(PoseStamped, "/solo/object", self.on_solo_object, 10)
+        self.create_subscription(Vector3Stamped, "/solo/object_size", self.on_solo_object_size, 10)
         # 탐지 하나하나 보기 (12-07): RViz 마커 (받음 초록·버림 빨강+이유·거리·폭) + 상자 그린 사진 (토픽 + 파일).
         # 왜 못 봤는지 실물에서 바로 확인하려고. 파일은 노트북 act_runs/<서버>/detect/ 에만 (Pi 에 안 씀)
         from visualization_msgs.msg import Marker, MarkerArray
@@ -549,7 +577,11 @@ class ActPickServer(Node):
         self.log(event="result", success=res.success, holding=res.holding, message=res.message,
                  gripper=res.gripper_position)
         if self.buzz_pub is not None:  # 1 = 올라감(성공) · 0 = 내려감(취소) · 3 = ERROR(실패)
-            self.buzz_pub.publish(self._UInt8(data=0 if gh.is_cancel_requested else 1 if res.success else 3))
+            # 미션이 다가가거나 물러나 다시 하는 실패(멂·too close)는 에러음을 안 낸다 (12-13 첫 페트 "물체가 멂" 뒤 재시도 성공)
+            # 12-14 사용자: 가까이 보니 종류가 달라 안 집은 경우(미션이 그 종류로 다시 집음)도 경고음을 끈다
+            retry = "멂" in res.message or "too close" in res.message or "종류 다름" in res.message
+            if not retry or res.success:
+                self.buzz_pub.publish(self._UInt8(data=0 if gh.is_cancel_requested else 1 if res.success else 3))
         if gh.is_cancel_requested:
             gh.canceled()
         elif res.success:
@@ -733,16 +765,30 @@ class ActPickServer(Node):
                     break
         if plan is not None:
             stage("ik_finish")
-            bt = ikf.blend(self.planner, plan, self.q_robot(), vmax=self.vmax, clamp=ar.clamp_check)
+            self.snap("before_ik")  # 12-13 22:10: 세운 캔이 손이 닫히기 전에 넘어짐 — ACT 단계인지 IK 단계인지 가르려고
+            # 세운 캔도 천천히 (12-13 22:10 캔이 들어가는 손에 넘어짐, 위치·계획은 성공한 캔과 같음)
+            slow = cls in ("carton", "can") and not plan.get("lying")
+            bt = ikf.blend(self.planner, plan, self.q_robot(), vmax=self.vmax, clamp=ar.clamp_check,
+                           approach_speed=self.carton_approach_speed if slow else 0.08)
             if bt is None:
                 return False, False, "IK 마무리 궤적 없음", math.nan
             err = self.move_timed(bt[0], bt[1], "ik_finish")
             if err:
                 return False, False, "IK 마무리: " + err, math.nan
-        # 6) 닫기: 물체에 막혀 닫힘값보다 0.004 이상 덜 닫혔으면 잡은 것
+        # 6) 닫기: 물체에 막혀 닫힘값보다 0.002 이상 덜 닫혔으면 잡은 것
         stage("close")
+        self.snap("close_before")  # 12-13 17:25: 닿았다 빠진 캔 — 손가락이 캔 어느 쪽에 있었는지 사진이 없어 원인 확정 못 함
         got = self.gripper(closed + self.gripper_dir * 0.004)
-        holding = got is not None and self.gripper_dir * (got - closed) < -0.004
+        self.snap("close_after")
+        # 12-13 15:59: 세운 종이팩은 눌려서 닫힘값보다 0.0035 만 덜 닫혔는데 0.004 기준에 빈손 → 놓아 버림.
+        # 빈손은 0.0007 (5 번), 캔·페트 0.017~0.021 → 0.002
+        holding = got is not None and self.gripper_dir * (got - closed) < -0.002
+        # 12-13 22:17 사용자: 세운 종이팩을 잘 쥐었는데 빈손 판정 → 그리퍼를 열어 놓아 버림. 종이팩은 눌려서 빈손과 똑같이
+        # 끝까지 닫힌다 (빈손 판정 5 건 모두 닫힘 기준 ±0.0012, 빈손 캔 -0.0007). effort 는 안 온다(nan) → 위치로는 구분 못 함.
+        # 세운 종이팩은 끝까지 닫혀도 쥔 것으로 본다 (빈손이었으면 수거함에서 빈손으로 넣고 다음 스캔에서 다시 찾음)
+        if got is not None and not holding and cls == "carton" and not (plan or {}).get("lying") and self.carton_assume_held:
+            holding = True
+            self.log(event="carton_assume_held", got=got, closed=closed)
         self.log(event="close", got=got, closed=closed, holding=holding)
         if plan is not None and holding and self.lift_z > 0:  # 수직으로 먼저 들어야 끌리지 않는다
             q = self.q_robot()
@@ -751,6 +797,7 @@ class ActPickServer(Node):
                                         math.atan2(-T[2, 0], math.hypot(T[0, 0], T[1, 0])), 0.06, q, vmax=self.vmax)
             if up is not None and not self.move_timed(up[0], up[1], "lift"):
                 path.append(self.q_now())
+            self.snap("after_lift")  # 12-14: 종이팩은 끝까지 닫혀 위치로 쥠을 못 가림 → 들어 올린 뒤 사진으로 판정 기준을 정하려고 남김
         # 7) 지나온 자세를 거슬러 운반 자세로 (접힌 영역 앞에서 끊고 CARRY_POSE)
         stage("return")
         back = list(reversed(path))
@@ -808,6 +855,14 @@ class ActPickServer(Node):
             self.planner = Planner(urdf)
         return self.planner
 
+    def snap(self, name):
+        """지금 손목 사진을 회차 폴더에 남긴다 (집기 원인 분석용, 1 s 안에 새 사진이 없으면 건너뜀)"""
+        img, _ = self.fresh_frame(time.monotonic(), timeout=1.0)
+        if img is not None:
+            path = self.run / f"{name}_{time.strftime('%H%M%S')}.jpg"
+            path.write_bytes(img)
+            self.log(event="snap", path=path.name)
+
     def depth_after(self, stamp_min, timeout=8.0):
         """깊이는 잴 때만 구독 (계속 받으면 컬러가 굶는다, 12-05)"""
         got = []
@@ -833,8 +888,12 @@ class ActPickServer(Node):
             return None, "새 컬러·깊이 사진 없음"
         view = self.run / f"measure_{time.strftime('%H%M%S')}.jpg"
         view.write_bytes(img)
+        # 투명 페트는 깊이가 거의 안 잡혀 마스크도 같이 받는다 (아래 깊이 없을 때 대체)
+        req = {"image": str(view), "command": command, "think": False}
+        if cls == "pet":
+            req["mask"] = True
         with self.lens_lock:
-            r = self.lens.ask({"image": str(view), "command": command, "think": False})
+            r = self.lens.ask(req)
         if r.get("decision") != "found":
             return None, f"Lens-0 {r.get('decision')}"
         tf = self.tf_buffer.lookup_transform("camera_link", "camera_color_optical_frame", rclpy.time.Time())
@@ -845,27 +904,104 @@ class ActPickServer(Node):
         T = P.robot.fk("base_footprint", "camera_link", dict(zip(ar.JOINTS, q))) @ T_lo
         got = box_to_object(info.k, T[:3, :3], T[:3, 3], r["boxes"][0], self.det_half_depth)
         self.log(event="ray", xy=None if got is None else got[0][:2].tolist(), q_robot=list(q))  # 미션과 같은 바닥 투영
-        for lying in (False, True):
-            loc = ikf.localize(d, info.k, T, r["boxes"][0], lying=lying, length=ikf.LENGTH.get(cls),
-                               radius=0.022 if cls == "carton" else 0.033)  # 앞면 → 중심
-            if loc is None:
-                return None, "물체에 깊이 없음"
+        loc, bad = None, None
+        # 12-13: 누운 물체는 깊이가 바닥 잡음에 묻혀(누운 캔 윗면 0.025 m 로 재짐) 위치가 틀린다 → 누움이면 깊이를 안 쓰고 Lens 위치
+        lying_hint, why_posture = self.posture(None if got is None else got[0][:2], r["boxes"][0])
+        self.log(event="posture", lying=lying_hint, why=why_posture)
+        for lying in (() if lying_hint else (False,)):
+            got_loc = ikf.localize(d, info.k, T, r["boxes"][0], lying=lying, length=ikf.LENGTH.get(cls),
+                                   radius=0.022 if cls == "carton" else 0.033)  # 앞면 → 중심
+            # 12-12 pa05: 누운 종이팩(높이 4.5 cm)은 세운 물체로 재면 점이 없어 None 인데, 바로 "깊이 없음" 으로
+            # 끝내 누운 쪽은 재 보지도 않았다 → 한쪽이 None 이면 다른 쪽을 잰다
+            if got_loc is None:
+                continue
+            loc = got_loc
             axis_xy, top, npts = loc
             bad = ikf.sane(axis_xy, top, npts, lying)
             if not bad:
                 break
+        # 누운 투명 페트의 마스크·solo 덩어리 대체(12-12~13)는 뺐다: 누움이면 위에서 깊이를 안 쓰고 아래 Lens 위치로 간다
+        # 12-13 20:23 페트: 깊이로 0.200 m "너무 가까움" 인데 Lens 앞면 위치(0.163)로 대신 집으려다 손가락이 차체에 닿아 Gate 거부
+        # → 깊이가 가깝다고 했으면 대체하지 않고 미션이 물러나게 한다
+        if bad and "too close" in bad:
+            return None, f"{bad} (too close)"
+        if loc is None or bad:
+            # 12-13 pa3: 캔 0.19~0.23 m 에서 깊이 점 47 개·0 개(D435 최소 거리 근처) → 집기를 안 함. Lens 바닥 시선은 줄자로
+            # 맞았다 (42.4 vs 42 cm) → 깊이가 안 되면 상자 모양(세움/누움)과 Lens 위치로 무조건 집는다
+            box = r["boxes"][0]
+            # 12-13 15:38: 사진 왼쪽 끝에 잘린 누운 캔 상자 [3, 158, 210, 236] 로 집어 엉뚱한 자리로 팔을 뻗음 → 잘린 상자는 위치를 모른다
+            if box[0] <= 4 or box[2] >= info.width - 4:
+                return None, "상자가 사진 옆에 잘림 (위치 모름)"
+            rad = 0.022 if cls == "carton" else 0.033
+            got = box_to_object(info.k, T[:3, :3], T[:3, 3], box, rad)
+            if got is None:
+                return None, "물체에 깊이 없음"
+            lying = lying_hint
+            axis_xy = np.asarray(got[0][:2], dtype=float)
+            if lying:  # 12-13 17:29: 카메라 쪽을 향해 누운 캔의 앞 끝(+반지름)을 집어 빈손 → 앞 끝과 먼 끝의 가운데
+                mid = lying_center(info.k, T[:3, :3], T[:3, 3], box, rad)
+                if mid is not None:
+                    axis_xy = mid
+                # 12-14: 누운 물체 4 번 모두 빈손 — Lens 위치가 깊이 노드(depth_object_node, 같은 base_footprint)가 잰 가운데보다
+                # 4.7~9.2 cm 짧아 물체 앞 바닥에서 닫힘. 최근 2 s 깊이 노드 위치(Lens 위치 0.15 m 안)가 있으면 그걸 쓴다
+                # (4 건 재계산: 계획·Gate 충돌 검사 모두 통과, 종이팩 1 건은 미션이 2.5 cm 다가간 뒤)
+                with self.lock:
+                    shapes = list(self.st.get("solo_shape", []))
+                # 0.10 m 안만: 01:58 누운 페트 대상 옆 0.17 m 에 선 종이팩을 깊이 노드가 봄 → 다른 물체 위치로 집지 않게
+                near = [xy for t, xy, _ in shapes if time.monotonic() - t < 2.0 and np.linalg.norm(np.asarray(xy) - axis_xy) < 0.10]
+                if near:
+                    self.log(event="lying_depth", lens=axis_xy.tolist(), depth=np.asarray(near[-1]).tolist())
+                    axis_xy = np.asarray(near[-1], dtype=float)
+            self.log(event="ray_fallback", xy=axis_xy.tolist(), lying=lying, depth=None if loc is None else bad)
+            top, npts, bad = (2 * rad if lying else ikf.LENGTH.get(cls, 0.12)), 0, None
         if not bad:
             yaw = math.atan2(axis_xy[1] - P.j1[1], axis_xy[0] - P.j1[0])
             axis_xy = axis_xy + self.finish_lateral * np.array([-math.sin(yaw), math.cos(yaw)])
-        pl = None if bad else ikf.plan_grasp(P, axis_xy, top, q, lying=lying, floor_z=self.floor_z,
-                                                 tip_advance=self.tip_advance)
+        # 세운 종이팩은 더 깊이 먼저, 팔이 안 닿으면 (가운데 약 0.235 m 넘음) 예전 깊이로
+        advances = [self.tip_advance + self.carton_extra_advance] if cls == "carton" and not lying else []
+        pl = None
+        for adv in ([] if bad else advances + [self.tip_advance]):
+            pl = ikf.plan_grasp(P, axis_xy, top, q, lying=lying, floor_z=self.floor_z, tip_advance=adv, pregrasp=self.pregrasp,
+                                pulls=(0.0,) if cls == "carton" else (0.0, 0.02, 0.04))
+            if pl is not None:
+                break
         if pl is not None:
             pl["lying"] = bool(lying)
         self.log(event="measure", box=r["boxes"][0], axis_xy=axis_xy.tolist(), top=top, npts=npts, lying=lying,
                  bad=bad, grasp=None if pl is None else pl["grasp"].tolist())
         if bad:
+            # 깊이 점이 너무 적으면 물체가 카메라 아래로 잘릴 만큼 가깝다 (12-12 누운 종이팩 0.175 m, 40 점)
+            # → "too close" 로 알려 미션이 물러나게 한다 (act_pick_action.py reason near)
+            if bad.startswith("only") and lying:
+                return None, f"{bad} (too close)"
             return None, bad
         return (pl, None) if pl is not None else (None, "닿는 파지 자세 없음 (물체가 멂)")
+
+    def on_solo_object(self, m):
+        # 크기(/solo/object_size, 같은 stamp)가 뒤따라 온다 → 짝이 맞으면 그때 받는다
+        with self.lock:
+            self.st["solo_object_pending"] = ((m.header.stamp.sec, m.header.stamp.nanosec),
+                                              np.array([m.pose.position.x, m.pose.position.y]))
+
+    def on_solo_object_size(self, m):
+        # 높이(z)를 세움/누움 판단에 쓴다 (posture). ACT 시작 자세에서는 일부만 보여 낮게 잴 수 있어 최근 것을 다 모아 둔다
+        with self.lock:
+            p = self.st.get("solo_object_pending")
+            if p and p[0] == (m.header.stamp.sec, m.header.stamp.nanosec):
+                now = time.monotonic()
+                self.st["solo_shape"] = [x for x in self.st.get("solo_shape", []) if now - x[0] < 15.0] + [(now, p[1], float(m.vector.z))]
+
+    def posture(self, ray_xy, box):
+        """(누움?, 근거). 1) solo depth_object_node 가 맞춤 때 잰 높이 (15 s 안, Lens 위치 8 cm 안 — 다른 물체 값 아님)
+        2) 상자 세로/가로 < 2.2 (12-13 기록: 세움 2.33~3.02, 카메라 쪽을 향해 누운 병 2.12)"""
+        with self.lock:
+            shapes = list(self.st.get("solo_shape", []))
+        if ray_xy is not None:
+            hs = [h for t, xy, h in shapes if time.monotonic() - t < 15.0 and np.linalg.norm(xy - np.asarray(ray_xy)) < 0.08]
+            if hs:  # 한 번이라도 높게 보였으면 세움 (누운 물체는 0.075 m 를 안 넘었다, 12-13 로그)
+                return max(hs) < 0.09, f"solo 높이 최대 {max(hs):.3f} m ({len(hs)} 번)"
+        ratio = (box[3] - box[1]) / max(1.0, box[2] - box[0])
+        return ratio < 2.2, f"상자 세로/가로 {ratio:.2f}"
 
     def move_timed(self, points, times, label):
         """이 로봇 값 궤적을 보냄. 거부면 사유, 아니면 None"""
@@ -888,13 +1024,14 @@ class ActPickServer(Node):
                 return True
         return False
 
-    def reject_reason(self, rng, width, height):
+    def reject_reason(self, rng, width, height, cls=""):
         """탐지 상자를 버릴 이유 (near·far·wide·tall). 받아들이면 빈 문자열"""
         if rng < self.det_min_range:
             return "near"
         if rng > self.det_max_range:
             return "far"
-        if width > self.det_max_width:
+        # 12-13: 가로로 누운 페트(길이 0.182 m)는 폭 0.15~0.23 m 로 재져 거의 모든 회차에서 "wide" 로 버려졌다 (골판지 ≈0.3 m 는 계속 버림)
+        if width > max(self.det_max_width, 0.24 if cls == "pet" else 0.0):
             return "wide"
         if height > self.det_max_height:
             return "tall"
@@ -1049,6 +1186,7 @@ class ActPickServer(Node):
 
         bgr = cv2.imdecode(np.frombuffer(img, np.uint8), cv2.IMREAD_COLOR)
         taken = []  # 앞 우선순위 종류가 가져간 상자
+        clipped = set()  # 사진 위쪽 끝에 잘린(sliver) 종류 → /recycle/objects_clipped (스캔이 그 각도를 높은 자세로 다시 봄)
         for cls, r in sorted(responses, key=lambda x: CLASS_PRIORITY.index(x[0]) if x[0] in CLASS_PRIORITY else 9):
             kept, dropped = [], []
             boxes = r.get("boxes") or []
@@ -1066,7 +1204,7 @@ class ActPickServer(Node):
                     continue
                 c, w, h, _ = got
                 rng = float(np.linalg.norm(c - robot))
-                why = self.reject_reason(rng, w, h)
+                why = self.reject_reason(rng, w, h, cls)
                 if why:
                     dropped.append((box, f"{why} r{rng:.2f} w{w:.3f} h{h:.3f}"))
                     vis.append((box, False, f"{why} {rng:.2f}m w{w * 100:.0f}cm", c))
@@ -1095,6 +1233,8 @@ class ActPickServer(Node):
                 why = ambiguous_box(box, info.width, taken)
                 if not why and claimed_by_higher(cls, c, self.claims, time.monotonic()):
                     why = "other_class"
+                if why == "sliver":
+                    clipped.add(cls)
                 if why:
                     dropped.append((box, f"{why} h{h:.3f}"))
                     vis.append((box, False, f"{why} {h * 100:.0f}cm", c))
@@ -1119,6 +1259,8 @@ class ActPickServer(Node):
             self.log(event="detect_discarded", classes=classes, reason="motion_or_pick")
             return
         self.obj_pub.publish(out)
+        if clipped:  # 팔이 멈춘 채 찍은 사진만 여기 온다 (위 still_since) → 받는 쪽은 지금 팔 각도로 보면 된다
+            self.clipped_pub.publish(self._String(data=json.dumps(sorted(clipped))))
         try:
             self.show_detection("+".join(classes), img, vis, out.header)
         except Exception as e:  # 보기용 — 탐지 자체는 막지 않는다

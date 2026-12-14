@@ -1,6 +1,7 @@
 #include "recycle_solo/arm_client.hpp"
 
 #include <algorithm>
+#include <unistd.h>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -48,7 +49,7 @@ ArmClient::ArmClient(rclcpp::Node & node)
     "arm_action", "/safety/arm/follow_joint_trajectory");
   gripper_action_name_ = node.declare_parameter<std::string>(
     "gripper_action", "/safety/gripper/follow_joint_trajectory");
-  arm_speed_ = node.declare_parameter<double>("arm_speed", 0.3);           // 게이트 상한 0.6 의 절반
+  arm_speed_ = node.declare_parameter<double>("arm_speed", 1.1);           // 12-14 사용자: 최대로 (Gate 구간 평균 상한 1.2 rad/s 에 여유 0.1)
   gripper_speed_ = node.declare_parameter<double>("gripper_speed", 0.015);  // 게이트 상한 0.03 의 절반
 
   arm_action_ = rclcpp_action::create_client<FollowJointTrajectory>(&node, arm_action_name_);
@@ -110,8 +111,40 @@ std::optional<ArmJoints> ArmClient::armPosition() const
 
 std::optional<double> ArmClient::gripperPosition() const
 {
-  std::lock_guard<std::mutex> lock(mutex_);
-  return gripper_;
+  std::optional<double> raw;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    raw = gripper_;
+  }
+  if (raw && mirrored()) {
+    raw = kGripperLower + kGripperUpper - *raw;
+  }
+  return raw;
+}
+
+// 12-12 pa3: 미션의 열기 -0.014(pa05 값)가 pa3 에서는 닫기라 수거함에서 병을 못 놓았다 (Gate 가 -0.013 으로 자름).
+// Pi 의 arm_task_server 가 쓰는 gripper.reversed (robot.launch gripper_reversed) 를 한 번 읽어 맞춘다
+bool ArmClient::mirrored() const
+{
+  if (mirror_) {
+    return *mirror_;
+  }
+  bool reversed = true;  // 못 읽으면 예전처럼 (solo 규약 그대로 보냄)
+  try {
+    auto probe = rclcpp::Node::make_shared("solo_gripper_probe_" + std::to_string(getpid()));
+    rclcpp::SyncParametersClient params(probe, "/arm_task_server");
+    if (params.wait_for_service(std::chrono::seconds(3))) {
+      reversed = params.get_parameter<bool>("gripper.reversed", true);
+      RCLCPP_INFO(logger_, "그리퍼 방향: gripper.reversed=%s%s", reversed ? "true" : "false",
+        reversed ? "" : " → 열기·닫기 값을 뒤집어 보냄");
+    } else {
+      RCLCPP_WARN(logger_, "arm_task_server 의 gripper.reversed 를 못 읽음 — 그리퍼 값을 그대로 보냄");
+    }
+  } catch (const std::exception & e) {
+    RCLCPP_WARN(logger_, "gripper.reversed 읽기 실패 (%s) — 그리퍼 값을 그대로 보냄", e.what());
+  }
+  mirror_ = !reversed;
+  return *mirror_;
 }
 
 bool ArmClient::moveArm(const ArmJoints & target)
@@ -131,13 +164,18 @@ bool ArmClient::moveArm(const ArmJoints & target)
 
 bool ArmClient::moveGripper(double target)
 {
-  const auto now = gripperPosition();
+  std::optional<double> now;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    now = gripper_;
+  }
   if (!now) {
     RCLCPP_ERROR(logger_, "그리퍼 값(/joint_states)을 아직 못 받음");
     return false;
   }
+  const double goal = mirrored() ? kGripperLower + kGripperUpper - target : target;
   return send(
-    *gripper_action_, gripper_action_name_, {kGripperJointName}, {*now}, {clampGripper(target)},
+    *gripper_action_, gripper_action_name_, {kGripperJointName}, {*now}, {clampGripper(goal)},
     gripper_speed_, kGripperMinTime);
 }
 

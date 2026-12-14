@@ -109,6 +109,8 @@ public:
     bearing_only_tolerance_ = node.declare_parameter<double>("bearing_only_tolerance", 0.015);  // m
     // standing 목표보다 이만큼 가깝게 선다 (12-09: 0.23 m 에 선 페트병을 ACT 가 "멀다"(마스크 중심 cy 0.39 < 0.45)로 포기)
     bearing_only_closer_ = node.declare_parameter<double>("bearing_only_closer", 0.025);  // m
+    tall_closer_ = node.declare_parameter<double>("tall_closer", 0.03);            // m, 키 큰 세운 물체(페트)만 더 가까이
+    tall_min_height_ = node.declare_parameter<double>("tall_min_height", 0.16);    // m, 캔 0.13·종이팩 0.12 보다 크게
     look_pose_ = node.declare_parameter<std::string>("look_pose", "look");
     standing_min_height_ = node.declare_parameter<double>("standing_min_height", 0.09);
     // 서 있는 물체는 그리퍼가 위에서 감싸야 해서 여유가 작다 (0.9 cm 어긋남에 윗면을 눌러 실패, 12-07 실물)
@@ -118,6 +120,10 @@ public:
     // 누운 물체에서 남은 회전이 이보다 작고 옆 어긋남도 작으면 돌지 않고 앞뒤만 맞춘다 (도).
     // 12-11 미션: 벽 옆에서 0.9° 만 남았는데 "돌면 차체가 닿을 장애물" 로 맞춤 실패 (집기 허용은 ±15°)
     skip_turn_ = node.declare_parameter<double>("skip_turn_deg", 3.0) * M_PI / 180.0;
+    // 서 있는 상자(종이팩)를 모서리 쪽에서 집도록 면과 정면 사이 각을 이만큼으로 맞춘다 (0 이면 안 함, 90° 주기).
+    // 12-13 종이팩 집기 사진 8 장: 면이 정면이면 4/4 실패(손가락 끝이 면을 밀어냄), 모서리(약 45°)면 3/4 성공
+    corner_ = node.declare_parameter<double>("corner_deg", 0.0) * M_PI / 180.0;
+    corner_tolerance_ = node.declare_parameter<double>("corner_tolerance_deg", 12.0) * M_PI / 180.0;
     backoff_ = node.declare_parameter<double>("backoff", 0.20);  // 옆으로 어긋나면 이만큼 뒤에서 들어온다
     max_rounds_ = node.declare_parameter<int>("max_rounds", 6);
     // 누운 물체가 이 거리(로봇 가운데→물체 가운데) 안인데 turn_backoff_min_turn 넘게 돌아야 하면 먼저 물러난다.
@@ -303,6 +309,11 @@ private:
         return false;
       }
       Target t = it->second;
+      // 12-14 사용자 "집을 때 거리가 멂": 세운 페트(높이 0.17~0.22 m)는 목표 0.216 m 에 서도 ACT 가 0.256~0.260 m 로 재
+      // "멂" 으로 거부 (집은 세운 물체 0.205~0.254 m). 키 큰 세운 물체만 tall_closer 만큼 더 다가선다 (캔·종이팩은 그대로)
+      if (kind == "standing" && m->height >= tall_min_height_) {
+        t.x -= tall_closer_;
+      }
       if (bearing_only_) {
         const double r = std::hypot(t.x, t.y);
         if (r > bearing_only_closer_) {
@@ -333,9 +344,13 @@ private:
       //   맞춤이 끝나지 않았다. 제자리 회전 + 앞뒤는 서 있는 물체에서 한두 번에 맞았다.
       const double bearing_turn = wrapPi(std::atan2(m->y, m->x) - std::atan2(t.y, t.x));
       const double lying_turn = wrapHalfPi(m->yaw - t.yaw);
-      const bool use_bearing = bearing_only_ || !lying ||
-        std::abs(wrapHalfPi(m->yaw - bearing_turn - t.yaw)) < yaw_tolerance_;
-      const double h = use_bearing ? bearing_turn : lying_turn;
+      // 모서리 맞춤 (서 있는 상자): 로봇이 h 돌면 보이는 긴 축은 m->yaw - h. 90° 마다 같은 모양이라 가까운 쪽 모서리로
+      const bool corner = corner_ > 0.0 && !lying && !bearing_only_;
+      const double corner_turn = std::remainder(m->yaw - corner_, M_PI / 2);
+      const bool use_bearing = bearing_only_ || (!lying && !corner) ||
+        (lying ? std::abs(wrapHalfPi(m->yaw - bearing_turn - t.yaw)) < yaw_tolerance_ :
+        std::abs(std::remainder(m->yaw - bearing_turn - corner_, M_PI / 2)) < corner_tolerance_);
+      const double h = use_bearing ? bearing_turn : (lying ? lying_turn : corner_turn);
       // 로봇이 서야 할 자리 P (지금 로봇 기준): 물체 - (h 만큼 돌린 목표 위치)
       const double px = m->x - (std::cos(h) * t.x - std::sin(h) * t.y);
       const double py = m->y - (std::sin(h) * t.x + std::cos(h) * t.y);
@@ -352,7 +367,10 @@ private:
       // 물체 둘레를 크게 돌아야 해서 P 가 멀어진다 (12-07 실물: 물체는 1 cm 옆, 63° 돌아 있는데 P 0.26 m)
       // 같은 거리를 아래 완료 판단(position_error)에도 쓴다
       const double offset = std::hypot(m->x - t.x, m->y - t.y);
-      if (offset > max_offset_) {
+      // 12-14 00:43: Lens 위치가 짧아 Nav2 가 0.54 m 앞에서 멈췄고, 정면(옆 3.5 cm) 그 종이팩을 "다른 물체" 로 거부해 집기 실패.
+      // 정면 ±8 cm 로 곧게 더 먼 물체는 같은 대상으로 보고 다가간다 (12-13~14 거부 21 건 중 4 건, 옆 15~22 cm 다른 물체는 그대로 거부)
+      const bool straight_ahead = std::abs(m->y - t.y) < 0.08 && m->x > t.x && m->x - t.x < max_offset_ + 0.15;
+      if (offset > max_offset_ && !straight_ahead) {
         RCLCPP_ERROR(
           logger(), "물체가 예상 자리에서 %.2f m 떨어짐 (한도 %.2f m) — 다른 물체를 본 것 같아 움직이지 않음",
           offset, max_offset_);
@@ -361,7 +379,8 @@ private:
       // 완료 판단은 물체 기준: 물체가 목표 자리에서 position_tolerance 안, 누워 있으면 긴 축도 yaw_tolerance 안.
       // (로봇이 가야 할 자리 P 로 판단하면, 서 있는 물체는 제자리 회전만 남은 3.7 cm 어긋남도 완료로 봤다, 12-07 실물)
       const double position_error = offset;
-      const double yaw_error = lying && !bearing_only_ ? std::abs(wrapHalfPi(m->yaw - t.yaw)) : 0.0;
+      const double yaw_error = lying && !bearing_only_ ? std::abs(wrapHalfPi(m->yaw - t.yaw)) :
+        (corner && std::abs(std::remainder(m->yaw - corner_, M_PI / 2)) >= corner_tolerance_ ? M_PI : 0.0);
       const double tolerance = bearing_only_ ? bearing_only_tolerance_ :
         (lying ? position_tolerance_ : standing_position_tolerance_);
       if (position_error < tolerance && yaw_error < yaw_tolerance_) {
@@ -381,10 +400,21 @@ private:
         if (small_turn) {
           RCLCPP_INFO(logger(), "  회전 %+.1f° 는 작아서 건너뜀 → 앞뒤만", h * 180.0 / M_PI);
         }
-        if (!small_turn && backOffBeforeTurn(*m, lying, h)) {
+        if (!small_turn && backOffBeforeTurn(*m, lying || corner, h)) {
           continue;
         }
-        if ((!small_turn && !turn(h)) || !drive(along)) {
+        if (!small_turn && !turn(h)) {
+          // 12-13 20:20 페트: 서 있는 물체 앞 1.9° 만 남았는데 옆 장애물로 회전 중단 → 맞춤 실패, 다른 자리 돌다 2 분 허비.
+          // 서 있는 물체는 ACT 가 물체를 다시 재서 팔 방향으로 맞추니, 작은 회전이 막히면 앞뒤만 맞추고 끝낸다
+          if (lying || std::abs(h) >= skip_turn_ || !drive(along)) {
+            return false;
+          }
+          RCLCPP_INFO(logger(), "맞춤 완료 (%d 바퀴): 회전 %+.1f° 는 막혀 건너뜀 (ACT 가 팔로 맞춤)", round, h * 180.0 / M_PI);
+          last_ = *m;
+          last_.length = longest;
+          return true;
+        }
+        if (!drive(along)) {
           return false;
         }
       } else {
@@ -392,8 +422,9 @@ private:
         // 누운 물체는 긴 축 양 끝 어느 쪽에서 들어가도 되므로 가까운 쪽이 막혔으면 반대쪽 끝으로 돈다
         // (12-10 미션: 같은 쪽이 두 번 막혀 포기하고 건너뜀)
         Detour way = detourTo(*m, t, h);
-        if (lying && !use_bearing && !detourClear(way, *m)) {
-          const Detour other = detourTo(*m, t, wrapPi(h + M_PI));
+        if ((lying || corner) && !use_bearing && !detourClear(way, *m)) {
+          // 누운 물체는 반대쪽 끝, 상자 모서리는 옆 모서리
+          const Detour other = detourTo(*m, t, wrapPi(h + (lying ? M_PI : (corner_turn > 0 ? -M_PI / 2 : M_PI / 2))));
           if (std::abs(other.distance) <= max_drive_ && detourClear(other, *m)) {
             RCLCPP_INFO(
               logger(), "  가까운 쪽 끝이 막힘 → 반대쪽 끝으로 (회전 %+.0f°, %+.2f m)", other.first_turn * 180.0 / M_PI,
@@ -404,7 +435,7 @@ private:
           }
         }
         // 두 번째 회전은 바퀴 시작 방향 기준으로 h 에 맞춘다: 후진하며 틀어진 방향도 여기서 지운다 (12-07 페트병 4~8° 쌓임)
-        if (backOffBeforeTurn(*m, lying, way.first_turn)) {
+        if (backOffBeforeTurn(*m, lying || corner, way.first_turn)) {
           continue;
         }
         const auto round_start = odom();
@@ -998,12 +1029,13 @@ private:
   std::string targets_file_, mode_, look_pose_, kind_;
   bool pick_;
   double standing_min_height_, position_tolerance_, standing_position_tolerance_, yaw_tolerance_, backoff_;
-  double skip_turn_;
+  double skip_turn_, corner_, corner_tolerance_;
   double turn_backoff_distance_, turn_backoff_min_turn_, max_axis_jump_;
   int max_rounds_, samples_;
   bool bearing_only_ = false;
   double bearing_only_tolerance_ = 0.015;
   double bearing_only_closer_ = 0.025;
+  double tall_closer_ = 0.03, tall_min_height_ = 0.16;
   double max_drive_, max_turn_, max_offset_;
   double linear_speed_, angular_speed_;
   double gripper_open_, gripper_close_, gripper_empty_min_, gripper_unclosed_max_;
