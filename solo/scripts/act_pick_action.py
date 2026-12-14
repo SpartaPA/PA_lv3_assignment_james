@@ -80,6 +80,9 @@ def main():
     for i, c in enumerate(("can", "pet", "carton")):
         if f"가까이 보니 {c}" in r.message:
             return 10 + i
+    # 5 = Lens 가 이 종류를 하나로 못 찾음 ("Lens-0: none"): "전부 수거" 미션이 다른 종류로 다시 해 본다 (12-14 스캔이 캔을 pet 으로 봄)
+    if "Lens-0: none" in r.message:
+        return 5
     return 4 if "(물체가 멂)" in r.message else 1
 
 

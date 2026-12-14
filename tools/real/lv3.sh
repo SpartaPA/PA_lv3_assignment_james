@@ -92,6 +92,8 @@ ME="$(readlink -f "$0")"
 CONSOLE=~/lv3_logs/console; mkdir -p "$CONSOLE"
 # 노트북 쪽 ACT·사진 저장·명령 창 laptop_all 끄기
 local_kill() {
+  # 12-14: 스캔 중 Ctrl+C 로 끝난 미션의 vlm_watch.py 가 남아 쌓이면(16 개) 늦게 뜬 미션 노드가 /amcl_pose 를 못 받아 출발 안 함
+  cx isaacRosDocker pkill -INT -f "scripts/vlm_watch.py" 2>/dev/null
   pkill -INT -f "tools/act_pick/act_handover.py|tools/act_pick/act_pick_server.py|lv3_frames.py" 2>/dev/null
   cx isaacRosDocker pkill -INT -f "ros2 launch recycle_bringup laptop_all.launch.py|ros2 launch recycle_bringup navigation.launch.py|auto_localize" 2>/dev/null
   sleep 3
