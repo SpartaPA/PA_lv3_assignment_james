@@ -5,6 +5,7 @@
 - 팀 노션: https://app.notion.com/p/teamsparta/C-_James-4252dc3ef5148067bf8afb33a68dbfd0
 
 저장소는 기존 저장소를 그대로 쓰므로 코드·문서는 루트에 있고, 이 파일이 제출 항목별 위치를 연결한다.
+제출 이후 보관 방법과 저장소 밖 자료의 위치는 [ARCHIVE.md](ARCHIVE.md)에 있다.
 
 | 제출 항목 | GitHub | 팀 노션 |
 |---|---|---|
