@@ -256,7 +256,7 @@ controller_server:
       temperature: 0.3
       time_steps: 56
       visualize: true
-      vx_max: 0.22
+      vx_max: 0.26  # 12-14 사용자: 최대로 (Pi Safety Gate·바퀴 상한 0.26 m/s, drive_speed.yaml real.max_linear)
       vx_min: 0.0  # 뒤로 가며 벽에 붙음 (12-08). 후진은 mission_node 가 따로 함
       vx_std: 0.154
       vy_max: 0.5
@@ -613,7 +613,7 @@ velocity_smoother:
     - 0.0
     - -1.0
     max_velocity:
-    - 0.22
+    - 0.26  # 12-14 사용자: 최대로 (Gate 상한)
     - 0.0
     - 1.0
     min_velocity:

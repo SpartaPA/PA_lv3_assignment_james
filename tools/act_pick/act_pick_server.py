@@ -578,7 +578,8 @@ class ActPickServer(Node):
                  gripper=res.gripper_position)
         if self.buzz_pub is not None:  # 1 = 올라감(성공) · 0 = 내려감(취소) · 3 = ERROR(실패)
             # 미션이 다가가거나 물러나 다시 하는 실패(멂·too close)는 에러음을 안 낸다 (12-13 첫 페트 "물체가 멂" 뒤 재시도 성공)
-            retry = "멂" in res.message or "too close" in res.message
+            # 12-14 사용자: 가까이 보니 종류가 달라 안 집은 경우(미션이 그 종류로 다시 집음)도 경고음을 끈다
+            retry = "멂" in res.message or "too close" in res.message or "종류 다름" in res.message
             if not retry or res.success:
                 self.buzz_pub.publish(self._UInt8(data=0 if gh.is_cancel_requested else 1 if res.success else 3))
         if gh.is_cancel_requested:
@@ -941,6 +942,16 @@ class ActPickServer(Node):
                 mid = lying_center(info.k, T[:3, :3], T[:3, 3], box, rad)
                 if mid is not None:
                     axis_xy = mid
+                # 12-14: 누운 물체 4 번 모두 빈손 — Lens 위치가 깊이 노드(depth_object_node, 같은 base_footprint)가 잰 가운데보다
+                # 4.7~9.2 cm 짧아 물체 앞 바닥에서 닫힘. 최근 2 s 깊이 노드 위치(Lens 위치 0.15 m 안)가 있으면 그걸 쓴다
+                # (4 건 재계산: 계획·Gate 충돌 검사 모두 통과, 종이팩 1 건은 미션이 2.5 cm 다가간 뒤)
+                with self.lock:
+                    shapes = list(self.st.get("solo_shape", []))
+                # 0.10 m 안만: 01:58 누운 페트 대상 옆 0.17 m 에 선 종이팩을 깊이 노드가 봄 → 다른 물체 위치로 집지 않게
+                near = [xy for t, xy, _ in shapes if time.monotonic() - t < 2.0 and np.linalg.norm(np.asarray(xy) - axis_xy) < 0.10]
+                if near:
+                    self.log(event="lying_depth", lens=axis_xy.tolist(), depth=np.asarray(near[-1]).tolist())
+                    axis_xy = np.asarray(near[-1], dtype=float)
             self.log(event="ray_fallback", xy=axis_xy.tolist(), lying=lying, depth=None if loc is None else bad)
             top, npts, bad = (2 * rad if lying else ikf.LENGTH.get(cls, 0.12)), 0, None
         if not bad:

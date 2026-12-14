@@ -9,8 +9,8 @@ act_pick_server:
     act_offset: [-3.178, 0.0, 0.0, 0.0]        # PA22_ZERO joint1 -2.356 − 0.822
     start_pose_model: [0.818, -2.85, 0.73, 0.65]  # pa22 REST [-2.36, -2.85, 0.73, 0.65] − act_offset
     aim: false
-    vmax: 0.4
-    speed: 0.5                       # ACT 재생 배속. v6 첫 성공 확인 뒤 단계적으로 올릴 것
+    vmax: 0.8                        # 12-14 사용자: 0.4 → 0.8 rad/s (계획된 팔 이동: 시작 자세·IK 마무리·들기·복귀, Gate 1.2)
+    speed: 1.0                       # ACT 재생 배속. 12-14 사용자: 0.5 → 1.0 (학습 때 속도)
     ik_finish: true
     tip_advance: 0.03                # 12-11 pa3: IK 끝점=손끝 끝, 패드 가운데는 약 3 cm 뒤 → 수평으로 3 cm 더 들어가 캔 중심을 패드 사이에
     grip_speed: 0.055                # 12-11 사용자: 그리퍼 빠르게. Gate 상한 0.06 m/s 아래 (기본 0.025, Pi Gate 0.03 이면 거부됨)

@@ -109,6 +109,8 @@ public:
     bearing_only_tolerance_ = node.declare_parameter<double>("bearing_only_tolerance", 0.015);  // m
     // standing 목표보다 이만큼 가깝게 선다 (12-09: 0.23 m 에 선 페트병을 ACT 가 "멀다"(마스크 중심 cy 0.39 < 0.45)로 포기)
     bearing_only_closer_ = node.declare_parameter<double>("bearing_only_closer", 0.025);  // m
+    tall_closer_ = node.declare_parameter<double>("tall_closer", 0.03);            // m, 키 큰 세운 물체(페트)만 더 가까이
+    tall_min_height_ = node.declare_parameter<double>("tall_min_height", 0.16);    // m, 캔 0.13·종이팩 0.12 보다 크게
     look_pose_ = node.declare_parameter<std::string>("look_pose", "look");
     standing_min_height_ = node.declare_parameter<double>("standing_min_height", 0.09);
     // 서 있는 물체는 그리퍼가 위에서 감싸야 해서 여유가 작다 (0.9 cm 어긋남에 윗면을 눌러 실패, 12-07 실물)
@@ -307,6 +309,11 @@ private:
         return false;
       }
       Target t = it->second;
+      // 12-14 사용자 "집을 때 거리가 멂": 세운 페트(높이 0.17~0.22 m)는 목표 0.216 m 에 서도 ACT 가 0.256~0.260 m 로 재
+      // "멂" 으로 거부 (집은 세운 물체 0.205~0.254 m). 키 큰 세운 물체만 tall_closer 만큼 더 다가선다 (캔·종이팩은 그대로)
+      if (kind == "standing" && m->height >= tall_min_height_) {
+        t.x -= tall_closer_;
+      }
       if (bearing_only_) {
         const double r = std::hypot(t.x, t.y);
         if (r > bearing_only_closer_) {
@@ -1028,6 +1035,7 @@ private:
   bool bearing_only_ = false;
   double bearing_only_tolerance_ = 0.015;
   double bearing_only_closer_ = 0.025;
+  double tall_closer_ = 0.03, tall_min_height_ = 0.16;
   double max_drive_, max_turn_, max_offset_;
   double linear_speed_, angular_speed_;
   double gripper_open_, gripper_close_, gripper_empty_min_, gripper_unclosed_max_;
